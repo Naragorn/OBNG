@@ -85,3 +85,32 @@ For OBNG (derived): the Block action is a state other systems poll - movement pa
 projectile's effect. A contact-based block (B&S) has no such state; a modern engine would let the
 contact publish a "blocked" event with the item and the share, and let the AI and the effects listen to
 that instead of polling an action.
+
+## The projectile's impact with an actor, 0x0060A640 (read 2026-11-27, dumpbin + rea-all 0x60a640.c, 0x60d950.c, 0x8afb50.c)
+
+- Called from the Havok contact callback 0x0060D950 (a projectile's body against an actor's): thiscall, ecx
+  the projectile; [ebp+8] the contact point in game units (scaled by 1/7, 0.14287673, for the effect),
+  [ebp+0Ch] the normal, [ebp+10h] the actor (read).
+- It allocates the projectile's hit record (0x54 bytes at projectile+0x5C: kind 0 an actor, the point +4,
+  the normal +0x10, the target +0x28, the node the arrow hangs on +0x2C, its local turn +0x30) and sets the
+  state +0x60 to 1 (read). It never calls the hit handler: the blow comes later, through the shooter's
+  AttackHandling 0x005FEBF0 (derived from OBVR's earlier reading).
+- A ray of 512 units along the projectile's axis refines the point and reads the material struck
+  (0x00609DF0, 0x00480340) (read; what the ray is cast against is unverified).
+- Shield or body: `call 005E5670` at 0x0060AD01 (Block action), the process's shield (vtable +0xF8(1)), the
+  cone 0x006131D0(target, projectile, 0) at 0x0060AD25, the point's z >= target z + height/2 (0x005E0660):
+  all yes - 0x008AFB50(root, 7), the first node whose collision filter has 7 in bits 8-12; else 0x008AFD70,
+  the node nearest the point (read). Both meet at 0x0060AD8B (al, edi = the point). That part 7 is the left
+  hand is unverified (Bethesda's ragdoll part list, not read).
+- Then 0x006088F0 (the impact's effect, with the node), and for a node of a hard material (a switch over
+  0, 3, 5, 10, 11, 13, 15, 18, 20, 25, 26, 28, 30) 0x00608DA0 instead of hanging (derived: a bounce).
+- OBVR (2026-11-27): the call at 0x0060AD01 goes through a stub that judges the arrow against the
+  player's shield disc (the point on it, or the segment from the projectile's position to the point
+  crossing it) and jumps to the shield's branch (0x0060AD80) or the body's (0x0060AD84); the verdict is kept
+  per projectile and the hit handler's cone takes it for the same arrow.
+
+For OBNG (derived): the shield decision for a projectile is made twice in vanilla - once for where the arrow
+hangs (this function), once for the damage (the hit handler) - from the same four questions asked at two
+times. A modern engine decides the contact once, with the collider actually struck (the shield's own
+collider, not a ragdoll part number found by search), and hands the result to both the effect and the
+damage.
