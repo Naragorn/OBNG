@@ -60,3 +60,28 @@ The block is three questions asked in one function, each answered from a differe
 the facing, and the item via two virtual calls. A stopped blow has no way in except through all three.
 A block should take one answer from whatever met the blow: the item, its share, and the reaction. Whether
 an attacker was parried belongs to the contact, not to the target's action.
+
+## Who else asks the Block action (read 2026-11-27, rea-all decompile; OBVR's shield by contact)
+
+- 0x005E5670 is only `process(+0x58)->vtable+0x2D0() == 6` - the current action is Block. Nothing else of
+  the action is asked there (read, 0x5e5670.c).
+- The hit handler asks it twice: at 0x005FF7DF (the block, rerouted by OBVR) and again in the wear branch
+  after the damage - `!flag13(item) || (blocking && level(Block AV 0x0F) < 2)` damages the item that
+  0x005E5A00 picks (a random armour slot loop) through the target's vtable +0x2C4 (read; which item a
+  held shield block wears, and what flag 13 is, are not read - unverified). A block forced at the first
+  call is "not blocking" at the second (derived).
+- The projectile impact 0x0060A640 asks Block, a shield (process vtable +0xF8(1)) and the cone 0x006131D0
+  to pick the shield's impact effect (`0x008AFB50(..., 7)`) over the body's (read; the effect's meaning
+  from the arguments only - unverified).
+- Other callers, not read further: 0x005F4AE0 (stores the answer at +0x49 of a struct from vtable
+  +0x330), 0x00603CA0 and 0x00615420 (the action's own update; 0x00615420 runs only for action 6),
+  0x006189E0 to 0x006231E0 (combat AI), 0x0063D0C0, 0x00671620.
+- OBVR (2026-11-27, `[Hands] ShieldBlockByContact`): with a shield read as a disc, nothing holds Block;
+  the first call is forced for the player at every blow and the cone answers from the disc's place
+  against the attacker's blade or body (Blade & Sorcery's rule: no block state). What that loses is the
+  list above (derived).
+
+For OBNG (derived): the Block action is a state other systems poll - movement pace, AI, wear, the
+projectile's effect. A contact-based block (B&S) has no such state; a modern engine would let the
+contact publish a "blocked" event with the item and the share, and let the AI and the effects listen to
+that instead of polling an action.
