@@ -101,3 +101,23 @@ procedure compared; every folder listed again and compared).
   the kept figure is stale (equipment changed while the menu was shut); class B.
 - The inventory's refill: only what changed, or the tiles kept; not read further.
 - The first open's 4.6 - 5.1 ms of 2D render: once a session.
+
+## The close's fade keeps menu mode on (2026-11-27, from OBVR's tablet: the world froze after each close)
+
+- **Menu mode is a state byte (read).** IsMenuMode 0x00578F60 is "the interface manager (0x00B3A6E0) has +0x1C and
+  its byte +0x08 is not 1". +0x08: 1 the game; 3 the menus opening (set by 0x0057D640), 5 then 2 menu mode
+  (0x00583E60); 4 leaving, set by 0x0057CEE0 (which runs the Tab menus' close 0x0057CC00) and 0x0057CFE0 when the
+  last menu closes. 0x00583F40 walks the menus' fades and sets 1 again only when none still fades (+0x09 clear) or
+  one of two flags at 0x00B333A0 +0x51/+0x52 is set - then the cursor and the HUD come back (0x0057D940(1)).
+- **During those frames the stack is empty but the HUD's (measured in OBVR's harness 2026-11-26, about 17 frames at
+  72 Hz; in Nadi's Windows game 22 frames at 90 Hz, 0.24 s, OBVR.log 2026-11-27).** Every subsystem that asks
+  IsMenuMode pauses as in any menu, so the world stands still for the fade after the menus are already gone.
+- **The mouse click is the release (read).** The interface's update 0x005821F0 reads button 0 through 0x004031E0:
+  kind 0 held, 1 went down this frame, 2 came up this frame. The menu's click (vtable +0x0C) and the click sound run
+  on kind 2, on the tile hovered (+0x98/+0x9C), when the tile the button went down over (+0xA0) is none or that one.
+  While the button is held the hover does not move. A press cannot be taken back: any release clicks.
+- OBVR's answer: the world that ran behind its tablet's menus runs on through that fade (its redirected IsMenuMode
+  sites answer "no pause" while the stack holds only the HUD's menus after them); the engine's state is left alone.
+- **A modern engine:** a menu's fade-out is presentation only - the simulation's pause follows the menu's logical
+  close, not the end of its animation; and a pointer's press and release are separate events a widget can cancel
+  (pointer-cancel), so a touch UI can show the press at once and still turn it into a scroll.

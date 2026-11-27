@@ -78,3 +78,24 @@ constraint or left alone. A scene object's "root transform" and its physics
 bodies are separate things there, so no hold can move a frame by writing the
 root. Marked **derived** (Half-Life: Alyx and Blade & Sorcery behave that
 way; no source of theirs was read).
+
+## A grab let go of keeps its body's last speed (OBVR, 2026-11-27)
+
+- **Measured [M]** (OBVR.log of the Windows run 2026-11-27 13:38-13:55, lines
+  9643/9646, 10451/10463, 27300/27303): three weapons pulled at the hand
+  (OBVR's float, the body driven towards the hand) were let go of on the way
+  in, the hand still. OBVR placed each body where it was seen and set no
+  velocity ("set down (0 units/s)"); their nodes then moved 635-736,
+  571-691 and 557-679 units a second over the next twelve frames - on past
+  the hand.
+- **Derived [D]:** the engine's release of the grab (the spring at
+  player+0x574 dropping its body) leaves the hkRigidBody's linear velocity
+  as the last step gave it; neither the release nor the body's re-placement
+  (bhkRigidBody SetTranslationAndRotation, the slot OBVR calls) clears it.
+  Not read in the EXE: where the grab's release runs and whether it touches
+  the motion at all.
+- **What a modern engine does instead:** a hand-driven hold owns the body's
+  velocity; on release it writes the velocity it means (the hand's for a
+  throw, zero or the hand's for a drop) instead of leaving whatever the
+  drive's last step produced. OBVR does so since 2026-11-27 for a hold let go
+  of while still floating in (game/GrabPhysics.h ReleaseSpeedFor).
