@@ -114,3 +114,31 @@ hangs (this function), once for the damage (the hit handler) - from the same fou
 times. A modern engine decides the contact once, with the collider actually struck (the shield's own
 collider, not a ragdoll part number found by search), and hands the result to both the effect and the
 damage.
+
+## The wear after a blow, and its Block check (read 2026-11-27, dumpbin 0x005FFB9D..0x005FFC6D)
+
+- The damage left after a block: 0x005FFBA1..0x005FFBDB take the blow's damage less the blocked share
+  ([esp+30h] the share; [esp+34h] the damage that lands, clamped at 0) (read).
+- No wear on a creature: 0x005FFBEF `cmp byte [base+4], 24h` (the target's base form type) skips it (read;
+  0x24 being the creature type is unverified).
+- No wear when nothing lands: 0x005FFBF9..0x005FFC13 (read).
+- The item: 0x005E5A00 (ecx = esi, the target) picks one of the target's equipped armour pieces at random -
+  `rand % 100` against running sums of game settings (DAT_00B36EC8, DAT_00B36EB8, DAT_00B36EC0, DAT_00B36ED0,
+  ... - the slots' chances), each slot's item through 0x00486790(slot, 1) (read; which setting is which slot
+  unverified).
+- The gate: `[item+8]+0x64` (the form's biped model, its slot mask at +0x68) tested for bit 13 by 0x00468FF0
+  (read); bit 13 is the shield slot in xOBSE's biped slot list (from memory, not re-read). Not the shield:
+  the piece is worn by the damage that landed (target vtable +0x2C4(item, damage, 0)). The shield: worn only
+  when `call 005E5670` at 0x005FFC3F with ecx = EDI says blocking AND 0x005F23B0(0x0F) on EDI (the Block
+  skill's mastery) is under 2 (read).
+- EDI is the handler's `this`, the ATTACKER (OBVR's reading: the cone at 0x005FF83E gets [esp+20h] = the
+  arrow if any else EDI as its attacker; ESI is the target, the first block check's ecx) (read). So the
+  target's shield is worn only when the attacker is blocking below Journeyman Block - the attacker's state
+  decides the defender's shield wear (derived; looks like a vanilla slip of register, not confirmed).
+- For OBVR: a block forced at 0x005FF7DF changes nothing here - the second check never asks the player as
+  the target, and the wear's amount is the damage after the block's share, which the forced block applies
+  as a held one does (derived).
+
+For OBNG (derived): wear should follow the contact - the item that took the blow (the shield or the blade
+that stopped it, or the armour piece where it landed) loses condition by what it absorbed, by the
+defender's skill; not a random slot and never the attacker's block state.
