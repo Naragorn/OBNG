@@ -162,3 +162,30 @@ For a rebuild: "out" and "on the hand" are two flags the anim update reads
 every frame; a sheathe that clears one without the action that explains it
 is read as a request to draw. A modern engine keeps one state (sheathed /
 drawing / drawn / sheathing) so no frame can sit between.
+
+## The draw's and the sheathe's sound (read 2026-11-28, OBVR)
+
+[R, Oblivion.exe 1.2.416] The weapon's WPN<type>Equip / Unequip is played
+only from the draw's and the sheathe's animation: the key handler
+0x0051AF70 (TESAnimGroup, keys over (from, to]) calls 0x006B07F0(actor, 9)
+for an "Enum: Equip" key at 0x0051B390 and (actor, 10) for "Enum: Unequip"
+at 0x0051B39D - `push 9 / push edi / call 0x006B07F0 / add esp,8`;
+0x006B07F0 is cdecl (ends in a plain `ret`). It builds the name from the
+equipped weapon's type (TESObjectWEAP +0x90: WPNBlade1Hand, WPNBlade2Hand,
+WPNBlunt1Hand, WPNBlunt2Hand, WPNStaff, WPNBow) plus "Equip"/"Unequip", looks
+the sound up (0x006ADE50, flags 0x4102) and plays it at the actor. It returns
+quietly when a count of such live sounds (DAT_00B3C20C) has reached a cap
+(DAT_00B16304; which setting is not read), when the actor is farther from the
+listener than a range, when the process has no weapon equipped, and for a type
+past 5.
+[D] So every way a weapon reaches the hand without its Equip group is silent:
+an equip with the weapon out (above: "no Equip group plays"), and the hang
+straight onto the hand (0x00656270). [M, OBVR.log 2026-11-28 13:55, Nadi's
+headset] two holster draws with the fists up (lines 24275, 28480) and four
+grabs straight into the hand came with no Equip group - the run's "manchmal
+keine equip sounds". OBVR now calls 0x006B07F0(player, 9) itself for those,
+and reroutes the two calls to count them and keep a second one of the same
+draw quiet (OBVR game/DrawSound.cpp) [built, not yet run in the game].
+For a rebuild: the sound belongs to the state change (sheathed to drawn),
+not to the animation that usually carries it; any way to the hand plays it
+once.
