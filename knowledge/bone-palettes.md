@@ -138,6 +138,35 @@ rows with the first render's), 2.2 to 3.8 samples a frame with eighteen bodies u
 when its log was sized for crowds and indexed; it is OBVR's, not the engine's (performance-spec
 section 7).
 
+## The palette's origin, and a skin built again inside a later render (read and measured 2026-11-28, OBVR's mirror)
+
+Source: OBVR's mirror pass (`../OBVR` branch mirror-3-1128, `docs/mirror-spec.md` 12.9 and 13.1), a
+third world render a frame from a camera behind a hand mirror, after both eyes' renders.
+
+- **The origin 0x00B3F92C/30/34 is the render's camera position (read).** Its writer is 0x00762640,
+  the renderer's camera setter (vtable +0x140, slot 80): `DAT_00B3F92C = *param_1` and the next two,
+  when `[this+0x6F0]` is 0 (`0x762640.c` lines 36-38). Its caller SetCameraData 0x00701970 passes
+  `camera + 0x88` as `param_1` - the NiCamera's world translation (world transform at +0x64, its
+  translation at +0x88) - with the camera's world axes, the frustum (+0xEC) and the port (+0x110),
+  when the renderer has a frame open (`[this+0x200]` or `[this+0x204]` is 1) and the byte +0x20C is 1
+  (`0x701970.c`). So every palette row built in a render is relative to that render's camera; this
+  closes the "runtime writer unverified" of the table above.
+- **Measured:** in the owner's run (OBVR.log 2026-11-28 12:28, log lines 9634, 9641, 9648) a
+  hair-class row (c31) built inside the mirror's render sat exactly the camera's move from its row in
+  the eye render (delta -34.2 -58.7 47.7 against a camera move of 34.2 58.7 -47.7): the builder ran
+  again for that skin inside the third render of the frame, so the stamp at skin +0x18 did not hold
+  it to one build a frame for every skin. What the stamp source `[renderer+0x8B0]+0x3C` counts stays
+  **unverified**.
+- **Derived, used by OBVR:** a pass that wants a skin's rows from transforms changed after the
+  frame's first build turns the skin's stamp (any value but the renderer's; OBVR flips the top bit)
+  before the render and again after it, so the builder makes the rows from the changed transforms in
+  that render and from the original ones at the next draw. OBVR shows the player's collapsed head
+  this way for its mirror only (`src/game/MirrorHead.cpp`). Not yet seen working in the game.
+- **For a modern engine:** a palette is a function of the pose and the camera; store poses once a
+  frame and build camera-relative palettes per view (or upload world-space palettes and subtract the
+  origin in the shader), with per-view visibility masks for parts like a first-person head, instead
+  of per-object stamps and hidden bits flipped between renders.
+
 ## Unverified
 
 - 0x00802AE0: a bound over a vertex array (16-byte vertices, a count at +0xe, min/max then centre
