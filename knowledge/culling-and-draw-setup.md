@@ -120,6 +120,31 @@ already gated by its own stamp. The lever this leaves: the call count of
 slot 13 per frame (who calls it per geometry is not in the export) and the
 cost split inside 0x007C9140 (three D3DX transforms) - neither measured.
 
+## The world into a texture: RenderScene's argument (read 2026-11-28, OBVR docs/mirror-spec.md)
+
+Read in the rea-all pseudocode (`0x40c830.c`, `0x40d160.c`, `0x411b70.c`); the instructions not
+checked. For OBVR's mirror study (a second world render from another camera into a texture).
+
+- **Read:** RenderScene 0x0040C830 has three callers: 0x0040D4D0 (the frame, argument 0),
+  0x0040D160 (argument `DAT_00B333E8`, a texture of kind 5 made by 0x007C23C0(renderer, 5)) and
+  0x00411B70 (the save game's screenshot; the argument is lost in the decompile).
+- **Read:** 0x0040D160 sets the main camera's port ([0x00B333CC]+0xDC, +0x110..+0x11C) to
+  0, w-ratio, h-ratio, 0 when the texture is smaller than the current target (its width and height
+  through vtable +0x4C/+0x50 against the target's), calls RenderScene(texture), and puts the port
+  back to 0, 1, 1, 0. That is the engine's own recipe for the world in a smaller texture.
+- **Read:** inside RenderScene the argument changes only the target and the end: with image space
+  (byte 0x00B42F3E) the world goes into a frame-sized texture of kind 4 and 0x007B48E0(renderer,
+  frameTexture, argument) writes the argument; without it and with `1 < DAT_00B34FC0`, the world is
+  drawn into the current target and copied into the argument's surface through device vtable +0x88
+  (IDirect3DDevice9::StretchRect, slot 34 - derived from the interface's order); without it and one
+  sample, 0x007D7280(7, ...) sets a target (not read further).
+- **Derived:** on the multisampled route without image space a texture render overwrites the back
+  buffer first. Everything else in the pass runs as for the frame: the water pre-pass 0x0049E880,
+  the actor shadow maps 0x004073D0, the first-person pass. A second camera's render costs a whole
+  world pass unless those are shared.
+- **Modern engine:** a render graph with a view per camera (eyes, mirrors, portals), shadow maps and
+  culling shared or done per view by choice, and the target a parameter of the view.
+
 ## The scene pass as a boundary (read 2026-10-30, scene-pass slice, six mappings held)
 
 From the world render down to the draw, the chain is (every hop read at
