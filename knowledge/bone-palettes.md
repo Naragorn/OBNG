@@ -199,6 +199,18 @@ Source: Oblivion.exe 1.2.0.416 bytes (Steam copy), decoded by hand; the decompil
 - **For a modern engine:** a per-view build counter tied to the graphics API's scene brackets is a
   hidden coupling (every extra EndScene rebuilds every skin); a frame-graph would key palette builds
   on (pose version, view) explicitly.
+- **Measured (OBVR.log 2026-11-28 14:56, two mirror renders a frame after the eyes'):** the stamp
+  stands still across a world render made inside the frame: "skin stamp 79675, renderer frames open
+  1 0" before both renders of scene call 3017, 79704 before both of 3018, 79733 of 3019 (about 29
+  scene-frame ends a game frame, none between the two), and 0 of 4776 frames with a change between
+  them. With the default group's flag +0x200 at 1 RenderScene neither begins (0x007D7280) nor ends
+  (0x007D72D0) a frame [R], so the second of two back-to-back renders draws every skin the first
+  built with the first's camera-relative rows. OBVR counts the word up once before its second mirror
+  render (`src/game/MirrorStampLogic.h`, docs/mirror-spec.md 15) - the engine's own add.
+- **Read:** a second reader of the same stamp, 0x00767B40 (a skin's geometry pack, called from
+  0x00769030): it compares the skin's +0x18 with 0x00422DE0's word, and on a difference marks the
+  pack dirty (`|= 3`) and writes the word into +0x18 (`0x767b40.c` lines 77-81). So the skin's +0x18
+  gates both the palette and this pack; which of the two runs first in a draw is not read.
 
 ## Unverified
 

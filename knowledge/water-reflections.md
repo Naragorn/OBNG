@@ -213,3 +213,23 @@ not). Runs 20261106-093958, -094257, -094548.
     WATER000, 001, 007 and 015.pso define the pair 0.0002 and 2496.0.
 - **Withdrawn:** the guess above this section's first version made - that
   missing mip levels of the wave texture are the cause - is measured false.
+
+## The reflection under a camera that is not the player's (read 2026-11-28, OBVR's mirror)
+
+Source: the decompile `0x49bef0.c`, OBVR `src/render/WaterReflectionHook.cpp` and
+`WaterReprojection.cpp`, OBVR `docs/mirror-spec.md` 15.3.
+
+- **Read:** 0x0049BEF0 takes the passed camera's world rotation (+0x64..+0x84) and position (+0x88..
+  +0x90) and its world scale (+0x94) into the manager's own camera (slot +0x00: rotation +0x30,
+  position +0x54, scale +0x60) mirrored about the water height; no write to the manager camera's
+  frustum (+0xEC..) or port (+0x110..) was found in the function's decompile. Which frustum the map
+  is rendered with is therefore **unverified** (the camera's own from its construction 0x0070D590,
+  or a copy made elsewhere); OBVR logs both frustums inside its mirror render to settle it.
+- **Derived:** the engine's planar reflection is self-consistent for whatever camera is passed - the
+  map from that camera mirrored, the water's lookup through the same mirrored view-projection - but
+  the mirrored camera's up is the remade cross product (its picture flipped vertically, the section
+  above), so a strongly off-axis vertical frustum may need a capture frustum made symmetric over its
+  tangents to be covered.
+- **For a modern engine:** a planar reflection per view, keyed on the view's camera and frustum, not
+  on a global "player camera"; any replacement that rebuilds the reflection from one tracked camera
+  (as OBVR's head-independent capture does for the two eyes) must be bypassed for other views.
