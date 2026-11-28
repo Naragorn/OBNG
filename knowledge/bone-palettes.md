@@ -167,6 +167,39 @@ third world render a frame from a camera behind a hand mirror, after both eyes' 
   origin in the shader), with per-view visibility masks for parts like a first-person head, instead
   of per-object stamps and hidden bits flipped between renders.
 
+## What the skin build stamp counts (read 2026-11-28 in the EXE's bytes, OBVR's mirror stage 4)
+
+Source: Oblivion.exe 1.2.0.416 bytes (Steam copy), decoded by hand; the decompile under
+`re/export/rea-all/functions/`. OBVR `docs/mirror-spec.md` 14.2, branch mirror-4-1128.
+
+- **Read:** 0x00777A40 is `ADD dword [ECX+0x3C],1; RET` (bytes `83 41 3C 01 C3`). Its one call in
+  .text is at 0x0076262B, inside 0x00762600, right after `MOV ECX,[ESI+0x8B0]` (bytes
+  `8B 8E B0 08 00 00`) - so it counts up the buffer manager's word that 0x00422DE0 returns for the
+  palette builder's stamp compare (the stamp source of the table above).
+- **Read:** 0x00762600 is the NiDX9Renderer vtable's slot +0x134 (the vtable at file offset 0x6880A4
+  - +0x140 holds 0x00762640, the camera setter of the section above; +0x134 is the only reference to
+  0x00762600). It does, when `[this+0x6F0]` is 0: device `EndScene` (device vtable +0xA8); on
+  success, the add; returns 1. Slots +0x128 and +0x12C are both 0x0060D0A0 (`RET`), +0x130 is
+  0x0076BE00 (the begin).
+- **Read:** the scene-frame helpers that call +0x130/+0x134: 0x007D71C0 (the default group, sets
+  `[renderer+0x200]`), 0x007D7280 (an offscreen frame, sets `+0x204`) - each begins only when both
+  flags are 0 - and 0x007D72D0, which ends through +0x134 only when `+0x204` is 1 and `+0x200` is 0.
+  RenderScene 0x0040C830 with no texture argument begins with one of the first two
+  (`0x40c830.c` lines 107-120) and, with image space on, calls 0x007D72D0 at its end when either flag
+  is set (lines 324-326).
+- **Derived:** the stamp counts the renderer's ended scene frames, not game frames: a world render
+  that begins and ends its own offscreen frame counts it up once, so a later render in the same
+  game frame builds every skin again. That fits OBVR's measured hair row rebuilt in a third render
+  (the section above) [M]. It would not hold while `+0x200` stays set across renders (no render ends
+  a frame then): unverified on the owner's route; OBVR's mirror logs the stamp before each of its
+  two passes to settle it ("skin stamp moved between the two passes in N of M frames").
+- **Searched, not excluded:** one other increment of a +0x3C word in the decompile, 0x00775FA0 (a
+  4096-slot bit allocator's cursor, its bits at +0x40, called from 0x007763A0), not shown to be the
+  same object; a plain store to the word elsewhere was not searched for.
+- **For a modern engine:** a per-view build counter tied to the graphics API's scene brackets is a
+  hidden coupling (every extra EndScene rebuilds every skin); a frame-graph would key palette builds
+  on (pose version, view) explicitly.
+
 ## Unverified
 
 - 0x00802AE0: a bound over a vertex array (16-byte vertices, a count at +0xe, min/max then centre
