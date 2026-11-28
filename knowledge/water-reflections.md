@@ -221,15 +221,34 @@ Source: the decompile `0x49bef0.c`, OBVR `src/render/WaterReflectionHook.cpp` an
 
 - **Read:** 0x0049BEF0 takes the passed camera's world rotation (+0x64..+0x84) and position (+0x88..
   +0x90) and its world scale (+0x94) into the manager's own camera (slot +0x00: rotation +0x30,
-  position +0x54, scale +0x60) mirrored about the water height; no write to the manager camera's
-  frustum (+0xEC..) or port (+0x110..) was found in the function's decompile. Which frustum the map
-  is rendered with is therefore **unverified** (the camera's own from its construction 0x0070D590,
-  or a copy made elsewhere); OBVR logs both frustums inside its mirror render to settle it.
-- **Derived:** the engine's planar reflection is self-consistent for whatever camera is passed - the
-  map from that camera mirrored, the water's lookup through the same mirrored view-projection - but
-  the mirrored camera's up is the remade cross product (its picture flipped vertically, the section
-  above), so a strongly off-axis vertical frustum may need a capture frustum made symmetric over its
-  tangents to be covered.
+  position +0x54, scale +0x60) mirrored about the water height.
+- **Read (2026-11-28, second look) and measured:** it copies the passed camera's frustum unchanged into
+  its own: `0x0070C190` (a frustum setter: copies l, r, t, b, far and the ortho flag into +0xEC.. and
+  derives the near; the decompile lost its argument) is called at 0x0049C27A with ECX = the manager's
+  camera (`MOV ECX,[ESI]`) and the argument EBX + 0xEC (`ADD EBX,0xEC; PUSH EBX`), EBX = the passed
+  camera ([EBP+8] at 0x0049BF4B). OBVR's log inside its mirror render (2026-11-28 20:17, four lines)
+  shows the manager's camera with exactly the scene camera's off-axis frustum (-0.416 0.102 0.049
+  -0.506). The earlier version of this note ("no frustum write found") was wrong.
+- **Read:** the stock water vertex shader hands the pixel shader the rows of c0-c3 (the scene camera's
+  view-projection) in oT2-oT5 (OBVR WaterReprojection.h, the patterns its stable shader patches): the
+  map is read at the scene camera's own clip coordinates.
+- **Derived:** the reflection camera's up is the remade cross product R(right) x R(view) = -R(up): the
+  true mirror's up turned over, the map the true reflection upside down. A water point at the scene
+  camera's tangents (X, Y) stands in it at (X, -Y). The lookup (u, v) = (0.5 + 0.5 x, 0.5 + 0.5 y) of
+  the scene's clip coordinates - v read upward, which undoes the flip - meets the map exactly when the
+  frustum is symmetric top to bottom (t = -b), which the flat game's always is (and OBVR's eyes', -1.402
+  1.402 1.091 -1.091 measured). For an off-axis frustum it misses by -(t + b) / (t - b) of the map's
+  height (0.82 for OBVR's hand mirror), and the map covers the tangents [-t, -b] of the true reflection
+  instead of [b, t]: most of the water seen is not in it. Handing the engine the frustum with top and
+  bottom mirrored (t' = -b, b' = -t) makes the map and the lookup agree for any frustum (OBVR
+  `EngineReflectionFrustumFor`, mirror_water_test, docs/mirror-spec.md 16). The pixel shader's own
+  bytecode is not read; the lookup's form is derived from the vertex shader and from the flat game
+  being right. Unverified: that the scene camera's projection ignores its port (OBVR's mirror renders
+  into a corner) as the water camera's full-target one does.
 - **For a modern engine:** a planar reflection per view, keyed on the view's camera and frustum, not
   on a global "player camera"; any replacement that rebuilds the reflection from one tracked camera
-  (as OBVR's head-independent capture does for the two eyes) must be bypassed for other views.
+  (as OBVR's head-independent capture does for the two eyes) must be bypassed for other views. A
+  planar reflection's camera is best the true mirror image (determinant -1, the cull mode flipped for
+  the pass) with the lookup through its own view-projection: then no symmetry of the frustum is
+  assumed. Oblivion's proper-rotation trick with a screen-space lookup is only right for frustums
+  symmetric top to bottom - stereo eyes with off-axis frustums, or any off-axis view, break it.
