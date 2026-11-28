@@ -145,6 +145,45 @@ checked. For OBVR's mirror study (a second world render from another camera into
 - **Modern engine:** a render graph with a view per camera (eyes, mirrors, portals), shadow maps and
   culling shared or done per view by choice, and the target a parameter of the view.
 
+### The routes read further (2026-11-28, OBVR's mirror stage 2, docs/mirror-spec.md 12.2)
+
+Read in the rea-all pseudocode of the callees and in `re/functions/0x0040C830.md` (B8, B9, B17,
+B18, B43-B48); the callees' instructions not checked.
+
+- **Read:** `0x007D7280(flags, group)` begins an offscreen frame when none is open (renderer
+  +0x200 and +0x204 both 0: vtable +0x130, then +0x204 := 1) and sets the group through
+  `0x007D70A0` -> `0x007D6A80(group, flags)` (a null group is the renderer's default, vtable +0x7C);
+  `0x007D71C0(flags, 0)` is the same for the default group and the onscreen frame (+0x200 := 1).
+  `0x007D72D0` pops the group stack (`0x007D7150`) and ends an offscreen frame (+0x204 == 1 and
+  +0x200 == 0: vtable +0x134, then +0x204 := 0). `0x007D6FE0` (thiscall on a rendered texture)
+  returns its group, `[this+8]`, or one indexed through its +0x20 object when that carries the RTTI
+  at 0x00BAA880.
+- **Read:** RenderScene calls them with flags 7 for the main scene and 0 for the first-person pass
+  (no clear), and the first-person pass clears through renderer vtable +0x13C(0, 4) at 0x0040CE14
+  when +0x200 or +0x204 is 1 and the byte +0x20C is 1. That 7 is colour, depth and stencil and 4
+  the depth is Gamebryo's ClearFlags as recalled (**unverified** against a header).
+- **Read:** the image-space plain copy `0x00803E40` begins its output group (`0x007D71C0(1, 0)` for
+  a null target, else `0x007D7280(1, target)`) only while +0x200 and +0x204 are both 0; otherwise it
+  draws into whatever is bound. OBVR's game/SceneFrame.h read the same gate at 0x008040AA.
+- **The four routes of a texture argument (read):** image space on with 2 or more samples - the
+  world into the back buffer (the multisampled branch 0x0040CA36), the whole back buffer copied
+  into a frame-sized kind-4 texture (0x0040CF5D), image space from it into the argument; image
+  space on with one sample - the world into the kind-4 texture, image space into the argument;
+  off with 2 or more - the back buffer, then StretchRect into the argument (0x0040D043); off with
+  one - the argument's own group, nothing after. **Correction** to the derived line above: the
+  image-space route also overwrites the back buffer when antialiasing is on, and image space maps
+  the whole frame into the argument, so a texture smaller than the frame needs the world drawn over
+  the whole frame (or a port cut and a crop, which this route does not do).
+- **Measured (OBVR.log, Nadi's Windows session 2026-11-28 08:27):** that machine runs the first
+  route (back buffer 8072x3376, 2 samples; the scene's target set from 0x0040CA48, image space from
+  0x0040CF73).
+- **What OBVR built from it (derived):** a second world render from another camera on the frame's
+  own route (argument 0) with the main camera's port cut to a corner, copied out with StretchRect
+  after the eyes' pictures were taken - the back buffer is drawn over on every route with
+  antialiasing, so the extra render waits for the eye copies. Not run yet.
+- **Modern engine:** the view's target and its size are the view's own; nothing renders into the
+  swap chain's image but the final composite.
+
 ## The scene pass as a boundary (read 2026-10-30, scene-pass slice, six mappings held)
 
 From the world render down to the draw, the chain is (every hop read at

@@ -84,6 +84,21 @@ In order, 0x0049BEF0:
 - At the end the map is handed to the water shader singleton 0x00B45DCC at
   +0x108 (an NiPointer assign).
 
+How the mirrored camera keeps its triangles' winding (read 2026-11-28 in the
+pseudocode, for OBVR's mirror, docs/mirror-spec.md 12.2): `0x0070FCC0` builds
+the matrix with the columns (1,0,0), (0,1,0), (0,0,-1) - the reflection about
+z - and `0x00710250` applies it to the camera's column 0 (+0x64, +0x70, +0x7C,
+the view direction) and to its column 2 with z negated (+0x6C, +0x78, -+0x84);
+column 1 is not reflected but made again as the cross product of the two
+reflected columns, and `0x0070FCC0` assembles the three. So the camera stays a
+proper rotation (determinant +1) and its picture comes out flipped left to
+right, which the water's projective lookup absorbs. The function sets no cull
+mode: its only render state is 0x98, the clip plane (the pseudocode searched;
+the instructions not checked). Derived: a mirror built this way needs no
+change of D3DRS_CULLMODE, and the flip goes where the picture is shown.
+**Modern engine:** the same for planar reflections, or a reflected view with
+the cull mode flipped for the pass (a determinant -1 view matrix).
+
 What the pass leaves out, per form type, is `TESWaterCullingProcess`
 0x0049CBF0 (`__thiscall(process, NiAVObject*)`): for an object whose
 extra-data list carries the marker 0x00B35ACC, the referenced form's type
