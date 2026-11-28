@@ -46,6 +46,23 @@ the inventory opens" (OBVR docs/inventory-tablet-spec.md, section 28,
   opens and closes. **Not measured** - OBVR's log line "Camera: under a menu
   with the world running ..." (2026-11-28) takes the measurement.
 
+## Measured in the game (OBVR log, Windows headset run 2026-11-28 ~21:30)
+
+- After a knockdown that began in first person (the engine to third person,
+  up again and put back into first person by OBVR), the scene camera node on
+  frames where OBVR's camera hook did not run stood **9.2 units above the
+  third-person skeleton's root** (Bip01 at the feet), the head bone 109 above
+  it - the eye height of a body lying down. On every OBVR-posed frame between
+  them it stood 112-113 above, the standing eye. Seen on the first frames back
+  and on the first frame of each container opened afterwards (OBVR log lines
+  16319, 16423, 16514, 16605, 16696, 16788: "the camera 9.2 units above the
+  body's root as the engine has it", each on a frame the menu trace reads
+  "camera pass=0"). [Measured; one session, one knockdown.]
+- Fits "What follows" above if such a frame reads `Camera01` where the
+  first-person skeleton was last left: that the knockdown left that skeleton
+  in a lying pose is **guessed** - its pose, and whether the camera update ran
+  on those frames at all, were not read.
+
 ## Not verified
 
 - That `0x00603CA0` is skipped for the player in menu mode when only the
