@@ -37,6 +37,18 @@ measured in the running game yet.
 is set each frame and cleared when the body is no longer shown. **Unverified in the game** as of
 2026-10-29 (no run yet).
 
+## The player's head with the tracking stopped (2026-11-28, OBVR's mirror)
+
+- **Derived** (OBVR code, not the EXE): with +0x1DA set the head-tracking matrix is the identity,
+  so nothing of the engine turns the player's `Bip01 Head` beyond the animation; OBVR's body IK
+  additionally holds the trunk (NonAccum up to the head) at the standing idle's locals every frame.
+  A VR body whose head is seen (OBVR's tablet mirror, docs/mirror-spec.md 17 in OBVR) therefore has
+  to turn the head bone itself: OBVR lays the headset's turn away from the body's level facing (the
+  root's heading) on the held head, about the head bone's own place, for the mirror's renders only.
+- The face animation stays frozen with +0x1DA (above): no blinks or expressions in the mirror.
+  **Unverified** in the game whether that reads as dead; the head-tracking object would have to be
+  split (look-at off, face on) to change it, which the byte does not allow.
+
 ## How a modern engine does it (unverified - from general knowledge, not looked up)
 
 A look-at IK layer on the animation graph (Unreal's Look At / Control Rig, Unity's Animation
