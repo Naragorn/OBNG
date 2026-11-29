@@ -55,3 +55,42 @@ A look-at IK layer on the animation graph (Unreal's Look At / Control Rig, Unity
 Rigging Multi-Aim): per-character, weighted, with a blend weight that a gameplay system - here the
 VR body - can set to 0 without touching facial animation. Oblivion ties the look-at and the face
 to one object and one byte, so stopping the look stops the face.
+
+## The engine's head frame for the look-at, and the face's own frame (2026-11-29, OBVR mirror)
+
+Read for OBVR's tablet mirror (docs/mirror-spec.md 18 in OBVR), Oblivion.exe 1.2.0.416 disassembled
+with `dumpbin /DISASM` (the decompiles lose ECX on these thiscalls).
+
+- **Read**: `0x00711580(x, y, z)` builds `X(x) * (Y(y) * Z(z))` (Gamebryo's FromEulerAnglesXYZ) with
+  `X(a) = [1 0 0; 0 c s; 0 -s c]`, `Y(a) = [c 0 -s; 0 1 0; s 0 c]`, `Z(a) = [c s 0; -s c 0; 0 0 1]`
+  (row-major, as NiMatrix3 keeps them); `0x007100A0` is `this * rhs` into the first stack argument.
+- **Read**: `0x0054B5A0(out, dt, node)` (the look-at's matrix): `A = 0x00711580(1.55246, 0.13530,
+  1.56943)` (floats 0x3FC6B721, 0x3E0A86C3, 0x3FC8E2CC; 88.95, 7.75, 89.92 degrees), `B =
+  0x007117C0(yaw +0x184, 0, pitch +0x188)`, NonAccum found from `node` by name (`0x0054B560`), and
+  `out = node.world^-1 * NonAccum.world * (B * A)`. Its only call is at `0x0055D71D`; there the
+  caller writes `node.world * out * M` into the world rotation of `node` (`node` = the caller's +0x1C,
+  its parent; M from the animation object's vfunc +0x60) and propagates it (`0x0047CA90`). **Derived**:
+  the caller is a BSFaceGenNiNode's update (its +0x106/+0x108 flags, the animation object from vfunc
+  +0x9C), so the look-at sets Bip01 Head's world turn to `NonAccum * B(yaw, pitch) * A * M`: A is the
+  engine's "head looking straight ahead" in NonAccum's frame, yaw about NonAccum's z, pitch about its y.
+- **Read** (files): skeleton.nif's bind Bip01 Head in Bip01 NonAccum's frame (NonAccum's local the
+  identity) has columns x (0 0 1), y (1 0 0), z (0 1 0); A has x (0.0014 -0.0181 0.9998), y (0.9909
+  0.1349 0.0011), z (-0.1349 0.9907 0.0182): 7.78 degrees apart, about the bone's x. Not explained
+  here; the bind's Bip01 itself is turned (its x along the model's +y), and the idle moves it
+  (OBVR's log: the head bone 108.7 above Bip01 in the idle against 45.0 in the bind).
+- **Read** (files): the FaceGen face's frame. HeadHuman.nif (imperial, 20.0.0.4): the face skin's
+  root-parent-to-skin turn is the identity, its translation (0, 1.187, -112.441) - skin space is the
+  model's axes (x right, y forward, z up) on the head bone's bind place; Bip01 Head's skin to bone
+  rows (0 0.0028 1), (0 1 -0.0028), (-1 0 0): the face's forward is the bone's +y, its up the bone's +x.
+  EyeLeft/RightHuman.nif: 186 vertices each, centroids (-+2.052, 8.138, 6.022), each cap facing +y.
+  The rigid face parts (eyes, ears, mouth, hair) hang under "BSFaceGenNiNodeBiped" under the head bone;
+  the face itself is skinned under "BSFaceGenNiNodeSkinned" (OBVR's HeadCull log).
+- **Derived**: a body that turns the head bone itself (a VR body with the look-at stopped) should lay
+  the turn on the face's frame - the drawn face's `headWorld * skinToBone` - not on the animated
+  head: the idle's head looks wherever the idle has it.
+- **Unverified in the game**: that the game's FaceGenFace carries the vanilla skin to bone (OBVR logs it
+  once a session since 2026-11-29); whether the frozen look modifiers leave the eyes exactly at rest.
+
+How a modern engine does it (general knowledge, not looked up): a look-at or aim constraint names the
+aim axis of the head joint explicitly in the rig (Unreal's Look At node "Look at Axis", Unity's
+Multi-Aim "Aim Axis"), so no engine constant and no animated pose stands in for "straight ahead".
