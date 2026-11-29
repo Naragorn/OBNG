@@ -77,3 +77,25 @@ the inventory opens" (OBVR docs/inventory-tablet-spec.md, section 28,
   A late-latched head pose is added to it at submit time.
 - First-person arms are a child of the view, never the view a child of the
   arms: nothing that moves the arms can move the eye.
+
+## A conversation gives back the view it began in (2026-11-29)
+
+Read in the decompiled functions while tracing "the view stays in third person after a
+knockdown" for OBVR (docs/controls-spec.md, 2026-11-29; OBVR commit d0adfc3).
+
+- [R] The Dialog menu's creation `0x0059ED30` copies the player's +0x588 (third person) into
+  the menu's +0x7C, then calls SetDialogCamera `0x0066C6F0`, which calls ToggleCamera
+  `0x0066C580` with 1 (first person).
+- [R] The menu's destructor `0x0059E580` calls ToggleCamera with (+0x7C == 0): the view the
+  conversation began in comes back as it closes.
+- [R] The POV key's handler at `0x00671620` flips +0x588 directly; the mouse wheel's zoom
+  goes through ToggleCamera.
+- [M, OBVR log of 2026-11-28 23:07] A conversation begun while the player gets up from a
+  knockdown (the view still third person) restored third person at its close, 730 to 1214
+  frames after the get-up, with nothing of the engine holding it (sit/mount bytes 0, sit/sleep
+  state 0, knock state 0). Three episodes.
+- Not established: which of the two restores (the menu's own, OBVR's dialogue shim) ran first.
+
+A modern engine keeps the view mode as one owned state with a stack of requests (a
+conversation pushes "first person" and pops it), so a request that began in a transient
+state cannot restore that state after it has ended.
