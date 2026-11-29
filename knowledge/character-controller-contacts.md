@@ -56,3 +56,20 @@ pairs whose answer is not known from an earlier pass over the same bytes (a memo
 byte before it is trusted; why that is the same is written at the header's top). 2 = the check: the original on the
 game's array, the rebuild on a copy, compared bit for bit. The geometry's own cost stays, and an actor stuck in a mesh
 stays a defect of the mod's data.
+
+## The controller's state in a jump, and feet planted by IK (OBVR, 2026-11-29)
+
+- Read (OBVR `src/game/Shove.cpp` `PlayerCharacterState`, after xOBSE's NiHavokCharacters.h/HavokCharacters.h): the
+  player's controller from the proxy getter 0x0065A2C0 (OBVR `game/PlayerStagger.h` kCharacterProxyOf), its context at +0x1E0, the state
+  (hkCharacterStateType) at +0x0C: 0 on the ground, 1 jumping, 2 in the air, 5 swimming. The engine's own reader is
+  xOBSE's IsJumping/IsInAir (Commands_AI.cpp), not an address of the EXE read here [unverified in the EXE itself].
+- Measured (OBVR's Windows log of 2026-11-28 late, a jump on the spot six times): the state went 2 then 0 at each
+  jump ("Kick: the player's character controller's state 2 ... 0"); the movement flags carry none of the four step
+  bits (0x1-0x8) for a jump on the spot, so a body that plants its feet "while no step is asked" keeps planting
+  through a jump [derived from OBVR's FeetStand and the run's legs].
+- What it cost OBVR: feet planted in the world while the player node rose with the jump were put down again in the
+  air each time the animation's foot had risen 10 units past the plant - a 10-unit jump of the feet every few frames
+  (body_step_test, a made-up 300 units a second take-off: 9.75 units past the body's own move in one frame).
+  The fix carries the planted feet with the body's root while the state is 1 or 2, and on the landing frame.
+- A rebuilt engine: foot planting (IK) gated by the controller's grounded state, the plant carried with the body
+  in the air and set down on the landing [derived; how a given modern engine does it was not looked up].
