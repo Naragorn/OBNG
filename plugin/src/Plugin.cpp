@@ -65,6 +65,7 @@
 #include "DrawSize.h"
 #include "WanderGiveUp.h"
 #include "WanderNearDelay.h"
+#include "DrawKindCensus.h"
 #include "WanderSearch.h"
 #include "SoundCommit.h"
 #include "TimedCalls.h"
@@ -426,6 +427,7 @@ uint32_t InstallProbesSideEffect(const obng::plugin::ShadowSettings& settings) {
 		obng::plugin::InstallSkinnedCensus(path, &Log);
 		obng::plugin::InstallSoundCommit(path, &Log);  // two call sites inside the sound update, no entry
 		obng::plugin::InstallDeferredSleep(path, &Log);  // the update step's sleep for the path builder's thread
+		obng::plugin::InstallDrawKindCensus(path, &Log);  // the eye pass's draws by kind, a measurement
 		obng::plugin::InstallDrawSize(path, &Log);  // the eye pass's draws by size on screen; [Route] OcclusionCullSmall
 		obng::plugin::InstallWanderSearch(path, &Log);  // the wander's furniture search, once a frame
 		obng::plugin::InstallWanderNearDelay(path, &Log);  // the wander: an actor on its own wander point waits the normal delay

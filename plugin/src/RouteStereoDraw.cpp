@@ -22,6 +22,8 @@
 
 #include "RouteStereoDraw.h"
 
+#include "DrawKindCensus.h"
+
 #include "OcclusionCull.h"
 
 #include <windows.h>
@@ -701,9 +703,8 @@ UInt32 __fastcall RouteDrawPrimitive(void* self, void* /*edx*/, UInt32 geometry,
 	bool outside = false;
 	eye::Viewport seen;
 	const eye::EyeData* eyes = EyesForDraw(eyePort, &outside, &seen);
-	if (g_grassProbeOn) {
-		GrassProbeNoteDraw(geometry, eyes != nullptr || !g_eyesSet);
-	}
+	if (g_grassProbeOn) { GrassProbeNoteDraw(geometry, eyes != nullptr || !g_eyesSet); }
+	if (eyes != nullptr) { DrawKindCensusNote(geometry, data, world, false); }
 	EngineEyeSwitch eyeSwitch{&eyePort, &counters, eyes, eyes != nullptr ? 0.0f : g_settings.stereoTestEyeShift};
 	eyeSwitch.viewportOnly = g_settings.stereoFollowers && (eyes != nullptr || (!outside && TestMode())) && FollowsCamera(geometry);
 	NoteFollower(eyeSwitch.viewportOnly, geometry);
@@ -750,9 +751,8 @@ UInt32 __fastcall RouteDrawSkinned(void* self, void* /*edx*/, UInt32 geometry, U
 	bool outside = false;
 	eye::Viewport seen;
 	const eye::EyeData* eyes = EyesForDraw(eyePort, &outside, &seen);
-	if (g_grassProbeOn) {
-		GrassProbeNoteDraw(geometry, eyes != nullptr || !g_eyesSet);
-	}
+	if (g_grassProbeOn) { GrassProbeNoteDraw(geometry, eyes != nullptr || !g_eyesSet); }
+	if (eyes != nullptr) { DrawKindCensusNote(geometry, data, world, true); }
 	EngineEyeSwitch eyeSwitch{&eyePort, &counters, eyes, eyes != nullptr ? 0.0f : g_settings.stereoTestEyeShift};
 	eyeSwitch.viewportOnly = g_settings.stereoFollowers && (eyes != nullptr || (!outside && TestMode())) && FollowsCamera(geometry);
 	NoteFollower(eyeSwitch.viewportOnly, geometry);

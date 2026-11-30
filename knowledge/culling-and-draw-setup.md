@@ -1197,3 +1197,29 @@ Nadi asked what is most worth modernising now that the whole EXE is readable (re
 - **The cheapest next step** before choosing: a census of an eye pass's draws by kind of object (static, actor,
   clutter, tree, land, water) and, for the statics, how many share mesh, textures and shader within a cell - it says
   whether precombining could reach the draws, and how much of the draw time the own loop would have to carry.
+
+### The census: what an eye pass draws (measured 2026-11-30 19:46 - 19:52, `[Probe] DrawKindCensus`)
+
+OBNG.dll 411ad938 (`plugin/src/DrawKindCensus*`), as played, one census frame in 30, Linux, 90 Hz. Runs
+obng-profile-anvil-harbour/20261130-194613 (Nadi's harbour save, steady windows) and obng-profile-market/20261130-194927.
+"Still": unskinned, moved less than half a unit since the census frame before (a third of a second).
+
+| a frame | Anvil's harbour | Market District |
+|---|---:|---:|
+| eye draws | 1 620 - 1 654 | 697 - 799 |
+| skinned (actors, creatures, worn parts) | 56 - 71 | 52 - 69 |
+| moved | 34 - 53 | 2 - 32 |
+| still | 1 524 - 1 541 (93 %) | 618 - 704 (88 %) |
+| distinct meshes among the still | 826 - 834 | 313 - 323 |
+| by shader class | Lighting30Shader 1 350, ShadowLightShader 100, ParallaxShader 79, SkinShader 25, DistantLODShader 23, WaterShader 13, 0x00A8F654 10 | Lighting30Shader 520 - 600, ShadowLightShader 55, SkinShader 38, DistantLODShader 11, 0x00A8F654 8 |
+
+- **Nine draws in ten are still geometry** in both places: what a precombine or an own draw loop would carry; the
+  actors are 4 - 9 %.
+- **The still draws use a mesh about twice each** (harbour 1 530 draws of 830 meshes, market 650 of 320): drawing each
+  mesh's copies in one draw would leave 46 - 51 % fewer still draws - the instancing ceiling for statics, about
+  1.8 ms in the harbour at 2.6 us a draw (derived), if the instanced draw had its own programs (V1).
+- **The "shader-texture pairs" (25 - 35 harbour, 81 market) are not trusted**: the key reads the property state's slot 6
+  as the texturing property (xOBSE's order; the geometry's offsets +0xAC / +0xB4 / +0xBC agree with tes4decomp's
+  NiGeometry), and 35 pointers for 830 meshes is not believable - the slot or the sharing of texturing properties
+  between clones is unverified. Next: key by the texture the device holds at stage 0 at the draw (as
+  DrawInstancingDevice.cpp reads it). Until then precombining's floor is unknown.

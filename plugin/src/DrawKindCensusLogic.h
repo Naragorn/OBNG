@@ -1,0 +1,215 @@
+#pragma once
+// [Probe] DrawKindCensus=1: what an eye pass draws, by kind - for choosing between precombined statics and an own
+// draw loop (knowledge/culling-and-draw-setup.md, "What is left on the draw side", 2026-11-30).
+//
+// One frame in kEvery, every eye draw of OBNG's draw routes (RouteDrawPrimitive and RouteDrawSkinned) is noted with
+// the geometry, its model data, whether it is skinned, its shader's class (the vtable of the shader at NiGeometry
+// +0xBC), its texturing property (property state slot 6) and its world translation. Counted a census frame:
+//   - skinned (actors, creatures, their worn parts), and of the rest those that moved since the last census frame;
+//   - the still, unskinned draws ("statics" here: buildings, clutter at rest, land, trees, water alike), how many
+//     distinct meshes they use and how many distinct (shader class, texturing property) pairs - the second is the
+//     least number of draws precombining could leave if every pair became one draw (the lights left aside);
+//   - the draws by shader class, the eight commonest.
+// Plain values only; 64-bit clean (every handle a std::uint32_t).
+
+#include <cstddef>
+#include <cstdint>
+#include <cstdio>
+
+namespace obng::plugin::draw_kind_census {
+
+constexpr std::uint32_t kEvery = 30;  // census frames: one in 30 (a third of a second at 90 Hz)
+constexpr std::size_t kTable = 8192;  // open addressing, a power of two; more than an eye pass's draws
+constexpr std::size_t kClasses = 32;
+constexpr float kStill = 0.5f;  // units: a translation that moved less since the last census frame is still
+
+struct Draw {
+	std::uint32_t geometry = 0;
+	std::uint32_t data = 0;
+	std::uint32_t shaderClass = 0;
+	std::uint32_t texturing = 0;
+	bool skinned = false;
+	float x = 0.0f, y = 0.0f, z = 0.0f;
+};
+
+struct Frame {
+	std::uint32_t draws = 0, skinned = 0, moved = 0, still = 0, stillMeshes = 0, stillPairs = 0, firstSeen = 0;
+};
+
+struct ClassCount {
+	std::uint32_t vtable = 0, draws = 0;
+};
+
+inline std::uint32_t Mix(std::uint32_t a, std::uint32_t b) {
+	std::uint32_t h = a * 2654435761u ^ (b + 0x9E3779B9u + (a << 6) + (a >> 2));
+	return h ^ (h >> 15);
+}
+
+// A set of 32-bit keys (0 is never a key here: the caller's keys are pointers or mixes of them, offset by one).
+class KeySet {
+public:
+	void Clear() {
+		for (auto& k : keys_) k = 0;
+		size_ = 0;
+	}
+	// True when the key is new.
+	bool Add(std::uint32_t key) {
+		key |= 1u;
+		for (std::size_t i = Mix(key, 0) & (kTable - 1), n = 0; n < kTable; i = (i + 1) & (kTable - 1), ++n) {
+			if (keys_[i] == key) return false;
+			if (keys_[i] == 0) {
+				if (size_ >= kTable / 2) return false;  // full enough: counted as seen
+				keys_[i] = key;
+				++size_;
+				return true;
+			}
+		}
+		return false;
+	}
+	std::size_t Size() const { return size_; }
+
+private:
+	std::uint32_t keys_[kTable] = {};
+	std::size_t size_ = 0;
+};
+
+// The geometries' translations at the last census frame, and this one's.
+class Places {
+public:
+	// The translation the geometry had at the last census frame; false when it was not seen then.
+	bool Before(std::uint32_t geometry, float* x, float* y, float* z) const {
+		const std::size_t i = Find(old_, geometry);
+		if (i == kTable) return false;
+		*x = old_[i].x, *y = old_[i].y, *z = old_[i].z;
+		return true;
+	}
+	void Note(std::uint32_t geometry, float x, float y, float z) {
+		for (std::size_t i = Mix(geometry, 1) & (kTable - 1), n = 0; n < kTable; i = (i + 1) & (kTable - 1), ++n) {
+			if (now_[i].geometry == geometry || now_[i].geometry == 0) {
+				now_[i] = {geometry, x, y, z};
+				return;
+			}
+		}
+	}
+	void Turn() {  // this census frame becomes the last
+		for (std::size_t i = 0; i < kTable; ++i) {
+			old_[i] = now_[i];
+			now_[i] = {};
+		}
+	}
+
+private:
+	struct Entry {
+		std::uint32_t geometry = 0;
+		float x = 0.0f, y = 0.0f, z = 0.0f;
+	};
+	static std::size_t Find(const Entry* table, std::uint32_t geometry) {
+		for (std::size_t i = Mix(geometry, 1) & (kTable - 1), n = 0; n < kTable; i = (i + 1) & (kTable - 1), ++n) {
+			if (table[i].geometry == geometry) return i;
+			if (table[i].geometry == 0) return kTable;
+		}
+		return kTable;
+	}
+	Entry old_[kTable] = {};
+	Entry now_[kTable] = {};
+};
+
+class Census {
+public:
+	bool Due(std::uint32_t frame) const { return frame % kEvery == 0; }
+
+	void Begin() {
+		frame_ = {};
+		meshes_.Clear();
+		pairs_.Clear();
+		for (auto& c : classes_) c = {};
+	}
+
+	void Note(const Draw& d) {
+		++frame_.draws;
+		AddClass(d.shaderClass);
+		float x, y, z;
+		const bool seen = places_.Before(d.geometry, &x, &y, &z);
+		places_.Note(d.geometry, d.x, d.y, d.z);
+		if (d.skinned) {
+			++frame_.skinned;
+			return;
+		}
+		if (!seen) {
+			++frame_.firstSeen;  // not counted as still or moved
+			return;
+		}
+		const float dx = d.x - x, dy = d.y - y, dz = d.z - z;
+		if (dx * dx + dy * dy + dz * dz > kStill * kStill) {
+			++frame_.moved;
+			return;
+		}
+		++frame_.still;
+		frame_.stillMeshes += meshes_.Add(d.data) ? 1u : 0u;
+		frame_.stillPairs += pairs_.Add(Mix(d.shaderClass, d.texturing)) ? 1u : 0u;
+	}
+
+	// The census frame is over: its counts go into the window's sums.
+	void End() {
+		places_.Turn();
+		sum_.draws += frame_.draws, sum_.skinned += frame_.skinned, sum_.moved += frame_.moved, sum_.still += frame_.still;
+		sum_.stillMeshes += frame_.stillMeshes, sum_.stillPairs += frame_.stillPairs, sum_.firstSeen += frame_.firstSeen;
+		++frames_;
+		for (const auto& c : classes_) {
+			if (c.vtable != 0) AddTo(windowClasses_, c.vtable, c.draws);
+		}
+	}
+
+	// The window's line: a census frame's mean.
+	int Format(char* out, std::size_t size) const {
+		const double f = frames_ != 0 ? static_cast<double>(frames_) : 1.0;
+		int at = std::snprintf(out, size,
+		                       "Probe: draw kinds - %u census frames; a frame %.0f eye draws: %.0f skinned, %.0f moved, %.0f still (%.0f "
+		                       "meshes, %.0f shader-texture pairs), %.0f first seen; by shader class:",
+		                       static_cast<unsigned>(frames_), sum_.draws / f, sum_.skinned / f, sum_.moved / f, sum_.still / f, sum_.stillMeshes / f,
+		                       sum_.stillPairs / f, sum_.firstSeen / f);
+		ClassCount top[kClasses];
+		for (std::size_t i = 0; i < kClasses; ++i) top[i] = windowClasses_[i];
+		for (std::size_t n = 0; n < 8 && at > 0 && static_cast<std::size_t>(at) < size; ++n) {
+			std::size_t best = kClasses;
+			for (std::size_t i = 0; i < kClasses; ++i) {
+				if (top[i].vtable != 0 && (best == kClasses || top[i].draws > top[best].draws)) best = i;
+			}
+			if (best == kClasses) break;
+			at += std::snprintf(out + at, size - static_cast<std::size_t>(at), " %08X %.0f;", static_cast<unsigned>(top[best].vtable), top[best].draws / f);
+			top[best] = {};
+		}
+		return at;
+	}
+
+	void NextWindow() {
+		sum_ = {};
+		frames_ = 0;
+		for (auto& c : windowClasses_) c = {};
+	}
+
+	const Frame& LastFrame() const { return frame_; }
+
+private:
+	static void AddTo(ClassCount* table, std::uint32_t vtable, std::uint32_t draws) {
+		for (std::size_t i = 0; i < kClasses; ++i) {
+			if (table[i].vtable == vtable || table[i].vtable == 0) {
+				table[i].vtable = vtable;
+				table[i].draws += draws;
+				return;
+			}
+		}
+	}
+	void AddClass(std::uint32_t vtable) { AddTo(classes_, vtable, 1); }
+
+	Frame frame_;
+	Frame sum_;
+	std::uint32_t frames_ = 0;
+	KeySet meshes_;
+	KeySet pairs_;
+	Places places_;
+	ClassCount classes_[kClasses] = {};
+	ClassCount windowClasses_[kClasses] = {};
+};
+
+}  // namespace obng::plugin::draw_kind_census
