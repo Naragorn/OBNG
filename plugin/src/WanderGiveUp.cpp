@@ -46,6 +46,9 @@ using SetupFn = bool(__fastcall*)(void* process, void* edx, void* actor, float x
 wg::State g_state;
 wg::SiteCounts g_sites;
 wg::SiteCounts g_lastSites;
+wg::PointCounts g_points;
+wg::PointCounts g_lastPoints;
+constexpr UInt32 kRefPosition = 0x2C;  // TESObjectREFR posX/Y/Z: xOBSE GameObjects.h and OBVR GameAddresses.h kReferenceNodeOffset
 wg::Counts g_last;
 LogFn g_log = nullptr;
 bool g_installed = false;
@@ -90,6 +93,12 @@ bool __fastcall Setup(void* process, void* /*edx*/, void* actor, float x, float 
 	if (site < wg::kSiteCount) {
 		++g_sites.calls[site];
 		g_sites.falses[site] += ok ? 0 : 1;
+		if (site == 4 && ok && actor != nullptr) {
+			const auto a = static_cast<UInt32>(reinterpret_cast<std::uintptr_t>(actor));
+			const float* at = reinterpret_cast<const float*>(static_cast<std::uintptr_t>(a + kRefPosition));
+			const UInt32 base = Dword(a + kRefBase);
+			wg::NotePoint(g_points, at[0] - x, at[1] - y, at[2] - z, Dword(a + kFormId), base != 0 ? Dword(base + kFormId) : 0);
+		}
 	}
 	if (!atBranch) {
 		return ok;
@@ -151,11 +160,15 @@ void LogWanderGiveUpSummary() {
 	char sites[400];
 	wg::FormatSites(g_sites, g_lastSites, static_cast<std::uint32_t>(frames - g_lastFrames), sites, sizeof(sites));
 	g_lastSites = g_sites;
+	char points[300];
+	wg::FormatPoint(g_points, g_lastPoints, points, sizeof(points));
+	g_lastPoints = g_points;
 	g_last = now;
 	g_lastFrames = frames;
 	g_state.NextWindow();
 	g_log("%s", line);
 	g_log("%s", sites);
+	g_log("%s", points);
 }
 
 }  // namespace obng::plugin

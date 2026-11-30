@@ -231,6 +231,36 @@ inline int FormatSites(const SiteCounts& now, const SiteCounts& last, std::uint3
 	return at;
 }
 
+// The outdoor random point's setups (the site 0x00639599): after a true one the wander sets its delay to 0 when the
+// actor stands within 50 units of the point (tes4decomp ProcessWander, `GetDistanceFromPoint(pointB) < 50.0`), so the
+// same actor decides again the next frame. Counted by that test, with the last actor and its distance, to see whether
+// that is the actor holding the decision in Anvil's harbour.
+constexpr float kNearPoint = 50.0f;
+
+struct PointCounts {
+	std::uint32_t nearCount = 0;  // the actor within kNearPoint of the point
+	std::uint32_t farCount = 0;
+	std::uint32_t lastActor = 0;  // reference form ids
+	std::uint32_t lastBase = 0;
+	float lastDistance = 0.0f;
+};
+
+inline void NotePoint(PointCounts& c, float dx, float dy, float dz, std::uint32_t actor, std::uint32_t base) {
+	const float d2 = dx * dx + dy * dy + dz * dz;
+	(d2 < kNearPoint * kNearPoint ? c.nearCount : c.farCount) += 1;
+	c.lastActor = actor;
+	c.lastBase = base;
+	c.lastDistance = d2 > 0.0f ? __builtin_sqrtf(d2) : 0.0f;
+}
+
+inline int FormatPoint(const PointCounts& now, const PointCounts& last, char* out, std::size_t size) {
+	return std::snprintf(out, size,
+	                     "Route: wander outdoor point - %u setups with the actor within %.0f units of its point, %u farther; the last: actor "
+	                     "%08X (base %08X) %.1f units from it",
+	                     static_cast<unsigned>(now.nearCount - last.nearCount), static_cast<double>(kNearPoint), static_cast<unsigned>(now.farCount - last.farCount),
+	                     static_cast<unsigned>(now.lastActor), static_cast<unsigned>(now.lastBase), static_cast<double>(now.lastDistance));
+}
+
 inline Counts Window(const Counts& now, const Counts& last) {
 	Counts w;
 	w.calls = now.calls - last.calls;

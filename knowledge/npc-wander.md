@@ -106,3 +106,18 @@ for ever. Not read yet: which actor, and whether its point lands within 50 units
 point is where it stands. Each of those setups is a path request to the PathBuilder thread every frame, which is also
 what makes the process manager ask for its millisecond of sleep every frame (`[Route] DeferredSleep`, backlog).
 WanderGiveUp as built (the furniture branch) does nothing here.
+
+### The holder named, and the fix measured (2026-11-30 17:54 - 18:04, Linux)
+
+- Run obng-profile-anvil-harbour/20261130-175402 (OBNG.dll 5465e94c, the actor and its distance logged at the outdoor
+  point): 439 - 450 of 450 setups a window with the actor within 50 units, every time actor **0004E9A8,
+  HorseSaleWhiteAnvilRef** (base 0001F11B HorseWhite, the white horse for sale at Anvil's stable), **0.0 units** from
+  its point. Its point is where it stands; the delay 0 brings it back the next frame.
+- `[Route] WanderNearDelay=1` (OBNG.dll 5885f0a7, class C: the two jumps take the normal delay, WanderNearDelayLogic.h)
+  against 0, the same build, one run each (175829 off, 180142 on): path setups at 0x00639599 1.00 a frame -> 0.00;
+  wander searches after the frame's decision 8.0 a frame -> 0 (nobody waits for the decision any more: the eight
+  wanderers that stood got theirs); the update standing 2.70 -> 2.51 ms at the median, the work 7.13 -> 6.77 ms; the
+  walk on the quay 3.71 % -> 0.76 % late beats; the head turns 2.02 -> 1.83 %. One run a side; the AI's choices differ
+  between runs.
+- Behaviour: the horse waits a normal wander delay where it re-wandered every frame; the actors that had stood for
+  want of the decision wander again. Nadi's look open.

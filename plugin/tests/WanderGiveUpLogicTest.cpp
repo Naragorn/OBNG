@@ -253,5 +253,21 @@ int main() {
 		wg::FormatSites(now, last, 0, line, sizeof(line));
 		Check(std::string(line).find("00639599 240.00") != std::string::npos, "no frames counted: the totals");
 	}
+
+	Section("The outdoor point: the actor near it or not");
+	{
+		wg::PointCounts c;
+		wg::NotePoint(c, 30.0f, 40.0f, 0.0f, 0x11, 0x22);
+		Check(c.farCount == 1 && c.nearCount == 0, "50 units exactly: not near (the game's test is < 50)");
+		wg::NotePoint(c, 3.0f, 4.0f, 0.0f, 0x33, 0x44);
+		Check(c.nearCount == 1 && c.lastActor == 0x33 && c.lastBase == 0x44 && c.lastDistance > 4.99f && c.lastDistance < 5.01f, "near, the last actor");
+		wg::NotePoint(c, 0.0f, 0.0f, 0.0f, 0x55, 0x66);
+		Check(c.nearCount == 2 && c.lastDistance == 0.0f, "on the point");
+		char line[300];
+		wg::FormatPoint(c, wg::PointCounts{}, line, sizeof(line));
+		Check(std::string(line).find("2 setups with the actor within 50 units of its point, 1 farther; the last: actor 00000055 (base 00000066) 0.0 units") !=
+		          std::string::npos,
+		      "the line");
+	}
 	return Failures();
 }
