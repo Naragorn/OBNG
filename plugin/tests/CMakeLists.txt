@@ -132,6 +132,11 @@ target_include_directories(DrawSizeLogicTest PRIVATE ../src ../../tests)
 target_compile_options(DrawSizeLogicTest PRIVATE -Wall -Wextra -Werror)
 add_test(NAME DrawSizeLogicTest COMMAND DrawSizeLogicTest)
 
+add_executable(WanderSearchLogicTest WanderSearchLogicTest.cpp)
+target_include_directories(WanderSearchLogicTest PRIVATE ../src ../../tests)
+target_compile_options(WanderSearchLogicTest PRIVATE -Wall -Wextra -Werror)
+add_test(NAME WanderSearchLogicTest COMMAND WanderSearchLogicTest)
+
 add_executable(TimedWritesLogicTest TimedWritesLogicTest.cpp)
 target_include_directories(TimedWritesLogicTest PRIVATE ../src ../../tests)
 target_compile_options(TimedWritesLogicTest PRIVATE -Wall -Wextra -Werror)

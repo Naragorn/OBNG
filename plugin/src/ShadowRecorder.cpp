@@ -54,6 +54,7 @@
 #include "SceneOrderCheck.h"
 #include "DeferredSleep.h"
 #include "DrawSize.h"
+#include "WanderSearch.h"
 #include "SoundCommit.h"
 #include "TimedCalls.h"
 #include "FastConstantArrange.h"
@@ -169,6 +170,7 @@ void SummaryIfDue(UInt32 tick, const shadow::PlannerSample* planner, bool resetP
 	LogSoundCommitSummary();
 	LogDeferredSleepSummary();
 	LogDrawSizeSummary();
+	LogWanderSearchSummary();
 	LogRangeWalkSummary();
 	LogRouteSummary();
 	LogStereoDrawSummary();

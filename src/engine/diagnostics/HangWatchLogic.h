@@ -30,7 +30,9 @@ constexpr bool Decide(State& state, std::uint64_t steps, std::uint64_t nowMs) {
 		state.dumped = false;
 		return false;
 	}
-	if (state.dumped || state.dumps >= kMaxDumps || nowMs - state.sinceMs < kStallMs) {
+	// Before the first step there is no game yet: the plugins load, the main menu waits (Nadi's Windows logs of
+	// 2026-11-28 / 29: eight of nine dumps stood at count 0 and used up the run's three).
+	if (steps == 0 || state.dumped || state.dumps >= kMaxDumps || nowMs - state.sinceMs < kStallMs) {
 		return false;
 	}
 	state.dumped = true;

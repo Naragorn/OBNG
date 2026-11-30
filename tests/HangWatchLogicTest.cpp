@@ -13,6 +13,13 @@ int main() {
 	Check(!Decide(state, 5, 1000 + kStallMs + 5000), "a step came: the clock starts again");
 	Check(!Decide(state, 9, 1000 + 2 * kStallMs + 5000), "steps coming: never a dump");
 
+	Section("Before the first step: the start is no stall");
+	State start;
+	Decide(start, 0, 0);
+	Check(!Decide(start, 0, kStallMs) && !Decide(start, 0, 50 * kStallMs), "count 0 for however long: no dump");
+	Check(start.dumps == 0, "none of the run's dumps is used up");
+	Check(!Decide(start, 1, 50 * kStallMs + 1) && Decide(start, 1, 51 * kStallMs + 1), "after the first step a stall is one");
+
 	Section("A stall");
 	State stall;
 	Decide(stall, 100, 0);
