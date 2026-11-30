@@ -218,3 +218,19 @@ add_executable(VoiceProbeLogicTest VoiceProbeLogicTest.cpp)
 target_include_directories(VoiceProbeLogicTest PRIVATE ../src ../../tests)
 target_compile_options(VoiceProbeLogicTest PRIVATE -Wall -Wextra -Werror)
 add_test(NAME VoiceProbeLogicTest COMMAND VoiceProbeLogicTest)
+
+# On Windows with MSVC (vcvars32): cl reads -Wextra as /Wextra and stops, so
+# every test takes the plugin's own cl switches instead of the GNU ones above.
+# Warnings stay warnings here: -Werror is the clang build's gate on Linux.
+if(MSVC)
+	get_property(obng_tests DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
+	foreach(obng_test IN LISTS obng_tests)
+		set_property(TARGET ${obng_test} PROPERTY COMPILE_OPTIONS /W4 /permissive- /utf-8)
+		set_property(TARGET ${obng_test} PROPERTY COMPILE_DEFINITIONS _CRT_SECURE_NO_WARNINGS)
+		# Linux's 8 MB main stack: the culler's tests keep their buffers on it (1 MB overflows, 0xC00000FD).
+		set_property(TARGET ${obng_test} PROPERTY LINK_OPTIONS /STACK:8388608)
+	endforeach()
+	# The square root's two tests run their code from mmap'd pages (FastSqrtHost.h, sys/mman.h): Linux only.
+	set_target_properties(FastSqrtLogicTest FastSqrtOracleTest PROPERTIES EXCLUDE_FROM_ALL TRUE)
+	set_tests_properties(FastSqrtLogicTest FastSqrtOracleTest PROPERTIES DISABLED TRUE)
+endif()
