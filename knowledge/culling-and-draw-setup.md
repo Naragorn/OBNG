@@ -1223,3 +1223,9 @@ obng-profile-anvil-harbour/20261130-194613 (Nadi's harbour save, steady windows)
   NiGeometry), and 35 pointers for 830 meshes is not believable - the slot or the sharing of texturing properties
   between clones is unverified. Next: key by the texture the device holds at stage 0 at the draw (as
   DrawInstancingDevice.cpp reads it). Until then precombining's floor is unknown.
+- **The actor shadows' receiver filter acts on nothing as played now** (measured 2026-11-30, Market District, runs
+  obng-profile-market/20261130-195339 without, -195651 with `ActorShadowReceiverMaxGap=256`): "AddGeometry 175 463
+  calls, 175 463 for other lights; left out 0" - no call for an actor shadow light reached the filter's entry in 448
+  frames. The 1.5 ms derived from L3's census of 2026-11-12 is not there to take with this route; why no actor
+  shadow light reaches 0x007D5790 now (ActorShadowEvery=4, the one pass, the Windows shadow counts) was not read.
+  The two runs' frame times differ by the crowd (standing 6.95 against 9.24 ms) and say nothing about the filter.
