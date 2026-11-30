@@ -7,6 +7,9 @@ compile_commands.json
 re/export/
 # A clone of github.com/surdno/tes4decomp-public (no licence; read only, see AGENTS.md).
 re/tes4decomp-public/
+# Generated from it by tools/re/tes4decomp-symbols.py.
+re/symbols/tes4decomp.csv
+re/tes4decomp-check.md
 
 # Machine-local tooling, not project content
 .claude/settings.local.json
