@@ -1164,3 +1164,36 @@ draw. SnusDungeons.esp has ambient lights of a radius up to 3 000 in its own cel
 tutorial save without MOO (OBNG_WITHOUT_PLUGINS, run obng-profile-prison-tutorial/20261123-122830): scene pass
 5.4 ms against 4.1 with it (-120715) - not cheaper; one run each and the save's scene is not the same without the
 mod's forms. Lights that scripts place while the game runs are not in these counts.
+
+## What is left on the draw side, with the decomp's names (study 2026-11-30, read and derived, no run)
+
+Nadi asked what is most worth modernising now that the whole EXE is readable (re/tes4decomp-public). The candidate
+"fewer passes a geometry" turned out to be done already:
+
+- **The passes are merged.** `[Probe] Lighting30Kinds=1` (on as played since 2026-11-25) draws ShadowLightShader's
+  geometry with the game's own one-pass Lighting30Shader (knowledge/lighting-passes.md). In the Market District it
+  changed nothing on the CPU (measured 2026-11-26: 2.74 us a draw with either lighting, the render's difference the
+  crowd's), and at noon in town there was no pass of two or three further lights to merge (L3's census 2026-11-12).
+  Skin and parallax through the one pass (kinds 3 / 5) gained nothing a run could show.
+- **A draw's cost is spread** (measured 2026-11-12 at Anvil's docks, `[Route] StereoDrawTimer`, 2.57 us a whole draw):
+  NiD3DShader::SetupRenderingPass 0x0077A1B0 0.51 us (of it NiD3DPass::SetupRenderingPass 0x0075FD90, two thirds in
+  NiD3DTextureStage::ConfigureStage 0x00772400), NiD3DShader::SetupShaderPrograms 0x0077A1F0 0.40, the device's draws
+  for both eyes 0.38, OBNG's eye switch 0.35, NiD3DShader::PrepareGeometryForRendering 0x0077A310 0.29,
+  ShadowLightShader::UpdatePipeline 0x007C9F30 0.28, SetupTransformations 0.11, the rest small. The path is
+  NiDrawScene 0x0070C0B0 -> NiDX9Renderer::Do_RenderShape 0x007693E0 -> NiDX9Renderer::DrawPrimitive 0x007672F0
+  (OBNG's RouteDrawPrimitive rebuild). No step is more than a fifth.
+- **The levers left, by what they reach** (all derived from those measurements):
+  1. *Fewer draws.* (a) Instancing: a third to two fifths of the eye pass's draws share mesh and pass (U1), about
+     0.9 - 1.1 ms in town, but the merged draw needs its own vertex and pixel programs taking per instance what the
+     engine uploads per draw (V1) - and since the one pass, draw instancing groups nothing (its SM3 programs are not
+     instanced). (b) Actor shadows' receivers: 20 % of the Market District's records (L3), about 1.5 ms derived; the
+     receiver filter (B) is built and off. (c) Precombined statics - a cell's static meshes that share textures and
+     shader merged into few draws at the cell's load, as later Bethesda engines do: not counted; its catch is the
+     lights, chosen per geometry (a merged mesh spans many lights' reach).
+  2. *A cheaper draw.* An own draw loop from the scene's list to the device in place of Do_RenderShape's chain:
+     state caching across draws, the constants in one upload, the texture stages set only when they change. Every
+     step above is readable now. Guessed target about 1 us a draw against 2.6: about 1.5 - 2 ms in town at 1 200
+     draws. Class C (another order of the same device calls; the picture must stay), large to huge.
+- **The cheapest next step** before choosing: a census of an eye pass's draws by kind of object (static, actor,
+  clutter, tree, land, water) and, for the statics, how many share mesh, textures and shader within a cell - it says
+  whether precombining could reach the draws, and how much of the draw time the own loop would have to carry.
