@@ -44,6 +44,8 @@ constexpr UInt32 kRefBase = 0x1C;
 using SetupFn = bool(__fastcall*)(void* process, void* edx, void* actor, float x, float y, float z, void* cell, void* world);
 
 wg::State g_state;
+wg::SiteCounts g_sites;
+wg::SiteCounts g_lastSites;
 wg::Counts g_last;
 LogFn g_log = nullptr;
 bool g_installed = false;
@@ -81,8 +83,14 @@ void LogActor(const wg::Outcome& outcome, UInt32 actor, UInt32 furniture) {
 }
 
 bool __fastcall Setup(void* process, void* /*edx*/, void* actor, float x, float y, float z, void* cell, void* world) {
-	const bool atBranch = reinterpret_cast<std::uintptr_t>(_ReturnAddress()) == kReturn;
+	const auto from = static_cast<UInt32>(reinterpret_cast<std::uintptr_t>(_ReturnAddress()));
+	const bool atBranch = from == kReturn;
 	const bool ok = reinterpret_cast<SetupFn>(static_cast<std::uintptr_t>(kOriginal))(process, nullptr, actor, x, y, z, cell, world);
+	const std::size_t site = wg::SiteOf(from);
+	if (site < wg::kSiteCount) {
+		++g_sites.calls[site];
+		g_sites.falses[site] += ok ? 0 : 1;
+	}
 	if (!atBranch) {
 		return ok;
 	}
@@ -140,10 +148,14 @@ void LogWanderGiveUpSummary() {
 	char line[400];
 	wg::FormatSummary(wg::Window(now, g_last), g_state.Now(), static_cast<std::uint32_t>(frames - g_lastFrames), g_state.StuckNow(ms),
 	                  g_state.LongestNowMs(ms), line, sizeof(line));
+	char sites[400];
+	wg::FormatSites(g_sites, g_lastSites, static_cast<std::uint32_t>(frames - g_lastFrames), sites, sizeof(sites));
+	g_lastSites = g_sites;
 	g_last = now;
 	g_lastFrames = frames;
 	g_state.NextWindow();
 	g_log("%s", line);
+	g_log("%s", sites);
 }
 
 }  // namespace obng::plugin

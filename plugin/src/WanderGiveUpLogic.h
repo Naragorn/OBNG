@@ -186,6 +186,51 @@ private:
 	Run runs_[kSlots];
 };
 
+// Every path setup of the wander 0x006384B0, by the address it returns to (read 2026-11-30 in the bytes; the branches
+// by tes4decomp's HighProcess::ProcessWander): the furniture branch's marker 0x006388D2 (the one the give-up acts at),
+// the object branch's three 0x00639254 (a furniture marker), 0x0063926C (the furniture itself), 0x006392B4 (an object
+// not furniture), the outdoor random point 0x00639599 and the indoor point 0x0063968F. Each follows a write of the
+// frame's decision byte 0x00B3B935; a false return leaves it held for the frame. Counted per site so a run tells which
+// branch holds the decision (found 2026-11-30 in Anvil's harbour: none at 0x006388D2 while 7.4 - 8 wander searches a
+// frame came after the decision).
+constexpr std::uint32_t kSites[] = {0x006388D2, 0x00639254, 0x0063926C, 0x006392B4, 0x00639599, 0x0063968F};
+constexpr std::size_t kSiteCount = sizeof(kSites) / sizeof(kSites[0]);
+
+// The site's index, or kSiteCount for a call from anywhere else.
+constexpr std::size_t SiteOf(std::uint32_t returnAddress) {
+	for (std::size_t i = 0; i < kSiteCount; ++i) {
+		if (kSites[i] == returnAddress) {
+			return i;
+		}
+	}
+	return kSiteCount;
+}
+
+struct SiteCounts {
+	std::uint32_t calls[kSiteCount] = {};
+	std::uint32_t falses[kSiteCount] = {};
+};
+
+// "site calls/false ..." for the sites called in a window, a frame's share each.
+inline int FormatSites(const SiteCounts& now, const SiteCounts& last, std::uint32_t frames, char* out, std::size_t size) {
+	const double f = frames != 0 ? static_cast<double>(frames) : 1.0;
+	int at = std::snprintf(out, size, "Route: wander path setups by site (a frame):");
+	bool any = false;
+	for (std::size_t i = 0; i < kSiteCount && at > 0 && static_cast<std::size_t>(at) < size; ++i) {
+		const std::uint32_t calls = now.calls[i] - last.calls[i];
+		if (calls == 0) {
+			continue;
+		}
+		any = true;
+		at += std::snprintf(out + at, size - static_cast<std::size_t>(at), " %08X %.2f, %.2f false;", static_cast<unsigned>(kSites[i]),
+		                    static_cast<double>(calls) / f, static_cast<double>(now.falses[i] - last.falses[i]) / f);
+	}
+	if (!any && at > 0 && static_cast<std::size_t>(at) < size) {
+		at += std::snprintf(out + at, size - static_cast<std::size_t>(at), " none");
+	}
+	return at;
+}
+
 inline Counts Window(const Counts& now, const Counts& last) {
 	Counts w;
 	w.calls = now.calls - last.calls;

@@ -233,5 +233,25 @@ int main() {
 		          "Route: wander give-up - actor 0001A2B3 (base 00023456) gives up its furniture 0003C0DE after 3.2 s (312 tries) without a path",
 		      "given up");
 	}
+
+	Section("The wander's path setups by the site they return to");
+	{
+		Check(wg::SiteOf(0x006388D2) == 0 && wg::SiteOf(0x00639599) == 4 && wg::SiteOf(0x0063968F) == 5, "the six sites in order");
+		Check(wg::SiteOf(0x006388D0) == wg::kSiteCount && wg::SiteOf(0) == wg::kSiteCount, "anywhere else: no site");
+		wg::SiteCounts last, now;
+		now.calls[4] = 240;
+		now.falses[4] = 240;
+		now.calls[0] = 12;
+		char line[400];
+		wg::FormatSites(now, last, 30, line, sizeof(line));
+		const std::string s = line;
+		Check(s.find("006388D2 0.40, 0.00 false;") != std::string::npos && s.find("00639599 8.00, 8.00 false;") != std::string::npos,
+		      "the sites called, a frame's share each");
+		Check(s.find("00639254") == std::string::npos, "a site not called is left out");
+		wg::FormatSites(now, now, 30, line, sizeof(line));
+		Check(std::string(line).find("none") != std::string::npos, "a window without a call says none");
+		wg::FormatSites(now, last, 0, line, sizeof(line));
+		Check(std::string(line).find("00639599 240.00") != std::string::npos, "no frames counted: the totals");
+	}
 	return Failures();
 }

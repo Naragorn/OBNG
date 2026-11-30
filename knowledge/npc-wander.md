@@ -91,3 +91,18 @@ The branch (0x006387F1 .. 0x006388DE; the decomp's `HighProcess.cpp` around line
   timer (or a job), so one agent cannot starve the rest. A path request that fails or stays pending is a state the
   agent's behaviour handles - a timeout and a new goal - not a retry every frame (**unverified** against a named
   engine: no source looked at for this file).
+
+## Who holds the decision in Anvil's harbour (measured 2026-11-30 17:33, Linux)
+
+Run obng-profile-anvil-harbour/20261130-173255 (Nadi's harbour save at night as played, the Windows mod list, 90 Hz,
+OBNG.dll a6fa9871 with `[Route] WanderGiveUp=1` and the path setups counted by the address they return to):
+**not the furniture branch** - 0 path setups at 0x006388D2 in every window - but the outdoor random point: exactly
+1.00 path setup a frame returning to 0x00639599, every one of them true, in every summary window, while 8.0 wander
+searches a frame came after the frame's decision. So one actor takes the frame's decision in every frame and gets a
+path every time. Derived from tes4decomp's ProcessWander (the exterior branch): after a true setup the delay is
+`GetDistanceFromPoint(pointB) < 50.0 ? 0.0 : ComputeTimeTillNextWander(...)` - an actor whose random point (snapped
+to the path grid by GetaPointOnThePathGrid) lies within 50 units gets the delay 0 and wanders again the next frame,
+for ever. Not read yet: which actor, and whether its point lands within 50 units because the path grid's nearest
+point is where it stands. Each of those setups is a path request to the PathBuilder thread every frame, which is also
+what makes the process manager ask for its millisecond of sleep every frame (`[Route] DeferredSleep`, backlog).
+WanderGiveUp as built (the furniture branch) does nothing here.
