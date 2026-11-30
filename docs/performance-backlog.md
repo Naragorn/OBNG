@@ -116,6 +116,19 @@ artifacts/release/runs.txt, the numbers in artifacts/release/numbers.json.
   every frame filmed, none dropped) run 0.5 - 0.8 ms a frame dearer with OBNG (the pan 7.84 ms against 7.0 - 7.3) and
   at 40 - 44 against 42 - 44 frames a second alone: the films' own numbers stand for the place.
 
+## Is the Linux harbour "as played"? The settings and plugins checked (2026-11-30 evening)
+
+Nadi asked whether the Linux runs have the settings maxed as on Windows. Read: Oblivion.ini - every drawing key is
+already the Windows value in a measuring run (tools/as-played-game-ini.py); OBVR.ini - no render key differs (the
+differences are hand calibration, tablet and hint keys, Linux-only debug traces); the eye 4036x3376 on both (Windows
+OBVR.log "two 4036x3376 eye textures ready"; SteamVR's resolutionScale for the game 100); dxvk.conf the same. Not on
+Linux: three OBSE plugins of the Windows game - OBME.dll, OBSE_Elys_Pluggy.dll, Trifle.dll (+ Trifle.ini, copied
+2026-11-30 14:32). Measured, the harbour with them and without, back to back (OBNG.dll 85d4dae3 as deployed, runs
+20261130-184247 with, -184559 without): standing 7.11 / 7.04 ms work at the median, looking round 6.75 / 6.79, the
+quay 8.98 / 9.11 - no difference. So the 2 - 3 ms Windows has over Linux in the harbour are not settings or plugins;
+left: the real SteamVR compositor against the stand-in, Windows' own DXVK d3d9.dll against Proton's, the system.
+A Windows capture of the harbour with 85d4dae3 is the next evidence.
+
 ## Nadi's Windows sessions of 2026-11-27 .. 29 and Anvil's harbour (read and measured 2026-11-30)
 
 Nadi (2026-11-30): the last Windows runs were fine but for Anvil's harbour with Better Cities - in front of the tavern,
