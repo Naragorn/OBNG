@@ -71,6 +71,12 @@ The branch (0x006387F1 .. 0x006388DE; the decomp's `HighProcess.cpp` around line
   logged once and kept. `2` drops the choice at the first false past 3 s: the marker as the reset above leaves it,
   `pCurrentFurniture` 0 and the index 0x7F, the sit state checked to be 0 first; the wander has returned and decides
   anew the next frame. `3` takes the summary's windows in turn as 1 and 2.
+- **Derived (decomp ~9740 .. 9790), unverified in the game:** what the actor does after the drop. Its wander timer
+  `fDelayTimer` is set only when a path starts, so it is still run out and the actor searches again the next frame
+  it gets the decision; the chair it dropped went into its ring of the last four objects (`pArraylastFourObjects`,
+  `+0x1BC .. +0x1C8`) when it was chosen, and the search passes over the ring, so it takes another piece or a random
+  point. Should that one be unreachable too, the route lets it go again after 3 s - the slot is then held for 3 s a
+  choice instead of for ever.
 - **Guessed:** the 3 s limit (a background path normally answers within frames - **unverified** in this build) and
   the 1 s gap (a stuck actor asks every frame).
 - The log lines (OBNG's log): `Route wander give-up: on (<rule>, the limit 3.0 s) - ...` at the start, per actor
