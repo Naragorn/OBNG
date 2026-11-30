@@ -1,0 +1,44 @@
+"""The release film's arithmetic (tools/release/make-video.py): when each filmed picture was on the headset, which
+picture a moment of the video shows, and the numbers written beside it. Plain values only; checks in
+filmlogic-test.py."""
+import bisect, statistics
+
+
+def picture_times(beat_ticks, mark_tick, every, count):
+    """The recorder films every `every`-th frame from the mark on: picture k is the frame of the k*every-th beat at or
+    after the mark. Returns the seconds after the mark of the first `count` pictures (fewer when the beats end)."""
+    first = bisect.bisect_left(beat_ticks, mark_tick)
+    picked = beat_ticks[first::max(1, every)][:count]
+    return [(tick - mark_tick) / 1e7 for tick in picked]
+
+
+def picture_at(times, t):
+    """The picture on the headset at `t`: the last one filmed at or before it (the first before any)."""
+    return max(0, bisect.bisect_right(times, t) - 1)
+
+
+def numbers_at(beats, mark_tick, t, window=1.0):
+    """(frames a second, the work's median in ms) over the `window` seconds before `t` (seconds after the mark). A
+    stretch without a beat's end in it lies inside one long frame: that frame's own rate and work."""
+    ticks = [b['tick'] for b in beats]
+    last = bisect.bisect_right(ticks, mark_tick + t * 1e7)
+    first = bisect.bisect_left(ticks, mark_tick + (t - window) * 1e7)
+    inside = beats[first:last]
+    if not inside:
+        covering = beats[max(0, min(len(beats) - 1, last - 1))] if beats else None
+        return (round(1000.0 / covering['beat'], 1), round(covering['render'] + covering['update'], 1)) if covering else (0.0, 0.0)
+    total = sum(b['beat'] for b in inside)
+    return round(len(inside) * 1000.0 / total, 1), round(statistics.median(b['render'] + b['update'] for b in inside), 1)
+
+
+def graph_points(beats, mark_tick, t, seconds, width, height, top_ms):
+    """The beat lengths of the last `seconds` before `t` as (x, y) pixels in a box `width` by `height`: now at the right
+    edge, 0 ms at the bottom, `top_ms` (and anything longer) at the top."""
+    ticks = [b['tick'] for b in beats]
+    first = bisect.bisect_left(ticks, mark_tick + (t - seconds) * 1e7)
+    last = bisect.bisect_right(ticks, mark_tick + t * 1e7)
+    points = []
+    for b in beats[first:last]:
+        age = t - (b['tick'] - mark_tick) / 1e7
+        points.append((round(width * (1.0 - age / seconds)), round(height * (1.0 - min(b['beat'], top_ms) / top_ms))))
+    return points

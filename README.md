@@ -8,6 +8,14 @@ the mods.
 The binary is the Steam GOTY build, md5 `cdd2f0c5eff198d4f26b7b5b54ce4930`,
 ImageBase 0x00400000. Nothing here modifies it on disk.
 
+## For players
+
+OBNG.dll makes the game faster in VR with [OBVR](https://github.com/Naragorn/OBVR), which ships it: in a crowded
+town a frame takes less than half the time (Anvil's harbour with Better Cities: 17.4 ms without OBNG, 7.3 ms with
+it, at a Pimax Dream Air's picture size and 90 Hz; measured 2026-11-30, `docs/nexusmods-page.md` says how). It goes
+into `Data/OBSE/Plugins` as `OBNG.dll` and `OBNG.ini`; every part has a line in `OBNG.ini` and 0 switches it off.
+Without OBVR it is not tested yet.
+
 ## What is here
 
 - `knowledge/` - one file per engine topic: what was read in the EXE
@@ -42,6 +50,9 @@ ImageBase 0x00400000. Nothing here modifies it on disk.
   deploys it; `tools/shadow-run.sh` runs the scenario through OBVR's
   harness and reads `OBNG.log`. Needs clang-cl with an xwin winsysroot
   (`plugin/cmake/toolchain-linux-clang-cl.cmake`).
+- `tools/release/` - a release: `measure.sh` runs the places without and with OBNG.dll, `charts.py` makes the
+  numbers and charts, `make-video.py` the side-by-side films, `package.py` the archive `dist/OBNG-<version>.zip`
+  (`plugin/OBNG-player.ini` shipped as `OBNG.ini`). `docs/nexusmods-page.md` is the release page's text and checklist.
 - `AGENTS.md` - the rules: evidence marks, two sources per address, what
   stays out of Git.
 

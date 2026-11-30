@@ -85,6 +85,37 @@ exclusive runs); the sections of 2026-11-19 below and knowledge/background-loadi
 - Never time RenderScene 0x0040C830's entry: OBVR's single pass hooks it, and a timed line there stops single pass
   (runs 20261119-131016 / -131340 FAIL).
 
+## OBVR alone against OBNG as played: the release's numbers (measured 2026-11-30)
+
+For OBNG's first release (docs/nexusmods-page.md): each place run once without OBNG.dll (moved out of the game for the
+run; OBVR then draws its two passes, `Stereo=dual`) and once with OBNG.dll f5714a8d and the routes as played
+(tools/as-played-ini.py), `tools/release/measure.sh 1`, 13:08 - 13:29. Linux, the stand-in Dream Air (4036x3376 an
+eye) at 90 Hz, no SteamVR, the Windows mod list (73 plugins) and the Windows game's Oblivion.ini values, each run
+exclusive, one run a side. Counted at the pose wait (tools/release/beats.py, the counting of
+tools/re/ride-frame-split.py; the beats 0.8 - 2.6 s after a mark and menu frames left out). The run folders are in
+artifacts/release/runs.txt, the numbers in artifacts/release/numbers.json.
+
+| place, stretch | OBVR alone: frames a second, work a frame (median / p99), late beats | with OBNG |
+|---|---|---|
+| Anvil's harbour (Better Cities), standing 30 s | 44.5, 17.35 / 23.7 ms, 100 % | 89.6, 7.33 / 9.7 ms, 0.4 % |
+| harbour, the head through eight directions | 42.2, 18.03 / 30.8 ms, 100 % | 88.4, 7.01 / 12.3 ms, 1.4 % |
+| harbour, the pier out and back (the first two legs) | 43.9, 19.25 / 25.1 ms, 100 % | 89.7, 6.12 / 10.1 ms, 0.3 % |
+| Market District, eight directions | 49.3, 14.66 / 27.3 ms, 78.7 % | 86.7, 7.97 / 13.8 ms, 3.8 % |
+| Market District, standing 40 s | 52.4, 11.85 / 19.2 ms, 70.7 % | 87.6, 7.66 / 13.0 ms, 2.8 % |
+| the ride towards Anvil, ride-30 to ride-90 | 89.4, 3.98 / 7.8 ms, 0.5 % (27 late beats, 366 ms lost) | 89.7, 3.17 / 6.7 ms, 0.3 % (15 late beats, 211 ms lost) |
+
+- In the towns OBVR alone runs at the headset's half rate (every beat two periods long); with OBNG the work is 41 -
+  68 % of it and the beat holds. On the open road both hold the beat on this machine (7800X3D, RTX 4090): what OBNG
+  takes there are late beats at the cell borders, 27 to 15 in the minute.
+- OBVR's capture reaches its record limit (262 144 events) after about 103 s at 90 frames a second, and its 110 s
+  end before the harbour's last leg at 45: the walk counts its first two legs, the ride its middle minute, on both
+  sides.
+- The capture's `StartAfterSeconds` counts from the game's start, about 22 s before the hand script's first line
+  (a capture asked for at 28 s began 6.4 and 7.2 s into the script).
+- The film runs of the same day (tools/hand-scripts/obng-release-film-harbour.txt, `RECORD=36 RECORD_WIDTH=960`,
+  every frame filmed, none dropped) run 0.5 - 0.8 ms a frame dearer with OBNG (the pan 7.84 ms against 7.0 - 7.3) and
+  at 40 - 44 against 42 - 44 frames a second alone: the films' own numbers stand for the place.
+
 ## Nadi's Windows sessions of 2026-11-27 .. 29 and Anvil's harbour (read and measured 2026-11-30)
 
 Nadi (2026-11-30): the last Windows runs were fine but for Anvil's harbour with Better Cities - in front of the tavern,

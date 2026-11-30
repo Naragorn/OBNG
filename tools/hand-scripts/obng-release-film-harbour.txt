@@ -1,0 +1,721 @@
+# The release film of Anvil's harbour with Better Cities: Nadi's own save on the pier (OBNGAnvilHarbourNadi, as
+# tools/hand-scripts/obng-profile-anvil-harbour.txt) set to ten in the morning and clear weather for the picture (the
+# save stands at night), the time stopped; a look round, the walk along the pier and back.
+# Written by tools/release/make-film-scripts.py - change the timeline there.
+ini Render SinglePassStereo=1
+ini SelfCheck ShowPanel=0
+ini Render GameResolutionWidth=4036
+ini Render GameResolutionHeight=3376
+expect Single-pass stereo: OBNG took the eyes ok (0)
+ini Hands Enabled=1
+ini Hands ReachOpens=0
+ini Hands BodyCollision=1
+ini Hands PhysicsRate=0
+ini Performance Enabled=1
+ini Performance GpuTiming=1
+ini Performance StartAfterSeconds=48
+ini Performance CaptureSeconds=52
+ini Performance MaxRecords=262144
+ini Performance Sampler=0
+console-at ready SetNumericINISetting "fAutoVanityModeDelay:Camera" 100000
+expect HandScript: finished
+expect Performance: capture 1 started
+expect Performance: export
+reject Performance: export partial
+reject HandScript: WARNING
+console-at ready set gamehour to 10
+console-at ready fw 00038EEE
+console-at ready set timescale to 0
+console-at settle CloseAllMenus
+console-at film CloseAllMenus
+
+wait 14
+mark ready
+wait 12
+mark settle
+wait 6
+head yaw 0
+mark film
+wait 3
+head yaw -1.25
+wait 0.05
+head yaw -2.50
+wait 0.05
+head yaw -3.75
+wait 0.05
+head yaw -5.00
+wait 0.05
+head yaw -6.25
+wait 0.05
+head yaw -7.50
+wait 0.05
+head yaw -8.75
+wait 0.05
+head yaw -10.00
+wait 0.05
+head yaw -11.25
+wait 0.05
+head yaw -12.50
+wait 0.05
+head yaw -13.75
+wait 0.05
+head yaw -15.00
+wait 0.05
+head yaw -16.25
+wait 0.05
+head yaw -17.50
+wait 0.05
+head yaw -18.75
+wait 0.05
+head yaw -20.00
+wait 0.05
+head yaw -21.25
+wait 0.05
+head yaw -22.50
+wait 0.05
+head yaw -23.75
+wait 0.05
+head yaw -25.00
+wait 0.05
+head yaw -26.25
+wait 0.05
+head yaw -27.50
+wait 0.05
+head yaw -28.75
+wait 0.05
+head yaw -30.00
+wait 0.05
+head yaw -31.25
+wait 0.05
+head yaw -32.50
+wait 0.05
+head yaw -33.75
+wait 0.05
+head yaw -35.00
+wait 0.05
+head yaw -36.25
+wait 0.05
+head yaw -37.50
+wait 0.05
+head yaw -38.75
+wait 0.05
+head yaw -40.00
+wait 0.05
+head yaw -41.25
+wait 0.05
+head yaw -42.50
+wait 0.05
+head yaw -43.75
+wait 0.05
+head yaw -45.00
+wait 0.05
+head yaw -46.25
+wait 0.05
+head yaw -47.50
+wait 0.05
+head yaw -48.75
+wait 0.05
+head yaw -50.00
+wait 0.05
+head yaw -51.25
+wait 0.05
+head yaw -52.50
+wait 0.05
+head yaw -53.75
+wait 0.05
+head yaw -55.00
+wait 0.05
+head yaw -56.25
+wait 0.05
+head yaw -57.50
+wait 0.05
+head yaw -58.75
+wait 0.05
+head yaw -60.00
+wait 0.05
+head yaw -61.25
+wait 0.05
+head yaw -62.50
+wait 0.05
+head yaw -63.75
+wait 0.05
+head yaw -65.00
+wait 0.05
+head yaw -66.25
+wait 0.05
+head yaw -67.50
+wait 0.05
+head yaw -68.75
+wait 0.05
+head yaw -70.00
+wait 0.05
+head yaw -71.25
+wait 0.05
+head yaw -72.50
+wait 0.05
+head yaw -73.75
+wait 0.05
+head yaw -75.00
+wait 0.05
+head yaw -76.25
+wait 0.05
+head yaw -77.50
+wait 0.05
+head yaw -78.75
+wait 0.05
+head yaw -80.00
+wait 0.05
+head yaw -78.75
+wait 0.05
+head yaw -77.50
+wait 0.05
+head yaw -76.25
+wait 0.05
+head yaw -75.00
+wait 0.05
+head yaw -73.75
+wait 0.05
+head yaw -72.50
+wait 0.05
+head yaw -71.25
+wait 0.05
+head yaw -70.00
+wait 0.05
+head yaw -68.75
+wait 0.05
+head yaw -67.50
+wait 0.05
+head yaw -66.25
+wait 0.05
+head yaw -65.00
+wait 0.05
+head yaw -63.75
+wait 0.05
+head yaw -62.50
+wait 0.05
+head yaw -61.25
+wait 0.05
+head yaw -60.00
+wait 0.05
+head yaw -58.75
+wait 0.05
+head yaw -57.50
+wait 0.05
+head yaw -56.25
+wait 0.05
+head yaw -55.00
+wait 0.05
+head yaw -53.75
+wait 0.05
+head yaw -52.50
+wait 0.05
+head yaw -51.25
+wait 0.05
+head yaw -50.00
+wait 0.05
+head yaw -48.75
+wait 0.05
+head yaw -47.50
+wait 0.05
+head yaw -46.25
+wait 0.05
+head yaw -45.00
+wait 0.05
+head yaw -43.75
+wait 0.05
+head yaw -42.50
+wait 0.05
+head yaw -41.25
+wait 0.05
+head yaw -40.00
+wait 0.05
+head yaw -38.75
+wait 0.05
+head yaw -37.50
+wait 0.05
+head yaw -36.25
+wait 0.05
+head yaw -35.00
+wait 0.05
+head yaw -33.75
+wait 0.05
+head yaw -32.50
+wait 0.05
+head yaw -31.25
+wait 0.05
+head yaw -30.00
+wait 0.05
+head yaw -28.75
+wait 0.05
+head yaw -27.50
+wait 0.05
+head yaw -26.25
+wait 0.05
+head yaw -25.00
+wait 0.05
+head yaw -23.75
+wait 0.05
+head yaw -22.50
+wait 0.05
+head yaw -21.25
+wait 0.05
+head yaw -20.00
+wait 0.05
+head yaw -18.75
+wait 0.05
+head yaw -17.50
+wait 0.05
+head yaw -16.25
+wait 0.05
+head yaw -15.00
+wait 0.05
+head yaw -13.75
+wait 0.05
+head yaw -12.50
+wait 0.05
+head yaw -11.25
+wait 0.05
+head yaw -10.00
+wait 0.05
+head yaw -8.75
+wait 0.05
+head yaw -7.50
+wait 0.05
+head yaw -6.25
+wait 0.05
+head yaw -5.00
+wait 0.05
+head yaw -3.75
+wait 0.05
+head yaw -2.50
+wait 0.05
+head yaw -1.25
+wait 0.05
+head yaw 0.00
+wait 0.05
+head yaw 1.25
+wait 0.05
+head yaw 2.50
+wait 0.05
+head yaw 3.75
+wait 0.05
+head yaw 5.00
+wait 0.05
+head yaw 6.25
+wait 0.05
+head yaw 7.50
+wait 0.05
+head yaw 8.75
+wait 0.05
+head yaw 10.00
+wait 0.05
+head yaw 11.25
+wait 0.05
+head yaw 12.50
+wait 0.05
+head yaw 13.75
+wait 0.05
+head yaw 15.00
+wait 0.05
+head yaw 16.25
+wait 0.05
+head yaw 17.50
+wait 0.05
+head yaw 18.75
+wait 0.05
+head yaw 20.00
+wait 0.05
+head yaw 21.25
+wait 0.05
+head yaw 22.50
+wait 0.05
+head yaw 23.75
+wait 0.05
+head yaw 25.00
+wait 0.05
+head yaw 26.25
+wait 0.05
+head yaw 27.50
+wait 0.05
+head yaw 28.75
+wait 0.05
+head yaw 30.00
+wait 0.05
+head yaw 31.25
+wait 0.05
+head yaw 32.50
+wait 0.05
+head yaw 33.75
+wait 0.05
+head yaw 35.00
+wait 0.05
+head yaw 36.25
+wait 0.05
+head yaw 37.50
+wait 0.05
+head yaw 38.75
+wait 0.05
+head yaw 40.00
+wait 0.05
+head yaw 41.25
+wait 0.05
+head yaw 42.50
+wait 0.05
+head yaw 43.75
+wait 0.05
+head yaw 45.00
+wait 0.05
+head yaw 46.25
+wait 0.05
+head yaw 47.50
+wait 0.05
+head yaw 48.75
+wait 0.05
+head yaw 50.00
+wait 0.05
+head yaw 51.25
+wait 0.05
+head yaw 52.50
+wait 0.05
+head yaw 53.75
+wait 0.05
+head yaw 55.00
+wait 0.05
+head yaw 56.25
+wait 0.05
+head yaw 57.50
+wait 0.05
+head yaw 58.75
+wait 0.05
+head yaw 60.00
+wait 0.05
+head yaw 61.25
+wait 0.05
+head yaw 62.50
+wait 0.05
+head yaw 63.75
+wait 0.05
+head yaw 65.00
+wait 0.05
+head yaw 66.25
+wait 0.05
+head yaw 67.50
+wait 0.05
+head yaw 68.75
+wait 0.05
+head yaw 70.00
+wait 0.05
+head yaw 71.25
+wait 0.05
+head yaw 72.50
+wait 0.05
+head yaw 73.75
+wait 0.05
+head yaw 75.00
+wait 0.05
+head yaw 76.25
+wait 0.05
+head yaw 77.50
+wait 0.05
+head yaw 78.75
+wait 0.05
+head yaw 80.00
+wait 0.05
+head yaw 78.75
+wait 0.05
+head yaw 77.50
+wait 0.05
+head yaw 76.25
+wait 0.05
+head yaw 75.00
+wait 0.05
+head yaw 73.75
+wait 0.05
+head yaw 72.50
+wait 0.05
+head yaw 71.25
+wait 0.05
+head yaw 70.00
+wait 0.05
+head yaw 68.75
+wait 0.05
+head yaw 67.50
+wait 0.05
+head yaw 66.25
+wait 0.05
+head yaw 65.00
+wait 0.05
+head yaw 63.75
+wait 0.05
+head yaw 62.50
+wait 0.05
+head yaw 61.25
+wait 0.05
+head yaw 60.00
+wait 0.05
+head yaw 58.75
+wait 0.05
+head yaw 57.50
+wait 0.05
+head yaw 56.25
+wait 0.05
+head yaw 55.00
+wait 0.05
+head yaw 53.75
+wait 0.05
+head yaw 52.50
+wait 0.05
+head yaw 51.25
+wait 0.05
+head yaw 50.00
+wait 0.05
+head yaw 48.75
+wait 0.05
+head yaw 47.50
+wait 0.05
+head yaw 46.25
+wait 0.05
+head yaw 45.00
+wait 0.05
+head yaw 43.75
+wait 0.05
+head yaw 42.50
+wait 0.05
+head yaw 41.25
+wait 0.05
+head yaw 40.00
+wait 0.05
+head yaw 38.75
+wait 0.05
+head yaw 37.50
+wait 0.05
+head yaw 36.25
+wait 0.05
+head yaw 35.00
+wait 0.05
+head yaw 33.75
+wait 0.05
+head yaw 32.50
+wait 0.05
+head yaw 31.25
+wait 0.05
+head yaw 30.00
+wait 0.05
+head yaw 28.75
+wait 0.05
+head yaw 27.50
+wait 0.05
+head yaw 26.25
+wait 0.05
+head yaw 25.00
+wait 0.05
+head yaw 23.75
+wait 0.05
+head yaw 22.50
+wait 0.05
+head yaw 21.25
+wait 0.05
+head yaw 20.00
+wait 0.05
+head yaw 18.75
+wait 0.05
+head yaw 17.50
+wait 0.05
+head yaw 16.25
+wait 0.05
+head yaw 15.00
+wait 0.05
+head yaw 13.75
+wait 0.05
+head yaw 12.50
+wait 0.05
+head yaw 11.25
+wait 0.05
+head yaw 10.00
+wait 0.05
+head yaw 8.75
+wait 0.05
+head yaw 7.50
+wait 0.05
+head yaw 6.25
+wait 0.05
+head yaw 5.00
+wait 0.05
+head yaw 3.75
+wait 0.05
+head yaw 2.50
+wait 0.05
+head yaw 1.25
+wait 0.05
+head yaw 0.00
+wait 0.05
+left stick 0 1
+wait 7
+left stick 0 0
+head yaw 2.25
+wait 0.05
+head yaw 4.50
+wait 0.05
+head yaw 6.75
+wait 0.05
+head yaw 9.00
+wait 0.05
+head yaw 11.25
+wait 0.05
+head yaw 13.50
+wait 0.05
+head yaw 15.75
+wait 0.05
+head yaw 18.00
+wait 0.05
+head yaw 20.25
+wait 0.05
+head yaw 22.50
+wait 0.05
+head yaw 24.75
+wait 0.05
+head yaw 27.00
+wait 0.05
+head yaw 29.25
+wait 0.05
+head yaw 31.50
+wait 0.05
+head yaw 33.75
+wait 0.05
+head yaw 36.00
+wait 0.05
+head yaw 38.25
+wait 0.05
+head yaw 40.50
+wait 0.05
+head yaw 42.75
+wait 0.05
+head yaw 45.00
+wait 0.05
+head yaw 47.25
+wait 0.05
+head yaw 49.50
+wait 0.05
+head yaw 51.75
+wait 0.05
+head yaw 54.00
+wait 0.05
+head yaw 56.25
+wait 0.05
+head yaw 58.50
+wait 0.05
+head yaw 60.75
+wait 0.05
+head yaw 63.00
+wait 0.05
+head yaw 65.25
+wait 0.05
+head yaw 67.50
+wait 0.05
+head yaw 69.75
+wait 0.05
+head yaw 72.00
+wait 0.05
+head yaw 74.25
+wait 0.05
+head yaw 76.50
+wait 0.05
+head yaw 78.75
+wait 0.05
+head yaw 81.00
+wait 0.05
+head yaw 83.25
+wait 0.05
+head yaw 85.50
+wait 0.05
+head yaw 87.75
+wait 0.05
+head yaw 90.00
+wait 0.05
+head yaw 92.25
+wait 0.05
+head yaw 94.50
+wait 0.05
+head yaw 96.75
+wait 0.05
+head yaw 99.00
+wait 0.05
+head yaw 101.25
+wait 0.05
+head yaw 103.50
+wait 0.05
+head yaw 105.75
+wait 0.05
+head yaw 108.00
+wait 0.05
+head yaw 110.25
+wait 0.05
+head yaw 112.50
+wait 0.05
+head yaw 114.75
+wait 0.05
+head yaw 117.00
+wait 0.05
+head yaw 119.25
+wait 0.05
+head yaw 121.50
+wait 0.05
+head yaw 123.75
+wait 0.05
+head yaw 126.00
+wait 0.05
+head yaw 128.25
+wait 0.05
+head yaw 130.50
+wait 0.05
+head yaw 132.75
+wait 0.05
+head yaw 135.00
+wait 0.05
+head yaw 137.25
+wait 0.05
+head yaw 139.50
+wait 0.05
+head yaw 141.75
+wait 0.05
+head yaw 144.00
+wait 0.05
+head yaw 146.25
+wait 0.05
+head yaw 148.50
+wait 0.05
+head yaw 150.75
+wait 0.05
+head yaw 153.00
+wait 0.05
+head yaw 155.25
+wait 0.05
+head yaw 157.50
+wait 0.05
+head yaw 159.75
+wait 0.05
+head yaw 162.00
+wait 0.05
+head yaw 164.25
+wait 0.05
+head yaw 166.50
+wait 0.05
+head yaw 168.75
+wait 0.05
+head yaw 171.00
+wait 0.05
+head yaw 173.25
+wait 0.05
+head yaw 175.50
+wait 0.05
+head yaw 177.75
+wait 0.05
+head yaw 180.00
+wait 0.05
+left stick 0 1
+wait 6
+left stick 0 0
+mark done
+# The capture's export line comes some seconds after its end; the script waits for it.
+wait 18
+mark end

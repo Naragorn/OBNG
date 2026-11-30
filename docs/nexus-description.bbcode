@@ -1,0 +1,83 @@
+[size=5][b]OBNG - Oblivion Next Generation[/b][/size]
+
+OBNG makes the original Oblivion (2006) run faster in VR. In a crowded town the game needs less than half the time for a frame, so the headset gets its 90 frames a second where it got 45 before.
+
+It works together with [url=https://github.com/Naragorn/OBVR]OBVR[/url], the VR mod for the original game. Nothing to set up: copy it in and play.
+
+[size=4][b]What you get[/b][/size]
+[list]
+[*]About twice the frame rate in towns (numbers below).
+[*]Fewer hitches when you walk or ride across the land.
+[*]No graphics setting is lowered for it.
+[*]Oblivion.exe and your saves stay untouched. Delete three files and it is gone.
+[/list]
+
+[size=4][b]Numbers[/b][/size]
+Measured at the picture size of a Pimax Dream Air (4036 x 3376 for each eye) at 90 Hz, with 73 mods (Better Cities, Unique Landscapes, Maskar's Oblivion Overhaul and more) and the view distances at the top. PC: Ryzen 7 7800X3D, RTX 4090.
+
+[list]
+[*][b]Anvil harbour with Better Cities, standing:[/b] 44 fps without OBNG, 90 fps with it. One frame takes 17.4 ms without, 7.3 ms with.
+[*][b]Anvil harbour, walking the pier:[/b] 44 fps without, 90 fps with (19.2 ms / 6.1 ms).
+[*][b]Imperial City, Market District, looking round:[/b] 49 fps without, 87 fps with (14.7 ms / 8.0 ms).
+[*][b]Imperial City, Market District, standing:[/b] 52 fps without, 88 fps with (11.8 ms / 7.7 ms).
+[*][b]Riding the Gold Road:[/b] 90 fps both ways on this PC. The hitches at cell borders drop from 27 to 15 in a minute.
+[/list]
+
+A headset at 90 Hz shows a new picture every 11.1 ms. A game that needs longer falls to half the rate, 45 fps, and the headset fills in the missing pictures. That is what "without OBNG" is in the towns above.
+
+The videos show both side by side, played in real time, with the frame rate under each picture.
+
+[size=4][b]How it does that[/b][/size]
+[list]
+[*]The world is drawn once for both eyes, not once for each.
+[*]Things hidden behind walls are not drawn.
+[*]Lights on an object are drawn in one go instead of one pass a light.
+[*]Many copies of the same object are drawn together.
+[*]People far away or behind you are updated less often. Shadows of people who stand still are redrawn less often.
+[*]Loading while you travel is cut into small steps. Files, skins, faces, voices and music are made ready before they are needed, so the picture does not wait for them.
+[/list]
+
+[size=4][b]Do I need this file?[/b][/size]
+OBVR 0.3 (from beta 9 on) already comes with OBNG. Take this file when it is newer than the one in your OBVR, or when you want to try a new build between two OBVR releases.
+
+[size=4][b]Requirements[/b][/size]
+[list]
+[*]Oblivion 1.2.0.416 (the Steam Game of the Year build is the one tested)
+[*][url=https://www.nexusmods.com/oblivion/mods/37952]xOBSE[/url] 22.13 or newer
+[*][url=https://github.com/Naragorn/OBVR]OBVR[/url] 0.3 or newer, with everything OBVR needs (DXVK, SteamVR)
+[/list]
+
+[size=4][b]Installing[/b][/size]
+[list=1]
+[*]Unpack the archive into Oblivion's [b]Data[/b] folder (or install it as a mod in Mod Organizer 2).
+[*]Check that [b]Data/OBSE/Plugins[/b] now holds OBNG.dll and OBNG.ini.
+[*]Start the game through xOBSE as always.
+[/list]
+Updating: let the new OBNG.dll and OBNG.ini replace the old ones.
+
+[size=4][b]Uninstalling[/b][/size]
+Delete OBNG.dll, OBNG.ini and OBNG-LICENSE.txt from Data/OBSE/Plugins. OBVR then draws each eye by itself again, which is slower.
+
+[size=4][b]Settings[/b][/size]
+You do not have to touch anything. Every part of OBNG has its own line in OBNG.ini with a comment. Set a line to 0 to switch that part off, for example to find out which part a problem comes from.
+
+[size=4][b]Good to know[/b][/size]
+[list]
+[*]Made and measured for VR with OBVR. Without OBVR it is not tested yet.
+[*]A loose file you add to the Data folder while the game runs is seen at the next start.
+[*]Tested on Windows 11 with SteamVR and on Linux with Proton. Mod Organizer 2's virtual folders are not tested yet.
+[*]The numbers are from scripted runs on Linux without SteamVR (a stand-in headset at the Dream Air's size). Your PC, headset and mods will give other numbers.
+[/list]
+
+[size=4][b]Found a bug?[/b][/size]
+OBNG writes OBNG.log into the Oblivion folder. Send it with a short note on what you did: the Bugs tab here, or [url=https://github.com/Naragorn/OBNG/issues]GitHub issues[/url]. If a part of OBNG is the cause, setting its line in OBNG.ini to 0 gets you playing again.
+
+[size=4][b]Source[/b][/size]
+OBNG is free and open source (GPL-3.0): [url=https://github.com/Naragorn/OBNG]github.com/Naragorn/OBNG[/url]. It reads the original game's code and rebuilds its slow parts; every rebuilt part is tested against the original. The repository has the notes on how the engine works.
+
+[size=4][b]Thanks to[/b][/size]
+[list]
+[*]The xOBSE team, for the script extender OBNG plugs into.
+[*]Everyone who tested OBVR's betas and sent logs.
+[*]lieff, for minimp3 (the voice decoder, CC0).
+[/list]

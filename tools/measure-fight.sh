@@ -18,6 +18,10 @@
 #   SCENARIO=, SAVE=, TIMEOUT=   another hand script, its save, the run's timeout in seconds
 #   HZ=<rate>              the stand-in headset's rate (the harness's --hz; the Dream Air's default is 72, Nadi
 #                          plays at 90)
+#   RECORD_EVERY=<n>, RECORD_WIDTH=<pixels>   with RECORD: every n-th frame, the film's width (640)
+#   ALONE=1                OBVR without OBNG: OBNG.dll moved out of the game for the run (tools/without-plugin-dll.sh)
+#                          and the scenario without the single pass's lines, so OBVR renders its own two passes - what
+#                          a player without OBNG has. The run's folder is artifacts/shadow/<scenario>-alone/.
 #
 # The player's autosave files are kept before the run and put back after it (OBNG_SAVES names the Saves folder).
 # Prints the run's folder as its last line. Announce the run to the other sessions before and send FREE after.
@@ -56,7 +60,15 @@ for f in autosave.ess autosave.obse autosave.bak autosave.obse.bak; do
 	[[ -f "$saves/$f" ]] && cp -p "$saves/$f" "$kept/$f"
 done
 run=(python3 tools/run-with-windows-mods.py -- tools/shadow-run.sh --ini "$ini" "$scenario" --save "$save" --run-timeout "${TIMEOUT:-420}" --no-steamvr --exclusive)
+if [[ -n "${ALONE:-}" ]]; then
+	alone="$work/$(basename "$scenario" .txt)-alone.txt"
+	sed -e 's/^ini Render SinglePassStereo=1/ini Render SinglePassStereo=0/' -e '/^expect Single-pass stereo: OBNG took the eyes/d' "$scenario" > "$alone"
+	scenario="$alone"
+	run=(tools/without-plugin-dll.sh OBNG.dll -- python3 tools/run-with-windows-mods.py -- tools/obvr-alone-run.sh "$scenario" --save "$save" --run-timeout "${TIMEOUT:-420}" --no-steamvr --exclusive)
+fi
 [[ -n "${RECORD:-}" ]] && run+=(--record "$RECORD")
+[[ -n "${RECORD_EVERY:-}" ]] && run+=(--record-every "$RECORD_EVERY")
+[[ -n "${RECORD_WIDTH:-}" ]] && run+=(--record-width "$RECORD_WIDTH")
 [[ -n "${HZ:-}" ]] && run+=(--hz "$HZ")
 [[ -n "${OBNG_DLL:-}" ]] && run=(tools/with-plugin-dll.sh OBNG.dll "$OBNG_DLL" -- "${run[@]}")
 read -r -a more <<< "${GAME_INI:-}"

@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# The release's measuring runs: each place once without OBNG ("alone": OBVR renders its two passes) and once with
+# the deployed OBNG.dll and the routes as played, at 90 Hz with the Windows mod list and the Windows game's
+# Oblivion.ini values (tools/measure-fight.sh). Exclusive runs: announce BUSY before, FREE after.
+#   tools/release/measure.sh <round> [place ...]      places: harbour market ride gold fight (default: the first three)
+#   SIDES="alone obng"     which sides (both)
+#   RECORD=<seconds>       film runs instead (RECORD_EVERY, RECORD_WIDTH as in measure-fight.sh); named film-...
+# The runs are named release-<place>-<side>-<round>; their folders are listed in artifacts/release/runs.txt.
+cd "$(dirname "$0")/../.." || exit 2
+round="${1:?usage: $0 <round> [place ...]}"; shift
+places=("$@"); [[ ${#places[@]} -eq 0 ]] && places=(harbour market ride)
+export HZ=90 TIMEOUT=600
+kind=release; [[ -n "${RECORD:-}" ]] && kind=film
+for place in "${places[@]}"; do
+	case "$place" in
+	harbour) export SCENARIO=tools/hand-scripts/obng-profile-anvil-harbour.txt SAVE=OBNGAnvilHarbourNadi ;;
+	market) export SCENARIO=tools/hand-scripts/obng-profile-market.txt SAVE=OBVRHarnessMOO ;;
+	ride) export SCENARIO=tools/hand-scripts/obng-profile-ride-anvil.txt SAVE=OBVRHarnessMOO ;;
+	gold) export SCENARIO=tools/hand-scripts/obng-profile-gold-road-single-dreamair.txt SAVE=OBVRHarnessMOO ;;
+	fight) export SCENARIO=tools/hand-scripts/obng-profile-prison-fight-hold.txt SAVE=OBNGPrisonFight ;;
+	film-*) export SCENARIO="tools/hand-scripts/obng-release-$place.txt" SAVE="${FILM_SAVE:-OBVRHarnessMOO}" ;;
+	*) echo "no place $place" >&2; exit 2 ;;
+	esac
+	for side in ${SIDES:-alone obng}; do
+		name="$kind-$place-$side-$round"
+		if [[ $side == alone ]]; then
+			out="$(ALONE=1 tools/measure-fight.sh "$name")"
+		else
+			out="$(tools/measure-fight.sh "$name")"
+		fi
+		echo "$out" | grep '^measure:'
+		echo "$name $(echo "$out" | tail -1)" | tee -a artifacts/release/runs.txt
+	done
+done
+echo "release runs done $(date +%H:%M:%S)"

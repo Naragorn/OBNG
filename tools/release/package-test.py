@@ -1,0 +1,29 @@
+#!/usr/bin/env python3
+"""Checks of tools/release/package.py's refusals."""
+import importlib.util, os, sys
+spec = importlib.util.spec_from_file_location('package', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'package.py'))
+p = importlib.util.module_from_spec(spec); spec.loader.exec_module(p)
+failures = 0
+
+
+def check(ok, what):
+    global failures
+    if not ok:
+        failures += 1
+        print('FAIL', what)
+
+
+check(p.version_problem('0.1.0\n') is None, 'x.y.z')
+check(p.version_problem('') is not None and p.version_problem('0.1') is not None and p.version_problem('v0.1.0') is not None, 'anything else')
+GOOD = '[Shadow]\nSqrt=0\n[Route]\nStereoDraw=1\nStereoEyes=2\n[Probe]\nMemory=0\nLighting30Kinds=1\nHangWatch=1\n'
+check(p.ini_problems(GOOD) == [], 'the player INI: the single pass on, nothing compared or measured')
+check(len(p.ini_problems(GOOD.replace('Sqrt=0', 'Sqrt=1'))) == 1, 'a shadow on')
+check(len(p.ini_problems(GOOD.replace('Memory=0', 'Memory=1'))) == 1, 'a probe on')
+check(len(p.ini_problems(GOOD.replace('StereoEyes=2', 'StereoEyes=1'))) == 1, 'the single pass at one eye')
+check(len(p.ini_problems('[Route]\nStereoEyes=2\n')) == 1, 'StereoDraw missing')
+check(len(p.ini_problems('')) == 2, 'an empty file: both stereo keys missing')
+check(p.ini_problems('[Route]\nStereoDraw=1\nStereoEyes=2\n') == [], 'no [Shadow] and no [Probe] at all')
+check(p.stale(10.0, {'a.cpp': 9.0, 'b.h': 11.0, 'c.h': 10.0}) == ['b.h'], 'only the sources newer than the DLL')
+check(p.stale(10.0, {}) == [], 'no sources')
+print('package-test:', 'FAILED' if failures else 'ok')
+sys.exit(1 if failures else 0)

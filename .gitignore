@@ -14,3 +14,4 @@ re/export/
 artifacts/shadow/*/*/*.png
 artifacts/shadow/*/*/player-*
 __pycache__/
+dist/

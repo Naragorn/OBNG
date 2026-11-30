@@ -1,0 +1,40 @@
+#!/usr/bin/env python3
+"""Checks of tools/release/filmlogic.py."""
+import importlib.util, os, sys
+spec = importlib.util.spec_from_file_location('filmlogic', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'filmlogic.py'))
+f = importlib.util.module_from_spec(spec); spec.loader.exec_module(f)
+failures = 0
+
+
+def check(ok, what):
+    global failures
+    if not ok:
+        failures += 1
+        print('FAIL', what)
+
+
+SEC = 10000000
+ticks = [SEC * k // 10 for k in range(40)]  # a beat every 0.1 s
+check(f.picture_times(ticks, SEC, 1, 3) == [0.0, 0.1, 0.2], 'every frame from the mark')
+check(f.picture_times(ticks, SEC + 1, 2, 3) == [0.0999999, 0.2999999, 0.4999999], 'every second frame, the first at or after the mark')
+check(len(f.picture_times(ticks, 3 * SEC, 1, 100)) == 10, 'no more pictures than beats')
+check(f.picture_times(ticks, 9 * SEC, 1, 5) == [] and f.picture_times([], 0, 1, 5) == [], 'no beats after the mark')
+check(f.picture_times(ticks, 0, 0, 2) == [0.0, 0.1], 'every 0 is every frame')
+
+times = [0.0, 0.1, 0.5]
+check(f.picture_at(times, -1) == 0 and f.picture_at(times, 0.0) == 0, 'before the first: the first')
+check(f.picture_at(times, 0.3) == 1 and f.picture_at(times, 0.5) == 2 and f.picture_at(times, 9) == 2, 'the last filmed at or before')
+
+beats = [{'tick': t, 'beat': 100.0, 'render': 60.0, 'update': 30.0} for t in ticks]
+check(f.numbers_at(beats, 0, 2.0) == (10.0, 90.0), 'ten frames a second, 90 ms of work')
+long = beats[:10] + [{'tick': SEC, 'beat': 2000.0, 'render': 1900.0, 'update': 50.0}] + [{'tick': 3 * SEC, 'beat': 100.0, 'render': 60.0, 'update': 30.0}]
+check(f.numbers_at(long, 0, 2.5, 1.0) == (0.5, 1950.0), 'inside a long frame: its own rate and work')
+check(f.numbers_at([], 0, 1.0) == (0.0, 0.0), 'no beats')
+check(f.numbers_at(beats, 0, -5.0) == (10.0, 90.0), 'before the first beat: the first')
+
+pts = f.graph_points(beats, 0, 2.0, 1.0, 100, 50, 200.0)
+check(len(pts) == 11 and pts[-1] == (100, 25) and pts[0] == (0, 25), 'a second of beats across the box, 100 of 200 ms half way up')
+check(f.graph_points(long, 0, 1.0, 0.05, 100, 50, 200.0) == [(100, 0)], 'a beat longer than the top stays at the top')
+check(f.graph_points([], 0, 1.0, 1.0, 100, 50, 200.0) == [], 'no beats')
+print('filmlogic-test:', 'FAILED' if failures else 'ok')
+sys.exit(1 if failures else 0)
