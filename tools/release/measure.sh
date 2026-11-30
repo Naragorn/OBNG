@@ -5,12 +5,16 @@
 #   tools/release/measure.sh <round> [place ...]      places: harbour market ride gold fight (default: the first three)
 #   SIDES="alone obng"     which sides (both)
 #   RECORD=<seconds>       film runs instead (RECORD_EVERY, RECORD_WIDTH as in measure-fight.sh); named film-...
-# The runs are named release-<place>-<side>-<round>; their folders are listed in artifacts/release/runs.txt.
+#   FLAT=1                 the flat game (measure-fight.sh FLAT=1: the game's own window at 2560x1440, uncapped,
+#                          MangoHud's frame log); named flat-...
+# The runs are named release-<place>-<side>-<round> (flat-..., film-...); their folders are listed in
+# artifacts/release/runs.txt.
 cd "$(dirname "$0")/../.." || exit 2
 round="${1:?usage: $0 <round> [place ...]}"; shift
 places=("$@"); [[ ${#places[@]} -eq 0 ]] && places=(harbour market ride)
 export HZ=90 TIMEOUT=600
-kind=release; [[ -n "${RECORD:-}" ]] && kind=film
+kind=release; [[ -n "${RECORD:-}" ]] && kind=film; [[ -n "${FLAT:-}" ]] && kind=flat
+export MANGOHUD_SECONDS=900
 for place in "${places[@]}"; do
 	case "$place" in
 	harbour) export SCENARIO=tools/hand-scripts/obng-profile-anvil-harbour.txt SAVE=OBNGAnvilHarbourNadi ;;

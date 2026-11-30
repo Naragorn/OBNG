@@ -551,8 +551,8 @@ head yaw -1.25
 wait 0.05
 head yaw 0.00
 wait 0.05
-left stick 0 1
-wait 7
+left stick 0 0.5
+wait 7.0
 left stick 0 0
 head yaw 2.25
 wait 0.05
@@ -714,8 +714,8 @@ head yaw 177.75
 wait 0.05
 head yaw 180.00
 wait 0.05
-left stick 0 1
-wait 6
+left stick 0 0.5
+wait 6.0
 left stick 0 0
 mark done
 # The capture's export line comes some seconds after its end; the script waits for it.

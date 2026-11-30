@@ -48,23 +48,23 @@ def pan(start, end, seconds):
     return lines
 
 
-def look_and_walk(ahead=0, left=80, right=80):
-    """33 s: a look to the left and right of `ahead` (degrees of yaw, positive is left), a walk that way, a turn
-    round, the walk back."""
+def look_and_walk(ahead=0, left=80, right=80, out=7.0, back=6.0, stick=0.5):
+    """A look to the left and right of `ahead` (degrees of yaw, positive is left), a walk that way at `stick` (0.5:
+    walking, 1: running) for `out` seconds, a turn round, the walk back for `back` seconds."""
     def shot():
         return (['wait 3'] + pan(ahead, ahead + left, 3.2) + pan(ahead + left, ahead - right, 6.4) + pan(ahead - right, ahead, 3.2)
-                + ['left stick 0 1', 'wait 7', 'left stick 0 0'] + pan(ahead, ahead + 180, 4) + ['left stick 0 1', 'wait 6', 'left stick 0 0'])
+                + [f'left stick 0 {stick}', f'wait {out}', 'left stick 0 0'] + pan(ahead, ahead + 180, 4)
+                + [f'left stick 0 {stick}', f'wait {back}', 'left stick 0 0'])
     return shot
 
 
 PLACES = {
-    'harbour': ("""# The release film of Anvil's harbour with Better Cities: Nadi's own save on the pier (OBNGAnvilHarbourNadi, as
-# tools/hand-scripts/obng-profile-anvil-harbour.txt) set to ten in the morning and clear weather for the picture (the
-# save stands at night), the time stopped; a look round, the walk along the pier and back. The save looks at a hut
-# (yaw 0), with the tavern's door behind and a wall to the right; the open harbour lies to the left, the shot's
-# "ahead" is 40 degrees that way.
-""", 48, ['console-at ready set gamehour to 10', 'console-at ready fw 00038EEE', 'console-at ready set timescale to 0', 'console-at settle CloseAllMenus', 'console-at film CloseAllMenus'],
-                ['wait 14', 'mark ready', 'wait 12', 'mark settle', 'wait 6', 'head yaw 40', 'mark film'], look_and_walk(40, 70, 50)),
+    'harbour': ("""# The release film of Anvil's harbour with Better Cities: Nadi's own save on the quay at night, as played
+# (OBNGAnvilHarbourNadi, as tools/hand-scripts/obng-profile-anvil-harbour.txt), the time stopped; a look round, the
+# walk along the quay and back. The save stands in a house's doorway; the quay runs at yaw 57 (that scenario's notes).
+# The hour stays the save's: a jump in time lets Basic Primary Needs.esp take the strength to walk.
+""", 48, ['console-at ready set timescale to 0', 'console-at settle CloseAllMenus', 'console-at film CloseAllMenus'],
+                ['wait 14', 'mark ready', 'wait 12', 'mark settle', 'wait 6', 'head yaw 40', 'mark film'], look_and_walk(57, 60, 60, out=4.0, back=3.5)),
     'market': ("""# The release film of the Imperial City's Market District (coc ICMarketDistrict01, noon, clear weather, the time
 # stopped, as tools/hand-scripts/obng-profile-market.txt); a look round, a walk ahead and back. Save OBVRHarnessMOO.
 """, 60, ['console-at ready coc ICMarketDistrict01', 'console-at placed set gamehour to 12', 'console-at placed set timescale to 0',

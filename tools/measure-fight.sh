@@ -22,6 +22,12 @@
 #   ALONE=1                OBVR without OBNG: OBNG.dll moved out of the game for the run (tools/without-plugin-dll.sh)
 #                          and the scenario without the single pass's lines, so OBVR renders its own two passes - what
 #                          a player without OBNG has. The run's folder is artifacts/shadow/<scenario>-alone/.
+#   FLAT=1                 the flat game: OBVR loaded but drawing nothing ([Render] Enabled=0, Stereo=none, no single
+#                          pass), the game draws its own window (Oblivion.ini's iSize, 2560x1440) with the present
+#                          interval 0; no OBVR capture (it needs the headset renderer) - MangoHud logs every frame into
+#                          the run's folder (mangohud/), read with tools/release/mangohud.py. The folder's name ends
+#                          in -flat (-alone-flat with ALONE=1).
+#   RUNNER_ENV="K=V ..."   more environment for the game (the runner's --env)
 #
 # The player's autosave files are kept before the run and put back after it (OBNG_SAVES names the Saves folder).
 # Prints the run's folder as its last line. Announce the run to the other sessions before and send FREE after.
@@ -60,12 +66,36 @@ for f in autosave.ess autosave.obse autosave.bak autosave.obse.bak; do
 	[[ -f "$saves/$f" ]] && cp -p "$saves/$f" "$kept/$f"
 done
 run=(python3 tools/run-with-windows-mods.py -- tools/shadow-run.sh --ini "$ini" "$scenario" --save "$save" --run-timeout "${TIMEOUT:-420}" --no-steamvr --exclusive)
-if [[ -n "${ALONE:-}" ]]; then
-	alone="$work/$(basename "$scenario" .txt)-alone.txt"
-	sed -e 's/^ini Render SinglePassStereo=1/ini Render SinglePassStereo=0/' -e '/^expect Single-pass stereo: OBNG took the eyes/d' "$scenario" > "$alone"
-	scenario="$alone"
-	run=(tools/without-plugin-dll.sh OBNG.dll -- python3 tools/run-with-windows-mods.py -- tools/obvr-alone-run.sh "$scenario" --save "$save" --run-timeout "${TIMEOUT:-420}" --no-steamvr --exclusive)
+# A derived copy of the scenario for the side without OBNG (no single pass) and for the flat game (OBVR drawing
+# nothing, no OBVR capture and none of its expects).
+suffix=""; [[ -n "${ALONE:-}" ]] && suffix="-alone"; [[ -n "${FLAT:-}" ]] && suffix="$suffix-flat"
+if [[ -n "$suffix" ]]; then
+	derived="$work/$(basename "$scenario" .txt)$suffix.txt"
+	edits=(-e '/^expect Single-pass stereo: OBNG took the eyes/d')
+	if [[ -n "${FLAT:-}" ]]; then
+		edits+=(-e 's/^ini Render SinglePassStereo=1/ini Render Enabled=0\nini Render Stereo=none\nini Render SinglePassStereo=0/'
+			-e 's/^ini Performance Enabled=1/ini Performance Enabled=0/' -e '/^expect Performance: /d' -e '/^reject Performance: /d')
+	else
+		edits+=(-e 's/^ini Render SinglePassStereo=1/ini Render SinglePassStereo=0/')
+	fi
+	sed "${edits[@]}" "$scenario" > "$derived"
+	scenario="$derived"
 fi
+if [[ -n "${ALONE:-}" ]]; then
+	run=(tools/without-plugin-dll.sh OBNG.dll -- python3 tools/run-with-windows-mods.py -- tools/obvr-alone-run.sh "$scenario" --save "$save" --run-timeout "${TIMEOUT:-420}" --no-steamvr --exclusive)
+elif [[ -n "${FLAT:-}" ]]; then
+	run=(python3 tools/run-with-windows-mods.py -- tools/shadow-run.sh --ini "$ini" "$scenario" --save "$save" --run-timeout "${TIMEOUT:-420}" --no-steamvr --exclusive)
+fi
+# MangoHud's log for the flat game: every frame (log_interval 0), from 5 s after the game's start for MANGOHUD_SECONDS
+# (the scenario has to run longer: the log is written when it ends). Under the Steam runtime's container the home
+# folder is shared, the game folder's disk is not - the log goes to ~/.cache first and is moved into the run's folder.
+mango=""
+if [[ -n "${FLAT:-}" ]]; then
+	mango="$HOME/.cache/obng-mangohud/$name"; rm -rf "$mango"; mkdir -p "$mango"
+	run+=(--env MANGOHUD=1 --env "MANGOHUD_CONFIG=no_display,autostart_log=5,log_duration=${MANGOHUD_SECONDS:-200},log_interval=0,output_folder=$mango")
+	GAME_INI="${GAME_INI:-} Display:iPresentInterval=0"
+fi
+for pair in ${RUNNER_ENV:-}; do run+=(--env "$pair"); done
 [[ -n "${RECORD:-}" ]] && run+=(--record "$RECORD")
 [[ -n "${RECORD_EVERY:-}" ]] && run+=(--record-every "$RECORD_EVERY")
 [[ -n "${RECORD_WIDTH:-}" ]] && run+=(--record-width "$RECORD_WIDTH")
@@ -87,6 +117,10 @@ done
 kill "$watch" 2>/dev/null
 [[ -n "$perf" ]] && wait "$perf"
 folder="$(ls -d "artifacts/shadow/$(basename "$scenario" .txt)"/*/ | tail -1)"
+if [[ -n "$mango" ]]; then
+	rm -rf "${folder}mangohud" && mv "$mango" "${folder}mangohud"
+	echo "measure: MangoHud: $(ls "${folder}mangohud" | tr '\n' ' ')"
+fi
 echo "measure: $name exit $status, $(grep -E 'PASS|FAIL' "$work/run.log" | head -1 | cut -c1-120)"
 [[ -s "$work/beside.txt" ]] && echo "measure: OTHER GAMES RAN BESIDE IT: $(awk '{print $2}' "$work/beside.txt" | sort | uniq -c | tr '\n' ' ')"
 if [[ -n "$perf" ]]; then

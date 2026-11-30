@@ -46,19 +46,23 @@ def number(value, digits=1):
     return f'{value:.{digits}f}'.replace('.', ',')
 
 
-def table(numbers):
+def table(numbers, flat=False):
+    """Without and with OBNG a stretch a row. VR: frames a second, the frame's work, late beats; flat: frames a second,
+    the frame time, the 1 % low."""
     rows = []
     for place, data in numbers.items():
         if not all(side in data['sides'] for side, _ in SIDES):
             continue
         for stretch in data['stretches']:
             a, b = (data['sides'][side]['mean'][stretch] for side, _ in SIDES)
+            last = (f'<td>{number(a["low1_fps"], 0)}</td><td class="with">{number(b["low1_fps"], 0)}</td>' if flat else
+                    f'<td>{number(a["late_percent"])} %</td><td class="with">{number(b["late_percent"])} %</td>')
             rows.append(f'<tr><th scope="row">{html.escape(data["title"])}<span>{STRETCH.get(stretch, stretch)}</span></th>'
                         f'<td>{number(a["fps"], 0)}</td><td class="with">{number(b["fps"], 0)}</td>'
-                        f'<td>{number(a["work_median"])}</td><td class="with">{number(b["work_median"])}</td>'
-                        f'<td>{number(a["late_percent"])} %</td><td class="with">{number(b["late_percent"])} %</td></tr>')
+                        f'<td>{number(a["work_median"])}</td><td class="with">{number(b["work_median"])}</td>' + last + '</tr>')
+    third = '1 % langsamste Bilder (fps)' if flat else 'verpasste Takte'
     return ('<div class="scroll"><table><thead><tr><th rowspan="2">Ort</th><th colspan="2">Bilder pro Sekunde</th><th colspan="2">Zeit für ein Bild (ms)</th>'
-            '<th colspan="2">verpasste Takte</th></tr><tr><th>ohne</th><th>mit</th><th>ohne</th><th>mit</th><th>ohne</th><th>mit</th></tr></thead><tbody>'
+            f'<th colspan="2">{third}</th></tr><tr><th>ohne</th><th>mit</th><th>ohne</th><th>mit</th><th>ohne</th><th>mit</th></tr></thead><tbody>'
             + ''.join(rows) + '</tbody></table></div>')
 
 
@@ -86,7 +90,8 @@ def main():
         return sys.argv[sys.argv.index(name) + 1] if name in sys.argv else default
     release = os.path.join(ROOT, opt('--release', 'artifacts/release'))
     out = os.path.join(ROOT, opt('--out', 'artifacts/evidence/nexus-release'))
-    numbers = json.load(open(os.path.join(release, 'numbers.json')))
+    both = json.load(open(os.path.join(release, 'numbers.json')))
+    numbers, flat = both.get('vr', both), both.get('flat', {})
     page_md = open(os.path.join(ROOT, 'docs/nexusmods-page.md')).read()
     description = open(os.path.join(ROOT, 'docs/nexus-description.bbcode')).read()
     charts = copy(os.path.join(release, 'charts', '*.png'), os.path.join(out, 'charts'))
@@ -107,10 +112,13 @@ def main():
         f'<figure><video controls muted loop playsinline preload="metadata" src="video/{name}"></video>'
         f'<figcaption>{VIDEO.get(name.split("-")[0], name)}: links ohne OBNG, rechts mit. In Echtzeit abgespielt, darunter die Bildrate des jeweiligen Laufs.'
         f' Volle Qualität: <code>artifacts/release/video/{name.replace("-preview", "")}</code></figcaption></figure>' for name in videos)
-    chart_order = sorted(charts, key=lambda n: (not n.startswith('fps'), not n.startswith('frame'), n))
+    chart_order = sorted((n for n in charts if 'flat' not in n), key=lambda n: (not n.startswith('fps'), not n.startswith('frame'), n))
     chart_html = ''.join(f'<img src="charts/{name}" alt="Diagramm {name}" loading="lazy">' for name in chart_order)
+    flat_order = sorted((n for n in charts if 'flat' in n), key=lambda n: (not n.startswith('fps'), not n.startswith('frame'), n))
+    flat_html = (FLAT.format(table=table(flat, flat=True), charts=''.join(f'<img src="charts/{n}" alt="Diagramm {n}" loading="lazy">' for n in flat_order))
+                 if flat else '')
     picture_html = ''.join(f'<img src="pictures/{name}" alt="Screenshot {name}" loading="lazy">' for name in pictures)
-    page = TEMPLATE.format(hero=hero, videos=video_html or '<p class="note">Noch kein Film.</p>', table=table(numbers), charts=chart_html,
+    page = TEMPLATE.format(flat=flat_html, hero=hero, videos=video_html or '<p class="note">Noch kein Film.</p>', table=table(numbers), charts=chart_html,
                            pictures=picture_html or '<p class="note">Noch keine Bilder.</p>', short=html.escape(short), description=bbcode(description),
                            inside=''.join(f'<li><code>{html.escape(i)}</code></li>' for i in inside), sums=html.escape(sums), checklist=checklist(page_md))
     os.makedirs(out, exist_ok=True)
@@ -183,10 +191,11 @@ pre {{ margin: 0; font: 0.82rem/1.5 var(--mono); overflow-x: auto; color: var(--
 </section>
 </header>
 <section><h2>Filme</h2>{videos}</section>
-<section><h2>Zahlen</h2>
+<section><h2>Zahlen in VR</h2>
 <p>„Ohne OBNG“ heißt: OBNG.dll aus dem Spiel genommen, OBVR zeichnet jedes Auge einzeln. „Mit“ ist die verteilte OBNG.dll mit deinen Einstellungen.</p>
 {table}
 <div class="charts">{charts}</div></section>
+{flat}
 <section><h2>Bilder</h2><div class="pictures">{pictures}</div></section>
 <section><h2>Seitentext</h2>
 <p class="note">Kurzbeschreibung für die Mod-Karte:</p><p>{short}</p>
@@ -198,6 +207,11 @@ pre {{ margin: 0; font: 0.82rem/1.5 var(--mono); overflow-x: auto; color: var(--
 <section><h2>Offen vor dem Veröffentlichen</h2><ul class="check">{checklist}</ul></section>
 </main>
 '''
+
+FLAT = '''<section><h2>Zahlen am Monitor (flat)</h2>
+<p>Das Spiel in seinem eigenen Fenster bei 2560 x 1440 ohne Bildratenbegrenzung, gezählt mit MangoHud. OBVR ist geladen, zeichnet aber nichts (der Harness braucht es zum Steuern); ein Lauf ganz ohne OBVR.dll fehlt noch.</p>
+{table}
+<div class="charts">{charts}</div></section>'''
 
 if __name__ == '__main__':
     main()
