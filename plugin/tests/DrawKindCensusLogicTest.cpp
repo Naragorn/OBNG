@@ -67,5 +67,24 @@ int main() {
 	auto set = std::make_unique<dk::KeySet>();
 	Check(set->Add(5) && !set->Add(5) && set->Add(6) && set->Size() == 2, "new once");
 	Check(set->Add(0) && !set->Add(1), "0 and 1 are one key (the low bit is set)");
+
+	Section("Within a cell and a light set");
+	{
+		Check(dk::CellOf(0.0f, 0.0f) == 0 && dk::CellOf(4095.0f, 4095.0f) == 0 && dk::CellOf(4096.0f, 0.0f) == 0x10000u, "the grid's cells");
+		Check(dk::CellOf(-1.0f, -1.0f) == 0xFFFFFFFFu && dk::CellOf(-192216.0f, -33368.0f) == ((static_cast<std::uint32_t>(-47) & 0xFFFFu) << 16 | (static_cast<std::uint32_t>(-9) & 0xFFFFu)),
+		      "below zero: the harbour's spot in cell -47, -9");
+		auto k = std::make_unique<dk::Census>();
+		for (int pass = 0; pass < 2; ++pass) {
+			k->Begin();
+			dk::Draw a = D(0x10, 0x1, 0x1, 0x50, 100.0f);
+			dk::Draw b = D(0x20, 0x2, 0x1, 0x50, 5000.0f);  // the same pair in the next cell
+			dk::Draw c = D(0x30, 0x3, 0x1, 0x50, 200.0f);   // the same pair and cell, other lights
+			c.lights = 7;
+			k->Note(a), k->Note(b), k->Note(c);
+			k->End();
+		}
+		const dk::Frame f = k->LastFrame();
+		Check(f.still == 3 && f.stillPairs == 1 && f.stillCellPairs == 2 && f.stillCellLightPairs == 3, "one pair, two cells, three light sets");
+	}
 	return Failures();
 }

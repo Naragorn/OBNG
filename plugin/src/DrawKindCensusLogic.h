@@ -12,6 +12,9 @@
 //     is the texturing property's first map's texture (tes4decomp NiTexturingProperty: m_kMaps at +0x1C, a NiTArray
 //     whose base pointer is at +0x20; Map::m_spTexture at +0x08), and the still draws without a texturing property
 //     are counted apart (2026-11-30: keyed by the property's pointer, 830 meshes showed 35 keys - not believable);
+//     Two finer keys, closer to what a real precombine could merge (2026-11-30): the pair within one exterior cell
+//     (the draw's translation on the 4096-unit grid), and that within one set of lights (the shader property's light
+//     list, order-free);
 //   - the draws by shader class, the eight commonest.
 // Plain values only; 64-bit clean (every handle a std::uint32_t).
 
@@ -33,12 +36,13 @@ struct Draw {
 	std::uint32_t texture = 0;  // the base texture, 0 when the geometry has no texturing property or map
 	bool hasTexturing = false;
 	std::uint32_t texturingClass = 0;  // the vtable of what slot 6 holds (a check of the slot)
+	std::uint32_t lights = 0;          // an order-free hash of the shader property's lights, 0 when none or not read
 	bool skinned = false;
 	float x = 0.0f, y = 0.0f, z = 0.0f;
 };
 
 struct Frame {
-	std::uint32_t draws = 0, skinned = 0, moved = 0, still = 0, stillMeshes = 0, stillPairs = 0, firstSeen = 0, stillUntextured = 0, stillTextures = 0;
+	std::uint32_t draws = 0, skinned = 0, moved = 0, still = 0, stillMeshes = 0, stillPairs = 0, firstSeen = 0, stillUntextured = 0, stillTextures = 0, stillCellPairs = 0, stillCellLightPairs = 0;
 };
 
 struct ClassCount {
@@ -48,6 +52,15 @@ struct ClassCount {
 inline std::uint32_t Mix(std::uint32_t a, std::uint32_t b) {
 	std::uint32_t h = a * 2654435761u ^ (b + 0x9E3779B9u + (a << 6) + (a >> 2));
 	return h ^ (h >> 15);
+}
+
+constexpr float kCell = 4096.0f;  // an exterior cell's side in units
+
+// The exterior cell a point lies in, as one key (floor on the grid; the coordinates fit 16 bits each in Tamriel).
+inline std::uint32_t CellOf(float x, float y) {
+	const int cx = static_cast<int>(x >= 0.0f ? x / kCell : x / kCell - 1.0f);
+	const int cy = static_cast<int>(y >= 0.0f ? y / kCell : y / kCell - 1.0f);
+	return (static_cast<std::uint32_t>(cx) & 0xFFFFu) << 16 | (static_cast<std::uint32_t>(cy) & 0xFFFFu);
 }
 
 // A set of 32-bit keys (0 is never a key here: the caller's keys are pointers or mixes of them, offset by one).
@@ -128,6 +141,8 @@ public:
 		meshes_.Clear();
 		pairs_.Clear();
 		textures_.Clear();
+		cellPairs_.Clear();
+		cellLightPairs_.Clear();
 		for (auto& c : classes_) c = {};
 	}
 
@@ -156,6 +171,9 @@ public:
 		frame_.stillPairs += pairs_.Add(Mix(d.shaderClass, d.texture)) ? 1u : 0u;
 		frame_.stillUntextured += d.hasTexturing ? 0u : 1u;
 		frame_.stillTextures += d.texture != 0 && textures_.Add(d.texture) ? 1u : 0u;
+		const std::uint32_t cellPair = Mix(Mix(d.shaderClass, d.texture), CellOf(d.x, d.y));
+		frame_.stillCellPairs += cellPairs_.Add(cellPair) ? 1u : 0u;
+		frame_.stillCellLightPairs += cellLightPairs_.Add(Mix(cellPair, d.lights)) ? 1u : 0u;
 	}
 
 	// The census frame is over: its counts go into the window's sums.
@@ -164,6 +182,7 @@ public:
 		sum_.draws += frame_.draws, sum_.skinned += frame_.skinned, sum_.moved += frame_.moved, sum_.still += frame_.still;
 		sum_.stillMeshes += frame_.stillMeshes, sum_.stillPairs += frame_.stillPairs, sum_.firstSeen += frame_.firstSeen;
 		sum_.stillUntextured += frame_.stillUntextured, sum_.stillTextures += frame_.stillTextures;
+		sum_.stillCellPairs += frame_.stillCellPairs, sum_.stillCellLightPairs += frame_.stillCellLightPairs;
 		++frames_;
 		for (const auto& c : classes_) {
 			if (c.vtable != 0) AddTo(windowClasses_, c.vtable, c.draws);
@@ -179,10 +198,11 @@ public:
 		const double f = frames_ != 0 ? static_cast<double>(frames_) : 1.0;
 		int at = std::snprintf(out, size,
 		                       "Probe: draw kinds - %u census frames; a frame %.0f eye draws: %.0f skinned, %.0f moved, %.0f still (%.0f "
-		                       "meshes, %.0f base textures, %.0f shader-texture pairs, %.0f without a texturing property), %.0f first seen; "
-		                       "by shader class:",
+		                       "meshes, %.0f base textures, %.0f shader-texture pairs, %.0f within a cell, %.0f within a cell and a light set, %.0f "
+		                       "without a texturing property), %.0f first seen; by shader class:",
 		                       static_cast<unsigned>(frames_), sum_.draws / f, sum_.skinned / f, sum_.moved / f, sum_.still / f, sum_.stillMeshes / f,
-		                       sum_.stillTextures / f, sum_.stillPairs / f, sum_.stillUntextured / f, sum_.firstSeen / f);
+		                       sum_.stillTextures / f, sum_.stillPairs / f, sum_.stillCellPairs / f, sum_.stillCellLightPairs / f, sum_.stillUntextured / f,
+		                       sum_.firstSeen / f);
 		at = Top(windowClasses_, f, out, size, at);
 		if (at > 0 && static_cast<std::size_t>(at) < size) at += std::snprintf(out + at, size - static_cast<std::size_t>(at), " slot 6 holds:");
 		return Top(windowSlotClasses_, f, out, size, at);
@@ -230,6 +250,8 @@ private:
 	KeySet meshes_;
 	KeySet pairs_;
 	KeySet textures_;
+	KeySet cellPairs_;
+	KeySet cellLightPairs_;
 	Places places_;
 	ClassCount classes_[kClasses] = {};
 	ClassCount windowClasses_[kClasses] = {};

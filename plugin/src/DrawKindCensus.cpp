@@ -29,6 +29,12 @@ constexpr UInt32 kShadeSlot = 0x08 + 4 * 4;
 constexpr UInt32 kPPLightingVtable = 0x00A91384;
 constexpr UInt32 kLighting30PropertyVtable = 0x00A9576C;
 constexpr UInt32 kDiffuseTextures = 0xBC;
+// The shader property's lights (StereoDrawTimer.cpp's reading): the NiTPointerList at +0x6C, its head +0x70, its count
+// +0x78 (16 bits); a node's next +0x00, its element +0x08.
+constexpr UInt32 kLightsHead = 0x70;
+constexpr UInt32 kLightsCount = 0x78;
+constexpr UInt32 kNodeElement = 0x08;
+constexpr UInt32 kMaxLights = 16;
 
 std::unique_ptr<dk::Census> g_census;
 LogFn g_log = nullptr;
@@ -51,6 +57,16 @@ void ReadTexture(UInt32 geometry, dk::Draw* d) {
 		if (d->texture == 0 && shade != 0 && (At(shade) == kPPLightingVtable || At(shade) == kLighting30PropertyVtable)) {
 			const UInt32 diffuse = At(shade + kDiffuseTextures);
 			d->texture = diffuse != 0 ? At(diffuse) : 0;
+		}
+		if (shade != 0 && (At(shade) == kPPLightingVtable || At(shade) == kLighting30PropertyVtable)) {
+			const UInt32 count = At(shade + kLightsCount) & 0xFFFFu;
+			UInt32 sum = 0, mix = 0, node = At(shade + kLightsHead);
+			for (UInt32 i = 0; i < count && i < kMaxLights && node != 0; ++i, node = At(node)) {
+				const UInt32 light = At(node + kNodeElement);
+				sum += light;
+				mix ^= light * 2654435761u;
+			}
+			d->lights = count != 0 ? (sum ^ (mix << 1)) : 0;
 		}
 	} __except (EXCEPTION_EXECUTE_HANDLER) {
 		d->texture = 0;

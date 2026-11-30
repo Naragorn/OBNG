@@ -1245,3 +1245,22 @@ obng-profile-anvil-harbour/20261130-194613 (Nadi's harbour save, steady windows)
   frames. The 1.5 ms derived from L3's census of 2026-11-12 is not there to take with this route; why no actor
   shadow light reaches 0x007D5790 now (ActorShadowEvery=4, the one pass, the Windows shadow counts) was not read.
   The two runs' frame times differ by the crowd (standing 6.95 against 9.24 ms) and say nothing about the filter.
+- **Within a cell and a light set** (OBNG.dll 0707b045, runs obng-profile-anvil-harbour/20261130-204804 and
+  obng-profile-market/20261130-205116; the cell from the draw's translation on the 4096-unit grid, the lights an
+  order-free hash of the shader property's light list):
+
+  | a frame | Anvil's harbour (night) | Market District (noon) |
+  |---|---:|---:|
+  | still draws | 1 604 - 1 623 | 694 - 708 |
+  | distinct meshes (instancing's floor) | 821 - 830 | 325 - 335 |
+  | (shader, texture) pairs | 241 - 243 | 111 - 113 |
+  | the same within one cell | 475 - 481 | 197 - 200 |
+  | the same within one cell and one set of lights | 861 - 869 | 256 - 258 |
+
+- **Derived**: a precombine that keeps each geometry's lights (merging only what lies in one cell under the same
+  lights) leaves about 865 draws in the harbour - as many as instancing's 830 - and 258 in the market (63 % fewer):
+  (1 615 - 865) x 2.6 us = about 2.0 ms in the harbour, (705 - 258) x 2.6 = 1.2 ms in the market. The harbour at night
+  is split by its lanterns; only lighting that no longer hangs on the geometry (a light list per pixel or per tile)
+  would reach the cells' floor of 480 (about 3.0 ms). Instancing reaches about the same as the light-keeping
+  precombine (2.0 / 1.0 ms) if each instance carries its own lights (V1), keeps the culler per object and builds no
+  merged meshes at a cell's load - the cheaper road to the same gain.
