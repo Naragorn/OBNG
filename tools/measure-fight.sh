@@ -6,7 +6,7 @@
 #
 #   tools/measure-fight.sh <name> [Section.Key=Value ...]        the keys go over the as-played OBNG.ini
 #
-#   PERF=1                 record the game with perf from the mark h01 (tools/perf-record-run.sh); the recording is
+#   PERF=1                 record the game with perf from the mark h01 (PERF_MARK, PERF_SECONDS: 42) (tools/perf-record-run.sh); the recording is
 #                          put into the run's folder as perf/, for tools/re/perf-pass.py
 #   OBNG_DLL=<file>        run with this OBNG.dll instead of the game's (put back afterwards; no deploy)
 #   SPECULAR=0             bDoSpecularPass for the run (1)
@@ -54,7 +54,7 @@ watch=$!
 perf=""
 if [[ -n "${PERF:-}" ]]; then
 	rm -rf "$work/perf"
-	tools/perf-record-run.sh "$work/perf" 42 h01 > "$work/perf.log" 2>&1 &
+	tools/perf-record-run.sh "$work/perf" "${PERF_SECONDS:-42}" "${PERF_MARK:-h01}" > "$work/perf.log" 2>&1 &
 	perf=$!
 fi
 # The player's autosave slot: the Linux game's Saves folder is the Windows one, and a run that starts a new game or
@@ -74,7 +74,8 @@ if [[ -n "$suffix" ]]; then
 	edits=(-e '/^expect Single-pass stereo: OBNG took the eyes/d')
 	if [[ -n "${FLAT:-}" ]]; then
 		edits+=(-e 's/^ini Render SinglePassStereo=1/ini Render Enabled=0\nini Render Stereo=none\nini Render SinglePassStereo=0/'
-			-e 's/^ini Performance Enabled=1/ini Performance Enabled=0/' -e '/^expect Performance: /d' -e '/^reject Performance: /d')
+			-e 's/^ini Performance Enabled=1/ini Performance Enabled=0/' -e '/^expect Performance: /d' -e '/^reject Performance: /d'
+			-e '/^ini Render GameResolution/d')
 	else
 		edits+=(-e 's/^ini Render SinglePassStereo=1/ini Render SinglePassStereo=0/')
 	fi
@@ -92,14 +93,14 @@ fi
 mango=""
 if [[ -n "${FLAT:-}" ]]; then
 	mango="$HOME/.cache/obng-mangohud/$name"; rm -rf "$mango"; mkdir -p "$mango"
-	run+=(--env MANGOHUD=1 --env "MANGOHUD_CONFIG=no_display,autostart_log=5,log_duration=${MANGOHUD_SECONDS:-200},log_interval=0,output_folder=$mango")
+	run+=(--env MANGOHUD=1 --env MANGOHUD_LOG_LEVEL=debug --env "MANGOHUD_CONFIG=${MANGOHUD_LOOK:-no_display,}autostart_log=5,log_duration=${MANGOHUD_SECONDS:-200},log_interval=0,output_folder=$mango")
 	GAME_INI="${GAME_INI:-} Display:iPresentInterval=0"
 fi
 for pair in ${RUNNER_ENV:-}; do run+=(--env "$pair"); done
 [[ -n "${RECORD:-}" ]] && run+=(--record "$RECORD")
 [[ -n "${RECORD_EVERY:-}" ]] && run+=(--record-every "$RECORD_EVERY")
 [[ -n "${RECORD_WIDTH:-}" ]] && run+=(--record-width "$RECORD_WIDTH")
-[[ -n "${HZ:-}" ]] && run+=(--hz "$HZ")
+[[ -n "${HZ:-}" && -z "${FLAT:-}" ]] && run+=(--hz "$HZ")  # flat: no headset to ask a rate of
 [[ -n "${OBNG_DLL:-}" ]] && run=(tools/with-plugin-dll.sh OBNG.dll "$OBNG_DLL" -- "${run[@]}")
 read -r -a more <<< "${GAME_INI:-}"
 # Every key in which the Linux game's Oblivion.ini differs from the Windows one Nadi plays (the view distance
