@@ -537,6 +537,61 @@ false cover is written by a draw that is no blended record and no direct draw: s
 mode 1's early end that the culler does not see as a record. Not named yet. Mode 2 stays off; the culler's town
 problem (backlog row 17) is parked at about 0.7 ms in its bad moments.
 
+## The prison's false cover named: the gate's OverlayPlane01, a shape without a record (found and fixed 2026-11-30)
+
+Nadi on Windows, 2026-11-29: the clear colour behind the cell's bars again, with mode 1. The cover that the sections
+above could not name is now read and measured.
+
+**The trace** (`[Probe] OcclusionCullDepthTrace=N`, OcclusionCullDepthTrace.cpp and its logic header): in N eye
+passes the device's Clear and four draw entries are hooked in its method table, and after every call inside the
+finish two control rectangles over the left eye's port count the pixels still at or beyond depth 0.99 and the pixels
+no draw has written (depth 1). A call that changed a count gets a line with its caller, the geometry the renderer
+announced last, the surfaces and the states. Run obng-newgame-bars-sway/20261130-091941 (build 7951ccbc, mode 0, ten
+traced passes of the bars phase, 151 - 155 device calls a pass):
+
+| call | geometry | pixels at or beyond 0.99 after it | states |
+|---|---|---:|---|
+| the finish begins | | 27 243 661 | |
+| 5, 7 | prisonCell01:6, :7 | 12 421 020 | opaque |
+| 103 - 125 | prisonHall02, prisonCell01:8, prisonHall03 | 2 286 074 | opaque |
+| 127, 129 | gate01:0, gate02:0 | 858 807 | opaque |
+| 147 | **OverlayPlane01** | **0** | 2 triangles, fixed function (no shaders), blend on (SRCALPHA / INVSRCALPHA), Z write on |
+
+The same in all ten passes: the last far pixels of the eye go with one draw of two triangles.
+
+**What it is** (read from `meshes\dungeons\chargen\cgprisoncellgate01.nif` in Oblivion - Meshes.bsa): each of the
+gate's two wings carries a NiTriStrips "OverlayPlane01" / "OverlayPlane02" with the texture
+`textures\dungeons\misc\AtmosphereCloud01.dds`, a NiMaterialProperty "overlay" with **alpha 0.0** and a
+NiAlphaProperty with flags 10ED (blend on, no test) and no z-buffer property. A plane across the doorway that draws
+nothing and writes its depth. The game's own file; `rfwportcullis01.nif` and `sewertunneldoor01.nif` carry the same
+planes (found by name, not looked at further).
+
+**Why no mode saw it** (read, OcclusionCull.cpp): the renderer draws it through Do_RenderShape 0x007693E0 without a
+pass record of its own (no shader; the trace shows vertex and pixel shader null). The check "a blended record ends
+the tests" sat in the record's detour (DrawRenderPass 0x007A9820) and in the direct draw entries, not in the shape's.
+So mode 1 passed the picture gate only while another blended record came before the plane - an NPC's hair, a blended
+column piece, as the diagnostic builds of 2026-11-26 showed - and failed whenever none was in view; then what stood
+behind the gate was left out, and with Valen Dreth left out his hair no longer ended the tests either. Mode 2 never
+saw the plane and failed in full. That fits what Nadi saw on Windows (derived: no trace was taken there).
+
+**Fix** (class C as the culler; `see_through::Path`, `Looked`, `ShapeHasNoRecord` in OcclusionCullSeeThroughLogic.h
+with their tests; `EndTestsBefore` in OcclusionCull.cpp): a shape that nobody asked about in this frame has no
+record and is looked at in Do_RenderShape's detour like a record. Direct draws are looked at in mode 2 only, as
+before - whether any of them blends and writes depth is not checked yet (the trace can tell: a line with blend on and
+Z write on before the tests' end).
+
+| picture gate, obng-newgame-bars-sway, 204 left-eye dumps | dumps with clear-colour pixels | pixels |
+|---|---:|---:|
+| mode 0, build 7951ccbc (the tests after the plane; run -091941) | 138 | 8 081 339 |
+| mode 2 before the fix (2026-11-26, run -225215) | 142 | about 8.3 million |
+| mode 2 with the fix, build 2a9eaf6f (run 20261130-093016) | 15 | 18 |
+| mode 1 with the fix, the default (run 20261130-093613) | 8 | 13 |
+
+With the fix mode 2 ended its tests in every pass at a blended draw without a rectangle (360 of 360 passes a
+window, 3.0 blended shapes a pass without a record) - the plane crosses the near plane where the player stands. **Mode
+2 now passes the gate it was parked for** (backlog row 17); it stays off until a town's pictures are checked with it.
+The last 13 - 18 pixels are single pixels in a few dumps and were there on 2026-11-26 as well; not looked at.
+
 ## The culler's own cost: the quick decision and the stand-down (2026-11-14, class C)
 
 Nadi's Windows session of 2026-11-14 (docs/performance-backlog.md): over 200 347 eye passes the culler left out

@@ -49,6 +49,19 @@ constexpr Mode NextWindowMode(Mode current, bool alternate) {
 	                                                  : Mode::kSeeThrough;
 }
 
+// How a draw reaches the culler: as a pass record (DrawRenderPass 0x007A9820), as a shape the renderer draws without
+// a record of its own (Do_RenderShape 0x007693E0: the sorted blended geometry without a shader), or through a direct
+// draw entry. Mode 1 looks at records and shapes; direct draws only in mode 2, as on 2026-11-26.
+enum class Path : std::uint8_t { kRecord, kShape, kDirect };
+
+constexpr bool Looked(Mode mode, Path path) { return mode != Mode::kAtFinishEnd && (path != Path::kDirect || mode == Mode::kSeeThrough); }
+
+// Do_RenderShape also runs under a record's draw; that geometry was looked at as its record (its verdict was asked
+// about in this frame). A shape nobody asked about in this frame has no record: it is looked at here. Found
+// 2026-11-30: the prison gate's OverlayPlane01 - material alpha 0, alpha flags 10ED, depth written - is such a shape,
+// and until then no mode saw it.
+constexpr bool ShapeHasNoRecord(bool hasVerdict, std::uint32_t seenFrame, std::uint32_t frame) { return !hasVerdict || seenFrame != frame; }
+
 // A record blends when its NiAlphaProperty has the blend bit (flags bit 0), as EndsTestsBefore reads it.
 constexpr bool Blends(bool hasAlpha, std::uint32_t alphaFlags) { return hasAlpha && (alphaFlags & 1u) != 0; }
 
@@ -142,16 +155,19 @@ struct Counts {
 	std::uint64_t endedFull = 0;    // passes whose tests ended with the list full
 	std::uint64_t tests = 0;        // tests looked at when they went out
 	std::uint64_t testsDropped = 0; // of them dropped as reading through
+	std::uint64_t shapes = 0;       // blended shapes drawn without a record (Path::kShape)
 };
 
 inline void FormatSummary(const Counts& c, Mode mode, std::uint64_t passes, char* out, std::size_t capacity) {
 	const double p = passes != 0 ? static_cast<double>(passes) : 1.0;
 	std::snprintf(out, capacity,
 	              "Route: occlusion cull see-through (%s) - %.1f blended records a pass kept as rectangles, %.1f off screen; the tests ended early in %llu "
-	              "passes (%llu without a rectangle, %llu with the list full); %.1f of %.1f tests a pass dropped as reading through a kept surface",
+	              "passes (%llu without a rectangle, %llu with the list full); %.1f of %.1f tests a pass dropped as reading through a kept surface; "
+	              "%.1f blended shapes a pass drawn without a record",
 	              ModeName(mode), static_cast<double>(c.kept) / p, static_cast<double>(c.offScreen) / p,
 	              static_cast<unsigned long long>(c.endedNoRect + c.endedFull), static_cast<unsigned long long>(c.endedNoRect),
-	              static_cast<unsigned long long>(c.endedFull), static_cast<double>(c.testsDropped) / p, static_cast<double>(c.tests) / p);
+	              static_cast<unsigned long long>(c.endedFull), static_cast<double>(c.testsDropped) / p, static_cast<double>(c.tests) / p,
+	              static_cast<double>(c.shapes) / p);
 }
 
 }  // namespace obng::plugin::occlusion_cull::see_through

@@ -24,6 +24,7 @@
 #include "PassListKeep.h"
 #include "ShadowReceiverFilter.h"
 #include "ActorThreads.h"
+#include "OcclusionCullDepthTrace.h"
 #include "ScaledTime.h"
 #include "ProcessProbe.h"
 #include "VoiceDecode.h"
@@ -426,6 +427,7 @@ uint32_t InstallProbesSideEffect(const obng::plugin::ShadowSettings& settings) {
 		obng::plugin::InstallShadowReceiverFilter(path, &Log);  // AddGeometry's entry (not with [Shadow] RangeWalk)
 		obng::plugin::InstallActorThreads(path, &Log);           // inside the actors' batch (needs it installed: the routes come first)
 		obng::plugin::InstallScaledTime(path, &Log);             // every time controller's scaled time, without its lock
+		obng::plugin::InstallOcclusionCullDepthTrace(path, &Log);  // [Probe] OcclusionCullDepthTrace: which device call writes the depth the culler reads
 	}
 	obng::plugin::InstallActorCensus(settings, &Log);
 	obng::plugin::InstallLockProbe(settings, &Log);  // its two detours are not among the counted ones

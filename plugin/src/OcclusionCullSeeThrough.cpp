@@ -47,11 +47,12 @@ st::Mode OcclusionCullSeeThroughMode() { return g_mode; }
 
 void OcclusionCullSeeThroughBegin() { g_surfaces.Reset(); }
 
-bool OcclusionCullSeeThroughEnds(UInt32 geometry, bool direct, UInt32 renderer, const oc::Viewport ports[2], const float secondEyeOffset[3],
+bool OcclusionCullSeeThroughEnds(UInt32 geometry, st::Path path, UInt32 renderer, const oc::Viewport ports[2], const float secondEyeOffset[3],
                                  float margin, UInt32 eyes) {
-	if (g_mode == st::Mode::kAtFinishEnd || (direct && g_mode != st::Mode::kSeeThrough) || !Blends(geometry)) {
+	if (!st::Looked(g_mode, path) || !Blends(geometry)) {
 		return false;
 	}
+	g_counts.shapes += path == st::Path::kShape ? 1 : 0;
 	cull::EyeRects rects;
 	oc::RectKind kinds[2] = {oc::RectKind::kNoBound, oc::RectKind::kNoBound};
 	if (g_mode == st::Mode::kSeeThrough) {

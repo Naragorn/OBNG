@@ -209,11 +209,34 @@ void TestSummary() {
 	Check(text.find("6.0 of 300.0 tests a pass dropped") != std::string::npos, "the tests dropped against those sent");
 	st::FormatSummary(st::Counts{}, st::Mode::kBeforeFirstBlended, 0, line, sizeof(line));
 	Check(std::string(line).find("before the first blended record") != std::string::npos, "mode 1: named, no division by zero passes");
+	c.shapes = 250;
+	st::FormatSummary(c, st::Mode::kBeforeFirstBlended, 100, line, sizeof(line));
+	Check(std::string(line).find("2.5 blended shapes a pass drawn without a record") != std::string::npos, "the blended shapes outside a record, a pass");
+}
+
+// The prison gate's OverlayPlane01 (material alpha 0, blended, depth written) is drawn by Do_RenderShape without a
+// pass record, so the record's check never saw it and its depth hid the cell behind it (found 2026-11-30).
+void TestPaths() {
+	Section("Which draws are looked at: records and shapes in modes 1 and 2, direct draws in mode 2, none in mode 0");
+	Check(st::Looked(st::Mode::kBeforeFirstBlended, st::Path::kRecord), "mode 1: a record");
+	Check(st::Looked(st::Mode::kBeforeFirstBlended, st::Path::kShape), "mode 1: a shape without a record");
+	Check(!st::Looked(st::Mode::kBeforeFirstBlended, st::Path::kDirect), "mode 1: a direct draw is not, as before");
+	Check(st::Looked(st::Mode::kSeeThrough, st::Path::kRecord) && st::Looked(st::Mode::kSeeThrough, st::Path::kShape) &&
+	          st::Looked(st::Mode::kSeeThrough, st::Path::kDirect),
+	      "mode 2: all three");
+	Check(!st::Looked(st::Mode::kAtFinishEnd, st::Path::kRecord) && !st::Looked(st::Mode::kAtFinishEnd, st::Path::kShape) &&
+	          !st::Looked(st::Mode::kAtFinishEnd, st::Path::kDirect),
+	      "mode 0: none");
+	Section("A shape under a record that was asked about in this frame is not looked at twice");
+	Check(st::ShapeHasNoRecord(false, 0, 7), "never asked about: no record drew it");
+	Check(st::ShapeHasNoRecord(true, 6, 7), "asked about in an earlier frame only");
+	Check(!st::ShapeHasNoRecord(true, 7, 7), "asked about in this frame: its record was looked at");
 }
 
 }  // namespace
 
 int main() {
+	TestPaths();
 	TestMode();
 	TestAlternate();
 	TestBlends();

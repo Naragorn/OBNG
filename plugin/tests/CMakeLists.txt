@@ -92,6 +92,11 @@ target_include_directories(OcclusionCullSeeThroughLogicTest PRIVATE ../src ../..
 target_compile_options(OcclusionCullSeeThroughLogicTest PRIVATE -Wall -Wextra -Werror)
 add_test(NAME OcclusionCullSeeThroughLogicTest COMMAND OcclusionCullSeeThroughLogicTest)
 
+add_executable(OcclusionCullDepthTraceLogicTest OcclusionCullDepthTraceLogicTest.cpp)
+target_include_directories(OcclusionCullDepthTraceLogicTest PRIVATE ../src ../../tests)
+target_compile_options(OcclusionCullDepthTraceLogicTest PRIVATE -Wall -Wextra -Werror)
+add_test(NAME OcclusionCullDepthTraceLogicTest COMMAND OcclusionCullDepthTraceLogicTest)
+
 add_executable(OcclusionCullActLogicTest OcclusionCullActLogicTest.cpp)
 target_include_directories(OcclusionCullActLogicTest PRIVATE ../src ../../tests)
 target_compile_options(OcclusionCullActLogicTest PRIVATE -Wall -Wextra -Werror)

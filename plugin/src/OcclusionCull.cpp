@@ -51,6 +51,7 @@
 #include "OcclusionCullQuick.h"
 #include "OcclusionCullSeeThrough.h"
 #include "OcclusionCullStandDown.h"
+#include "OcclusionCullDepthTrace.h"
 #include "OcclusionRectDevice.h"
 #include "ProbeLogic.h"
 #include "RouteStereoDraw.h"
@@ -287,35 +288,6 @@ void FlushSummaryIfRequested() {
 	}
 }
 
-// The trace's view of the device: the render target, the depth-stencil and
-// the viewport bound right now.
-void LogSurfaces(const char* when) {
-	D3DSURFACE_DESC target{};
-	D3DSURFACE_DESC depth{};
-	bool haveTarget = false;
-	bool haveDepth = false;
-	IDirect3DSurface9* surface = nullptr;
-	if (SUCCEEDED(g_device->GetRenderTarget(0, &surface)) && surface != nullptr) {
-		haveTarget = SUCCEEDED(surface->GetDesc(&target));
-		surface->Release();
-	}
-	surface = nullptr;
-	if (SUCCEEDED(g_device->GetDepthStencilSurface(&surface)) && surface != nullptr) {
-		haveDepth = SUCCEEDED(surface->GetDesc(&depth));
-		surface->Release();
-	}
-	D3DVIEWPORT9 port{};
-	const bool havePort = SUCCEEDED(g_device->GetViewport(&port));
-	DWORD zEnable = 0;
-	g_device->GetRenderState(D3DRS_ZENABLE, &zEnable);
-	g_log("Route: occlusion cull trace pass %u %s - target %ux%u format %u samples %u (%s), depth %ux%u format %u samples %u (%s), viewport %lu,%lu "
-	      "%lux%lu z %.2f..%.2f (%s), ZENABLE %lu",
-	      g_frame, when, target.Width, target.Height, static_cast<unsigned>(target.Format), static_cast<unsigned>(target.MultiSampleType),
-	      haveTarget ? "read" : "none", depth.Width, depth.Height, static_cast<unsigned>(depth.Format), static_cast<unsigned>(depth.MultiSampleType),
-	      haveDepth ? "read" : "none", port.X, port.Y, port.Width, port.Height, static_cast<double>(port.MinZ), static_cast<double>(port.MaxZ),
-	      havePort ? "read" : "none", static_cast<unsigned long>(zEnable));
-}
-
 void RefuseOnce(const char* what, HRESULT result) {
 	if (!g_refusedLogged) {
 		g_refusedLogged = true;
@@ -346,6 +318,7 @@ void ReleaseDeviceObjects() {
 		g_block = nullptr;
 	}
 	g_stats.batchesLost += g_ring.DropAll();
+	OcclusionCullDepthTraceRelease();
 }
 
 HRESULT __stdcall HookedReset(IDirect3DDevice9* self, D3DPRESENT_PARAMETERS* parameters) {
@@ -615,7 +588,7 @@ void EndTests() {
 		char ids[1400];
 		cull::FormatPassIds(g_frame, g_passIds, *g_batch, ids, sizeof(ids));
 		g_log("%s", ids);
-		LogSurfaces("at the tests");
+		OcclusionCullLogSurfaces(g_device, g_frame, "at the tests", g_log);
 		for (float depth : cull::kControlDepths) {
 			if (g_batch->count < cull::kMaxTests) {
 				cull::Test& control = g_batch->tests[g_batch->count];
@@ -655,6 +628,16 @@ void EndTests() {
 	g_block->Apply();
 	g_batch->pending = g_batch->count != 0;
 	g_stats.endTestsTicks += __rdtsc() - t0;
+}
+
+// A blended draw ends the pass's tests before it runs, so that they read the opaque depth only
+// (OcclusionCullSeeThroughLogic.h says which draws a mode looks at).
+void EndTestsBefore(UInt32 geometry, cull::see_through::Path path) {
+	if (!g_testsEnded && OcclusionCullSeeThroughEnds(geometry, path, g_renderer, g_ports, g_eyes.secondEyeOffset, static_cast<float>(g_settings.margin), g_eyeCount)) {
+		EndTests();
+		g_testsEnded = true;
+		++g_endedEarly;
+	}
 }
 
 cull::Read ReadQuery(IDirect3DQuery9* query, std::uint32_t* pixels) {
@@ -759,7 +742,7 @@ bool BeginEyePass() {
 	if (g_batch->traced) {
 		++g_traced;
 		g_passIds.Reset();
-		LogSurfaces("at the pass");
+		OcclusionCullLogSurfaces(g_device, g_frame, "at the pass", g_log);
 	}
 	g_cameraSet = false;
 	g_lists.Reset();
@@ -803,7 +786,9 @@ UInt32 __fastcall CullFinish(void* self, void* /*edx*/) {
 	g_testsEnded = false;
 	OcclusionCullSeeThroughBegin();
 	InterlockedExchange(&g_inEyePass, 1);
+	OcclusionCullDepthTraceBegin(g_device, g_frame, g_ports[0].x, g_ports[0].y, g_ports[0].width, g_ports[0].height);
 	const UInt32 eax = g_finish(self, nullptr);
+	OcclusionCullDepthTraceEnd();
 	InterlockedExchange(&g_inEyePass, 0);
 	InterlockedIncrement(&g_eyePassCount);
 	g_active = false;
@@ -835,11 +820,7 @@ UInt32 __fastcall CullDrawRenderPass(void* self, void* /*edx*/, UInt32 record, U
 		return g_drawRenderPass(self, nullptr, record, pass);
 	}
 	const cull::DrawKind kind = ReadAt<UInt32>(geometry + kGeometrySkinOffset) != 0 ? cull::DrawKind::kSkinned : cull::DrawKind::kShape;
-	if (!g_testsEnded && OcclusionCullSeeThroughEnds(geometry, false, g_renderer, g_ports, g_eyes.secondEyeOffset, static_cast<float>(g_settings.margin), g_eyeCount)) {
-		EndTests();  // a blended record: the tests read the opaque depth only (OcclusionCullSeeThroughLogic.h)
-		g_testsEnded = true;
-		++g_endedEarly;
-	}
+	EndTestsBefore(geometry, cull::see_through::Path::kRecord);
 	const bool first = g_lists.First(pass & 0xFFFFu);
 	if (DecideDraw(geometry, kind, true) == cull::Decision::kDraw) {
 		return g_drawRenderPass(self, nullptr, record, pass);
@@ -862,6 +843,10 @@ UInt32 __fastcall CullDrawRenderPass(void* self, void* /*edx*/, UInt32 record, U
 UInt32 __fastcall CullRenderShape(void* self, void* /*edx*/, UInt32 geometry) {
 	if (!g_active || g_inner != 0 || geometry == 0 || static_cast<UInt32>(reinterpret_cast<std::uintptr_t>(self)) != g_renderer) {
 		return g_renderShape(self, nullptr, geometry);
+	}
+	const cull::Verdict* const seen = g_table.Find(geometry);
+	if (cull::see_through::ShapeHasNoRecord(seen != nullptr, seen != nullptr ? seen->seenFrame : 0, g_frame)) {
+		EndTestsBefore(geometry, cull::see_through::Path::kShape);  // no record drew it: the sorted blended shapes without a shader
 	}
 	const cull::DrawKind kind = ReadAt<UInt32>(geometry + kGeometrySkinOffset) != 0 ? cull::DrawKind::kSkinned : cull::DrawKind::kShape;
 	if (DecideDraw(geometry, kind, false) == cull::Decision::kDraw || g_forceDraw) {
@@ -961,6 +946,7 @@ bool OcclusionCullLastCamera(float position[3], float direction[3]) {
 }
 
 void OcclusionCullNoteDraw(UInt32 geometry) {
+	OcclusionCullDepthTraceGeometry(geometry);
 	if (!g_on || !g_active || g_inner != 0 || g_batch == nullptr || !g_batch->traced) {
 		return;
 	}
@@ -978,14 +964,11 @@ void OcclusionCullNoteDraw(UInt32 geometry) {
 }
 
 bool OcclusionCullDraws(UInt32 geometry, bool strips) {
+	OcclusionCullDepthTraceGeometry(geometry);
 	if (!g_on || !g_active || g_inner != 0 || geometry == 0) {
 		return true;
 	}
-	if (!g_testsEnded && OcclusionCullSeeThroughEnds(geometry, true, g_renderer, g_ports, g_eyes.secondEyeOffset, static_cast<float>(g_settings.margin), g_eyeCount)) {
-		EndTests();
-		g_testsEnded = true;
-		++g_endedEarly;
-	}
+	EndTestsBefore(geometry, cull::see_through::Path::kDirect);
 	return DecideDraw(geometry, strips ? cull::DrawKind::kDirectStrips : cull::DrawKind::kDirectShape, true) == cull::Decision::kDraw;
 }
 
