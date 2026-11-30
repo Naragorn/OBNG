@@ -11,12 +11,15 @@
 #   OBNG_DLL=<file>        run with this OBNG.dll instead of the game's (put back afterwards; no deploy)
 #   SPECULAR=0             bDoSpecularPass for the run (1)
 #   GAME_INI="Section:Key=Value ..."   more keys of Oblivion.ini for the run (Display:bDoCanopyShadowPass=0)
+#   PLAYED_INI=0           not the Windows game's Oblivion.ini values (the default since 2026-11-30: every key in
+#                          which the two games differ), only the three display keys of the runs before
 #   RECORD=<seconds>       film the right eye for that long from every mark (the harness's --record); the run is
 #                          for its pictures then, not for its times
 #   SCENARIO=, SAVE=, TIMEOUT=   another hand script, its save, the run's timeout in seconds
 #   HZ=<rate>              the stand-in headset's rate (the harness's --hz; the Dream Air's default is 72, Nadi
 #                          plays at 90)
 #
+# The player's autosave files are kept before the run and put back after it (OBNG_SAVES names the Saves folder).
 # Prints the run's folder as its last line. Announce the run to the other sessions before and send FREE after.
 set -uo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -44,14 +47,31 @@ if [[ -n "${PERF:-}" ]]; then
 	tools/perf-record-run.sh "$work/perf" 42 h01 > "$work/perf.log" 2>&1 &
 	perf=$!
 fi
+# The player's autosave slot: the Linux game's Saves folder is the Windows one, and a run that starts a new game or
+# travels writes autosave.ess over the player's own (found 2026-11-30: a bars run took Nadi's autosave of the evening
+# before). The four files are kept for the run and put back after it.
+saves="${OBNG_SAVES:-/run/media/nadi/Programs/Users/Nadi/Documents/My Games/Oblivion/Saves}"
+kept="$work/autosave-kept"; rm -rf "$kept"; mkdir -p "$kept"
+for f in autosave.ess autosave.obse autosave.bak autosave.obse.bak; do
+	[[ -f "$saves/$f" ]] && cp -p "$saves/$f" "$kept/$f"
+done
 run=(python3 tools/run-with-windows-mods.py -- tools/shadow-run.sh --ini "$ini" "$scenario" --save "$save" --run-timeout "${TIMEOUT:-420}" --no-steamvr --exclusive)
 [[ -n "${RECORD:-}" ]] && run+=(--record "$RECORD")
 [[ -n "${HZ:-}" ]] && run+=(--hz "$HZ")
 [[ -n "${OBNG_DLL:-}" ]] && run=(tools/with-plugin-dll.sh OBNG.dll "$OBNG_DLL" -- "${run[@]}")
 read -r -a more <<< "${GAME_INI:-}"
-tools/with-game-ini.sh Display:fSpecularLOD1=500.0000 Display:fSpecularLOD2=800.0000 Display:iActorShadowCountInt=4 "Display:bDoSpecularPass=${SPECULAR:-1}" "${more[@]}" -- \
+# Every key in which the Linux game's Oblivion.ini differs from the Windows one Nadi plays (the view distance
+# sliders, the grass's reach, the shadow counts: tools/as-played-game-ini.py); PLAYED_INI=0 leaves the Linux values
+# but the three display keys the runs before 2026-11-30 set.
+played=(Display:fSpecularLOD1=500.0000 Display:fSpecularLOD2=800.0000 Display:iActorShadowCountInt=4)
+[[ "${PLAYED_INI:-1}" == 1 ]] && read -r -a played <<< "$(python3 tools/as-played-game-ini.py)"
+echo "measure: Oblivion.ini for the run: ${played[*]} ${GAME_INI:-}"
+tools/with-game-ini.sh "${played[@]}" "Display:bDoSpecularPass=${SPECULAR:-1}" "${more[@]}" -- \
 	"${run[@]}" > "$work/run.log" 2>&1
 status=$?
+for f in autosave.ess autosave.obse autosave.bak autosave.obse.bak; do
+	if [[ -f "$kept/$f" ]]; then cp -p "$kept/$f" "$saves/$f"; else rm -f "$saves/$f"; fi
+done
 kill "$watch" 2>/dev/null
 [[ -n "$perf" ]] && wait "$perf"
 folder="$(ls -d "artifacts/shadow/$(basename "$scenario" .txt)"/*/ | tail -1)"

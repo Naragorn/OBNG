@@ -51,6 +51,7 @@
 #include "OcclusionCullQuick.h"
 #include "OcclusionCullSeeThrough.h"
 #include "OcclusionCullStandDown.h"
+#include "DrawSize.h"
 #include "OcclusionCullDepthTrace.h"
 #include "OcclusionRectDevice.h"
 #include "ProbeLogic.h"
@@ -545,6 +546,10 @@ cull::Decision DecideDraw(UInt32 geometry, cull::DrawKind kind, bool countRepeat
 		} else {
 			++g_stats.testsBeyondCapacity;
 		}
+	}
+	if (decided.newThisFrame && !node && decided.verdict != nullptr &&
+	    DrawSizeSmall(bound, g_frame, g_ports[0].width, kind == cull::DrawKind::kSkinned, decided.verdict->lod, decided.decision == cull::Decision::kDraw)) {
+		decided.verdict->decision = decided.decision = cull::Decision::kSkip;  // [Route] OcclusionCullSmall, for this frame's later passes too
 	}
 	NoteDecideTicks(t0);
 	return decided.decision;

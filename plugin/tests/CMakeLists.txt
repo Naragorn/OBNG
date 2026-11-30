@@ -122,6 +122,16 @@ target_include_directories(SoundCommitLogicTest PRIVATE ../src ../../tests)
 target_compile_options(SoundCommitLogicTest PRIVATE -Wall -Wextra -Werror)
 add_test(NAME SoundCommitLogicTest COMMAND SoundCommitLogicTest)
 
+add_executable(DeferredSleepLogicTest DeferredSleepLogicTest.cpp)
+target_include_directories(DeferredSleepLogicTest PRIVATE ../src ../../tests)
+target_compile_options(DeferredSleepLogicTest PRIVATE -Wall -Wextra -Werror)
+add_test(NAME DeferredSleepLogicTest COMMAND DeferredSleepLogicTest)
+
+add_executable(DrawSizeLogicTest DrawSizeLogicTest.cpp)
+target_include_directories(DrawSizeLogicTest PRIVATE ../src ../../tests)
+target_compile_options(DrawSizeLogicTest PRIVATE -Wall -Wextra -Werror)
+add_test(NAME DrawSizeLogicTest COMMAND DrawSizeLogicTest)
+
 add_executable(TimedWritesLogicTest TimedWritesLogicTest.cpp)
 target_include_directories(TimedWritesLogicTest PRIVATE ../src ../../tests)
 target_compile_options(TimedWritesLogicTest PRIVATE -Wall -Wextra -Werror)

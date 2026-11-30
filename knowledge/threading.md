@@ -312,3 +312,26 @@ references' animation write no node - large work with real risk (scripts run fro
 6.4 ms overlap only behind a full render snapshot: double-buffered world transforms, bounds, skin palettes, light lists
 and the interface - an own renderer in all but name, huge. The structural overlap is not the large lever it looked like.
 
+## The main loop sleeps for the path builder (read 2026-11-30)
+
+- **0x00498EE0(ms, now)** (R): the game's sleep wrapper. With `now` set it calls Sleep(ms) at once (the lock's retry
+  loop 0x00496EA0 with the lock's own +0x100, the wait 0x00683490 with 1); without it it adds `ms` to a counter at
+  0x00B350E8.
+- **0x00498F00** (R: A1 E8 50 B3 00 ...): no arguments; when the counter is not 0 it sleeps for it, 20 ms at most
+  (cmp eax,14h), and clears it. Called once a frame from the update step 0x0040D800 at 0x0040D893.
+- **0x00683420** (R), called by the process manager's update 0x00678510 every frame when [0x00B3BF80] is set: when
+  no path request is in flight (the object's +0x40 is 0) it starts the next from the queue (0x006829C0: the thread
+  is named "PathBuilder" there); when one is in flight it calls 0x00498EE0(1, 0) - the one caller that asks for a
+  deferred sleep - and then looks whether the request is done (0x0042FC20).
+- So in every frame in which a path is being built the main thread sleeps a millisecond or more at the next update
+  step, to leave the processor to the builder's thread: a habit of the one-core machines of 2006.
+- **Measured**: Nadi's Windows captures of 2026-11-27 .. 29 have the main thread in NtDelayExecution under
+  0x00498F1F for 0.02 - 0.26 ms a beat at the mean (OBVR's sampler, two samples a 4 ms; each sleep is a lump of a
+  millisecond or more in one frame). Linux, `[Route] DeferredSleep=1`: Anvil's harbour 2 askings in 28 windows of 5 s
+  (run obng-profile-anvil-harbour/20261130-101741), the tutorial's prison 118 in one run (-105443, with rule 2).
+  Half rate after a long menu (docs/performance-backlog.md row 16) sleeps in the same place.
+- **`[Route] DeferredSleep`** (DeferredSleepLogic.h, class B): 1 times the game's sleep, 2 clears the counter and
+  sleeps nothing, 3 takes the summary's windows in turn. On (2) in both games since 2026-11-30. Not measured: a
+  path's latency with and without the sleep (the builder has a processor of its own either way, derived), and
+  the gain on Windows itself.
+

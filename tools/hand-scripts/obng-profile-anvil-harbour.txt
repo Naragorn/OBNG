@@ -1,0 +1,107 @@
+# Anvil's harbour with Better Cities as Nadi played it on Windows on 2026-11-29: the one place of the last sessions
+# that does not keep 90 Hz (OBVR's ring captures OBVR-performance-2-10, 2-12 and 3-7: the work between two pose
+# waits 11.8 - 12.9 ms at the median, 22 - 43 % of the beats late; every other capture 5.4 - 8.0 ms). The save is a
+# copy of Nadi's own autosave of that session (OBNGAnvilHarbourNadi, 2026-11-29 21:36): it stands on the pier in the
+# cell AnvilBayEast01 (0000AC28, Tamriel -47 -9), beside AnvilBay (0000AC27) - the two cells Nadi's session went
+# between. Loaded as it is: the place, the hour, the weather and the crowd of the session; the time is stopped so
+# that runs compare. Needs the Windows game's Oblivion.ini values (tools/measure-fight.sh sets them): with the Linux
+# game's view distances the harbour draws half as much and keeps the beat.
+# Three parts: standing for thirty seconds, the head through eight directions for three seconds apiece, then the
+# walk along the pier and back, twice (eight seconds each way; the walk follows the head and crosses the two
+# cells' border each way).
+# Run with the Windows mod list at 90 Hz, exclusive:
+#   artifacts/shadow/_measure/anvil-harbour.sh <name>      (the frame's stages timed), or
+#   HZ=90 SCENARIO=tools/hand-scripts/obng-profile-anvil-harbour.txt SAVE=OBNGAnvilHarbourNadi tools/measure-fight.sh <name> [keys]
+ini Render SinglePassStereo=1
+ini SelfCheck ShowPanel=0
+ini Render GameResolutionWidth=4036
+ini Render GameResolutionHeight=3376
+expect Single-pass stereo: OBNG took the eyes ok (0)
+ini Hands Enabled=1
+ini Hands ReachOpens=0
+ini Hands BodyCollision=1
+ini Hands PhysicsRate=0
+ini Performance Enabled=1
+ini Performance GpuTiming=1
+ini Performance StartAfterSeconds=24
+ini Performance CaptureSeconds=110
+ini Performance MaxRecords=262144
+ini Performance Sampler=1
+console-at ready set timescale to 0
+console-at ready SetNumericINISetting "fAutoVanityModeDelay:Camera" 100000
+console-at stand CloseAllMenus
+
+expect HandScript: finished
+expect Performance: capture 1 started
+expect Performance: export
+reject Performance: export partial
+reject menu Container
+reject HandScript: WARNING
+
+wait 14
+mark ready
+wait 14
+mark stand
+wait 30
+mark stood
+head yaw 0
+wait 0.3
+mark s1-y0
+wait 3
+head yaw -45
+wait 0.3
+mark s1-y-45
+wait 3
+head yaw -90
+wait 0.3
+mark s1-y-90
+wait 3
+head yaw -135
+wait 0.3
+mark s1-y-135
+wait 3
+head yaw 180
+wait 0.3
+mark s1-y180
+wait 3
+head yaw 135
+wait 0.3
+mark s1-y135
+wait 3
+head yaw 90
+wait 0.3
+mark s1-y90
+wait 3
+head yaw 45
+wait 0.3
+mark s1-y45
+wait 3
+head yaw 0
+wait 1
+mark walk-1-out
+left stick 0 1
+wait 8
+left stick 0 0
+head yaw 180
+wait 1
+mark walk-1-back
+left stick 0 1
+wait 8
+left stick 0 0
+head yaw 0
+wait 1
+mark walk-2-out
+left stick 0 1
+wait 8
+left stick 0 0
+head yaw 180
+wait 1
+mark walk-2-back
+left stick 0 1
+wait 8
+left stick 0 0
+head yaw 0
+mark done
+# The capture's "Performance: export" line comes some seconds after its end; the script waits for it.
+wait 15
+mark end

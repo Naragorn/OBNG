@@ -592,6 +592,30 @@ window, 3.0 blended shapes a pass without a record) - the plane crosses the near
 2 now passes the gate it was parked for** (backlog row 17); it stays off until a town's pictures are checked with it.
 The last 13 - 18 pixels are single pixels in a few dumps and were there on 2026-11-26 as well; not looked at.
 
+**Mode 2 in Anvil's harbour, and on in both games (2026-11-30).** The harbour with Better Cities at the Windows
+game's view distances is where the culler matters most (docs/performance-backlog.md, the section of 2026-11-30). One
+run with modes 1 and 2 in turn by summary window (`OcclusionCullBeforeBlendAlternate`, run
+obng-profile-anvil-harbour/20261130-102449, build 665c81c8, 90 Hz):
+
+| part of the run | mode 1: draws asked a pass, left out, cull and draw a frame | mode 2 |
+|---|---|---|
+| standing | 2 038, 15.0 %, 4.80 ms | 1 508, 28.0 %, 3.47 ms |
+| head sweep | 1 319, 13.8 %, 3.62 ms | 833, 35.3 %, 2.21 ms |
+| walking the pier | 2 211, 11.8 %, 5.48 ms | 1 147, 41.8 %, 2.53 ms |
+
+(The draws asked fall too: a node left out takes its draws with it. Standing is the clean comparison - the windows
+of the sweep and the walk do not see the same views.) Mode 2 ended its tests in every pass at a blended draw without
+a rectangle (447 of 447 a window, 1.0 blended record kept, 35 of 631 tests a pass dropped): the tests run late in
+the pass there, where mode 1 ends them at the first blended record.
+
+Pictures: the scenario's eye-dump twin with the AI off (obng-profile-anvil-harbour-eyedump, seven marks, both eyes,
+at night as the save has it), the culler off (run -103938) against mode 1 (-104318) and mode 2 (-104705) with
+tools/eye-compare.py: 0.00 % of the pixels differ at the threshold 24 in all 14 pictures of either mode; at the
+threshold 6 at most 0.07 % (mode 1) and 0.04 % (mode 2) - the flag and the lights. The prison gate once more with the
+build that went out (1990fd9c, mode 2, run obng-newgame-bars-sway/20261130-105443): 32 clear-colour pixels in 19 of
+204 dumps. `OcclusionCullBeforeBlend=2` is in both games' OBNG.ini since 2026-11-30 11:01. **Open**: a town by day
+(the Market District's pictures with mode 2), Nadi's look, Windows itself. Back to mode 1 with the one key.
+
 ## The culler's own cost: the quick decision and the stand-down (2026-11-14, class C)
 
 Nadi's Windows session of 2026-11-14 (docs/performance-backlog.md): over 200 347 eye passes the culler left out

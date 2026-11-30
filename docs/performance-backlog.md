@@ -39,8 +39,12 @@ exclusive runs); the sections of 2026-11-19 below and knowledge/background-loadi
 | 13 | **A packed texture read on the main thread** (measured 2026-11-25): one update of 23 - 25 ms in every fight run at 90 Hz (66 s, as played and with the game's lighting) and at 110.7 - 110.8 s of the Anvil ride - zlib's inflate 0x007425A0 / 0x00745010 under the archive's read 0x0042C8E0 / 0x00430010 and 0x00760DA0, d3dx9_27 beside it (stack words, which can be stale); two missed beats each time. With it the fight as played misses 2 - 3 beats in 66 s (knowledge/lighting-passes.md, "The fight at 90 Hz") | which texture, and who loads it on the main thread (the caller above 0x0071B090); then the loader's thread or a preload, as BodyTexturePreload did for the body textures |
 | 14 | **The Market District's main thread at 90 Hz** (measured 2026-11-26, knowledge/lighting-passes.md "The Market District and the Gold Road at 90 Hz"): standing 0.6 - 1.5 % of the beats missed, turning the head 6 - 10 %; the work between two waits 7 - 8.6 ms at the median, 10.5 - 14 ms at p99, with either lighting. The main thread works 78 % of the time, DXVK's command thread 27 %, the GPU is a third busy. The time is spread: DXVK's d3d9 1.1 ms a beat, OBNG.dll 1.1, OBVR.dll 0.5, the game's render code about 2.3 and its update about 2 (actors) - no single function. The Gold Road (at most 0.35 % missed) and the fight keep the beat. **By stage** ([Timed], 2026-11-26): the scene's cull and draw 0x0070C0B0 3.7 - 5.5 ms a frame (1 080 - 1 740 draws a pass at 2.7 - 3.2 us), the high actors' loop 1.15 - 2.1 ms, the rest 0.1 - 0.5 ms each | runs obng-profile-market/20261126-091755, -094843 (A), -092053, -092850, -095141 (B); timed -111905, -112534 (A), -112221, -112847 (B) | the next big item for 90 Hz in towns: the scene's draws (row 17; one draw for both eyes; fewer draws in a walled town), the actors' update on threads is not it (measured 2026-11-27, runs -092952, -093304, docs/subsystems/actor-frame-parallel.md "The Market District"): the loop is 1.33 - 1.41 ms for 26 - 29 high updates, and all that threads could take of it is about 0.7 ms (derived) for a small, a medium and a large piece of work. The misses sit close above the beat (17 of 33 and 11 of 28 less than 0.7 ms over), so any 0.7 ms off the mean takes about half of them. Seen and not read: one loop call of 46 - 50 ms when NPCs begin to talk, and one update of 83 ms ten seconds after the arrival, both in both runs |
 | 15 | **The one pass is not instanced** (measured 2026-11-26): with the one pass the market's draw instancing groups nothing - 0 against 10 000 - 12 800 groups (31 000 - 41 700 records) a five-second window. Per draw it costs nothing measurable: 2.74 us a draw with either lighting in the timed pair (-111905, -112221); the 0.4 - 0.8 ms of render first read were the runs' spread | the same runs | put back: a pea |
-| 16 | **Half rate after a long menu** (measured 2026-11-26): after a mod's message box held the world 14 s, the market runs at 45 Hz for about 3 s (render 6.9 + update 5.8 ms a frame), in all five runs; the update sleeps in the game's Sleep wrapper 0x00498EE0 under the lock retry 0x00496EA0 or the waits 0x00683420 / 0x00683490 | the same runs | which lock or wait, and why it holds after the pause: not read |
-| 17 | **The occlusion culler leaves out 0 - 20 % in the market** (measured 2026-11-26): its tests end before the first blended record (mode 1), and in a town that is often an NPC's lower teeth, a notice or an easel early in the pass - then 40 - 60 tests a pass instead of about 300, and the scene costs about 1.6 ms more. Mode 2 (`[Route] OcclusionCullBeforeBlend=2`, see-through rectangles, built) keeps it working under the same crowd (16.5 % left out against 0.3 %, the eye pass 3.43 against 4.14 ms, alternating run -130747) **but fails the prison bars picture gate** (8.1 million clear-colour pixels): off | docs/subsystems/occlusion-cull.md "The tests cut short in a town, and mode 2" | parked 2026-11-26: the prison's false cover is no blended record (mode 2 keeps them and still fails); the draw that writes it is not named - worth about 0.7 ms in the market's bad moments only |
+| 16 | **Half rate after a long menu** (measured 2026-11-26): after a mod's message box held the world 14 s, the market runs at 45 Hz for about 3 s (render 6.9 + update 5.8 ms a frame), in all five runs; the update sleeps in the game's Sleep wrapper 0x00498EE0 under the lock retry 0x00496EA0 or the waits 0x00683420 / 0x00683490 | the same runs | which lock or wait, and why it holds after the pause: not read. **2026-11-30**: the sleep is read - the update step's deferred sleep 0x00498F00 for the path builder's thread, asked for by 0x00683420 in every frame with a path request in flight (knowledge/threading.md); after a long pause the requests queue up, which fits the three seconds (derived, not measured there). `[Route] DeferredSleep=2` skips it: on in both games, the market's half rate after the menu not measured again yet |
+| 17 | **The occlusion culler leaves out 0 - 20 % in the market** (measured 2026-11-26): its tests end before the first blended record (mode 1), and in a town that is often an NPC's lower teeth, a notice or an easel early in the pass - then 40 - 60 tests a pass instead of about 300, and the scene costs about 1.6 ms more. Mode 2 (`[Route] OcclusionCullBeforeBlend=2`, see-through rectangles, built) keeps it working under the same crowd (16.5 % left out against 0.3 %, the eye pass 3.43 against 4.14 ms, alternating run -130747) **but fails the prison bars picture gate** (8.1 million clear-colour pixels): off | docs/subsystems/occlusion-cull.md "The tests cut short in a town, and mode 2" | **unparked 2026-11-30**: the prison's false cover is named (the gate's OverlayPlane01, a blended shape without a record) and seen by both modes now; mode 2 passes the prison gate and the harbour's pictures and is on in both games. In Anvil's harbour it takes 1.3 ms (standing) to 2.9 ms (walking) off the scene (run obng-profile-anvil-harbour/20261130-102449). Open: the market's pictures by day, Nadi's look |
+| 18 | **Anvil's harbour with Better Cities** (Nadi's Windows sessions of 2026-11-28 / 29, the one place that falls to half rate; reproduced 2026-11-30 from Nadi's own save with the Windows game's view distances): on Linux the work between two waits 9.5 ms standing (render 6.0, update 3.4), 4.3 % of the beats missed, 37 - 41 % in the head sweep and the walk; on Windows 11.8 - 12.9 ms | the section "Nadi's Windows sessions of 2026-11-27 .. 29 and Anvil's harbour" below | the culler's mode 2 (row 17, deployed); then the wander's reference search (row 19); then the update's cells and scripts (0.74 and 0.26 ms) |
+| 19 | **The wander's reference search** 0x00446B90 under the high process's 0x006384B0 (measured 2026-11-30 in the harbour): 7.5 - 8 searches a frame, 0.37 - 0.40 ms on Linux and about 0.5 ms on Windows (the sampler: 0x0047F6F0 0.34, 0x004CBC20 0.11, 0x00480520 0.06), each one walks every reference of the cell or the loaded grid for a piece of furniture within 500 units (callback 0x0062EAA0, form type 0x20) | run obng-profile-anvil-harbour/20261130-101741 ([Timed] ai:ReferenceSearch); OBVR-performance-2-12 | why 7 - 8 actors search in every frame is not read (the wander's timer +0x1D8 stays 0); then either the search asked less often for an actor (class B) or the furniture of a cell kept (class A with an invalidation) - small to medium |
+| 20 | **The sound update's commits on Windows**: NtOpenKeyEx under IDirectSound3DListener::CommitDeferredSettings 0.04 - 0.38 ms a frame in Nadi's captures of 2026-11-27 .. 29, with `SoundCommit=4` (the summary's windows in turn - but the Windows game writes no summaries, so the turns measured nothing) | OBVR-performance-1-60 .. 3-7, the sampler by ntdll's exports | `SoundCommit=3` (one commit every second frame) on Windows since 2026-11-30; the ear is Nadi's |
+| 21 | **Draws by size on screen** (measured 2026-11-30, `[Probe] DrawSizeCensus`): of the harbour's 1 570 drawn geometries a pass 57 have a bound radius under 4 px, 118 under 8, 258 under 16; 1 163 are 64 px and more. Leaving out the plain ones under 4 / 8 px (`[Route] OcclusionCullSmall`) took 0.13 / 0.23 ms off the standing scene | runs -103225, -103556 | put back: a pea, and it changes the picture |
 | 8 | One 252 ms stall in the present 0x007D7210 (run 20261119-132209, once) | once in eight runs | watch for it again; unexplained |
 | 9 | The GPU: the Gold Road's grass drawn four times, the Market District's eye pass (9 ms) | 2026-11-16 and 2026-11-12 sections; **2026-11-26 at 90 Hz**: in the market the GPU is 33 - 37 % busy (nvidia-smi, RTX 4090 at 1.3 - 1.5 GHz) - not the wall, the main thread is (row 14) | after the main thread |
 | 10 | Loads only: 6 143 FindFile calls for INIs a load (about 0.8 s), the first world frame's scripts (MOO, 130 - 160 ms) | 2026-11-19, 2026-10-25 (OBVR) | after the frame items |
@@ -80,6 +84,77 @@ exclusive runs); the sections of 2026-11-19 below and knowledge/background-loadi
   `--spike NAME` option.
 - Never time RenderScene 0x0040C830's entry: OBVR's single pass hooks it, and a timed line there stops single pass
   (runs 20261119-131016 / -131340 FAIL).
+
+## Nadi's Windows sessions of 2026-11-27 .. 29 and Anvil's harbour (read and measured 2026-11-30)
+
+Nadi (2026-11-30): the last Windows runs were fine but for Anvil's harbour with Better Cities - in front of the tavern,
+standing and walking the pier up and down. Read from the Windows game folder: OBVR's ring captures
+OBVR-performance-1-56 .. 1-64, 2-7 .. 2-12, 3-5 .. 3-7 (the ring's last 120 s at a save, at the quit or after a half
+rate episode), OBNG.log, the crash logs. OBNG.dll 155501cd throughout, real SteamVR, the Dream Air at 90 Hz.
+
+**The beat by capture** (world frames only; the render from the pose wait's end to the present's end, the update
+from there to the next wait; tools/re/beat-compare.py and a split by cpu_events.csv):
+
+| captures | work between two waits, median | late beats (over 1.5 periods) | render / update, median |
+|---|---|---|---|
+| 1-56, 1-58, 1-60, 1-61, 1-64, 2-7, 2-8, 3-5, 2-11 | 5.0 - 8.0 ms | 0.0 - 0.9 % | 3.1 - 6.2 / 1.6 - 2.2 ms |
+| 2-9, 1-63 (short) | 6.9, 7.0 ms | 6.5 %, 1.8 % | the late frames' work is 8.7 ms and their pose wait 13.3 ms: SteamVR at half rate after a miss, not the game over its time |
+| **2-10 (11-28 23:02), 2-12, 3-7 (11-29 21:38): the harbour** | **11.8 - 12.9 ms** | **22 - 43 %** | **7.6 - 8.4 / 4.4 - 5.0 ms** |
+
+A miss costs more on Windows than its frame: OBVR's log counts 43 episodes of half rate in the last session, each
+22 frames or longer ("Compositor: back to full rate after N frames at half rate"). Single long frames matter.
+
+**The harbour's capture against a good one** (2-12 against 1-61, the sampler, ms a beat): the render 7.08 against
+4.86 - no new hot spot, more of everything (OBNG.dll +0.45, DXVK's d3d9 +0.27, ntdll +0.18, OBVR.dll +0.10, the rest
+over the draw path: 1 900 - 3 300 draws a pass by the culler's lines); the update 4.51 against 2.04 - the wander's
+reference search (0x0047F6F0, 0x004CBC20, 0x00480520: +0.51), Havok's narrow phase (+0.45), the rest spread.
+In OBNG.dll at the harbour: the eye switch 24 % of its samples, the culler's decisions about 20 % (0.3 ms a beat for
+1.4 - 16 % of the draws left out).
+
+**On every Windows capture, not only the harbour's** (the sampler's samples inside ntdll, by export):
+- NtDelayExecution under 0x00498F1F: the update step's deferred sleep, 0.02 - 0.26 ms a beat at the mean, in lumps of
+  a sleep (knowledge/threading.md "The main loop sleeps for the path builder"; `[Route] DeferredSleep`).
+- NtOpenKeyEx under the sound update's commit at 0x006AEB03: 0.04 - 0.38 ms a beat (row 20).
+- NtWaitForAlertByThreadId under DXVK's d3d9 inside the render: about 0.27 ms a beat in the harbour (the main thread
+  waiting on DXVK's own locks; not looked at).
+
+**The crash logs**: both of 2026-11-29 are inside OBVR.dll (20:03 UTC a held dagger's freed reference, fixed by OBVR
+the same evening; 20:30 UTC a first-chance exception in OBVR's sampler, no crash) - told to OBVR. OBNG.log: the hang
+watch wrote its threads once or three times a session before the first update step (a long start, a new game's
+menus); it should not count before the first step - a note, not a defect of the game.
+
+**Why the Linux runs "as played" kept the beat there**: the Windows game's Oblivion.ini differs from the Linux
+game's in more than the three display keys tools/measure-fight.sh set - `[LOD] fLODFadeOutMultObjects / Items /
+Actors` 15 against 5 / 2 / 5 (the view distance sliders at their top), the grass out to 8000 against 3000,
+`bShadowsOnGrass`, the shadow counts. With the Linux values the harbour draws 830 - 1 450 geometries a pass and
+works 6.5 ms (run obng-profile-anvil-harbour/20261130-095307); with the Windows values 2 000 - 2 200 and 9.5 ms.
+tools/as-played-game-ini.py lists the differing keys and measure-fight.sh sets them all since today
+(`PLAYED_INI=0` for the old way). **Every "as played" number before 2026-11-30 was taken at the Linux view
+distances** - the Market District's 7 ms among them; they are the lower bound of what Nadi's game does.
+
+**The harbour on Linux** (tools/hand-scripts/obng-profile-anvil-harbour.txt from a copy of Nadi's autosave of the
+session, OBNGAnvilHarbourNadi: on the pier in AnvilBayEast01 0000AC28 beside AnvilBay 0000AC27, at night; 90 Hz,
+the stand-in headset, the Windows mod list; run -101741, build 665c81c8, the culler in mode 1):
+
+| | standing | head sweep | walking the pier |
+|---|---|---|---|
+| work between two waits, median (p99) | 9.46 (12.6) ms | 9.31 (19.5) | 9.97 (17.3) |
+| the render / the update, median | 6.02 / 3.40 | 5.94 / 3.43 | 6.18 / 3.63 |
+| missed beats | 4.3 % | 37 % | 41 % |
+
+By stage, standing, ms a frame ([Timed]): the scene's cull and draw 0x0070C0B0 5.16 (the eye pass 5.04 for 3 900
+objects visited and about 2 150 draws, the water's reflection 0.25); the process manager 1.76 - 47.5 high updates,
+of them the package 0x0063A210 0.54 with the wander's reference search 0.37 (7.5 searches a frame), the skeletons
+0.42, the character controllers 0.29, detection 0.11; the cells' update 0.35 with the references' animation 0.29;
+the scripts 0x004D7190 0.24 (4 500 calls a frame); Havok's step 0.08; the sound 0.03; the update step's own 0.41.
+Windows is heavier in the same place (7.6 + 4.4 against 6.0 + 3.4): the commits, the sleeps and SteamVR's own
+are not in a Linux run.
+
+**What was tried there**: the culler's mode 2 - 1.3 to 2.9 ms off the scene, deployed (row 17,
+docs/subsystems/occlusion-cull.md); the draws by size - a pea (row 21); the deferred sleep - not asked for in the
+harbour on Linux (1 frame in 14 000), 118 times in the prison bars run. **Not tried**: the reference search (row
+19), the culler's stand-down (counted only: it would rest where it does not pay), the far actors' rule at these
+view distances.
 
 ## Where the frame stands (measured 2026-11-10)
 
