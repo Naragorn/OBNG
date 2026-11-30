@@ -383,7 +383,7 @@ Cast 0x008ECC60.
 | dword [0x00BA7A5C] picked body | Ctl W 0 at 0x00896849 per substep (R); 0x00893B90 (Up, reach U) | Ctl R 0x00896C0C (R) | result channel between a callee and Ctl |
 | dword [0x00BA7A58] | 0x00893B90 (Up, reach U) | Ctl (R) | added to the phantom z in B48 |
 | dword [0x00B333C0] detection count | Det `ADD [..],1` no LOCK at 0x005F65D6 (R) | Det (same RMW) | Det called from Upd 0x00604F68 and Head 0x00603B01 (R) |
-| byte [0x00B3B935] | Loop W 0 at 0x00677ECD, once a call (R) | - | name unknown |
+| byte [0x00B3B935] | Loop W 0 at 0x00677ECD, once a call (R) | - | HighProcess::bWanderStarted (tes4decomp-public), the frame's one wander decision: knowledge/npc-wander.md |
 | byte [0x00B3B77D] breath menu | Upd W 0x006047D2, 0x00604845, player only (R) | - | |
 | ProcessManager 0x00B3BD00 +0x60 list (shadow step's) | Loop via 0x00674820 add (R call, Up list) | Loop (scan) ; render's shadow step 0x006747C0 (knowledge) | |
 | 0x00B3BD00 +0x68 high list, +0x74/+0x78 cursor, +0xA8 count | Loop R/W +0x74/+0x78, W +0xA8 (R) | Loop; Head via 0x00601670 walks a +0x68 list of 0x00673A50(0) (Up; same list U) | an actor leaving the high level unlinks itself (U, Loop C9) |
