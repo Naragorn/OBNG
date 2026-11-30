@@ -1218,11 +1218,27 @@ obng-profile-anvil-harbour/20261130-194613 (Nadi's harbour save, steady windows)
 - **The still draws use a mesh about twice each** (harbour 1 530 draws of 830 meshes, market 650 of 320): drawing each
   mesh's copies in one draw would leave 46 - 51 % fewer still draws - the instancing ceiling for statics, about
   1.8 ms in the harbour at 2.6 us a draw (derived), if the instanced draw had its own programs (V1).
-- **The "shader-texture pairs" (25 - 35 harbour, 81 market) are not trusted**: the key reads the property state's slot 6
-  as the texturing property (xOBSE's order; the geometry's offsets +0xAC / +0xB4 / +0xBC agree with tes4decomp's
-  NiGeometry), and 35 pointers for 830 meshes is not believable - the slot or the sharing of texturing properties
-  between clones is unverified. Next: key by the texture the device holds at stage 0 at the draw (as
-  DrawInstancingDevice.cpp reads it). Until then precombining's floor is unknown.
+- **The textures, read right** (OBNG.dll d3240db2, runs obng-profile-anvil-harbour/20261130-202947 and
+  obng-profile-market/20261130-203259): the first runs keyed by the texturing property's pointer, then by its base map -
+  both wrong. After the load the base map is empty for almost every lit geometry (13 base textures among 1 520 still
+  draws); the diffuse texture is the shader property's: property state slot 4, BSShaderPPLightingProperty (0x00A91384)
+  or the one pass's Lighting30ShaderProperty (0x00A9576C, derived from it), `pspDiffuseTextures` at +0xBC (tes4decomp
+  BSShaderProperty.h). With it:
+
+  | a frame | Anvil's harbour | Market District |
+  |---|---:|---:|
+  | still draws | 1 520 - 1 580 | 748 - 753 |
+  | distinct meshes | 824 - 834 | 348 - 353 |
+  | distinct diffuse textures | 238 - 243 | 116 |
+  | distinct (shader class, texture) pairs | 242 - 247 | 119 |
+
+- **What that says** (derived): instancing (the same mesh once) could leave about 830 / 350 still draws, 46 - 53 %
+  fewer; precombining (all still geometry of one shader and texture merged) about 245 / 120, 84 % fewer - in the
+  harbour (1 550 - 245) x 2.6 us = about 3.4 ms a frame at the very most. That floor ignores what keeps draws apart in
+  a real precombine: the cells (a merge stays within a cell or a block of cells), the lights chosen per geometry (up
+  to eight in the one pass), alpha and decals, LOD and the culler (a merged draw is culled whole). So the reachable
+  gain lies between instancing's ~1.8 ms and the floor's 3.4 ms, nearer to which is not measured.
+
 - **The actor shadows' receiver filter acts on nothing as played now** (measured 2026-11-30, Market District, runs
   obng-profile-market/20261130-195339 without, -195651 with `ActorShadowReceiverMaxGap=256`): "AddGeometry 175 463
   calls, 175 463 for other lights; left out 0" - no call for an actor shadow light reached the filter's entry in 448

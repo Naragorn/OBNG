@@ -12,7 +12,7 @@ namespace dk = obng::plugin::draw_kind_census;
 namespace {
 dk::Draw D(std::uint32_t geometry, std::uint32_t data, std::uint32_t shader, std::uint32_t texture, float x, bool skinned = false) {
 	dk::Draw d;
-	d.geometry = geometry, d.data = data, d.shaderClass = shader, d.texturing = texture, d.x = x, d.skinned = skinned;
+	d.geometry = geometry, d.data = data, d.shaderClass = shader, d.texture = texture, d.hasTexturing = texture != 0, d.x = x, d.skinned = skinned;
 	return d;
 }
 }  // namespace
@@ -46,13 +46,19 @@ int main() {
 	c->End();
 	const dk::Frame g = c->LastFrame();
 	Check(g.moved == 1 && g.still == 2 && g.stillMeshes == 2 && g.stillPairs == 2, "moved, and the still ones' meshes and pairs");
+	Check(g.stillTextures == 2 && g.stillUntextured == 0, "two base textures, none untextured");
+	c->Begin();
+	c->Note(D(0x200, 0xA, 0x1, 0x0, 0.0f));  // still, no texturing property
+	c->Note(D(0x400, 0xD, 0x1, 0x70, 0.0f));
+	c->End();
+	Check(c->LastFrame().stillUntextured == 1 && c->LastFrame().stillTextures == 1 && c->LastFrame().stillPairs == 2, "an untextured still draw: its own pair, no texture");
 
 	Section("The window's line");
-	char line[600];
+	char line[1000];
 	c->Format(line, sizeof(line));
 	const std::string s = line;
-	Check(s.find("3 census frames; a frame 3 eye draws") != std::string::npos, "the frames and the draws a frame");
-	Check(s.find(" 00000001 3; 00000002 1;") != std::string::npos, "the classes, the commonest first (8 and 2 draws over 3 frames)");
+	Check(s.find("4 census frames; a frame 3 eye draws") != std::string::npos, "the frames and the draws a frame");
+	Check(s.find(" 00000001 2; 00000002 0;") != std::string::npos, "the classes, the commonest first (10 and 2 draws over 4 frames: 2.5 and 0.5, printed to the even)");
 	c->NextWindow();
 	c->Format(line, sizeof(line));
 	Check(std::string(line).find("0 census frames; a frame 0 eye draws") != std::string::npos, "a new window starts at nothing");

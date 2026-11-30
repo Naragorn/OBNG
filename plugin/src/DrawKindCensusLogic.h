@@ -7,8 +7,11 @@
 // +0xBC), its texturing property (property state slot 6) and its world translation. Counted a census frame:
 //   - skinned (actors, creatures, their worn parts), and of the rest those that moved since the last census frame;
 //   - the still, unskinned draws ("statics" here: buildings, clutter at rest, land, trees, water alike), how many
-//     distinct meshes they use and how many distinct (shader class, texturing property) pairs - the second is the
-//     least number of draws precombining could leave if every pair became one draw (the lights left aside);
+//     distinct meshes they use and how many distinct (shader class, base texture) pairs - the second is the least
+//     number of draws precombining could leave if every pair became one draw (the lights left aside); the base texture
+//     is the texturing property's first map's texture (tes4decomp NiTexturingProperty: m_kMaps at +0x1C, a NiTArray
+//     whose base pointer is at +0x20; Map::m_spTexture at +0x08), and the still draws without a texturing property
+//     are counted apart (2026-11-30: keyed by the property's pointer, 830 meshes showed 35 keys - not believable);
 //   - the draws by shader class, the eight commonest.
 // Plain values only; 64-bit clean (every handle a std::uint32_t).
 
@@ -27,13 +30,15 @@ struct Draw {
 	std::uint32_t geometry = 0;
 	std::uint32_t data = 0;
 	std::uint32_t shaderClass = 0;
-	std::uint32_t texturing = 0;
+	std::uint32_t texture = 0;  // the base texture, 0 when the geometry has no texturing property or map
+	bool hasTexturing = false;
+	std::uint32_t texturingClass = 0;  // the vtable of what slot 6 holds (a check of the slot)
 	bool skinned = false;
 	float x = 0.0f, y = 0.0f, z = 0.0f;
 };
 
 struct Frame {
-	std::uint32_t draws = 0, skinned = 0, moved = 0, still = 0, stillMeshes = 0, stillPairs = 0, firstSeen = 0;
+	std::uint32_t draws = 0, skinned = 0, moved = 0, still = 0, stillMeshes = 0, stillPairs = 0, firstSeen = 0, stillUntextured = 0, stillTextures = 0;
 };
 
 struct ClassCount {
@@ -122,12 +127,14 @@ public:
 		frame_ = {};
 		meshes_.Clear();
 		pairs_.Clear();
+		textures_.Clear();
 		for (auto& c : classes_) c = {};
 	}
 
 	void Note(const Draw& d) {
 		++frame_.draws;
 		AddClass(d.shaderClass);
+		if (d.texturingClass != 0) AddTo(slotClasses_, d.texturingClass, 1);
 		float x, y, z;
 		const bool seen = places_.Before(d.geometry, &x, &y, &z);
 		places_.Note(d.geometry, d.x, d.y, d.z);
@@ -146,7 +153,9 @@ public:
 		}
 		++frame_.still;
 		frame_.stillMeshes += meshes_.Add(d.data) ? 1u : 0u;
-		frame_.stillPairs += pairs_.Add(Mix(d.shaderClass, d.texturing)) ? 1u : 0u;
+		frame_.stillPairs += pairs_.Add(Mix(d.shaderClass, d.texture)) ? 1u : 0u;
+		frame_.stillUntextured += d.hasTexturing ? 0u : 1u;
+		frame_.stillTextures += d.texture != 0 && textures_.Add(d.texture) ? 1u : 0u;
 	}
 
 	// The census frame is over: its counts go into the window's sums.
@@ -154,9 +163,14 @@ public:
 		places_.Turn();
 		sum_.draws += frame_.draws, sum_.skinned += frame_.skinned, sum_.moved += frame_.moved, sum_.still += frame_.still;
 		sum_.stillMeshes += frame_.stillMeshes, sum_.stillPairs += frame_.stillPairs, sum_.firstSeen += frame_.firstSeen;
+		sum_.stillUntextured += frame_.stillUntextured, sum_.stillTextures += frame_.stillTextures;
 		++frames_;
 		for (const auto& c : classes_) {
 			if (c.vtable != 0) AddTo(windowClasses_, c.vtable, c.draws);
+		}
+		for (auto& c : slotClasses_) {
+			if (c.vtable != 0) AddTo(windowSlotClasses_, c.vtable, c.draws);
+			c = {};
 		}
 	}
 
@@ -165,11 +179,29 @@ public:
 		const double f = frames_ != 0 ? static_cast<double>(frames_) : 1.0;
 		int at = std::snprintf(out, size,
 		                       "Probe: draw kinds - %u census frames; a frame %.0f eye draws: %.0f skinned, %.0f moved, %.0f still (%.0f "
-		                       "meshes, %.0f shader-texture pairs), %.0f first seen; by shader class:",
+		                       "meshes, %.0f base textures, %.0f shader-texture pairs, %.0f without a texturing property), %.0f first seen; "
+		                       "by shader class:",
 		                       static_cast<unsigned>(frames_), sum_.draws / f, sum_.skinned / f, sum_.moved / f, sum_.still / f, sum_.stillMeshes / f,
-		                       sum_.stillPairs / f, sum_.firstSeen / f);
+		                       sum_.stillTextures / f, sum_.stillPairs / f, sum_.stillUntextured / f, sum_.firstSeen / f);
+		at = Top(windowClasses_, f, out, size, at);
+		if (at > 0 && static_cast<std::size_t>(at) < size) at += std::snprintf(out + at, size - static_cast<std::size_t>(at), " slot 6 holds:");
+		return Top(windowSlotClasses_, f, out, size, at);
+	}
+
+	void NextWindow() {
+		sum_ = {};
+		frames_ = 0;
+		for (auto& c : windowClasses_) c = {};
+		for (auto& c : windowSlotClasses_) c = {};
+	}
+
+	const Frame& LastFrame() const { return frame_; }
+
+private:
+	// The eight commonest classes of a table, " vtable draws-a-frame;" each, appended at `at`.
+	static int Top(const ClassCount* table, double f, char* out, std::size_t size, int at) {
 		ClassCount top[kClasses];
-		for (std::size_t i = 0; i < kClasses; ++i) top[i] = windowClasses_[i];
+		for (std::size_t i = 0; i < kClasses; ++i) top[i] = table[i];
 		for (std::size_t n = 0; n < 8 && at > 0 && static_cast<std::size_t>(at) < size; ++n) {
 			std::size_t best = kClasses;
 			for (std::size_t i = 0; i < kClasses; ++i) {
@@ -181,16 +213,6 @@ public:
 		}
 		return at;
 	}
-
-	void NextWindow() {
-		sum_ = {};
-		frames_ = 0;
-		for (auto& c : windowClasses_) c = {};
-	}
-
-	const Frame& LastFrame() const { return frame_; }
-
-private:
 	static void AddTo(ClassCount* table, std::uint32_t vtable, std::uint32_t draws) {
 		for (std::size_t i = 0; i < kClasses; ++i) {
 			if (table[i].vtable == vtable || table[i].vtable == 0) {
@@ -207,9 +229,12 @@ private:
 	std::uint32_t frames_ = 0;
 	KeySet meshes_;
 	KeySet pairs_;
+	KeySet textures_;
 	Places places_;
 	ClassCount classes_[kClasses] = {};
 	ClassCount windowClasses_[kClasses] = {};
+	ClassCount slotClasses_[kClasses] = {};
+	ClassCount windowSlotClasses_[kClasses] = {};
 };
 
 }  // namespace obng::plugin::draw_kind_census

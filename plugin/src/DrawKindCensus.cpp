@@ -19,6 +19,16 @@ constexpr UInt32 kPropertyState = 0xAC;
 constexpr UInt32 kShader = 0xBC;
 constexpr UInt32 kTexturingSlot = 0x08 + 4 * 6;
 constexpr UInt32 kTranslation = 0x24;
+constexpr UInt32 kMapsBase = 0x20;     // NiTexturingProperty m_kMaps (NiTArray at +0x1C, its base pointer +0x04)
+constexpr UInt32 kMapTexture = 0x08;   // NiTexturingProperty::Map m_spTexture
+// After the load the base map is mostly empty (run -201928: 13 base textures among 1 520 still draws); the lit
+// geometry's diffuse texture is the shader property's (slot 4): BSShaderPPLightingProperty pspDiffuseTextures +0xBC
+// (tes4decomp BSShaderProperty.h), its vtable 0x00A91384 (StereoDrawTimer.cpp), or the one-pass Lighting30ShaderProperty
+// 0x00A9576C derived from it (knowledge/lighting-passes.md; tes4decomp Lighting30ShaderProperty.h).
+constexpr UInt32 kShadeSlot = 0x08 + 4 * 4;
+constexpr UInt32 kPPLightingVtable = 0x00A91384;
+constexpr UInt32 kLighting30PropertyVtable = 0x00A9576C;
+constexpr UInt32 kDiffuseTextures = 0xBC;
 
 std::unique_ptr<dk::Census> g_census;
 LogFn g_log = nullptr;
@@ -26,12 +36,32 @@ volatile bool g_active = false;
 
 UInt32 At(UInt32 address) { return address != 0 ? *reinterpret_cast<const volatile UInt32*>(static_cast<std::uintptr_t>(address)) : 0; }
 
-// Under SEH: a layout read wrongly must not end the game - the census is a measurement.
+// Under SEH: a layout read wrongly must not end the game - the census is a measurement. The texture is read apart:
+// a slot that holds something else must not drop the draw from the count (2026-11-30, run -201203: 90 draws a frame
+// counted of 1 640).
+void ReadTexture(UInt32 geometry, dk::Draw* d) {
+	__try {
+		const UInt32 texturing = At(At(geometry + kPropertyState) + kTexturingSlot);
+		d->hasTexturing = texturing != 0;
+		d->texturingClass = At(texturing);
+		const UInt32 maps = texturing != 0 ? At(texturing + kMapsBase) : 0;
+		const UInt32 base = maps != 0 ? At(maps) : 0;  // the first map, the base: null when the property has none
+		d->texture = base != 0 ? At(base + kMapTexture) : 0;
+		const UInt32 shade = At(At(geometry + kPropertyState) + kShadeSlot);
+		if (d->texture == 0 && shade != 0 && (At(shade) == kPPLightingVtable || At(shade) == kLighting30PropertyVtable)) {
+			const UInt32 diffuse = At(shade + kDiffuseTextures);
+			d->texture = diffuse != 0 ? At(diffuse) : 0;
+		}
+	} __except (EXCEPTION_EXECUTE_HANDLER) {
+		d->texture = 0;
+	}
+}
+
 bool Read(UInt32 geometry, UInt32 world, dk::Draw* d) {
+	ReadTexture(geometry, d);
 	__try {
 		const UInt32 shader = At(geometry + kShader);
 		d->shaderClass = At(shader);
-		d->texturing = At(At(geometry + kPropertyState) + kTexturingSlot);
 		if (world != 0) {
 			const float* t = reinterpret_cast<const float*>(static_cast<std::uintptr_t>(world + kTranslation));
 			d->x = t[0], d->y = t[1], d->z = t[2];
@@ -87,7 +117,7 @@ void LogDrawKindCensusSummary() {
 	if (!g_census || g_log == nullptr) {
 		return;
 	}
-	char line[700];
+	char line[1000];
 	g_census->Format(line, sizeof(line));  // read on the summary's thread while the render thread may count: a frame apart at worst
 	g_census->NextWindow();
 	g_log("%s", line);
