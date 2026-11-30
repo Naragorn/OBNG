@@ -61,7 +61,9 @@ exclusive runs); the sections of 2026-11-19 below and knowledge/background-loadi
   Open from it: a crash at the jail transition (Oblivion.exe 0x005F4406, Actor::ProcessMagicEffect reading [eax+0x68]
   of what the NPC's process returned from its vtable slot 0x2D4, a freed object; called by Actor::UpdateVitals
   0x005FAAE0 <- 0x00678750 <- 0x004455E0 <- PlayerCharacter::ChangeCellAndPosition; the NPC 140045D6 of
-  DLCSpellTomes.esp; no OBNG or OBVR code on the call trace; the first crash there in Nadi's crash logs), and mounted
+  DLCSpellTomes.esp; no OBNG or OBVR code on the call trace; the first crash there in Nadi's crash logs - **fixed since
+  2026-11-26 by Nadi's own plugin EngineCrashFixes, `[Fixes] StaleActionSequence` at 0x0064FFF0, in both games**;
+  knowledge/stale-action-sequence.md has the cause; no case caught in either game's log yet), and mounted
   guards that came falling after a crime (cause not read: the game's placement of pursuing guards, or OBNG's far-actor
   rule, which lets an actor beyond 6000 units stand between its updates every 16th frame - one session with
   `ActorFarEvery=1` would tell them apart).
