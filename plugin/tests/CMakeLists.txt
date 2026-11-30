@@ -137,6 +137,11 @@ target_include_directories(WanderSearchLogicTest PRIVATE ../src ../../tests)
 target_compile_options(WanderSearchLogicTest PRIVATE -Wall -Wextra -Werror)
 add_test(NAME WanderSearchLogicTest COMMAND WanderSearchLogicTest)
 
+add_executable(WanderGiveUpLogicTest WanderGiveUpLogicTest.cpp)
+target_include_directories(WanderGiveUpLogicTest PRIVATE ../src ../../tests)
+target_compile_options(WanderGiveUpLogicTest PRIVATE -Wall -Wextra -Werror)
+add_test(NAME WanderGiveUpLogicTest COMMAND WanderGiveUpLogicTest)
+
 add_executable(TimedWritesLogicTest TimedWritesLogicTest.cpp)
 target_include_directories(TimedWritesLogicTest PRIVATE ../src ../../tests)
 target_compile_options(TimedWritesLogicTest PRIVATE -Wall -Wextra -Werror)
