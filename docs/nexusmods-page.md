@@ -80,6 +80,29 @@ Nexus shows the first picture as the thumbnail and the first five without scroll
 the Market District), then `fps.png`, `frame-time.png`, two more screenshots. Nexus discourages text on screenshots;
 the charts are charts, the screenshots stay clean.
 
+## Documentation tab
+
+- **ReadMe**: the description's Requirements, Installing, Uninstalling and Found-a-bug sections as plain text.
+- **Changelog**:
+
+  > 0.1.0: first release of OBNG by itself. The build that OBVR's betas have shipped since beta 9, with what came
+  > since: the culler also works where windows, bars or water are in view, wandering NPCs search for furniture once a
+  > frame instead of each of them every frame, and a millisecond of sleep the game took in crowds is left out.
+
+## Videos
+
+One film a place, 1920 x 1080 at 60 frames a second, about 30 s, no sound. For YouTube:
+
+- Title: `Oblivion (2006) in VR: Anvil harbour with Better Cities, without and with OBNG` (and
+  `... Imperial City Market District ...`).
+- Description:
+
+  > The original Oblivion in VR with OBVR, the same walk filmed twice: without OBNG on the left, with it on the right.
+  > Played in real time - each picture stays as long as it stayed in the headset. Under each side: frames per second
+  > and the time the game needed for a frame, measured in that run. Picture size of a Pimax Dream Air (4036 x 3376 an
+  > eye) at 90 Hz, 73 mods, view distances at the top, Ryzen 7 7800X3D and RTX 4090. The film shows the right eye.
+  > OBNG: (the Nexus link)
+
 ## How the numbers are made
 
 - `tools/release/measure.sh <round> [place ...]` runs each place twice through OBVR's harness: once with OBNG.dll

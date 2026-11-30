@@ -48,23 +48,28 @@ def pan(start, end, seconds):
     return lines
 
 
-def look_and_walk():
-    """33 s: a look to the left and right, a walk ahead, a turn round, the walk back."""
-    return (['wait 3'] + pan(0, -80, 3.2) + pan(-80, 80, 6.4) + pan(80, 0, 3.2) + ['left stick 0 1', 'wait 7', 'left stick 0 0']
-            + pan(0, 180, 4) + ['left stick 0 1', 'wait 6', 'left stick 0 0'])
+def look_and_walk(ahead=0, left=80, right=80):
+    """33 s: a look to the left and right of `ahead` (degrees of yaw, positive is left), a walk that way, a turn
+    round, the walk back."""
+    def shot():
+        return (['wait 3'] + pan(ahead, ahead + left, 3.2) + pan(ahead + left, ahead - right, 6.4) + pan(ahead - right, ahead, 3.2)
+                + ['left stick 0 1', 'wait 7', 'left stick 0 0'] + pan(ahead, ahead + 180, 4) + ['left stick 0 1', 'wait 6', 'left stick 0 0'])
+    return shot
 
 
 PLACES = {
     'harbour': ("""# The release film of Anvil's harbour with Better Cities: Nadi's own save on the pier (OBNGAnvilHarbourNadi, as
 # tools/hand-scripts/obng-profile-anvil-harbour.txt) set to ten in the morning and clear weather for the picture (the
-# save stands at night), the time stopped; a look round, the walk along the pier and back.
+# save stands at night), the time stopped; a look round, the walk along the pier and back. The save looks at a hut
+# (yaw 0), with the tavern's door behind and a wall to the right; the open harbour lies to the left, the shot's
+# "ahead" is 40 degrees that way.
 """, 48, ['console-at ready set gamehour to 10', 'console-at ready fw 00038EEE', 'console-at ready set timescale to 0', 'console-at settle CloseAllMenus', 'console-at film CloseAllMenus'],
-                ['wait 14', 'mark ready', 'wait 12', 'mark settle', 'wait 6', 'head yaw 0', 'mark film'], look_and_walk),
+                ['wait 14', 'mark ready', 'wait 12', 'mark settle', 'wait 6', 'head yaw 40', 'mark film'], look_and_walk(40, 70, 50)),
     'market': ("""# The release film of the Imperial City's Market District (coc ICMarketDistrict01, noon, clear weather, the time
 # stopped, as tools/hand-scripts/obng-profile-market.txt); a look round, a walk ahead and back. Save OBVRHarnessMOO.
 """, 60, ['console-at ready coc ICMarketDistrict01', 'console-at placed set gamehour to 12', 'console-at placed set timescale to 0',
           'console-at placed fw 00038EEE', 'console-at settle CloseAllMenus', 'console-at film CloseAllMenus'],
-               ['wait 12', 'mark ready', 'wait 12', 'mark placed', 'wait 12', 'mark settle', 'wait 8', 'head yaw 0', 'mark film'], look_and_walk),
+               ['wait 12', 'mark ready', 'wait 12', 'mark placed', 'wait 12', 'mark settle', 'wait 8', 'head yaw 0', 'mark film'], look_and_walk()),
     'ride': ("""# The release film of the ride from below Kvatch towards Anvil (tools/hand-scripts/obng-profile-ride-anvil.txt: the
 # player flies level at a horse's speed on the heading 258 degrees, cells and their actors arrive as on a ride).
 # Save OBVRHarnessMOO.
