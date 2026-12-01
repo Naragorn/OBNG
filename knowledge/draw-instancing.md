@@ -130,3 +130,84 @@ on and off: the bands apart only across the two kinds of frame); with those geom
 was gone (`20261112-174831`: in the barrels' region the instanced-against-plain difference no larger than between two
 frames of one kind; the pixels left apart across the kinds sit on animated people, leaves and clouds). Allowing them
 needs clip positions bit-identical to the engine's (the ModelViewProj per copy and eye computed as the engine does).
+
+## The one pass (Lighting30Shader): what an instanced draw of it would carry (read 2026-11-30)
+
+Since `[Probe] Lighting30Kinds=1` (as played) nine in ten lit still draws are the one pass's (knowledge/culling-and-draw-setup.md,
+"The census"), and the route above groups nothing: it only knows SLS2003's programs. Read in tes4decomp-public (names from its
+PDBs) against the addresses OBNG had; the programs in shaderpackage004.sdp with tools/re/sdp-shader.py.
+
+**How a record's lights reach the program (read).**
+
+1. DrawPass 0x007A9820 clears the light slots (0x007ECB20) and hands each of the record's lights to 0x007EE390, which for a
+   geometry of shader type 0x1B calls 0x007EDCD0: light slot i into the pixel constants - c(10 + 2i) the world direction of the
+   directional light (w 1) or a point light's world position with its radius (the light's specular red) in w, c(9 + 2i) its
+   colour times its dimmer, the property's darkness scale and the shadow LOD dimmer; the first light's ambient goes to c0.
+2. UpdatePipeline 0x007FF4A0: the material's emittance added to c0 (or into c4 with a glow map), c3.r the material's alpha, c5
+   the pass mask (specular from the property's flag bit 0), c6 = (1, lights - 1 capped by the program level, the material's
+   shininess, 1 when the mesh has vertex colours), the fog property into the vertex constants c15 / c16, the program chosen by
+   pass id and specular (UpdatePass 0x00862B40), the diffuse and normal map from the shader property into stages 0 and 1, a
+   depth bias for flag 0x80000.
+3. SetupTransformations 0x007FB6F0: the model transform (ModelViewProj c0 - c3), and once per rendering pass (the property's
+   byte +0x100, cleared by SetupRenderingPass 0x007FB400) the inverse world applied **in place** to the light constants:
+   directions into model space and normalised, positions into model space, every radius divided by the world scale; the eye
+   position into model space (vertex c14, pixel c1, the specular). With the projected shadow's vertex program the world rows
+   into c21 - c24 (rotation without scale, the absolute translation, last row (0, 0, 0, scale)) and ShadowProjData c25 / c26.
+
+**What the programs read (read).** SM3000.vso (plain; SM3002.vso the same with the vertex colour): c0 - c3, FogParam c15,
+FogColor c16; it hands on the tangent, binormal and normal (oT3 - oT5) and the position (oT6) in model space, the fog from the
+length of the clip position. SM3004.vso (with the projected shadow) adds c21 - c26. SM3000.pso: AmbientColor c0, MatAlpha c3,
+ToggleADTS c5, ToggleNumLights c6, LightData c9 ..; it normalises t3 - t5 (`nrm_pp`), takes LightData - t6 as the light vector
+and |d| / radius for the falloff.
+
+**What follows (derived).** Everything per object - the lights too - is in model space: two copies of one mesh under the same
+lights get different light constants. An instanced draw can still keep every pixel constant as the engine uploaded it for the
+group's first copy (the leader): each copy's vertices are moved into the leader's model space by M = W_leader^-1 x W_copy (rotation
+times scale and translation, three float4 rows a copy), the instanced vertex program puts out M v as oT6 and through c0 - c3 as
+the clip position (per eye the device's own c0 - c3, no derived matrix), and M's rotation and scale on the tangent frame, which
+the pixel program normalises. Under the same lights the leader's model-space lights are those lights for every copy; distances
+and radii scale together. The same lighting with other float rounding: class C. With the projected shadow c21 - c24 have no
+form that M can carry (they leave the scale out of the rotation), so those copies need their own world rows as a fourth and fifth
+instance row, as SLS2003's ShadowProj above - a second step.
+
+**The game's pixel programs can stay (read and derived, not tried in the game).** DXVK applies a stream's frequency whatever the
+shader model of the vertex program (DeepWiki on doitsujin/dxvk: D3D9DeviceEx::SetStreamSourceFreq and BindInputLayout set the
+input rate and divisor from the stream frequency "with no shader-model-version check"). Both games draw through DXVK (the Windows
+game has its d3d9.dll and dxvk.conf; knowledge/culling-and-draw-setup.md, DXVK v3.1.1). So one new vs_2_0 program a vertex program
+(SM3000 and SM3002 first) is the whole shader work, and the game's ps_2_x programs - with `[Probe] Lighting30Clip`'s change -
+draw unchanged. On native Direct3D 9 the vs_3_0 rule above holds; the route has to check that it runs on DXVK and stay off
+otherwise. Packages 009, 018 and 019 hold ps_3_0 builds of the same programs (LightData x30) - not checked further.
+
+**What the copies of a group must share** (derived from the three steps): the mesh, the pass id (one render pass only: no
+environment map, decal or texture-effect record on the geometry - the multi-pass rule above), the shader property's flags and
+its diffuse and normal maps, the material's values (alpha, emittance, shininess), the record's light set (its members; the order
+matters only beyond the program's light count), the property's darkness scale, the fog property, the alpha and stencil
+properties by value; unskinned.
+
+**Lights of their own for each copy are not possible with the game's pixel programs** (derived): they read the lights from
+constants, and only t1 and t2 of the interpolators are free. That needs new ps_3_0 programs that index a light table by light
+numbers each copy brings - a rewrite of every lighting pixel program (twenty, with the clip). So the census's "instancing as good
+as the light-keeping precombine if each instance carries its own lights" (culling-and-draw-setup.md) is the large version; the
+version with the game's pixel programs groups only copies of one mesh under one light set.
+
+**What the route above gives to it** (read in plugin/src/DrawInstancing*): the wait at the record step, the flush at the list's end,
+the leader's replay through DrawRenderPass's body, the instance buffer with its device Reset hook, the instanced draw with
+everything put back, the stereo draw's two device draws, mode 1's comparison, the summary. New: the prediction (SM3000.vso /
+SM3002.vso by bytecode instead of SLS2003), the key above, the instance rows (M instead of the derived ModelViewProj and light
+direction) and the vertex programs.
+
+**How many groups that leaves (measured 2026-11-30, `[Probe] DrawKindCensus`, build aa38d283, run
+obng-profile-anvil-harbour/20261130-210138, as played, steady windows).** The census counts still draws by mesh, shader class,
+diffuse texture and an order-free hash of the shader property's lights ("by mesh under one light set"):
+
+| an eye pass, Anvil's harbour at night | count |
+|---|---:|
+| still draws | 1 604 - 1 621 |
+| distinct meshes (grouping by mesh alone) | 816 - 825 |
+| by mesh under one light set | 1 011 - 1 021 |
+
+Derived: grouping with the game's pixel programs leaves about 1 015 draws of 1 615, 37 % fewer (by mesh alone 49 %). At the 2.6 us
+a draw of the census section that is about 1.6 ms a frame at most; the SLS2003 route above saved about 1 us a copy net of its
+waiting (0.25 ms for 250 copies), so 0.6 - 1.6 ms is the range, nearer the low end until measured. The Market District's run was
+cut off (the session ended) and is still to be made. The census's light hash is the property's list, not the record's array
+(the sun first, no shadow lights): an estimate of the key, not the key.

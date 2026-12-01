@@ -42,7 +42,7 @@ struct Draw {
 };
 
 struct Frame {
-	std::uint32_t draws = 0, skinned = 0, moved = 0, still = 0, stillMeshes = 0, stillPairs = 0, firstSeen = 0, stillUntextured = 0, stillTextures = 0, stillCellPairs = 0, stillCellLightPairs = 0;
+	std::uint32_t draws = 0, skinned = 0, moved = 0, still = 0, stillMeshes = 0, stillPairs = 0, firstSeen = 0, stillUntextured = 0, stillTextures = 0, stillCellPairs = 0, stillCellLightPairs = 0, stillMeshLights = 0;
 };
 
 struct ClassCount {
@@ -143,6 +143,7 @@ public:
 		textures_.Clear();
 		cellPairs_.Clear();
 		cellLightPairs_.Clear();
+		meshLights_.Clear();
 		for (auto& c : classes_) c = {};
 	}
 
@@ -174,6 +175,8 @@ public:
 		const std::uint32_t cellPair = Mix(Mix(d.shaderClass, d.texture), CellOf(d.x, d.y));
 		frame_.stillCellPairs += cellPairs_.Add(cellPair) ? 1u : 0u;
 		frame_.stillCellLightPairs += cellLightPairs_.Add(Mix(cellPair, d.lights)) ? 1u : 0u;
+		// What an instanced draw whose copies share the leader's lights could group (knowledge/draw-instancing.md).
+		frame_.stillMeshLights += meshLights_.Add(Mix(Mix(Mix(d.data, d.shaderClass), d.texture), d.lights)) ? 1u : 0u;
 	}
 
 	// The census frame is over: its counts go into the window's sums.
@@ -183,6 +186,7 @@ public:
 		sum_.stillMeshes += frame_.stillMeshes, sum_.stillPairs += frame_.stillPairs, sum_.firstSeen += frame_.firstSeen;
 		sum_.stillUntextured += frame_.stillUntextured, sum_.stillTextures += frame_.stillTextures;
 		sum_.stillCellPairs += frame_.stillCellPairs, sum_.stillCellLightPairs += frame_.stillCellLightPairs;
+		sum_.stillMeshLights += frame_.stillMeshLights;
 		++frames_;
 		for (const auto& c : classes_) {
 			if (c.vtable != 0) AddTo(windowClasses_, c.vtable, c.draws);
@@ -198,10 +202,10 @@ public:
 		const double f = frames_ != 0 ? static_cast<double>(frames_) : 1.0;
 		int at = std::snprintf(out, size,
 		                       "Probe: draw kinds - %u census frames; a frame %.0f eye draws: %.0f skinned, %.0f moved, %.0f still (%.0f "
-		                       "meshes, %.0f base textures, %.0f shader-texture pairs, %.0f within a cell, %.0f within a cell and a light set, %.0f "
+		                       "meshes, %.0f base textures, %.0f shader-texture pairs, %.0f within a cell, %.0f within a cell and a light set, %.0f by mesh under one light set, %.0f "
 		                       "without a texturing property), %.0f first seen; by shader class:",
 		                       static_cast<unsigned>(frames_), sum_.draws / f, sum_.skinned / f, sum_.moved / f, sum_.still / f, sum_.stillMeshes / f,
-		                       sum_.stillTextures / f, sum_.stillPairs / f, sum_.stillCellPairs / f, sum_.stillCellLightPairs / f, sum_.stillUntextured / f,
+		                       sum_.stillTextures / f, sum_.stillPairs / f, sum_.stillCellPairs / f, sum_.stillCellLightPairs / f, sum_.stillMeshLights / f, sum_.stillUntextured / f,
 		                       sum_.firstSeen / f);
 		at = Top(windowClasses_, f, out, size, at);
 		if (at > 0 && static_cast<std::size_t>(at) < size) at += std::snprintf(out + at, size - static_cast<std::size_t>(at), " slot 6 holds:");
@@ -252,6 +256,7 @@ private:
 	KeySet textures_;
 	KeySet cellPairs_;
 	KeySet cellLightPairs_;
+	KeySet meshLights_;
 	Places places_;
 	ClassCount classes_[kClasses] = {};
 	ClassCount windowClasses_[kClasses] = {};

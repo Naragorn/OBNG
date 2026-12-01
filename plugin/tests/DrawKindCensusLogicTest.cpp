@@ -86,5 +86,26 @@ int main() {
 		const dk::Frame f = k->LastFrame();
 		Check(f.still == 3 && f.stillPairs == 1 && f.stillCellPairs == 2 && f.stillCellLightPairs == 3, "one pair, two cells, three light sets");
 	}
+
+	Section("One mesh under one set of lights: what an instanced draw with shared lights leaves");
+	{
+		auto k = std::make_unique<dk::Census>();
+		for (int pass = 0; pass < 2; ++pass) {
+			k->Begin();
+			dk::Draw a = D(0x10, 0x1, 0x1, 0x50, 100.0f);
+			dk::Draw b = D(0x20, 0x1, 0x1, 0x50, 9000.0f);  // the same mesh and lights, two cells away: one group
+			dk::Draw c = D(0x30, 0x1, 0x1, 0x50, 200.0f);   // the same mesh under other lights
+			c.lights = 7;
+			dk::Draw d = D(0x40, 0x1, 0x1, 0x51, 300.0f);   // the same mesh with another texture
+			dk::Draw e = D(0x50, 0x2, 0x1, 0x50, 400.0f);   // another mesh
+			k->Note(a), k->Note(b), k->Note(c), k->Note(d), k->Note(e);
+			k->End();
+		}
+		const dk::Frame f = k->LastFrame();
+		Check(f.still == 5 && f.stillMeshes == 2 && f.stillMeshLights == 4, "two meshes, four mesh-texture-light groups");
+		char line[1000];
+		k->Format(line, sizeof(line));
+		Check(std::string(line).find("2 by mesh under one light set") != std::string::npos, "the window's line names them (the mean of two census frames, the first all first seen)");
+	}
 	return Failures();
 }
