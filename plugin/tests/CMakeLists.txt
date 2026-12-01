@@ -247,3 +247,13 @@ add_executable(DrawKindCensusLogicTest DrawKindCensusLogicTest.cpp)
 target_include_directories(DrawKindCensusLogicTest PRIVATE ../src ../../tests)
 target_compile_options(DrawKindCensusLogicTest PRIVATE -Wall -Wextra -Werror)
 add_test(NAME DrawKindCensusLogicTest COMMAND DrawKindCensusLogicTest)
+
+add_executable(Lighting30InstancingLogicTest Lighting30InstancingLogicTest.cpp)
+target_include_directories(Lighting30InstancingLogicTest PRIVATE ../src ../../tests)
+target_compile_options(Lighting30InstancingLogicTest PRIVATE -Wall -Wextra -Werror)
+add_test(NAME Lighting30InstancingLogicTest COMMAND Lighting30InstancingLogicTest)
+
+add_executable(DrawInstancingLearnLogicTest DrawInstancingLearnLogicTest.cpp)
+target_include_directories(DrawInstancingLearnLogicTest PRIVATE ../src ../../tests)
+target_compile_options(DrawInstancingLearnLogicTest PRIVATE -Wall -Wextra -Werror)
+add_test(NAME DrawInstancingLearnLogicTest COMMAND DrawInstancingLearnLogicTest)

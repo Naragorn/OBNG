@@ -1,4 +1,5 @@
 #include "DrawInstancing.h"
+#include "DrawInstancingOnePass.h"
 #include "SampledTimerLogic.h"
 
 #include <windows.h>
@@ -7,6 +8,7 @@
 
 #include <cstring>
 
+#include "DrawInstancingLearnLogic.h"
 #include "DrawInstancingLogic.h"
 #include "EntryDetour.h"
 #include "GpuPassTimer.h"
@@ -85,7 +87,7 @@ constexpr UInt32 kMaterialValues = 0x1C;
 constexpr UInt32 kMaterialWords = 14;
 constexpr UInt32 kMaterialAlpha = 0x50;
 constexpr UInt32 kEffectWords = 0x0C;
-constexpr UInt32 kLightingPropertyVtables[] = {0x00A92524, 0x00A91384};  // BSShaderLightingProperty, BSShaderPPLightingProperty
+constexpr UInt32 kLightingPropertyVtables[] = {0x00A92524, 0x00A91384, 0x00A9576C};  // BSShaderLightingProperty, BSShaderPPLightingProperty, Lighting30ShaderProperty (its light scale fForcedDarkness +0x94: tes4decomp BSShaderProperty.h)
 constexpr UInt32 kShaderPassObject = 0x3C;  // what slot 12 sets up (re/export/rea-all 0x77a1b0.c)
 constexpr std::uint32_t kLearnedAfter = 8;  // a key seen this often the same way is not looked at again
 
@@ -147,6 +149,7 @@ struct Emission {
 	bool on = false;
 	UInt32 geometry = 0;
 	UInt32 passObject = 0;
+	di::ProgramKind kind = di::ProgramKind::kNone;
 	di::InstanceRows rows{};  // the leader's
 	std::uint32_t first = 0;
 	std::uint32_t count = 0;
@@ -166,6 +169,9 @@ struct Verifying {
 	UInt32 geometry = 0;
 	UInt32 record = 0;
 	UInt32 pass = 0;
+	di::ProgramKind kind = di::ProgramKind::kNone;
+	di::OnePassState onePassLeader{};
+	di::InstanceRows leaderRows{};
 	float leaderScale = 0.0f;
 	di::InstanceRows rows{};
 	di::Derived derived{};
@@ -174,7 +180,7 @@ struct Verifying {
 Verifying g_verifying;
 
 bool LightingProperty(UInt32 vtable) {
-	return vtable == kLightingPropertyVtables[0] || vtable == kLightingPropertyVtables[1];
+	return vtable == kLightingPropertyVtables[0] || vtable == kLightingPropertyVtables[1] || vtable == kLightingPropertyVtables[2];
 }
 
 UInt32 PropertyAt(UInt32 state, UInt32 slot) {
@@ -246,6 +252,8 @@ void ReadKeyUnguarded(UInt32 record, UInt32 geometry, UInt32 pass, RecordRead* o
 		const UInt32 vtable = Dword(shaderProperty);
 		k.w[di::kWordShaderClass] = vtable;
 		k.w[di::kWordLightScale] = LightingProperty(vtable) ? Dword(shaderProperty + kLightScale) : 0;
+		k.w[di::kWordTextures] = di::PropertyTextures(shaderProperty, vtable);
+		k.w[di::kWordSpecularFade] = vtable == di::kLighting30PropertyVtable ? di::SpecularFadeWord(geometry, pass) : 0;
 	}
 	const UInt32 material = PropertyAt(state, 2);
 	if (material != 0) {
@@ -263,7 +271,10 @@ void ReadKeyUnguarded(UInt32 record, UInt32 geometry, UInt32 pass, RecordRead* o
 		recordLights[i] = Dword(lights + 4 * i);
 	}
 	k.w[di::kWordLights] = di::LightsWord(recordLights, counted, g_lightsMode);
-	const UInt32 effects = Dword(geometry + kGeometryEffects);
+	// The one pass takes its lights from the record, not the dynamic effect state: left out for its property
+	// (measured 2026-12-01, mode 1 in Anvil's harbour, run 20261201-101756: 138 107 copies grouped without it, every
+	// register equal or within tolerance).
+	const UInt32 effects = k.w[di::kWordShaderClass] != di::kLighting30PropertyVtable ? Dword(geometry + kGeometryEffects) : 0;
 	if (effects != 0) {
 		std::uint32_t words[5];
 		for (UInt32 i = 0; i < 5; ++i) {
@@ -360,6 +371,7 @@ void EmitGroup(const di::Pending::Group& group, UInt32 pass, std::uint32_t rowsA
 	g_emission.on = true;
 	g_emission.geometry = leader.geometry;
 	g_emission.passObject = prediction->passObject;
+	g_emission.kind = static_cast<di::ProgramKind>(prediction->kind);
 	g_emission.rows = g_rows[rowsAt].world;
 	g_emission.first = first;
 	g_emission.count = group.count;
@@ -387,6 +399,9 @@ void VerifyGroup(const di::Pending::Group& group, UInt32 pass) {
 	g_verifying.record = leader.record;
 	g_verifying.pass = pass;
 	g_verifying.rows = InstanceOf(leader.geometry).world;
+	g_verifying.leaderRows = g_verifying.rows;
+	const di::Prediction* prediction = g_predictions.Find(di::PredictKey{group.key.w[di::kWordShader], pass, group.key.w[di::kWordShaderFlags]});
+	g_verifying.kind = prediction != nullptr ? static_cast<di::ProgramKind>(prediction->kind) : di::ProgramKind::kNone;
 	g_verifying.leaderScale = Float(leader.geometry + kGeometryScale);
 	Replay(leader.record, pass);
 	for (std::uint32_t r = leader.next; r != di::Pending::kNone; r = g_pending.RecordAt(r).next) {
@@ -401,7 +416,25 @@ void VerifyGroup(const di::Pending::Group& group, UInt32 pass) {
 	g_verifying = Verifying{};
 }
 
-// The instance rows of every group of two or more, in group order, in one lock.
+// A group's instance rows from g_rows[n] on: each copy's world for SLS2003, M = W_leader^-1 x W_copy for the
+// one pass (Lighting30InstancingLogic.h RelativeRows). False when the leader's world is singular.
+bool WriteRows(const di::Pending::Group& group, std::uint32_t* n) {
+	const di::Prediction* prediction = g_predictions.Find(di::PredictKey{group.key.w[di::kWordShader], group.key.w[di::kWordPass], group.key.w[di::kWordShaderFlags]});
+	const bool onePass = prediction != nullptr && di::OnePass(static_cast<di::ProgramKind>(prediction->kind));
+	const di::InstanceRows leader = InstanceOf(g_pending.RecordAt(group.first).geometry).world;
+	for (std::uint32_t r = group.first; r != di::Pending::kNone; r = g_pending.RecordAt(r).next) {
+		const di::InstanceData own = InstanceOf(g_pending.RecordAt(r).geometry);
+		if (onePass && !di::RelativeRows(leader, own.world, own.extra, &g_rows[*n])) {
+			return false;
+		}
+		g_rows[*n] = onePass ? g_rows[*n] : own;
+		++*n;
+	}
+	return true;
+}
+
+// The instance rows of every group of two or more, in group order, in one lock. A group whose rows cannot be
+// made gets kNone as its first and draws one by one.
 bool WriteGroupRows(std::uint32_t* base, std::uint32_t* firsts) {
 	std::uint32_t n = 0;
 	for (std::uint32_t g = 0; g < g_pending.GroupCount(); ++g) {
@@ -410,8 +443,10 @@ bool WriteGroupRows(std::uint32_t* base, std::uint32_t* firsts) {
 		if (group.count < 2) {
 			continue;
 		}
-		for (std::uint32_t r = group.first; r != di::Pending::kNone; r = g_pending.RecordAt(r).next) {
-			g_rows[n++] = InstanceOf(g_pending.RecordAt(r).geometry);
+		const std::uint32_t at = n;
+		if (!WriteRows(group, &n)) {
+			n = at;
+			firsts[g] = di::Pending::kNone;
 		}
 	}
 	const UInt32 device = RendererDevice();
@@ -446,7 +481,7 @@ void Flush(di::Flush why) {
 		if (g_mode == di::Mode::kVerify) {
 			VerifyGroup(group, pass);
 		} else {
-			EmitGroup(group, pass, rowsAt[g], base + rowsAt[g], written);
+			EmitGroup(group, pass, rowsAt[g], base + rowsAt[g], written && rowsAt[g] != di::Pending::kNone);
 		}
 	}
 	g_replaying = false;
@@ -527,23 +562,38 @@ __declspec(naked) void RecordStep() {
 	}
 }
 
-// A record drawn at once: the pass object its shader drew with and whether
-// the device held SLS2003's programs, noted for its key until the key has
-// been seen often enough.
+di::LearnSeen g_learnSeen;  // the summary's learning line (DrawInstancingLearnLogic.h)
+
+// A record drawn at once: the pass object its shader drew with and the kind
+// of programs the device held (ProgramKindOf), noted for its key until the
+// key has been seen often enough.
+
 void Learn(UInt32 device, UInt32 shader, UInt32 geometry) {
 	if (!g_drawing.learnable || g_drawing.learned || geometry != g_drawing.geometry) {
 		return;
 	}
 	g_drawing.learned = true;
 	g_learnGeometry = 0;
+	++g_learnSeen.asked;
 	if (shader == 0 || shader != g_drawing.predict.shader) {
+		++g_learnSeen.otherShader;
 		return;  // the cast gave the renderer's default shader
 	}
 	const di::Prediction* known = g_predictions.Find(g_drawing.predict);
 	if (known != nullptr && (known->unstable || known->seen >= kLearnedAfter)) {
 		return;
 	}
-	g_predictions.Note(g_drawing.predict, Dword(shader + kShaderPassObject), di::HoldsSls2003(device));
+	const di::ProgramKind kind = di::ProgramKindOf(device);
+	g_learnSeen.NoteKind(static_cast<int>(kind));
+	const bool wasStable = known != nullptr && !known->unstable;
+	g_predictions.Note(g_drawing.predict, Dword(shader + kShaderPassObject), static_cast<std::uint8_t>(kind));
+	g_learnSeen.dxvk = di::DeviceIsDxvk(device);
+	g_learnSeen.madeUnstable += wasStable && g_predictions.Find(g_drawing.predict)->unstable ? 1u : 0u;
+	if (kind == di::ProgramKind::kNone) {
+		std::uint32_t size = 0, hash = 0;
+		di::DescribeVertexProgram(device, &size, &hash);
+		g_learnSeen.NoteUnknown(size, hash);
+	}
 	++g_counts.learned;
 }
 
@@ -580,6 +630,35 @@ void ShadowDetail(const di::DeviceState& s, char* out, std::size_t size) {
 	              s.vs[28][2], s.vs[28][3]);
 }
 
+di::OnePassVerify g_onePassVerify;
+
+// Mode 1 for the one pass: the leader's upload the reference, a member's against it taken through M.
+void VerifyOnePassAt(UInt32 device) {
+	di::OnePassState s;
+	if (!di::ReadOnePassState(device, &s)) {
+		return;
+	}
+	if (g_verifying.leader) {
+		g_verifying.onePassLeader = s;
+		g_verifying.haveLeader = true;
+		return;
+	}
+	di::OnePassErrors e;
+	double world[4][4];
+	WorldRowsOf(g_verifying.geometry, world);
+	const bool shadow = di::OnePassShadow(g_verifying.kind);
+	if (!g_verifying.haveLeader || !di::CompareOnePass(g_verifying.onePassLeader, s, g_verifying.leaderRows, g_verifying.rows, shadow ? world : nullptr, &e)) {
+		return;
+	}
+	g_onePassVerify.Note(e);
+	if (di::OnePassApart(e)) {
+		char detail[260];
+		std::snprintf(detail, sizeof(detail), " (one pass: ModelViewProj %.2e, direction %.2e, points %.2e, eye %.2e, shadow rows %.2e, others %s (first %d), maps %s, programs %s)", e.mvp, e.direction,
+		              e.points, e.eye, e.shadowRows, e.equal ? "equal" : "apart", e.firstApart, e.textures ? "equal" : "apart", e.programs ? "equal" : "apart");
+		LogMismatch("the one pass's registers", 0.0, detail);
+	}
+}
+
 // Mode 1, at a replayed record's first device draw: the leader's state
 // becomes the reference, a member's is compared with it.
 void VerifyAt(UInt32 device, UInt32 geometry) {
@@ -587,6 +666,10 @@ void VerifyAt(UInt32 device, UInt32 geometry) {
 		return;
 	}
 	g_verifying.done = true;
+	if (di::OnePass(g_verifying.kind)) {
+		VerifyOnePassAt(device);
+		return;
+	}
 	di::DeviceState s;
 	if (!di::ReadDeviceState(device, &s)) {
 		return;
@@ -674,9 +757,15 @@ void WriteSummaryIfRequested() {
 	if (g_mode == di::Mode::kVerify) {
 		di::FormatVerify(g_verify, line, sizeof(line));
 		g_log("%s", line);
+		di::FormatOnePassVerify(g_onePassVerify, line, sizeof(line));
+		g_log("%s", line);
+		g_onePassVerify = di::OnePassVerify{};
 	}
 	di::FormatSplits(g_splits, line, sizeof(line));
 	g_log("%s", line);
+	di::FormatLearnSeen(g_learnSeen, line, sizeof(line));
+	g_log("%s", line);
+	g_learnSeen = di::LearnSeen{};
 	g_splits = di::Splits{};
 	g_counts = di::Counts{};
 	g_verify = di::VerifyCounts{};
@@ -767,10 +856,23 @@ bool RouteReplayedDraw(std::uint32_t device, std::uint32_t shader, std::uint32_t
 	}
 	if (!g_emission.checked) {
 		g_emission.checked = true;
-		if (!HoldsSls2003(device)) {
+		if (ProgramKindOf(device) != g_emission.kind) {
 			Fail(Fallback::kProgram);
 			return false;
 		}
+	}
+	if (OnePass(g_emission.kind)) {
+		Fallback why = Fallback::kDevice;
+		const unsigned __int64 t0 = __rdtsc();
+		const bool drawn = DrawInstancedOnePass(device, g_emission.kind, g_emission.first, g_emission.count, call, &why);
+		g_counts.instancedTicks += __rdtsc() - t0;
+		++g_counts.instancedCalls;
+		if (!drawn) {
+			Fail(why);
+			return false;
+		}
+		g_emission.used = true;
+		return true;
 	}
 	float registers[kVertexRegisters][4];
 	Derived derived;
@@ -863,7 +965,7 @@ void InstallDrawInstancing(const char* iniPath, const RouteSettings& route, LogF
 		return;  // the list hook runs on; nothing reaches the record step, nothing waits
 	}
 	draw_instancing::g_on = true;
-	log("Route: draw instancing (%s%s) - on: DrawRenderPass's record step at %08X patched; records of SLS2003 passes wait for their list's end; "
+	log("Route: draw instancing (%s%s) - on: DrawRenderPass's record step at %08X patched; records drawn with SLS2003 or the one pass's SM3000 / SM3002 / SM3004 / SM3006 (on DXVK) wait for their list's end; "
 	    "lights in the key %u (2 all, 1 the first, 0 none), words left out of the key %08X",
 	    di::ModeName(g_mode), g_alternate == 1 ? ", alternating by summary window" : g_alternate == 2 ? ", alternating by frame" : "", kRecordStep, g_lightsMode,
 	    g_ignored);

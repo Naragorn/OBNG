@@ -7,6 +7,7 @@
 #include <cstring>
 
 #include "Memory.h"
+#include "shaders/Lighting30InstancedBytecode.h"
 #include "shaders/SLS2003InstancedBytecode.h"
 
 namespace obng::plugin::draw_instancing {
@@ -28,7 +29,7 @@ void ReleaseIf(T* object) {
 	}
 }
 
-// ---- Which programs are SLS2003's ----------------------------------------------
+// ---- Which programs are SLS2003's or the one pass's ---------------------------------
 
 constexpr std::uint32_t kSlsVertexSize = 996;
 constexpr std::uint32_t kSlsVertexHash = 0x55A67685u;
@@ -44,46 +45,66 @@ std::uint32_t Fnv(const std::uint8_t* bytes, std::uint32_t count) {
 	return h;
 }
 
-// Whether a program object's bytecode has this size and hash.
+// A program object's bytecode size and FNV-1a; false when it cannot be read
+// or is larger than the programs looked for.
 template <class Shader>
-bool CodeIs(Shader* shader, std::uint32_t size, std::uint32_t hash) {
+bool CodeKey(Shader* shader, std::uint32_t* size, std::uint32_t* hash) {
 	UINT have = 0;
-	if (shader == nullptr || FAILED(shader->GetFunction(nullptr, &have)) || have != size) {
+	std::uint8_t code[1024];
+	if (shader == nullptr || FAILED(shader->GetFunction(nullptr, &have)) || have == 0 || have > sizeof(code) || FAILED(shader->GetFunction(code, &have))) {
 		return false;
 	}
-	std::uint8_t code[1024];
-	return size <= sizeof(code) && SUCCEEDED(shader->GetFunction(code, &have)) && Fnv(code, size) == hash;
+	*size = have;
+	*hash = Fnv(code, have);
+	return true;
 }
 
-// Program objects seen, by identity: whether the object is SLS2003's. The
-// engine makes its programs once, from the shader package, at start.
+// The kind a vertex program stands for: SLS2003's (its pixel program checked
+// apart), the one pass's two, none. A pixel program: SLS2003's or none.
+template <class Shader>
+std::uint8_t KindOfVertex(Shader* shader) {
+	std::uint32_t size = 0, hash = 0;
+	if (!CodeKey(shader, &size, &hash)) {
+		return 0;
+	}
+	return size == kSlsVertexSize && hash == kSlsVertexHash ? static_cast<std::uint8_t>(ProgramKind::kSls2003) : static_cast<std::uint8_t>(OnePassKindOf(size, hash));
+}
+
+template <class Shader>
+std::uint8_t KindOfPixel(Shader* shader) {
+	std::uint32_t size = 0, hash = 0;
+	return CodeKey(shader, &size, &hash) && size == kSlsPixelSize && hash == kSlsPixelHash ? static_cast<std::uint8_t>(ProgramKind::kSls2003) : 0;
+}
+
+// Program objects seen, by identity: the kind each one is. The engine makes
+// its programs once, from the shader package, at start.
 struct ProgramMemo {
 	std::uint32_t object = 0;
-	bool sls = false;
+	std::uint8_t kind = 0;
 };
 constexpr std::uint32_t kMemos = 128;
 ProgramMemo g_vertexMemo[kMemos];
 ProgramMemo g_pixelMemo[kMemos];
 
-template <class Shader>
-bool Memoised(ProgramMemo (&memo)[kMemos], Shader* shader, std::uint32_t size, std::uint32_t hash) {
+template <class Shader, class Classify>
+std::uint8_t Memoised(ProgramMemo (&memo)[kMemos], Shader* shader, Classify classify) {
 	const std::uint32_t id = Identity(shader);
 	if (id == 0) {
-		return false;
+		return 0;
 	}
 	const std::uint32_t start = (id >> 4) & (kMemos - 1);
 	for (std::uint32_t probe = 0; probe < kMemos; ++probe) {
 		ProgramMemo& m = memo[(start + probe) & (kMemos - 1)];
 		if (m.object == id) {
-			return m.sls;
+			return m.kind;
 		}
 		if (m.object == 0) {
 			m.object = id;
-			m.sls = CodeIs(shader, size, hash);
-			return m.sls;
+			m.kind = classify(shader);
+			return m.kind;
 		}
 	}
-	return CodeIs(shader, size, hash);  // the memo full: asked every time
+	return classify(shader);  // the memo full: asked every time
 }
 
 // ---- OBNG's own objects ----------------------------------------------------------
@@ -95,6 +116,11 @@ IDirect3DDevice9* g_device = nullptr;
 IDirect3DVertexShader9* g_vertexShader = nullptr;
 IDirect3DPixelShader9* g_pixelShader = nullptr;
 bool g_programsFailed = false;
+IDirect3DVertexShader9* g_onePassPlain = nullptr;   // Lighting30Instanced.hlsl VS
+IDirect3DVertexShader9* g_onePassColour = nullptr;  // VSColour
+IDirect3DVertexShader9* g_onePassShadow = nullptr;        // VSShadow
+IDirect3DVertexShader9* g_onePassShadowColour = nullptr;  // VSShadowColour
+bool g_onePassFailed = false;
 IDirect3DVertexBuffer9* g_instances = nullptr;
 std::uint32_t g_instanceNext = 0;
 
@@ -120,6 +146,15 @@ void ReleaseAll() {
 	g_vertexShader = nullptr;
 	g_pixelShader = nullptr;
 	g_programsFailed = false;
+	ReleaseIf(g_onePassPlain);
+	ReleaseIf(g_onePassColour);
+	ReleaseIf(g_onePassShadow);
+	ReleaseIf(g_onePassShadowColour);
+	g_onePassPlain = nullptr;
+	g_onePassColour = nullptr;
+	g_onePassShadow = nullptr;
+	g_onePassShadowColour = nullptr;
+	g_onePassFailed = false;
 	for (std::uint32_t i = 0; i < g_declarationCount; ++i) {
 		ReleaseIf(g_declarations[i].instanced);
 		ReleaseIf(g_declarations[i].original);
@@ -146,6 +181,36 @@ bool EnsurePrograms(IDirect3DDevice9* device) {
 		g_vertexShader = nullptr;
 		g_pixelShader = nullptr;
 		g_programsFailed = true;
+		return false;
+	}
+	return true;
+}
+
+// The one pass's four instanced vertex programs, made with the SLS2003 pair's
+// device (EnsurePrograms first).
+bool EnsureOnePassPrograms(IDirect3DDevice9* device) {
+	if (!EnsurePrograms(device)) {
+		return false;
+	}
+	if (g_onePassPlain != nullptr && g_onePassColour != nullptr && g_onePassShadow != nullptr && g_onePassShadowColour != nullptr) {
+		return true;
+	}
+	if (g_onePassFailed) {
+		return false;
+	}
+	if (FAILED(device->CreateVertexShader(reinterpret_cast<const DWORD*>(shaders::kLighting30InstancedPlain), &g_onePassPlain)) ||
+	    FAILED(device->CreateVertexShader(reinterpret_cast<const DWORD*>(shaders::kLighting30InstancedColour), &g_onePassColour)) ||
+	    FAILED(device->CreateVertexShader(reinterpret_cast<const DWORD*>(shaders::kLighting30InstancedShadow), &g_onePassShadow)) ||
+	    FAILED(device->CreateVertexShader(reinterpret_cast<const DWORD*>(shaders::kLighting30InstancedShadowColour), &g_onePassShadowColour))) {
+		ReleaseIf(g_onePassPlain);
+		ReleaseIf(g_onePassColour);
+		ReleaseIf(g_onePassShadow);
+		ReleaseIf(g_onePassShadowColour);
+		g_onePassPlain = nullptr;
+		g_onePassColour = nullptr;
+		g_onePassShadow = nullptr;
+		g_onePassShadowColour = nullptr;
+		g_onePassFailed = true;
 		return false;
 	}
 	return true;
@@ -251,19 +316,84 @@ bool ReadVertexRegisters(std::uint32_t device, float (&out)[kVertexRegisters][4]
 	return d != nullptr && SUCCEEDED(d->GetVertexShaderConstantF(0, &out[0][0], kVertexRegisters));
 }
 
-bool HoldsSls2003(std::uint32_t device) {
+ProgramKind ProgramKindOf(std::uint32_t device) {
 	IDirect3DDevice9* d = AsDevice(device);
 	if (d == nullptr) {
+		return ProgramKind::kNone;
+	}
+	IDirect3DVertexShader9* vs = nullptr;
+	d->GetVertexShader(&vs);
+	const auto vertex = static_cast<ProgramKind>(Memoised(g_vertexMemo, vs, [](IDirect3DVertexShader9* s) { return KindOfVertex(s); }));
+	ReleaseIf(vs);
+	if (OnePass(vertex)) {
+		return DeviceIsDxvk(device) ? vertex : ProgramKind::kNone;
+	}
+	if (vertex != ProgramKind::kSls2003) {
+		return ProgramKind::kNone;
+	}
+	IDirect3DPixelShader9* ps = nullptr;
+	d->GetPixelShader(&ps);
+	const bool pixel = Memoised(g_pixelMemo, ps, [](IDirect3DPixelShader9* s) { return KindOfPixel(s); }) == static_cast<std::uint8_t>(ProgramKind::kSls2003);
+	ReleaseIf(ps);
+	return pixel ? ProgramKind::kSls2003 : ProgramKind::kNone;
+}
+
+void DescribeVertexProgram(std::uint32_t device, std::uint32_t* size, std::uint32_t* hash) {
+	*size = 0;
+	*hash = 0;
+	IDirect3DDevice9* d = AsDevice(device);
+	if (d == nullptr) {
+		return;
+	}
+	IDirect3DVertexShader9* vs = nullptr;
+	d->GetVertexShader(&vs);
+	if (!CodeKey(vs, size, hash)) {
+		*size = 0;
+		*hash = 0;
+	}
+	ReleaseIf(vs);
+}
+
+bool DeviceIsDxvk(std::uint32_t device) {
+	static std::uint32_t asked = 0;
+	static bool dxvk = false;
+	if (device == asked) {
+		return dxvk;
+	}
+	asked = device;
+	IDirect3DDevice9* d = AsDevice(device);
+	static const GUID kInteropDevice = {0x2eaa4b89, 0x0107, 0x4bdb, {0x87, 0xf7, 0x0f, 0x54, 0x1c, 0x49, 0x3c, 0xe0}};
+	IUnknown* interop = nullptr;
+	dxvk = d != nullptr && SUCCEEDED(d->QueryInterface(kInteropDevice, reinterpret_cast<void**>(&interop))) && interop != nullptr;
+	ReleaseIf(interop);
+	return dxvk;
+}
+
+bool ReadOnePassState(std::uint32_t device, OnePassState* out) {
+	IDirect3DDevice9* d = AsDevice(device);
+	if (d == nullptr || FAILED(d->GetVertexShaderConstantF(0, &out->vs[0][0], kOnePassVertexRegisters)) ||
+	    FAILED(d->GetPixelShaderConstantF(0, &out->ps[0][0], kOnePassPixelRegisters))) {
 		return false;
+	}
+	for (DWORD stage = 0; stage < 2; ++stage) {
+		IDirect3DBaseTexture9* texture = nullptr;
+		d->GetTexture(stage, &texture);
+		out->textures[stage] = Identity(texture);
+		ReleaseIf(texture);
 	}
 	IDirect3DVertexShader9* vs = nullptr;
 	IDirect3DPixelShader9* ps = nullptr;
+	IDirect3DVertexDeclaration9* decl = nullptr;
 	d->GetVertexShader(&vs);
 	d->GetPixelShader(&ps);
-	const bool sls = Memoised(g_vertexMemo, vs, kSlsVertexSize, kSlsVertexHash) && Memoised(g_pixelMemo, ps, kSlsPixelSize, kSlsPixelHash);
+	d->GetVertexDeclaration(&decl);
+	out->vertexShader = Identity(vs);
+	out->pixelShader = Identity(ps);
+	out->declaration = Identity(decl);
 	ReleaseIf(vs);
 	ReleaseIf(ps);
-	return sls;
+	ReleaseIf(decl);
+	return true;
 }
 
 bool WriteInstances(std::uint32_t device, const InstanceData* rows, std::uint32_t count, std::uint32_t* first) {
@@ -341,6 +471,47 @@ bool DrawInstanced(std::uint32_t device, const Derived& derived, const float (&r
 	d->SetVertexShaderConstantF(0, &registers[0][0], kVertexRegisters);
 	ReleaseIf(vs);
 	ReleaseIf(ps);
+	return SUCCEEDED(drawn);
+}
+
+bool DrawInstancedOnePass(std::uint32_t device, ProgramKind kind, std::uint32_t first, std::uint32_t count, const IndexedCall& call, Fallback* why) {
+	IDirect3DDevice9* d = AsDevice(device);
+	*why = Fallback::kDevice;
+	if (d == nullptr || d != g_device || g_instances == nullptr || !OnePass(kind) || !EnsureOnePassPrograms(d)) {
+		return false;
+	}
+	IDirect3DVertexDeclaration9* original = nullptr;
+	d->GetVertexDeclaration(&original);
+	const Declaration* decl = DeclarationFor(d, original);
+	ReleaseIf(original);  // the table holds its own reference
+	if (decl == nullptr) {
+		return false;
+	}
+	IDirect3DVertexShader9* vs = nullptr;
+	d->GetVertexShader(&vs);
+	d->SetVertexDeclaration(decl->instanced);
+	d->SetVertexShader(kind == ProgramKind::kSm3Colour         ? g_onePassColour
+	                   : kind == ProgramKind::kSm3Shadow       ? g_onePassShadow
+	                   : kind == ProgramKind::kSm3ShadowColour ? g_onePassShadowColour
+	                                                           : g_onePassPlain);
+	for (UINT stream = 0; stream < 16; ++stream) {
+		if ((decl->streams >> stream) & 1u) {
+			d->SetStreamSourceFreq(stream, D3DSTREAMSOURCE_INDEXEDDATA | count);
+		}
+	}
+	d->SetStreamSource(decl->instanceStream, g_instances, first * kInstanceStride, kInstanceStride);
+	d->SetStreamSourceFreq(decl->instanceStream, D3DSTREAMSOURCE_INSTANCEDATA | 1u);
+	const HRESULT drawn = d->DrawIndexedPrimitive(static_cast<D3DPRIMITIVETYPE>(call.type), call.base, call.minIndex, call.vertices, call.start, call.count);
+	for (UINT stream = 0; stream < 16; ++stream) {
+		if ((decl->streams >> stream) & 1u) {
+			d->SetStreamSourceFreq(stream, 1);
+		}
+	}
+	d->SetStreamSourceFreq(decl->instanceStream, 1);
+	d->SetStreamSource(decl->instanceStream, nullptr, 0, 0);
+	d->SetVertexDeclaration(decl->original);
+	d->SetVertexShader(vs);
+	ReleaseIf(vs);
 	return SUCCEEDED(drawn);
 }
 

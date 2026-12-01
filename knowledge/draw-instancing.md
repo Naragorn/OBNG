@@ -200,14 +200,45 @@ direction) and the vertex programs.
 obng-profile-anvil-harbour/20261130-210138, as played, steady windows).** The census counts still draws by mesh, shader class,
 diffuse texture and an order-free hash of the shader property's lights ("by mesh under one light set"):
 
-| an eye pass, Anvil's harbour at night | count |
-|---|---:|
-| still draws | 1 604 - 1 621 |
-| distinct meshes (grouping by mesh alone) | 816 - 825 |
-| by mesh under one light set | 1 011 - 1 021 |
+| an eye pass | Anvil's harbour at night | Market District at noon (obng-profile-market/20261201-092532) |
+|---|---:|---:|
+| still draws | 1 604 - 1 621 | 847 - 883 |
+| distinct meshes (grouping by mesh alone) | 816 - 825 | 373 - 393 |
+| by mesh under one light set | 1 011 - 1 021 | 374 - 394 |
 
-Derived: grouping with the game's pixel programs leaves about 1 015 draws of 1 615, 37 % fewer (by mesh alone 49 %). At the 2.6 us
+Derived: grouping with the game's pixel programs leaves about 1 015 draws of 1 615 in the harbour, 37 % fewer (by mesh alone
+49 %); in the market at noon the lights split nothing (about 380 of 870, 56 % fewer). At the 2.6 us
 a draw of the census section that is about 1.6 ms a frame at most; the SLS2003 route above saved about 1 us a copy net of its
-waiting (0.25 ms for 250 copies), so 0.6 - 1.6 ms is the range, nearer the low end until measured. The Market District's run was
-cut off (the session ended) and is still to be made. The census's light hash is the property's list, not the record's array
+waiting (0.25 ms for 250 copies), so 0.6 - 1.6 ms is the range, nearer the low end until measured. The census's light hash is the property's list, not the record's array
 (the sun first, no shadow lights): an estimate of the key, not the key.
+
+## The one pass instanced (built 2026-12-01, `[Route] DrawInstancing`, not deployed)
+
+`plugin/src/Lighting30InstancingLogic.h` (+ test), `DrawInstancingOnePass.{h,cpp}`, `DrawInstancingLearnLogic.h` (+ test),
+`plugin/shaders/Lighting30Instanced.hlsl` (vs_2_0, four entries), the device side in `DrawInstancingDevice.cpp`. Class C. The
+route as above; new: the kinds of programs (SLS2003, and on DXVK the one pass's SM3000 / SM3002 / SM3004 / SM3006 by their
+bytecode), the instance rows M = W_leader^-1 x W_copy with the copy's absolute translation and scale as the fourth row (the
+projected shadow's form), the game's pixel programs and constants left as the leader's draw set them.
+
+**Measured on the way (Anvil's harbour at night, mode 1 unless said):**
+
+- The one pass's lighting records outside draw with **SM3004 / SM3006** (the projected shadow), hardly with SM3000 / SM3002
+  (the learning line, run 20261201-100018: 916-byte SM3006 the commonest program noted, no SM3000). Its other programs -
+  SM3013 / SM3014 (636 bytes, the cube-map pass), SM3018 (368) and others - are not instanced.
+- **The dynamic effect state splits copies for nothing** in the one pass (it takes its lights from the record): with it in the
+  key 13 290 records a window in groups of two or more, without it 224 447 (runs -100607, -100936). Left out for
+  Lighting30ShaderProperty's records since.
+- **The specular fade splits copies on purpose**: `[Probe] Lighting30SpecularFade` writes each copy's fade by distance into
+  ToggleADTS.w (c5), so copies between fSpecularLOD1 and 2 differ there (900 of 143 450 apart in c5 alone, run -101333). The
+  fade, computed with the probe's own logic, is a key word now (10 281 records a window kept apart by it).
+- **Mode 1 clean** (run -101756): 138 107 copies; ModelViewProj largest 3.7e-6, light direction 1.3e-14, eye 5.9e-5 (relative),
+  shadow rows 0, every other register, map and program equal. The point lights were 657 copies over a relative 1e-4
+  (largest 1.7e-4) - the engine's own float rounding at |x| near 2e5 (a step of 0.016) - and are judged in units since
+  (tolerance 0.1).
+
+**Mode 2 against off, by frame (run obng-profile-anvil-harbour/20261201-102144, build 21d9d460, as played):** about 175 instanced
+device draws a frame (both eyes) over about 245 records, 0 fallbacks; the pass lists' draws **0.17 - 0.22 ms a frame less**
+(3.27 - 3.35 against 3.46 - 3.55 ms, five steady windows; 5 - 6 %). An instanced device draw costs 0.42 us. Derived: about 155
+draws a frame saved at about 1.3 us each - far below the census's ceiling (1 015 groups of 1 615), because the groups are
+formed per pass list and flush (six a frame) and by the record's ordered light array; what splits them is the next question.
+Not done: the picture gate, the market, Windows.

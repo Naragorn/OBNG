@@ -183,6 +183,8 @@ enum KeyWord : int {
 	kWordLights,
 	kWordEffects,
 	kWordRecord,  // the record's dword at +0x04: its pass type, +0x06 and the byte +0x07 that turns the fog off (Toggles.y = 0, 0x007C9F30)
+	kWordTextures,  // the shader property's diffuse, normal and third texture (the one pass takes its maps from there, 0x007FF4A0)
+	kWordSpecularFade,  // the one pass's specular fade by distance ([Probe] Lighting30SpecularFade writes it into ToggleADTS.w; measured 2026-12-01: the copies apart in c5 alone)
 	kKeyWords,
 };
 
@@ -213,7 +215,7 @@ inline std::uint32_t KeyHash(const Key& k) {
 constexpr const char* KeyWordName(int w) {
 	constexpr const char* kNames[] = {"pass",        "data",         "shader",    "alpha",       "fog",        "renderer",
 	                                  "texturing",   "stencil",      "vertexcolour", "wireframe", "zbuffer",    "shaderclass",
-	                                  "shaderflags", "lightscale",   "material",  "lights",      "effects",    "record",  "?"};
+	                                  "shaderflags", "lightscale",   "material",  "lights",      "effects",    "record",  "textures", "specularfade", "?"};
 	return kNames[w < 0 || w > kKeyWords ? kKeyWords : w];
 }
 
@@ -422,13 +424,14 @@ inline void FormatSplits(const Splits& s, char* out, std::size_t size) {
 	}
 }
 
-// ---- Which shader, pass id and flags draw with SLS2003 ---------------------------
+// ---- Which shader, pass id and flags draw with programs the instancing has ----------
 //
 // Learned from the records drawn at once: the pass object the shader drew
-// with (shader +0x3C) and whether the device held SLS2003's programs then. A
-// key seen with two pass objects or two kinds of programs is unstable and
-// never predicted again; so is one whose instanced draw found other programs
-// (Forget).
+// with (shader +0x3C) and the kind of programs the device held then
+// (Lighting30InstancingLogic.h ProgramKind: 0 none the instancing has, 1
+// SLS2003, 2 and 3 the one pass's SM3000 / SM3002). A key seen with two pass
+// objects or two kinds is unstable and never predicted again; so is one whose
+// instanced draw found other programs (Forget).
 struct PredictKey {
 	std::uint32_t shader = 0;
 	std::uint32_t pass = 0;
@@ -438,7 +441,7 @@ struct PredictKey {
 struct Prediction {
 	PredictKey key;
 	std::uint32_t passObject = 0;
-	bool sls = false;
+	std::uint8_t kind = 0;
 	bool unstable = false;
 	std::uint32_t seen = 0;
 };
@@ -454,10 +457,10 @@ public:
 
 	bool Predicts(const PredictKey& k) const {
 		const Prediction* p = Find(k);
-		return p != nullptr && p->sls && !p->unstable;
+		return p != nullptr && p->kind != 0 && !p->unstable;
 	}
 
-	void Note(const PredictKey& k, std::uint32_t passObject, bool sls) {
+	void Note(const PredictKey& k, std::uint32_t passObject, std::uint8_t kind) {
 		const std::uint32_t s = SlotOf(k);
 		if (s == kNoSlot) {
 			return;
@@ -465,10 +468,10 @@ public:
 		Prediction& p = table_[s];
 		if (!used_[s]) {
 			used_[s] = true;
-			p = Prediction{k, passObject, sls, false, 1};
+			p = Prediction{k, passObject, kind, false, 1};
 			return;
 		}
-		if (p.passObject != passObject || p.sls != sls) {
+		if (p.passObject != passObject || p.kind != kind) {
 			p.unstable = true;
 		}
 		++p.seen;

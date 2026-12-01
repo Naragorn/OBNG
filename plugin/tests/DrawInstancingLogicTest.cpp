@@ -289,7 +289,7 @@ int main() {
 		Check(p.Find(k) == nullptr, "nothing known at first");
 		p.Note(k, 0x500, true);
 		const Prediction* found = p.Find(k);
-		Check(found != nullptr && found->passObject == 0x500 && found->sls && found->seen == 1, "noted: the pass object, SLS2003, seen once");
+		Check(found != nullptr && found->passObject == 0x500 && found->kind == 1 && found->seen == 1, "noted: the pass object, SLS2003, seen once");
 		Check(p.Predicts(k), "it predicts");
 		p.Note(k, 0x500, true);
 		Check(p.Find(k)->seen == 2 && p.Predicts(k), "seen again the same way");
@@ -306,6 +306,11 @@ int main() {
 		p.Note(third, 0x800, true);
 		p.Note(third, 0x800, false);
 		Check(!p.Predicts(third), "the same pass object with other programs: unstable");
+		const PredictKey onePass{0x102, 0x12D, 0x8};
+		p.Note(onePass, 0x900, 2);
+		Check(p.Predicts(onePass) && p.Find(onePass)->kind == 2, "the one pass's SM3000: predicted, its kind kept");
+		p.Note(onePass, 0x900, 3);
+		Check(!p.Predicts(onePass), "the same key with SM3002 once: unstable");
 	}
 
 	Section("Predictions: a full table refuses new keys and keeps the old");
