@@ -153,9 +153,44 @@ void TestRects() {
 	      "the margin widens both");
 	// A bound at the left edge: eye 0 (x -100..-98 over y 99..101) reaches into its port, eye 1, 4.5 units to the
 	// right (x -104.5..-102.5), does not: every corner's x/y is below -1.
-	Check(scene.Rects(At(-99.0f, 100.0f, 0.0f, 1.0f), 0.0f, &rects, kinds) == TestKind::kTest && rects.has[0] && !rects.has[1] &&
+	Check(scene.Rects(At(-99.0f, 100.0f, 0.0f, 1.0f), 0.0f, &rects, kinds) == TestKind::kAtEdge && rects.has[0] && !rects.has[1] &&
 	          kinds[1] == RectKind::kOutsideFrustum,
-	      "a bound at the left edge: eye 0's rectangle only, eye 1 outside");
+	      "a bound at the left edge: eye 0's rectangle only, eye 1 outside - at the edge, no test");
+
+	Section("A rectangle that reaches a port's edge proves nothing about the part beyond it");
+	// The tower flicker (2026-12-01): a test sees only the part of a bound inside the port; a hidden result for it
+	// says nothing of the part beyond the edge, which the next frame's turn brings in.
+	Check(scene.Rects(At(-60.0f, 100.0f, 0.0f, 20.0f), 0.0f, &rects, kinds) == TestKind::kAtEdge && rects.has[0] && rects.has[1] &&
+	          rects.rect[0].left == 0.0f,
+	      "a bound across eye 0's left edge: at the edge, both rectangles kept (the see-through list reads them)");
+	Check(scene.Rects(At(0.0f, 100.0f, 70.0f, 40.0f), 0.0f, &rects, kinds) == TestKind::kAtEdge && rects.rect[0].top == 0.0f,
+	      "across the top edge: at the edge");
+	Check(scene.Rects(At(0.0f, 100.0f, -70.0f, 40.0f), 0.0f, &rects, kinds) == TestKind::kAtEdge && rects.rect[0].bottom == 600.0f,
+	      "across the bottom edge: at the edge");
+	Check(scene.Rects(At(70.0f, 100.0f, 0.0f, 20.0f), 0.0f, &rects, kinds) == TestKind::kAtEdge && rects.rect[1].right == 1600.0f,
+	      "across both eyes' right edges (eye 1's port ends at 1600): at the edge");
+	// Wholly inside without a margin; the margin then takes it to the nearest edge of either port.
+	EyeRects inside;
+	RectKind insideKinds[2];
+	Check(scene.Rects(At(-38.0f, 100.0f, 0.0f, 1.0f), 0.0f, &inside, insideKinds) == TestKind::kTest, "a small bound well inside both: tested");
+	float toEdge = 1e9f;
+	for (int eye = 0; eye < 2; ++eye) {
+		const Viewport& p = scene.ports[eye];
+		const oc::ScreenRect& r = inside.rect[eye];
+		const float gaps[4] = {r.left - static_cast<float>(p.x), r.top - static_cast<float>(p.y), static_cast<float>(p.x + p.width) - r.right,
+		                       static_cast<float>(p.y + p.height) - r.bottom};
+		for (float g : gaps) {
+			toEdge = g < toEdge ? g : toEdge;
+		}
+	}
+	Check(toEdge > 1.0f, "the small bound keeps a gap to every edge");
+	Check(scene.Rects(At(-38.0f, 100.0f, 0.0f, 1.0f), toEdge, &rects, kinds) == TestKind::kAtEdge,
+	      "the same bound with a margin that grows it to the edge: at the edge");
+	Check(scene.Rects(At(-38.0f, 100.0f, 0.0f, 1.0f), toEdge - 1.0f, &rects, kinds) == TestKind::kTest, "a pixel less: tested");
+	Check(scene.Rects(At(-99.0f, 100.0f, 0.0f, 1.0f), 0.0f, &rects, kinds, 1) == TestKind::kAtEdge,
+	      "the flat game: eye 0 at its edge is at the edge");
+	Check(scene.Rects(At(0.0f, 100.0f, 0.0f, 10.0f), 0.0f, &rects, kinds, 1) == TestKind::kTest && rects.has[0] && !rects.has[1],
+	      "the flat game: a bound inside eye 0 is tested, eye 1 counts as never there");
 	Check(scene.Rects(At(-500.0f, 100.0f, 0.0f, 1.0f), 0.0f, &rects, kinds) == TestKind::kBothOutside && !rects.has[0] && !rects.has[1],
 	      "a bound beside both frustums: nothing to draw");
 	Check(scene.Rects(At(0.0f, 5.0f, 0.0f, 10.0f), 0.0f, &rects, kinds) == TestKind::kNone && kinds[0] == RectKind::kCrossesNear,
@@ -189,8 +224,19 @@ void TestCameraGate() {
 	float view[16];
 	LookAlongY(view);
 	const float inverseRow[3] = {10.0f, 20.0f, 30.0f};
-	const Camera c = cull::CameraOf(view, inverseRow);
+	const float noOrigin[3] = {0.0f, 0.0f, 0.0f};
+	const Camera c = cull::CameraOf(view, inverseRow, noOrigin);
 	Check(c.position[0] == 10.0f && c.position[1] == 20.0f && c.position[2] == 30.0f, "the position is the inverse view's row 4");
+	// The render is camera-relative: the inverse view's row 4 is 0 0 0 in every pass (the trace of 2026-12-01, 80
+	// passes), and the camera's place in the world is the engine's origin 0x00B3F92C. Without it the gate's move
+	// never refused anything - a teleport kept every hidden verdict.
+	const float zero[3] = {0.0f, 0.0f, 0.0f};
+	const float here[3] = {-191766.0f, -34301.0f, 309.0f};
+	const float there[3] = {-191766.0f, -34151.0f, 309.0f};
+	const Camera before = cull::CameraOf(view, zero, here);
+	const Camera after = cull::CameraOf(view, zero, there);
+	Check(before.position[0] == -191766.0f && before.position[2] == 309.0f, "the position is the origin plus row 4");
+	Check(!cull::MotionAllows(after, before, 100.0f, cull::CosOfDegrees(10.0f)), "150 units in the world, row 4 zero both times: refused");
 	Check(c.direction[0] == 0.0f && c.direction[1] == 1.0f && c.direction[2] == 0.0f, "the direction is the view's column 2");
 	Camera moved = c;
 	moved.position[0] += 60.0f;
@@ -281,6 +327,10 @@ void TestDecide() {
 	table.Record(0x1000, 4, true);
 	Check(cull::Decide(table, 0x1000, 5, TestKind::kNone, settings, cameras, &stats).decision == Decision::kDraw,
 	      "a hidden verdict but no rectangle this frame: drawn");
+	cull::Decide(table, 0x2000, 5, TestKind::kTest, settings, cameras, &stats);
+	table.Record(0x2000, 5, true);
+	Check(cull::Decide(table, 0x2000, 6, TestKind::kAtEdge, settings, cameras, &stats).decision == Decision::kDraw,
+	      "a hidden verdict one frame old, the rectangle now at a port's edge: drawn (the part beyond the edge was never tested)");
 	Check(cull::Decide(table, 0x1000, 6, TestKind::kBothOutside, settings, cameras, &stats).decision == Decision::kSkipFrustum,
 	      "outside both frustums: skipped without a verdict");
 	Check(cull::Decide(table, 0x5000, 6, TestKind::kBothOutside, settings, cameras, &stats).decision == Decision::kSkipFrustum,
@@ -314,6 +364,11 @@ void TestDecide() {
 	cull::Count(&counts, DrawKind::kDirectStrips, Decision::kDraw, TestKind::kNone, true, noBound);
 	cull::Count(&counts, DrawKind::kDirectStrips, Decision::kDraw, TestKind::kNone, true, port);
 	cull::Count(&counts, DrawKind::kDirectStrips, Decision::kDraw, TestKind::kNone, false, port);
+	Stats edges;
+	cull::Count(&edges, DrawKind::kShape, Decision::kDraw, TestKind::kAtEdge, true, testable);
+	cull::Count(&edges, DrawKind::kShape, Decision::kDraw, TestKind::kAtEdge, false, testable);
+	Check(edges.atEdge == 1 && edges.kinds[static_cast<int>(DrawKind::kShape)].untestable == 0 && edges.Draws() == 2,
+	      "a rectangle at a port's edge: counted once per new geometry, apart from the untestable");
 	const cull::KindCounts& shapes = counts.kinds[static_cast<int>(DrawKind::kShape)];
 	Check(shapes.draws == 2 && shapes.repeats == 1 && shapes.skipped == 0, "shapes: two draws, one a repeat");
 	Check(counts.kinds[static_cast<int>(DrawKind::kSkinned)].skipped == 1, "a skinned skip");
@@ -414,7 +469,7 @@ void TestSummary() {
 	Check(cull::FormatSummary(s, settings, 1000.0, 777, line, sizeof(line)) > 0, "written");
 	std::string text(line);
 	Check(text.find("Route: occlusion cull - 10 eye passes (1 without eye data, 0 flat, 0 into other targets)") == 0, "the head");
-	Check(text.find("per pass 120 draws, 40 skipped (33 %), 10 outside both frustums, 2 untestable (near 2, no bound 0, viewport 0), 5 repeats") !=
+	Check(text.find("per pass 120 draws, 40 skipped (33 %), 10 outside both frustums, 2 untestable (near 2, no bound 0, viewport 0), 0 at a port's edge (drawn untested), 5 repeats") !=
 	          std::string::npos,
 	      "per pass, the shares");
 	Check(text.find("shapes 100 drawn 40 skipped skinned 20 drawn 0 skipped;") != std::string::npos, "by kind, kinds without draws left out");

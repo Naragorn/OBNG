@@ -116,6 +116,7 @@ enum class TestKind : std::uint8_t {
 	kNone,         // no rectangle encloses the bound in at least one eye (near plane, no bound, viewport): draw, no test
 	kBothOutside,  // the bound lies outside both eyes' frustums: nothing to draw, no test
 	kTest,         // one or two rectangles to test
+	kAtEdge,       // a rectangle reaches its port's edge, or the bound is beside one eye's frustum: draw, no test (below)
 };
 
 struct EyeRects {
@@ -135,13 +136,31 @@ inline void Inflate(oc::ScreenRect* rect, float margin, const oc::Viewport& port
 	rect->bottom = rect->bottom + margin > bottom ? bottom : rect->bottom + margin;
 }
 
+// Whether the rectangle (grown and clamped) touches its port's border: the
+// bound may go on beyond it.
+inline bool AtPortEdge(const oc::ScreenRect& rect, const oc::Viewport& port) {
+	return rect.left <= static_cast<float>(port.x) || rect.top <= static_cast<float>(port.y) ||
+	       rect.right >= static_cast<float>(port.x + port.width) || rect.bottom >= static_cast<float>(port.y + port.height);
+}
+
 // Both eyes' rectangles of a bound; kinds[] says what each eye's projection
 // gave. With eyes == 1 (the flat game, [Route] OcclusionCullFlat) only eye 0
 // is projected; eye 1 counts as outside.
+//
+// kAtEdge (the tower flicker, 2026-12-01): a rectangle is clamped to its port,
+// so a test sees only the part of the bound on screen. A hidden result says
+// nothing of the part beyond the edge, and the verdict is acted on in a later
+// frame: a turn of the head brings that part in, and it was left out for a
+// frame (measured at Anvil's pier, Windows: 1 800 of 3 729 unconfirmed skips
+// in the head sweeps had a rectangle at the edge, with 11.2 million of their
+// 11.9 million pixels). The same for a bound beside one eye's frustum while
+// the other eye sees it. Such a draw is drawn and not tested; the rectangles
+// are still filled (the see-through list keeps a blended record's).
 inline TestKind RectsFor(const oc::Bound& bound, const float origin[3], const float view0[16], const float view1[16], const float proj[16],
                          const oc::Viewport port[2], float margin, EyeRects* out, oc::RectKind kinds[2], std::uint32_t eyes = 2) {
 	const float* views[2] = {view0, view1};
 	std::uint32_t testable = 0;
+	bool edge = false;
 	for (int eye = 0; eye < 2; ++eye) {
 		out->has[eye] = false;
 		if (eye == 1 && eyes < 2) {
@@ -152,12 +171,18 @@ inline TestKind RectsFor(const oc::Bound& bound, const float origin[3], const fl
 		if (kinds[eye] == oc::RectKind::kTestable) {
 			Inflate(&out->rect[eye], margin, port[eye]);
 			out->has[eye] = true;
+			edge = edge || AtPortEdge(out->rect[eye], port[eye]);
 			++testable;
-		} else if (kinds[eye] != oc::RectKind::kOutsideFrustum) {
+		} else if (kinds[eye] == oc::RectKind::kOutsideFrustum) {
+			edge = true;  // beside this eye's frustum: a turn may bring it in
+		} else {
 			return TestKind::kNone;
 		}
 	}
-	return testable == 0 ? TestKind::kBothOutside : TestKind::kTest;
+	if (testable == 0) {
+		return TestKind::kBothOutside;
+	}
+	return edge ? TestKind::kAtEdge : TestKind::kTest;
 }
 
 // The rectangles as one triangle list of pre-transformed vertices (x, y,
@@ -192,12 +217,17 @@ struct Camera {
 	float direction[3] = {0.0f, 0.0f, 0.0f};
 };
 
-// The camera of a pass: its position is row 4 of the inverse view
-// (renderer+0xA00, 0x00762640.md C3), its direction column 2 of the view.
-inline Camera CameraOf(const float view[16], const float inverseRow[3]) {
+// The camera of a pass: its position is the engine's origin 0x00B3F92C (the
+// render's camera position, knowledge/bone-palettes.md) plus row 4 of the
+// inverse view (renderer+0xA00, 0x00762640.md C3), its direction column 2 of
+// the view. The render is camera-relative, so row 4 is 0 0 0 in every eye
+// pass (the trace of 2026-12-01: 80 of 80 passes); with row 4 alone the
+// gate's move compared zeros and never refused a verdict, a teleport kept
+// them all.
+inline Camera CameraOf(const float view[16], const float inverseRow[3], const float origin[3]) {
 	Camera c;
 	for (int k = 0; k < 3; ++k) {
-		c.position[k] = inverseRow[k];
+		c.position[k] = origin[k] + inverseRow[k];
 		c.direction[k] = view[k * 4 + 2];
 	}
 	return c;
@@ -435,6 +465,7 @@ struct Stats {
 	std::uint64_t untestableNear = 0;
 	std::uint64_t untestableNoBound = 0;
 	std::uint64_t untestableViewport = 0;
+	std::uint64_t atEdge = 0;  // drawn untested: a rectangle at its port's edge, or beside one eye's frustum (TestKind::kAtEdge)
 	std::uint64_t outsideEyeViewport = 0;  // the device's viewport was not eye 0's: drawn untouched
 	std::uint64_t testsIssued = 0;
 	std::uint64_t testsBeyondCapacity = 0;
@@ -572,6 +603,9 @@ inline void Count(Stats* stats, DrawKind kind, Decision decision, TestKind testK
 		++k.skipped;
 	} else if (decision == Decision::kSkipFrustum) {
 		++k.skippedFrustum;
+	}
+	if (testKind == TestKind::kAtEdge && newThisFrame) {
+		++stats->atEdge;
 	}
 	if (testKind == TestKind::kNone && newThisFrame) {
 		++k.untestable;
@@ -743,7 +777,7 @@ inline int FormatSummary(const Stats& s, const Settings& settings, double ticksP
 	auto ms = [&](std::uint64_t ticks) { return ticksPerMillisecond > 0.0 ? static_cast<double>(ticks) / ticksPerMillisecond / passes : 0.0; };
 	(void)settings;
 	line.Text("Route: occlusion cull - %llu eye passes (%llu without eye data, %llu flat, %llu into other targets); per pass %.0f draws, %.0f skipped (%u %%), %.0f outside both "
-	          "frustums, %.0f untestable (near %.0f, no bound %.0f, viewport %.0f), %.0f repeats, %.0f outside eye 0's viewport",
+	          "frustums, %.0f untestable (near %.0f, no bound %.0f, viewport %.0f), %.0f at a port's edge (drawn untested), %.0f repeats, %.0f outside eye 0's viewport",
 	          static_cast<unsigned long long>(s.eyePasses),
 	          static_cast<unsigned long long>(s.passesWithoutEyes), static_cast<unsigned long long>(s.flatPasses),
 	          static_cast<unsigned long long>(s.otherTargetPasses), perPass(s.Draws()), perPass(s.Skipped()), Percent(s.Skipped(), s.Draws()),
@@ -761,7 +795,7 @@ inline int FormatSummary(const Stats& s, const Settings& settings, double ticksP
 		          }
 		          return n;
 	          }()),
-	          perPass(s.untestableNear), perPass(s.untestableNoBound), perPass(s.untestableViewport),
+	          perPass(s.untestableNear), perPass(s.untestableNoBound), perPass(s.untestableViewport), perPass(s.atEdge),
 	          perPass([&] {
 		          std::uint64_t n = 0;
 		          for (const KindCounts& k : s.kinds) {
