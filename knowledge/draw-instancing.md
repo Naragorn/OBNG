@@ -212,7 +212,7 @@ a draw of the census section that is about 1.6 ms a frame at most; the SLS2003 r
 waiting (0.25 ms for 250 copies), so 0.6 - 1.6 ms is the range, nearer the low end until measured. The census's light hash is the property's list, not the record's array
 (the sun first, no shadow lights): an estimate of the key, not the key.
 
-## The one pass instanced (built 2026-12-01, `[Route] DrawInstancing`, not deployed)
+## The one pass instanced (built 2026-12-01, `[Route] DrawInstancing=2`, on in both games since 2026-12-01)
 
 `plugin/src/Lighting30InstancingLogic.h` (+ test), `DrawInstancingOnePass.{h,cpp}`, `DrawInstancingLearnLogic.h` (+ test),
 `plugin/shaders/Lighting30Instanced.hlsl` (vs_2_0, four entries), the device side in `DrawInstancingDevice.cpp`. Class C. The
