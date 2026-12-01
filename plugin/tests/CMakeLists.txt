@@ -262,3 +262,8 @@ add_executable(DrawInstancingSplitsLogicTest DrawInstancingSplitsLogicTest.cpp)
 target_include_directories(DrawInstancingSplitsLogicTest PRIVATE ../src ../../tests)
 target_compile_options(DrawInstancingSplitsLogicTest PRIVATE -Wall -Wextra -Werror)
 add_test(NAME DrawInstancingSplitsLogicTest COMMAND DrawInstancingSplitsLogicTest)
+
+add_executable(DeviceCallCensusLogicTest DeviceCallCensusLogicTest.cpp)
+target_include_directories(DeviceCallCensusLogicTest PRIVATE ../src ../../tests)
+target_compile_options(DeviceCallCensusLogicTest PRIVATE -Wall -Wextra -Werror)
+add_test(NAME DeviceCallCensusLogicTest COMMAND DeviceCallCensusLogicTest)

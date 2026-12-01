@@ -172,3 +172,34 @@ one) could at best take the engine's state and setup share (about 0.45 ms) and a
 **OBNG.dll's 0.59 ms**: the eye switch 0.10, the stereo draw 0.04 + 0.035, the occlusion culler's rectangles and
 decision about 0.12, draw instancing's waiting and key about 0.09 - and its splits line 0.024 (counted in every frame;
 since build 585dcda4 one frame in four).
+
+## The harbour's device calls, counted (measured 2026-12-01, `[Probe] DeviceCallCensus`)
+
+Runs obng-profile-anvil-harbour/20261201-115651 and -120104 (OBNG.dll 6fa0b0a9 / 48e30a70, as played, Linux, 90 Hz;
+eight steady five-second windows). Every IDirect3DDevice9 method and the buffers', textures', surfaces' and queries'
+Lock / GetData wrapped (DeviceCallCensus.cpp, a thunk a slot), sorted by what a device thread of its own would do with
+the call (DeviceCallCensusLogic.h).
+
+**A frame on the render thread** (the steady windows): about 26 000 calls queued, 4 400 Get*s of the state, 560 - 600
+objects handed out, 100 locks with DISCARD / NOOVERWRITE, 75 - 78 locks in place, about 620 reads. Other threads: none
+(0.0 a frame). Of the reads 590 are the culler's `Query::GetData` (OBNG) - polled from a ring of batches, a "not yet"
+is accepted, so a queue need not drain for them - and 28 - 31 `TestCooperativeLevel` (Oblivion.exe, answerable without
+the device). What would really wait: 101 - 107 `VB::Lock` and 73 - 78 `IB::Lock` without DISCARD / NOOVERWRITE from
+Oblivion.exe.
+
+**The commonest calls and who makes them** (a frame): SetVertexShaderConstantF 6 615 (engine 83 %), DrawIndexedPrimitive
+2 571 (OBNG: the stereo draw's two a draw), **GetViewport 2 549 (OBNG 100 %)**, **SetTransform 2 188 (OBNG 88 %)**,
+SetTexture 2 164, SetPixelShaderConstantF 2 061, **SetViewport 2 008 (OBNG 98 %)**, **GetVertexShaderConstantF 1 895
+(OBNG 100 %)**, SetStreamSource 1 571, Query::Issue 1 174 (OBNG), SetIndices 1 158, **SetStreamSourceFreq 826 (OBNG)**,
+SetRenderState 823, DrawPrimitiveUP 582 (OBNG, the culler's rectangles), SetVertexShader 538.
+
+Derived:
+- **A device thread in front of DXVK (backlog lever a1) is not worth it.** The waits are few, so it could be built,
+  but DXVK's d3d9 side already is a recorder in front of its own `dxvk-cs` thread: its 1.07 ms in the harbour are
+  about 35 ns a call over some 30 000 calls. A queue of OBNG's in front would record the same calls at a cost of
+  the same order and save the difference only.
+- **About half the device calls are OBNG's own**: the stereo draw's eye switch (two viewports, the view constants
+  read and written, the transforms, two draws a draw), the culler's queries, the instancing's frequencies - some
+  13 000 a frame besides the draws. One draw for both eyes (lever b) takes most of them; the cheap part without it:
+  GetViewport answered from OBNG's own copy, SetStreamSourceFreq only when it changes, SetTransform only where a
+  fixed-function draw reads it - about 5 000 calls, at 35 ns about 0.2 ms (a pea).

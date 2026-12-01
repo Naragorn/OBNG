@@ -2,6 +2,7 @@
 
 #include "OcclusionCullDepthTrace.h"
 
+#include "DeviceCallCensus.h"
 #include "DrawKindCensus.h"
 
 #include "Memory.h"
@@ -280,6 +281,7 @@ void InstallOcclusionCullDepthTrace(const char* iniPath, LogFn log) {
 }
 
 void OcclusionCullDepthTraceBegin(void* device, UInt32 frame, UInt32 x, UInt32 y, UInt32 width, UInt32 height) {
+	DeviceCallCensusAttach(device);  // [Probe] DeviceCallCensus wraps the device once
 	DrawKindCensusPassBegin(frame);  // the eye pass's begin for [Probe] DrawKindCensus too (OcclusionCull.cpp may not grow)
 	if (g_settings.passes == 0 || device == nullptr) {
 		return;
