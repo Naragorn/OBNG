@@ -241,4 +241,10 @@ device draws a frame (both eyes) over about 245 records, 0 fallbacks; the pass l
 (3.27 - 3.35 against 3.46 - 3.55 ms, five steady windows; 5 - 6 %). An instanced device draw costs 0.42 us. Derived: about 155
 draws a frame saved at about 1.3 us each - far below the census's ceiling (1 015 groups of 1 615), because the groups are
 formed per pass list and flush (six a frame) and by the record's ordered light array; what splits them is the next question.
-Not done: the picture gate, the market, Windows.
+**Market District at noon** (run obng-profile-market/20261201-103314, the same build): about 92 instanced device draws a frame,
+0 fallbacks; the pass lists' draws **0.42 - 0.48 ms a frame less** (2.60 - 2.89 against 3.04 - 3.35 ms, five windows; 14 %).
+
+**The picture gate** (runs obng-profile-anvil-harbour/20261201-103626 off and -104004 on, `RECORD=3`, the last frame of each
+mark's film, eight headings): mean difference 0.73 - 1.31 grey levels, pixels over 24 apart 0 - 0.12 %; the largest (heading
+45) is a guard walking through the frame, the rest the film's compression noise - every still object the same. No second
+run of the game as a noise reference. Strips: https://claude.ai/artifact/FBkeHqq88xHbmmRzhxzxYf. Not done: Windows.
