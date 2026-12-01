@@ -253,35 +253,6 @@ int main() {
 		Check(LightsWord(many, 20, 2) == LightsWord(other, 20, 2), "all: lights beyond sixteen do not count");
 	}
 
-	Section("Splits: groups by pass and mesh, and the words that split them");
-	{
-		static Pending p;
-		Key a = KeyOf(10, 1);
-		Key b = KeyOf(10, 1);
-		b.w[kWordLights] = 5;
-		Key c = KeyOf(10, 1);
-		c.w[kWordMaterial] = 6;
-		c.w[kWordLights] = 5;
-		Key d = KeyOf(20, 1);
-		p.Add(a, 1, 1);
-		p.Add(a, 2, 2);
-		p.Add(b, 3, 3);
-		p.Add(b, 4, 4);
-		p.Add(b, 5, 5);
-		p.Add(c, 6, 6);
-		p.Add(d, 7, 7);
-		Splits s;
-		s.Add(p);
-		Check(s.records == 7 && s.groups == 4 && s.meshGroups == 2, "seven records, four groups, two meshes");
-		Check(s.differs[kWordLights] == 4 && s.differs[kWordMaterial] == 1 && s.differs[kWordData] == 0, "lights split four records off, the material one");
-		s.Add(p);
-		Check(s.records == 14 && s.meshGroups == 4 && s.differs[kWordLights] == 8, "a second flush adds up (the meshes found anew)");
-		char line[800];
-		FormatSplits(s, line, sizeof(line));
-		Check(std::string(line).find("lights 8") != std::string::npos && std::string(line).find("material 2") != std::string::npos, "the line names the words");
-		p.Clear();
-	}
-
 	Section("Predictions: learned, kept, and dropped for good when a key draws two ways");
 	{
 		static Predictions p;

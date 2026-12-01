@@ -241,6 +241,27 @@ device draws a frame (both eyes) over about 245 records, 0 fallbacks; the pass l
 (3.27 - 3.35 against 3.46 - 3.55 ms, five steady windows; 5 - 6 %). An instanced device draw costs 0.42 us. Derived: about 155
 draws a frame saved at about 1.3 us each - far below the census's ceiling (1 015 groups of 1 615), because the groups are
 formed per pass list and flush (six a frame) and by the record's ordered light array; what splits them is the next question.
+(Correction, see below: the route counts records only in the frames it is on, so with `DrawInstancingAlternate=2` its
+"a frame" numbers are half the real ones - about 310 draws a frame saved, about 0.65 us each.)
+
+**What keeps the groups small (measured 2026-12-01, run obng-profile-anvil-harbour/20261201-110352, the splits line with the
+frame's counts, `DrawInstancing=2` without alternation, four steady windows).** A frame: about 1 330 records in the pass lists,
+1 050 of them waited, 6 flushes (4 list ends, 2 order flushes). The waited records make
+
+| grouped | groups a frame |
+|---|---:|
+| per flush, by the whole key (the draws made) | ~740 |
+| per flush, by pass and mesh | ~685 |
+| over the frame, by the whole key (no flushes) | ~650 |
+| over the frame, by pass and mesh | ~600 |
+| over the frame, by mesh alone | ~600 (equal: each mesh draws with one pass id) |
+
+Derived: the flushes cost about 90 draws a frame, the key's words (the lights 19 000 records a window, the specular fade
+10 300) about 50 more, the pass ids nothing. At about 0.65 us a saved draw that is at most about 0.09 ms a frame for both
+together - and the order flushes cannot go (a blended record must draw after the opaque ones before it), the list ends only by
+reordering across the game's lists. **The route is near its ceiling in the harbour; not worth widening.** The census's
+larger counts are both eyes' draws of every kind, not the route's records. What does not wait at all: more render passes
+about 115 a frame, pass not predicted about 65, skinned about 55, first of list about 30, blended about 18.
 **Market District at noon** (run obng-profile-market/20261201-103314, the same build): about 92 instanced device draws a frame,
 0 fallbacks; the pass lists' draws **0.42 - 0.48 ms a frame less** (2.60 - 2.89 against 3.04 - 3.35 ms, five windows; 14 %).
 

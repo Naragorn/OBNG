@@ -257,3 +257,8 @@ add_executable(DrawInstancingLearnLogicTest DrawInstancingLearnLogicTest.cpp)
 target_include_directories(DrawInstancingLearnLogicTest PRIVATE ../src ../../tests)
 target_compile_options(DrawInstancingLearnLogicTest PRIVATE -Wall -Wextra -Werror)
 add_test(NAME DrawInstancingLearnLogicTest COMMAND DrawInstancingLearnLogicTest)
+
+add_executable(DrawInstancingSplitsLogicTest DrawInstancingSplitsLogicTest.cpp)
+target_include_directories(DrawInstancingSplitsLogicTest PRIVATE ../src ../../tests)
+target_compile_options(DrawInstancingSplitsLogicTest PRIVATE -Wall -Wextra -Werror)
+add_test(NAME DrawInstancingSplitsLogicTest COMMAND DrawInstancingSplitsLogicTest)

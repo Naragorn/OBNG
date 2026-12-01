@@ -370,60 +370,6 @@ private:
 	std::uint32_t records_ = 0;
 };
 
-// ---- What splits the copies of a mesh into several groups ---------------------------
-//
-// Per flush: the groups taken together by pass and mesh, and for every key
-// word the records whose group differs in it from the first group of their
-// mesh - what each word costs in draws.
-struct Splits {
-	std::uint64_t records = 0;
-	std::uint64_t groups = 0;
-	std::uint64_t meshGroups = 0;
-	std::uint64_t differs[kKeyWords] = {};
-
-	void Add(const Pending& p) {
-		static constexpr std::uint32_t kSlots = 2048;
-		static std::uint32_t slotGeneration[kSlots] = {};
-		static std::uint32_t slotGroup[kSlots] = {};
-		static std::uint32_t generation = 0;
-		++generation;
-		for (std::uint32_t g = 0; g < p.GroupCount(); ++g) {
-			const Pending::Group& group = p.GroupAt(g);
-			records += group.count;
-			++groups;
-			const std::uint32_t mesh[2] = {group.key.w[kWordPass], group.key.w[kWordData]};
-			std::uint32_t slot = HashWords(mesh, 2) & (kSlots - 1);
-			while (slotGeneration[slot] == generation) {
-				const Key& other = p.GroupAt(slotGroup[slot]).key;
-				if (other.w[kWordPass] == mesh[0] && other.w[kWordData] == mesh[1]) {
-					break;
-				}
-				slot = (slot + 1) & (kSlots - 1);
-			}
-			if (slotGeneration[slot] != generation) {
-				slotGeneration[slot] = generation;
-				slotGroup[slot] = g;
-				++meshGroups;
-				continue;
-			}
-			const Key& first = p.GroupAt(slotGroup[slot]).key;
-			for (int w = 0; w < kKeyWords; ++w) {
-				differs[w] += first.w[w] != group.key.w[w] ? group.count : 0u;
-			}
-		}
-	}
-};
-
-inline void FormatSplits(const Splits& s, char* out, std::size_t size) {
-	int used = std::snprintf(out, size, "Route: draw instancing splits - %llu records waited in %llu groups; by pass and mesh alone %llu groups; records in a group apart from their mesh's first by:",
-	                         static_cast<unsigned long long>(s.records), static_cast<unsigned long long>(s.groups), static_cast<unsigned long long>(s.meshGroups));
-	for (int w = 0; w < kKeyWords && used > 0 && static_cast<std::size_t>(used) < size; ++w) {
-		if (s.differs[w] != 0) {
-			used += std::snprintf(out + used, size - static_cast<std::size_t>(used), " %s %llu", KeyWordName(w), static_cast<unsigned long long>(s.differs[w]));
-		}
-	}
-}
-
 // ---- Which shader, pass id and flags draw with programs the instancing has ----------
 //
 // Learned from the records drawn at once: the pass object the shader drew

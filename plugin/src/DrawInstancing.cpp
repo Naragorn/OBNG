@@ -10,6 +10,7 @@
 
 #include "DrawInstancingLearnLogic.h"
 #include "DrawInstancingLogic.h"
+#include "DrawInstancingSplitsLogic.h"
 #include "EntryDetour.h"
 #include "GpuPassTimer.h"
 #include "Memory.h"
@@ -761,12 +762,12 @@ void WriteSummaryIfRequested() {
 		g_log("%s", line);
 		g_onePassVerify = di::OnePassVerify{};
 	}
-	di::FormatSplits(g_splits, line, sizeof(line));
+	di::FormatSplits(g_splits.counts, line, sizeof(line));
 	g_log("%s", line);
 	di::FormatLearnSeen(g_learnSeen, line, sizeof(line));
 	g_log("%s", line);
 	g_learnSeen = di::LearnSeen{};
-	g_splits = di::Splits{};
+	g_splits.counts = di::SplitCounts{};
 	g_counts = di::Counts{};
 	g_verify = di::VerifyCounts{};
 	if (g_alternate == 1) {
@@ -783,6 +784,7 @@ UInt32 __fastcall RenderPassList(void* self, void* /*edx*/, UInt32 pass, UInt32 
 		if (clock != g_lastClock) {
 			g_lastClock = clock;
 			++g_counts.frames;
+			g_splits.NewFrame();
 			g_timedFrame = sampled_timer::Times(g_frameIndex++);
 			if (g_alternate == 2) {
 				g_onNow = !g_onNow;
