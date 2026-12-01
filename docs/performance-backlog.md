@@ -52,6 +52,23 @@ exclusive runs); the sections of 2026-11-19 below and knowledge/background-loadi
 | 9 | The GPU: the Gold Road's grass drawn four times, the Market District's eye pass (9 ms) | 2026-11-16 and 2026-11-12 sections; **2026-11-26 at 90 Hz**: in the market the GPU is 33 - 37 % busy (nvidia-smi, RTX 4090 at 1.3 - 1.5 GHz) - not the wall, the main thread is (row 14) | after the main thread |
 | 10 | Loads only: 6 143 FindFile calls for INIs a load (about 0.8 s), the first world frame's scripts (MOO, 130 - 160 ms) | 2026-11-19, 2026-10-25 (OBVR) | after the frame items |
 
+### What could still be done (2026-12-01, ranked by what it could take off a frame)
+
+Gains are derived unless marked measured; the rows above hold the evidence. Linux keeps 90 Hz everywhere measured;
+Windows has not been measured since 2026-11-29, and its number decides how far down this list to go.
+
+| # | Lever | Could take | Cost | State |
+|---|---|---|---|---|
+| a | The draw submission on a thread of its own (row 24): the engine's draw calls and DXVK's d3d9 side off the main thread | up to ~2.5 ms of the main thread in the harbour (derived) | large to huge: the engine's thread safety | not begun; first read what the submission touches (tes4decomp) |
+| b | One draw for both eyes (the second eye in the backend): DXVK's half, the eye switch, OBVR's hooks and the view re-apply for the second eye | about a quarter of the scene pass (derived 2026-11-25 in the fight: ~1.9 of 7 ms) | large: the vertex programs or DXVK itself; touches OBVR | not begun |
+| c | The EXE built from tes4decomp's source (a modern compiler, later x64 and threads) | unknown, possibly the largest | huge, and a licence question: tes4decomp has none and derives from Bethesda's and Havok's code | **Nadi's decision** (AGENTS.md); not to be started without it |
+| d | A rebuilt draw path (row 23): one lean submission with its own state cache, the engine's layers and OBNG's hooks in one | 0.5 - 1 ms in the harbour (derived) | large | put back |
+| e | A per-thread allocator for the heap's lock (row 4) | the crossings' lock waits (349 ms a ride, how much on the critical path unknown) | medium to large | not begun |
+| f | The packed texture read on the main thread (row 13) | two missed beats in every fight run (measured) | small to medium | which texture, and who loads it |
+| g | Instancing for the records that do not wait: more render passes (~115 a frame in the harbour), passes not predicted (~65) | under 0.1 ms (derived, 0.65 us a draw) | small to medium | pea |
+| h | OBNG's own per-draw code (0.59 ms in the harbour: the eye switch 0.10, the culler's rectangles 0.12, the instancing's key 0.09) | 0.1 - 0.2 ms | small each | pea |
+| - | The actors' update on threads | about 0.7 ms in the market (measured 2026-11-27) | small to large | parked by Nadi (2026-11-14); not to be proposed again |
+
 ### Before a first public release
 
 - Windows measured (2026-11-26, Nadi's session, real SteamVR, the Dream Air at 90 Hz, OBNG.dll 155501cd with the one
