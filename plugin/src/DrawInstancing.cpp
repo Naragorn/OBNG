@@ -464,7 +464,9 @@ void Flush(di::Flush why) {
 	}
 	const unsigned __int64 t0 = __rdtsc();
 	++g_counts.flushes[static_cast<int>(why)];
-	g_splits.Add(g_pending);
+	if (g_timedFrame) {
+		g_splits.Add(g_pending);  // a sample: counted in every frame it cost 0.024 ms in the harbour (perf, 2026-12-01)
+	}
 	g_replaying = true;
 	static std::uint32_t rowsAt[di::Pending::kMaxGroups];
 	std::uint32_t base = 0;
@@ -762,7 +764,7 @@ void WriteSummaryIfRequested() {
 		g_log("%s", line);
 		g_onePassVerify = di::OnePassVerify{};
 	}
-	di::FormatSplits(g_splits.counts, line, sizeof(line));
+	di::FormatSplits(g_splits.counts, sampled_timer::kEvery, line, sizeof(line));
 	g_log("%s", line);
 	di::FormatLearnSeen(g_learnSeen, line, sizeof(line));
 	g_log("%s", line);

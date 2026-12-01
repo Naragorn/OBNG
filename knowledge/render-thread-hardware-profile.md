@@ -141,3 +141,34 @@ OBNG.dll's 0.81 ms after it (run -201920): the eye switch 0.27, the whole draw 0
 The instancing's replay path does not run in the fight (nothing is grouped indoors). Checked on the Gold Road with
 the new build (obng-profile-gold-road-single-dreamair/20261124-202353): every group of two or more drawn instanced
 in every window (4 332 of 4 332 in the busiest), no fallback of any kind, as with the build before (-141901).
+
+## Anvil's harbour, where a draw's time goes (measured 2026-12-01)
+
+Run obng-profile-anvil-harbour/20261201-112010 (OBNG.dll e43ba707, as played: culler mode 2, draw instancing 2, the
+one pass; Linux, the stand-in Dream Air at 90 Hz), perf from the mark `stood` for 27 s: the eight headings, 2 327 scene
+passes of 3.82 ms (the capture: scene pass 3.80 ms median, the pose wait 3.9 ms mean - about 7.2 ms of work a frame of
+11.1). About 1 200 engine draws a frame (the stereo draw's line: ~950 whole, ~170 strips, ~50 skinned, ~25 particles),
+each two device draws, plus ~350 instanced device draws.
+
+Oblivion.exe's functions are named by a link map made from `re/symbols/tes4decomp.csv` and rea-all's function starts
+(`--map`; the map stays out of Git like the csv).
+
+**By module inside the scene pass** (ms a frame): Oblivion.exe 1.47, D3D9.DLL (DXVK) 1.07, OBNG.dll 0.59, kernel32 0.17,
+OBVR.dll 0.15, ntdll 0.11, the rest 0.26. A draw: about 1.2 us in the engine, 0.9 us in DXVK, 0.5 us in OBNG.
+
+**The engine's 1.47 ms has no hot spot**: the largest function is NiBound::WhichSide at 0.087 ms. Grouped (derived from
+the top 40): Gamebryo's state handling (NiD3DRenderState / NiD3DTextureStage(Group) / NiDX9RenderState, set and
+compare render, stage and sampler states, textures) about 0.30 ms; the one pass's setup (SetupTransformations,
+UpdatePipeline, SetLight3x, EnableConstantsForPass, PreProcessPipeline, NiD3DSCM_Vertex::SetDefinedConstant,
+SetShaderConstants, SetupShaderPrograms) about 0.15 ms; culling and accumulating (WhichSide, Cull, OnVisible,
+GetProperty, RegisterObject, water culling) about 0.2 ms; RenderAlphaGeometry 0.05; a microcoded string copy
+(0x009812C0, 0x0098131A, seen in the fight too) 0.03. Gamebryo's state layer already compares each state with the
+one set, so the redundant calls are filtered before DXVK - its cost is the filtering itself.
+
+Derived: a rebuilt draw path (one lean submission with its own state cache, the engine's layers and OBNG's hooks in
+one) could at best take the engine's state and setup share (about 0.45 ms) and a part of DXVK's - in the order of
+0.5 - 1 ms a frame here, for a large rebuild. Not the structural win hoped for; the per-draw cost is spread thin.
+
+**OBNG.dll's 0.59 ms**: the eye switch 0.10, the stereo draw 0.04 + 0.035, the occlusion culler's rectangles and
+decision about 0.12, draw instancing's waiting and key about 0.09 - and its splits line 0.024 (counted in every frame;
+since build 585dcda4 one frame in four).

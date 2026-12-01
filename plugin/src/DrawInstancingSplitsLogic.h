@@ -6,7 +6,8 @@
 // its flushes taken together): the groups by the whole key, by pass and mesh,
 // and by mesh alone - what the flushes cost, and what the pass ids cost.
 //
-// Counted at every flush; the sets are emptied by a new generation, not by a
+// Counted at every flush of the frames the caller samples (DrawInstancing.cpp: one in SampledTimerLogic.h's kEvery,
+// measured 2026-12-01: every frame cost 0.024 ms in the harbour); the sets are emptied by a new generation, not by a
 // clear. 64-bit clean: plain values only.
 #include "DrawInstancingLogic.h"
 
@@ -119,11 +120,11 @@ private:
 	PairSet<8192> frameData_;
 };
 
-inline void FormatSplits(const SplitCounts& s, char* out, std::size_t size) {
+inline void FormatSplits(const SplitCounts& s, unsigned every, char* out, std::size_t size) {
 	int used = std::snprintf(out, size,
-	                         "Route: draw instancing splits - %llu records waited in %llu groups; by pass and mesh alone %llu groups; over the frame (flushes "
+	                         "Route: draw instancing splits (counted in one frame of %u) - %llu records waited in %llu groups; by pass and mesh alone %llu groups; over the frame (flushes "
 	                         "taken together) %llu groups, by pass and mesh %llu, by mesh alone %llu%s; records in a group apart from their mesh's first by:",
-	                         static_cast<unsigned long long>(s.records), static_cast<unsigned long long>(s.groups), static_cast<unsigned long long>(s.meshGroups),
+	                         every, static_cast<unsigned long long>(s.records), static_cast<unsigned long long>(s.groups), static_cast<unsigned long long>(s.meshGroups),
 	                         static_cast<unsigned long long>(s.frameGroups), static_cast<unsigned long long>(s.frameMeshGroups),
 	                         static_cast<unsigned long long>(s.frameDataGroups), s.full != 0 ? " (a set ran full: too high)" : "");
 	for (int w = 0; w < kKeyWords && used > 0 && static_cast<std::size_t>(used) < size; ++w) {

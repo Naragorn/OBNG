@@ -58,11 +58,12 @@ int main() {
 		Check(s.counts.records == 14 && s.counts.meshGroups == 4 && s.counts.differs[kWordLights] == 8, "a second flush adds up (the meshes found anew)");
 		Check(s.counts.frameGroups == 4 && s.counts.frameMeshGroups == 2 && s.counts.frameDataGroups == 2, "the same groups again in the frame: not counted twice");
 		char line[900];
-		FormatSplits(s.counts, line, sizeof(line));
+		FormatSplits(s.counts, 4, line, sizeof(line));
 		const std::string text(line);
 		Check(text.find("lights 8") != std::string::npos && text.find("material 2") != std::string::npos, "the line names the words");
 		Check(text.find("over the frame (flushes taken together) 4 groups, by pass and mesh 2, by mesh alone 2;") != std::string::npos, "the line has the frame's counts");
 		Check(text.find("ran full") == std::string::npos, "no full set, no warning");
+		Check(text.find("(counted in one frame of 4)") != std::string::npos, "the line says which frames it counted");
 		p.Clear();
 	}
 
@@ -104,7 +105,7 @@ int main() {
 		Check(s.counts.groups == 5000 && s.counts.full > 0, "5000 meshes in a frame: the frame's sets ran full");
 		Check(s.counts.frameGroups == 5000, "each reported new: the count is a ceiling, as the line says");
 		char line[900];
-		FormatSplits(s.counts, line, sizeof(line));
+		FormatSplits(s.counts, 4, line, sizeof(line));
 		Check(std::string(line).find("(a set ran full: too high)") != std::string::npos, "the line warns");
 	}
 
