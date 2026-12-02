@@ -60,3 +60,48 @@ feeds it, and only one animation plays per gait.
   `call 0x005FCAB0` at 0x00672E0D (thiscall, the pace and the turn factor,
   `ret 8` at 0x005FE2DF). Taking that call and passing 1.40 gave 494 units a
   second (x1.42) with the run's legs.
+
+## A blocking player walks (measured 2026-11-26, OBVR)
+
+- Measured [M] (OBVR harness arm-swing-weapon.txt, Linux under Proton, no
+  SteamVR, runs 20261126-162811-slot1 and 20261126-162952-slot1 in the OBVR
+  worktree's artifacts/hand-script): the harness character with an Iron
+  Longsword drawn and a torch in the left hand, the left stick pulled fully
+  back (the analog walk's run, its pace factor 1). 1.5 s with the torch low:
+  482 units (322 a second, the run accelerating to its 355). The next 1.5 s
+  with the torch raised into OBVR's block (its block control held, the game
+  blocking with the torch): 160 units, 107 a second - the harness
+  character's walk (114.5 a second, measured 2026-10-31). The same in both
+  runs (two OBVR builds that do not touch the block).
+- Not read: where in the EXE the block turns the run into a walk (the run's
+  movement flag 0x200 is set from the Run control in 0x00671620, read above;
+  the block's own check of it is not found yet). No GMST names a block's
+  move speed (none among the fMove* settings in the EXE's strings).
+- What it meant for OBVR: a pump of the arm-swing run raised the torch hand
+  into the block at each forward swing and broke the run (OBVR's
+  controls-spec, "a pump of the run or a weapon's stroke").
+
+## Swimming: the Athletics use and the step's height (read 2026-11-27, OBVR)
+
+- Read [R] (`0x00671620`, the player's control handler): the process's
+  movement flags (its vtable +0x2C0) with swim 0x800 (`0x005E0530`) and any
+  direction 0xF (`0x005E05B0`), not mounted: a timer at PlayerCharacter
+  +0x5A0 grows by the frame time and past 1 s calls the skill use (vtable
+  +0x39C) with (0x0D, 1, 0) - Athletics, use 1, the swim use - and restarts.
+  The run's use is (0x0D, 0, 0) under 0x200 with its own timer at +0x59C;
+  sneaking (0x400 without 0x800) goes to Sneak (0x1F) instead, under further
+  conditions not read here. The slot +0x39C
+  is the skill use: Actor::Move 0x005EFAE0 calls it with (0x1A, 1, 0),
+  Acrobatics, on landing.
+- Read [R]: GetCurrentSpeed 0x005E65B0 picks the swim walk 0x005E3920 / swim
+  run 0x005E3AD0 by 0x800 (with 0x200 for the run).
+- Read [R]: the controller's move 0x0065AF30 turns the step into the world and
+  back with 0x0070FDD0, a rotation about z alone; the step's z reaches the
+  controller's input unchanged, beside the actor's three angles (+0x20..+0x28).
+  Not read [U]: what the swimming state (the controller's vtable +0x80, Havok
+  side) does with the input's z and with the pitch - vanilla's swimmer dives
+  where it looks, so the pitch is used past this point.
+- What a modern engine does instead: a swimming state with its own 3-D
+  velocity (buoyancy, drag, input as a desired velocity in the view's or the
+  hands' frame), the skill progress counted from distance swum rather than from
+  keys held for a second.
