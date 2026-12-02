@@ -282,7 +282,22 @@ RenderReflections 0x0049BEF0 runs, the map's surface is answered at SetRenderTar
 surface and a depth buffer of the same samples, and resolved into the map with StretchRect when the
 engine binds its next target. Tested on a device outside the game (Windows' d3d9 and DXVK 3.1.1, RTX
 4090): a slanted edge has no texel between its two colours with one sample and 122 of 1521 with four.
-Not measured: the cost and the picture in the game.
+Not measured then: the cost and the picture in the game.
+
+Measured in the game the same evening (OBVR main ee42e991, docs/controls-spec.md and
+docs/performance-spec.md there; Windows, DXVK 3.1.1, RTX 4090, SteamVR, 4028x3380 an eye):
+
+- The engine's render takes the stand-in: one candidate target a render, no refusal in six runs.
+- The map at Anvil's harbour, texels on a hard edge that hold a value between its two sides: 72 of
+  6131 at 1024 (1.2 %), 207 of 12830 at 2048 (1.6 %), 1659 of 6129 at 1024 with four samples
+  (27.1 %). A bigger map halves the step and does not soften it; the samples soften it at the smaller
+  map's sharpness.
+- The cost on the harbour, SteamVR's GPU time a frame at the median, two runs each: 8.41/8.68 ms at
+  1024, 8.95/9.44 ms at 2048, 9.16/9.34 ms at 1024 with four samples. Four samples at 1024 cost what
+  2048 costs (the same number of samples to fill, plus the resolve) - about 0.65 ms here.
+- Not measured: whether the softened edge crawls less under a turning head than 2048's finer
+  staircase (the waves' own change from frame to frame hides it in the eye's picture; the headset
+  decides), two samples, and samples on top of 2048.
 
 What a modern engine does instead: render the reflection into a multisampled target (or resolve it
 temporally in world space) and keep alpha-tested foliage out of the staircase with alpha to coverage -
