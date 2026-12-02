@@ -252,3 +252,21 @@ Source: the decompile `0x49bef0.c`, OBVR `src/render/WaterReflectionHook.cpp` an
   the pass) with the lookup through its own view-projection: then no symmetry of the frustum is
   assumed. Oblivion's proper-rotation trick with a screen-space lookup is only right for frustums
   symmetric top to bottom - stereo eyes with off-axis frustums, or any off-axis view, break it.
+
+## What a bigger reflection map costs (measured, OBVR 2026-12-02)
+
+OBVR's `[Render] WaterReflectionMapSize` writes the map's side at 0x0049BFAF. In the headset 2048 a side
+stopped the reflected walls' edges from crawling under a head turn, where 1024 still showed it (Nadi,
+Pimax Dream Air, 4028x3380 an eye; the capture is rendered anew from the head's rotation every frame).
+
+Measured at Anvil's harbour before The Flowing Bowl, noon, clear weather, RTX 4090, the real SteamVR at
+90 Hz, six harness runs (OBVR `tools/hand-scripts/perf-anvil-water-1024.txt` / `-2048.txt`, GPU time a
+frame from SteamVR's frame timing, the median facing the water): 8.7 to 9.2 ms at 1024, 9.2 to 12.35 ms
+at 2048. The 2048 run against the 1024 run beside it: +0.43, +0.92 and +3.17 ms; the same settings twice
+gave 12.35 and 9.17 ms, so the third pair's figure is run-to-run spread as much as cost. The smaller
+figures fit the fill: 3.1 million texels more a frame against the two eyes' 27 million pixels.
+Source: OBVR docs/performance-spec.md, "The water's reflection map at Anvil's harbour".
+
+Derived, not measured: the reflection pass draws the scene once more for those texels every frame, so its
+cost grows with the map's area; a modern engine would filter the reflection read or keep the map's
+content steady in world space instead of buying texels.
