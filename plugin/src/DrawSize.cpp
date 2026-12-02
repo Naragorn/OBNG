@@ -68,6 +68,13 @@ bool DrawSizeSmall(const occlusion::Bound& bound, UInt32 frame, UInt32 eyeWidth,
 	if (frame != g_frame) {
 		BeginPass(frame, eyeWidth);
 	}
+	if (g_focal > 0.0f) {
+		const float dx = bound.centre[0] - g_eye[0], dy = bound.centre[1] - g_eye[1], dz = bound.centre[2] - g_eye[2];
+		const float reach = sz::kNearUnits + bound.radius;
+		if (dx * dx + dy * dy + dz * dz < reach * reach) {
+			g_state.NoteNear(skinned, drawn);
+		}
+	}
 	return g_state.Note(sz::ScreenRadius(bound.centre, bound.radius, g_eye, g_focal), skinned, lod, drawn);
 }
 

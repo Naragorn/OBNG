@@ -62,7 +62,13 @@ struct Counts {
 	std::uint64_t hidden[kClasses] = {};   // the culler leaves them out
 	std::uint64_t skinned = 0;             // of the drawn: skinned
 	std::uint64_t small = 0;               // left out by the rule
+	// Within kNearUnits of the eye (the bound's nearest point): the player's arms, hands and what they hold are there.
+	std::uint64_t nearSkinnedDrawn = 0;
+	std::uint64_t nearSkinnedHidden = 0;
+	std::uint64_t nearHidden = 0;  // skinned or not
 };
+
+constexpr float kNearUnits = 150.0f;  // about 2.1 m
 
 class State {
 public:
@@ -95,6 +101,13 @@ public:
 		return true;
 	}
 
+	// A draw whose bound comes within kNearUnits of the eye.
+	void NoteNear(bool skinned, bool drawn) {
+		counts_.nearSkinnedDrawn += skinned && drawn ? 1 : 0;
+		counts_.nearSkinnedHidden += skinned && !drawn ? 1 : 0;
+		counts_.nearHidden += drawn ? 0 : 1;
+	}
+
 	void Pass() { ++counts_.passes; }
 	const Counts& Total() const { return counts_; }
 
@@ -114,6 +127,9 @@ inline Counts Window(const Counts& now, const Counts& last) {
 	}
 	w.skinned = now.skinned - last.skinned;
 	w.small = now.small - last.small;
+	w.nearSkinnedDrawn = now.nearSkinnedDrawn - last.nearSkinnedDrawn;
+	w.nearSkinnedHidden = now.nearSkinnedHidden - last.nearSkinnedHidden;
+	w.nearHidden = now.nearHidden - last.nearHidden;
 	return w;
 }
 
@@ -136,6 +152,13 @@ inline int FormatSummary(const Counts& w, float limit, char* out, std::size_t si
 	if (at > 0 && static_cast<std::size_t>(at) < size) {
 		at += std::snprintf(out + at, size - static_cast<std::size_t>(at), "; skinned %.1f of the drawn; the rule left out %.1f a pass",
 		                    static_cast<double>(w.skinned) / passes, static_cast<double>(w.small) / passes);
+	}
+	if (at > 0 && static_cast<std::size_t>(at) < size) {
+		at += std::snprintf(out + at, size - static_cast<std::size_t>(at),
+		                    "; within %.0f units of the eye: skinned %.2f hidden of %.2f, all hidden %.2f a pass (%llu skinned, %llu all in the window)",
+		                    static_cast<double>(kNearUnits), static_cast<double>(w.nearSkinnedHidden) / passes,
+		                    static_cast<double>(w.nearSkinnedHidden + w.nearSkinnedDrawn) / passes, static_cast<double>(w.nearHidden) / passes,
+		                    static_cast<unsigned long long>(w.nearSkinnedHidden), static_cast<unsigned long long>(w.nearHidden));
 	}
 	return at;
 }

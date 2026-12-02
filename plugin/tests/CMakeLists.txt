@@ -267,3 +267,8 @@ add_executable(DeviceCallCensusLogicTest DeviceCallCensusLogicTest.cpp)
 target_include_directories(DeviceCallCensusLogicTest PRIVATE ../src ../../tests)
 target_compile_options(DeviceCallCensusLogicTest PRIVATE -Wall -Wextra -Werror)
 add_test(NAME DeviceCallCensusLogicTest COMMAND DeviceCallCensusLogicTest)
+
+add_executable(AlphaGeometryIndexLogicTest AlphaGeometryIndexLogicTest.cpp)
+target_include_directories(AlphaGeometryIndexLogicTest PRIVATE ../src ../../tests)
+target_compile_options(AlphaGeometryIndexLogicTest PRIVATE -Wall -Wextra -Werror)
+add_test(NAME AlphaGeometryIndexLogicTest COMMAND AlphaGeometryIndexLogicTest)

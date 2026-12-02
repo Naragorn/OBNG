@@ -55,6 +55,11 @@ int main() {
 		Check(!s.Note(3.0f, true, false, true), "a small skinned one is not");
 		Check(!s.Note(50.0f, false, false, true), "a large one is not");
 		Check(!s.Note(0.5f, false, false, false), "one the culler left out is counted as hidden");
+		s.NoteNear(true, true);
+		s.NoteNear(true, false);
+		s.NoteNear(false, false);
+		s.NoteNear(false, true);
+		Check(s.Total().nearSkinnedDrawn == 1 && s.Total().nearSkinnedHidden == 1 && s.Total().nearHidden == 2, "near: skinned drawn and hidden, every hidden");
 		s.Pass();
 		const sz::Counts& c = s.Total();
 		Check(c.passes == 1 && c.drawn[2] == 2 && c.drawn[6] == 1 && c.hidden[0] == 1 && c.skinned == 1 && c.small == 1, "by class, the skinned, the rule's");
@@ -88,6 +93,10 @@ int main() {
 		now.drawn[8] = 8020;
 		now.skinned = 6100;
 		now.small = 41250;
+		now.nearSkinnedDrawn = 400;
+		now.nearSkinnedHidden = 3;
+		now.nearHidden = 5;
+		last.nearSkinnedDrawn = 100;
 		const sz::Counts w = sz::Window(now, last);
 		Check(w.passes == 100 && w.drawn[0] == 1200 && w.hidden[0] == 310 && w.drawn[8] == 8020 && w.skinned == 6100 && w.small == 41250, "the differences");
 		char line[900];
@@ -97,6 +106,9 @@ int main() {
 		Check(text.find("under 1 px 12.0 (3.1)") != std::string::npos, "the first class");
 		Check(text.find("under 128 px 0.0 (0.0), 128 px and more 80.2 (0.0)") != std::string::npos, "the last two classes");
 		Check(text.find("skinned 61.0 of the drawn; the rule left out 412.5 a pass") != std::string::npos, "the skinned and the rule's");
+		Check(w.nearSkinnedDrawn == 300 && w.nearSkinnedHidden == 3 && w.nearHidden == 5, "the near ones' differences");
+		Check(text.find("; within 150 units of the eye: skinned 0.03 hidden of 3.03, all hidden 0.05 a pass (3 skinned, 5 all in the window)") != std::string::npos,
+		      "the near ones, a pass and in the window");
 		char tiny[40];
 		Check(sz::FormatSummary(w, 4.0f, tiny, sizeof(tiny)) > 0 && std::string(tiny).size() < sizeof(tiny), "a short buffer is not overrun");
 		sz::FormatSummary(sz::Counts{}, 0.0f, line, sizeof(line));

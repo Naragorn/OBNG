@@ -55,6 +55,7 @@
 #include "DeferredSleep.h"
 #include "DrawSize.h"
 #include "WanderGiveUp.h"
+#include "AlphaGeometryIndex.h"
 #include "DeviceCallCensus.h"
 #include "DrawKindCensus.h"
 #include "WanderSearch.h"
@@ -175,6 +176,7 @@ void SummaryIfDue(UInt32 tick, const shadow::PlannerSample* planner, bool resetP
 	LogDrawSizeSummary();
 	LogDrawKindCensusSummary();
 	LogDeviceCallCensusSummary();
+	LogAlphaGeometryIndexSummary();
 	LogWanderSearchSummary();
 	LogWanderGiveUpSummary();
 	LogRangeWalkSummary();

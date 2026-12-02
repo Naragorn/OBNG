@@ -65,6 +65,7 @@
 #include "DrawSize.h"
 #include "WanderGiveUp.h"
 #include "WanderNearDelay.h"
+#include "AlphaGeometryIndex.h"
 #include "DeviceCallCensus.h"
 #include "DrawKindCensus.h"
 #include "WanderSearch.h"
@@ -429,6 +430,7 @@ uint32_t InstallProbesSideEffect(const obng::plugin::ShadowSettings& settings) {
 		obng::plugin::InstallSoundCommit(path, &Log);  // two call sites inside the sound update, no entry
 		obng::plugin::InstallDeferredSleep(path, &Log);  // the update step's sleep for the path builder's thread
 		obng::plugin::InstallDrawKindCensus(path, &Log);  // the eye pass's draws by kind, a measurement
+		obng::plugin::InstallAlphaGeometryIndex(path, &Log);  // the blended geometry's particle passes by an index (0x007ACF40)
 		obng::plugin::InstallDeviceCallCensus(path, &Log);  // the device calls by what a device thread would do with them, a measurement
 		obng::plugin::InstallDrawSize(path, &Log);  // the eye pass's draws by size on screen; [Route] OcclusionCullSmall
 		obng::plugin::InstallWanderSearch(path, &Log);  // the wander's furniture search, once a frame
