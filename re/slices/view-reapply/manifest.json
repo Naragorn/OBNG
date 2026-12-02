@@ -1,6 +1,6 @@
 {
  "slice": "view-reapply",
- "root": "/run/media/nadi/Games/Modding/OBNG",
+ "root": "/home/nadi/Projects/OBNG",
  "subsystem": "render",
  "sharedHeaders": ["src/engine/render/ConstantReapply.h"],
  "purpose": "Rebuild NiD3DShaderConstantMap::ApplyConstants 0x009A8E30 (mapped and held in slice constant-maps, re/functions/0x009A8E30.md) as a unit for single-pass stereo's second eye (docs/subsystems/single-pass-stereo.md step 2; the contract in src/engine/render/ConstantReapply.h). The rebuild is the original 1:1 over ports - the map's entry array and entry fields, the extra-data lookup 0x006FF9C0, the map's vtable slots +0x54/+0x58/+0x5C/+0x60/+0x64/+0x6C with the original's argument lists per slot, the device's SetVertexShaderConstantF (+0x178) / SetPixelShaderConstantF (+0x1B4) - identical in its port-call sequence, arguments and result flag when the EntryFilter is kWhole (the 1:1 gate against the emulator's traces), PLUS the one documented deviation of ConstantReapply.h: with EntryFilter::kView only live entries of type 0x20000000 whose id [entry+0x10] satisfies IsViewId are dispatched (slot +0x54, same 11 arguments), every other entry is skipped with no call and no change of the result flag, and the extra-data lookup is not made (LooksUpExtraData). Take the filter as an input of the logic; the kWhole path must not change by its presence. The logic is 64-bit clean (handles as std::uint32_t, no raw pointers); the engine shapes (map +0x10/+0x16/+0x20/+0x28, entry +0x08/+0x10/+0x14/+0x18/+0x1C/+0x20/+0x24/+0x30, the slot offsets, the device vtable offsets, 0x006FF9C0, 0x00B29F84) go into the <Name>.h header with static_asserts. Tests: every mapped flow (B1..B15: empty map, null entry in the middle, dead entry ending the walk, register -1 with gate 0 and non-zero, each of the six types, type 0x10000000 with target 1 / 2 / other, a failed HRESULT, a slot returning non-zero, an unknown type, a failure followed by successes), the same flows under kView (only defined view ids dispatched, no lookup, the flag over the dispatched entries only), and the stack-slot reuse the map describes is NOT part of the contract (only the calls, their arguments and the return value are). The emulator gate records the original's traced calls per branch with stub slots and a stub 0x006FF9C0; the rebuild's port-call sequence under kWhole is compared with it.",
@@ -89,7 +89,7 @@
      "NiD3DShaderConstantMap: +0x10 entries, +0x16 u16 count, +0x20 lastProgram, +0x28 device; vtable +0x40 ApplyConstants, +0x54 defined, +0x58 constant, +0x5C attribute, +0x60 global, +0x64 operator, +0x6C object",
      "Constant-map entry: +0x08 u8 live, +0x10 predefined id, +0x14 typeFlags, +0x18 target, +0x1C i32 register, +0x20 count, +0x24 gate, +0x30 data"
     ],
-    "mdPath": "/run/media/nadi/Games/Modding/OBNG/re/functions/0x009A8E30.md"
+    "mdPath": "/home/nadi/Projects/OBNG/re/functions/0x009A8E30.md"
    }
   }
  ]

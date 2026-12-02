@@ -1,6 +1,6 @@
 {
  "slice": "stereo-draw",
- "root": "/run/media/nadi/Games/Modding/OBNG",
+ "root": "/home/nadi/Projects/OBNG",
  "subsystem": "render",
  "sharedHeaders": [
   "src/engine/render/StereoDraw.h"
@@ -268,7 +268,7 @@
      "NiGeometry: +0xBC shader",
      "NiD3DShaderInterface vtable slots 10-19 at +0x28..+0x4C"
     ],
-    "mdPath": "/run/media/nadi/Games/Modding/OBNG/re/functions/0x007672F0.md"
+    "mdPath": "/home/nadi/Projects/OBNG/re/functions/0x007672F0.md"
    }
   },
   {
@@ -622,7 +622,7 @@
      "Geometry buffer record (slot 15 result): +0x34 baseVertexIndex, +0x3C triangleCount, +0x44 arrayCount, +0x48 arrayLengths",
      "NiD3DShaderInterface vtable: slots 10-19 at +0x28..+0x4C"
     ],
-    "mdPath": "/run/media/nadi/Games/Modding/OBNG/re/functions/0x00767520.md"
+    "mdPath": "/home/nadi/Projects/OBNG/re/functions/0x00767520.md"
    }
   }
  ]
