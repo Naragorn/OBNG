@@ -616,6 +616,69 @@ build that went out (1990fd9c, mode 2, run obng-newgame-bars-sway/20261130-10544
 204 dumps. `OcclusionCullBeforeBlend=2` is in both games' OBNG.ini since 2026-11-30 11:01. **Open**: a town by day
 (the Market District's pictures with mode 2), Nadi's look, Windows itself. Back to mode 1 with the one key.
 
+## The tower flicker at Anvil's pier: tests that end at the screen's edge (found and fixed 2026-12-01)
+
+Nadi on Windows, 2026-12-01 (OBNG.dll cb265b05, mode 2, Anvil with Better Cities, standing on the pier and
+turning the head left and right): "der Turm ganz in der Ferne wird ein- oder ausgeblendet".
+
+**Cause (read, OcclusionProbeLogic.h RectFromExtremes and OcclusionCullLogic.h RectsFor).** A bound's rectangle is
+clamped to its eye's port. A test therefore sees only the part of the bound that is on screen, and a hidden result
+for it says nothing about the part beyond the edge. The verdict is acted on in the next frames, and a turn of the
+head brings that part in: what enters the picture at the edge is left out for a frame (two at most, the verdict's
+age). The same holds for a bound beside one eye's frustum while the other eye sees it. With a still head nothing
+changes, which is why the check "skips confirmed by their own pass's test" stayed low.
+
+**Measured** (Windows, real SteamVR, Pimax 4036x3376 an eye, Nadi's spot -191766 -34301 at day with the weather
+forced, `tower-spot-fast`: eight still directions, then fast head sweeps of about 1.5 degrees a frame; a
+diagnostic build logged every skipped draw whose own pass's test then saw its bound - not committed, its diff in
+the run folder `D:\Modding\OBVR-run-logs\2026-12-01-tower\dlls\diag-poplog-watch.diff`). In the sweeps:
+
+| build | skips seen by their own test, rectangle at the port's edge | ... inside the port |
+|---|---|---|
+| as deployed (cb265b05 logic, diagnostic D69D068C) | 1 515, 9.70 million pixels | 2 533, 0.79 million pixels |
+| with the fix (diagnostic C040ED9E) | 0 | 1 461, 0.33 million pixels |
+
+Among the edge ones: Better Cities' far towers (`BravilCastleTower02:36`, `:39`, `Tri CastleTower02 *`), the
+castle walls (`Tri AnCastleWallEnd01.00 *`, up to 7 752 pixels), whole house pieces.
+
+**The ones inside the port are not things missing from the picture (derived).** For a turn about the eye the
+picture of every object slides with the occluders in front of it; only the rectangle is not exact: it is the
+projection of a view-space box around the bound's sphere, and that box turns with the view. A watched house piece
+(`AnvilHouseMC02:2`, 5 002 units away, run `fixwatch`): hidden in 14 still frames with the rectangle 2302..2844;
+the first frame of the turn (1.48 degrees) moved its left side 35 pixels and its right side 53 - the rectangle grew
+18 pixels into the gaps of the battlements in front, and its test counted 11 268 pixels. The house itself lies
+inside the old rectangle's part of the world and stays covered. What a turn does move against its background is
+the near geometry, by the eyes' swing about the neck (8 cm in the harness, OBVR's neck model): 0.155 units for
+1.48 degrees, 11 pixels for an occluder 24 units away, under 2 pixels (the margin) beyond about 130 units. Not
+measured as pictures.
+
+**Fix** (`TestKind::kAtEdge` in RectsFor, its tests in OcclusionCullLogicTest): a bound whose rectangle reaches its
+port's edge in either eye, or lies beside one eye's frustum while the other sees it, is drawn and not tested; the
+rectangles stay filled (the see-through list keeps a blended record's). The summary counts them ("at a port's
+edge (drawn untested)").
+
+**The camera gate's move was dead (read and measured).** The gate compared the inverse view's row 4, which is
+0 0 0 in every eye pass (the render is camera-relative; the trace of run `trace`, 80 of 80 passes). So a hidden
+verdict survived any move. The gate's camera is now the engine's origin 0x00B3F92C plus row 4 (`CameraOf`);
+`OcclusionCullLastCamera` stays relative, as its callers expect. At the harness's teleport onto the pier (the
+console's setpos, the ten frames after the mark): 233 skipped draws seen by their own test, 11.4 million pixels
+(run `watch`), against 2 draws and 2 pixels with the fix (run `fixwatch`).
+
+**Frame cost at the spot** (`tower-spot-perf`: the head still towards the lighthouse for a minute, OBVR's capture
+with GPU timing, `beats.py`; one run each, the weather of each run its own; ms a frame, mean / p95, the still part
+from 5 s after the mark):
+
+| run | render | scene pass | GPU before submit |
+|---|---|---|---|
+| culler as deployed (cb265b05), `perf-base` | 5.97 / 6.93 | 4.89 / 5.70 | 4.90 / 7.94 |
+| culler with the fix (CE4E2A1B), `perf-fix` | 6.20 / 7.02 | 5.11 / 5.81 | 5.44 / 8.61 |
+| culler off (`OcclusionCull=0`, cb265b05), `perf-off` | 8.46 / 9.63 | 7.29 / 8.36 | 5.94 / 10.51 |
+
+The fix gives back 0.22 ms of the scene pass's 2.40 ms that the culler saves here (measured, single runs; the
+draws at the edges are now drawn). With the culler off the game fell to half rate in this run (a beat of 18.0 ms
+mean against 12.4 and 12.7). Not tried: letting a verdict at the edge stand while the head has not turned since it
+- in a headset the head never stands quite still, so it would rarely hold.
+
 ## The culler's own cost: the quick decision and the stand-down (2026-11-14, class C)
 
 Nadi's Windows session of 2026-11-14 (docs/performance-backlog.md): over 200 347 eye passes the culler left out

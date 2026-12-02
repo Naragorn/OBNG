@@ -439,9 +439,13 @@ void NoteCamera() {
 	std::memcpy(view, reinterpret_cast<const void*>(static_cast<std::uintptr_t>(g_renderer + kRendererViewOffset)), sizeof(view));
 	std::memcpy(inverseRow, reinterpret_cast<const void*>(static_cast<std::uintptr_t>(g_renderer + kRendererInverseViewOffset + 12 * sizeof(float))),
 	            sizeof(inverseRow));
-	g_lastCamera = cull::CameraOf(view, inverseRow);
+	// OcclusionCullLastCamera's callers add the origin themselves (DrawSize.cpp): its camera stays the relative one.
+	const float none[3] = {0.0f, 0.0f, 0.0f};
+	g_lastCamera = cull::CameraOf(view, inverseRow, none);
 	g_lastCameraSet = true;
-	g_cameras.Set(g_frame, g_lastCamera);
+	float origin[3];
+	std::memcpy(origin, reinterpret_cast<const void*>(static_cast<std::uintptr_t>(cull::engine::kOriginGlobal)), sizeof(origin));
+	g_cameras.Set(g_frame, cull::CameraOf(view, inverseRow, origin));  // the gate's camera: its place in the world
 	if (g_batch != nullptr && g_batch->traced) {
 		float proj[16];
 		std::memcpy(proj, reinterpret_cast<const void*>(static_cast<std::uintptr_t>(g_renderer + kRendererProjOffset)), sizeof(proj));
