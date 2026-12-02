@@ -270,3 +270,20 @@ Source: OBVR docs/performance-spec.md, "The water's reflection map at Anvil's ha
 Derived, not measured: the reflection pass draws the scene once more for those texels every frame, so its
 cost grows with the map's area; a modern engine would filter the reflection read or keep the map's
 content steady in world space instead of buying texels.
+
+## The reflection map has one sample a texel (OBVR 2026-12-02)
+
+Read: the map is a rendered texture (0x007C2420 from 0x0049BFAE), and a Direct3D 9 texture cannot be
+multisampled - so every reflected edge is a staircase of whole texels, rendered anew each frame. That is
+the crawl under a head turn that a bigger map only shrinks.
+
+Built in OBVR (`[Render] WaterReflectionSamples`, render/WaterReflectionStandIn.cpp): while
+RenderReflections 0x0049BEF0 runs, the map's surface is answered at SetRenderTarget with a multisampled
+surface and a depth buffer of the same samples, and resolved into the map with StretchRect when the
+engine binds its next target. Tested on a device outside the game (Windows' d3d9 and DXVK 3.1.1, RTX
+4090): a slanted edge has no texel between its two colours with one sample and 122 of 1521 with four.
+Not measured: the cost and the picture in the game.
+
+What a modern engine does instead: render the reflection into a multisampled target (or resolve it
+temporally in world space) and keep alpha-tested foliage out of the staircase with alpha to coverage -
+multisampling alone does nothing for edges cut by an alpha test.
