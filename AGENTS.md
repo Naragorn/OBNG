@@ -101,6 +101,19 @@ main source of measured engine facts; it stays a separate project.
   engine pointers in the logic headers. The 32-bit engine-facing shape lives
   in the `<Name>.h` headers and the plugin, nowhere else.
 
+## Two working copies (since 2026-12-02)
+
+- Linux works in `~/Projects/OBNG` (btrfs), Windows in `D:\Modding\OBNG`
+  (NTFS, the Games drive). They are separate clones; GitHub (`origin`) is the
+  only link between them. Linux no longer builds or runs in the Windows copy:
+  heavy writes through the Linux ntfs3 driver corrupted the drive's MFT
+  (chkdsk 2026-12-02).
+- Start of work on either side: `git pull`. End: commit and `git push`. A
+  branch that the other side should see must be pushed.
+- Untracked things (`artifacts/`, builds) are not shared. What the other side
+  needs (a handoff, a capture's finding) goes into a committed file.
+- `../OBVR` is a link to the Games drive until OBVR moves too.
+
 ## Where things live
 
 - `knowledge/` - one file per engine topic, the long-lived findings; extend an
