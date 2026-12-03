@@ -240,3 +240,25 @@ Linux at the same place (run 20261201-112010: Oblivion.exe 1.47, D3D9 1.07, OBNG
 ms) OBNG's own code costs nearly twice as much in the Windows pass - not explained yet (the Windows build's map is
 needed to name its functions).
 
+### OBNG's own 1.4 ms in that Windows capture, by function
+
+The DLL that ran (md5 642991db, built by the Windows session 2026-12-03 14:30) has no map here;
+`tools/re/name-foreign-build.py` names its samples by finding each one's code bytes in the Linux build (5aac19c1,
+the same source and compiler) and reading that build's map - 94 % of the samples found.
+
+| inside the scene pass (1.06 ms) | ms a frame |
+|---|---|
+| the second eye: EyeSwitch::Switch 0.178, RouteDrawPrimitive 0.087, the constants' Apply 0.014, ViewReapply, RouteDrawTriStripsDirect, TimedEyeSwitch | about 0.31 |
+| the occlusion culler: DecideDraw 0.059, BoundRect 0.057, CullDrawRenderPass 0.036, RectFromExtremes 0.031, NodeBook::Find 0.027, RectsFor 0.021, the see-through ends 0.014, CullVisit 0.012, OcclusionCullRects 0.012 | about 0.28 |
+| the draw instancing: Pending::Add 0.058, ReadKeyUnguarded 0.039, RenderPassList 0.022, Flush 0.021, ReadFactsUnguarded 0.019, Predictions::SlotOf 0.018, Splits::AddGroup 0.015, LightsWord 0.012, Table::Find 0.012, DecideRecord 0.010 | about 0.23 |
+| not found in the reference build | 0.068 |
+
+Outside the pass (0.31 ms): the flat skeleton update's RoutedDown 0.111, Matches 0.042, SkinBound 0.033, its Update
+0.024; Table::Claim 0.041.
+
+No single hot spot: three routes at a quarter to a third of a millisecond each. The largest is the second eye's
+switch, and it is only the plugin's side of it - the device calls it makes are in D3D9.DLL's 1.0 ms. The place
+Nadi stood drew more than the harness's spot (1 230 - 1 640 draws a pass in the culler's lines after the cell
+changes against about 1 200), which is a part of the difference to Linux; the rest is not explained (a head that
+moves makes the culler test more - derived, not measured).
+
