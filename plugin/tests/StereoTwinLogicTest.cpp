@@ -148,6 +148,38 @@ void TestCheck() {
 	      "the totals: one with x/y/z differing, one above the tolerance (at it is inside), the worst kept; a same one counted apart and not judged");
 }
 
+void TestAddShift() {
+	Section("The second eye's matrix for a program without a twin: D on the four .w");
+	Matrix rot, view, world, p, wv, mvp0, wv1, mvp1, view1, regs0, regs1;
+	Rotation(0.4f, rot);
+	const float camera[3] = {12.5f, -3.25f, 1.75f};  // camera-relative, as the renderer draws
+	View(rot, camera, view);
+	Rotation(2.1f, world);
+	world[12] = 14.0f;
+	world[13] = -1.5f;
+	world[14] = 0.25f;
+	Projection(p);
+	Multiply(world, view, wv);
+	Multiply(wv, p, mvp0);
+	const eye::ViewAxes axes = eye::AxesOf(view);
+	const eye::Vec3 offset{0.063f * axes.right.x, 0.063f * axes.right.y, 0.063f * axes.right.z};
+	float inverse[16] = {};
+	std::memcpy(view1, view, sizeof(view1));
+	eye::WriteRows(eye::ShiftedRows(eye::RowsOf(view, inverse), axes, offset), view1, inverse);
+	Multiply(world, view1, wv1);
+	Multiply(wv1, p, mvp1);
+	Registers(mvp0, regs0);
+	Registers(mvp1, regs1);
+	const st::Shift s = st::EyeShift(axes, offset, p);
+	st::AddShift(regs0, s);
+	float worst = 0.0f;
+	for (int i = 0; i < 16; ++i) {
+		worst = std::fmax(worst, std::fabs(regs0[i] - regs1[i]));
+	}
+	Check(worst < 1e-5f, "the first eye's registers plus D are the second eye's, at camera-relative distances");
+	std::printf("  (largest difference %.3g)\n", static_cast<double>(worst));
+}
+
 void TestSecondEyeRegisters() {
 	Section("The second eye's registers as today's switch leaves them");
 	eye::RegisterPairs pairs;
@@ -195,6 +227,7 @@ int main() {
 	TestOnlyTheTranslationRowMoves();
 	TestCheck();
 	TestSecondEyeRegisters();
+	TestAddShift();
 	TestPaths();
 	return Failures();
 }

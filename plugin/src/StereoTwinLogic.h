@@ -74,6 +74,16 @@ inline void SecondEyeRegisters(const eye::RegisterPairs& pairs, int first, float
 	}
 }
 
+// The second eye's ModelViewProj from the first eye's, in the registers the
+// engine uploads (register k holds column k, its .w the translation row's
+// element k): D added to the four .w. For a program of OBNG's own that takes
+// its matrix in four registers and has no twin (the instanced draws).
+inline void AddShift(float registers[16], const Shift& shift) {
+	for (int k = 0; k < 4; ++k) {
+		registers[4 * k + 3] += shift.d[k];
+	}
+}
+
 // One switched draw's check: the first eye's four ModelViewProj registers
 // against the second eye's.
 struct CheckResult {

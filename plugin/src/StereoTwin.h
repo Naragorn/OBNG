@@ -24,7 +24,8 @@ struct StereoTwinDevice {
 	std::uint32_t Bound();
 	stereo_twin::TwinInfo Twin(std::uint32_t program, bool copy);
 	void Bind(std::uint32_t program);
-	void WriteEye(const float d[4]);
+	void EnterSecondEye(const float d[4]);
+	void LeaveSecondEye();
 	void Projection(float out[16]);
 };
 
@@ -33,6 +34,12 @@ extern StereoTwinDevice g_stereoTwinDevice;
 void InstallStereoTwin(int mode, LogFn log);
 stereo_twin::Mode StereoTwinMode();
 stereo_twin::Counters* StereoTwinCounters();
+
+// Render thread: true while a draw's second eye goes through the twin, with
+// its shift D - for the draws inside that bind programs of their own (the
+// instanced draws: D added to the matrix they upload, StereoTwinLogic.h
+// AddShift).
+bool StereoTwinSecondEye(stereo_twin::Shift* shift);
 
 // The twin's line, written by the render thread beside the route's; nothing
 // when the mode is off.

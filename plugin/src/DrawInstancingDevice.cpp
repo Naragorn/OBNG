@@ -7,6 +7,7 @@
 #include <cstring>
 
 #include "Memory.h"
+#include "StereoTwin.h"
 #include "shaders/Lighting30InstancedBytecode.h"
 #include "shaders/SLS2003InstancedBytecode.h"
 
@@ -442,7 +443,16 @@ bool DrawInstanced(std::uint32_t device, const Derived& derived, const float (&r
 	IDirect3DPixelShader9* ps = nullptr;
 	d->GetVertexShader(&vs);
 	d->GetPixelShader(&ps);
-	d->SetVertexShaderConstantF(kRegisterViewProj, &derived.viewProj[0][0], 4);
+	// The second eye through the twin ([Route] StereoTwin=2): the device holds
+	// the first eye's registers, and this program has no twin - D goes into
+	// the matrix (StereoTwin.h).
+	float viewProj[4][4];
+	std::memcpy(viewProj, derived.viewProj, sizeof(viewProj));
+	stereo_twin::Shift shift;
+	if (StereoTwinSecondEye(&shift)) {
+		stereo_twin::AddShift(&viewProj[0][0], shift);
+	}
+	d->SetVertexShaderConstantF(kRegisterViewProj, &viewProj[0][0], 4);
 	d->SetVertexShaderConstantF(kRegisterLight, derived.light, 1);
 	d->SetVertexShaderConstantF(kRegisterShadow, &derived.shadow[0][0], 4);
 	const float mode[4] = {shadowMode, 0.0f, 0.0f, 0.0f};
@@ -489,6 +499,18 @@ bool DrawInstancedOnePass(std::uint32_t device, ProgramKind kind, std::uint32_t 
 	}
 	IDirect3DVertexShader9* vs = nullptr;
 	d->GetVertexShader(&vs);
+	// The second eye through the twin: the leader's ModelViewProj on the
+	// device is the first eye's; the program reads it as it is, so for the
+	// draw it gets D on its four .w and back after (StereoTwin.h).
+	stereo_twin::Shift shift;
+	float firstEye[16];
+	const bool shifted = StereoTwinSecondEye(&shift) && SUCCEEDED(d->GetVertexShaderConstantF(0, firstEye, 4));
+	if (shifted) {
+		float secondEye[16];
+		std::memcpy(secondEye, firstEye, sizeof(secondEye));
+		stereo_twin::AddShift(secondEye, shift);
+		d->SetVertexShaderConstantF(0, secondEye, 4);
+	}
 	d->SetVertexDeclaration(decl->instanced);
 	d->SetVertexShader(kind == ProgramKind::kSm3Colour         ? g_onePassColour
 	                   : kind == ProgramKind::kSm3Shadow       ? g_onePassShadow
@@ -511,6 +533,9 @@ bool DrawInstancedOnePass(std::uint32_t device, ProgramKind kind, std::uint32_t 
 	d->SetStreamSource(decl->instanceStream, nullptr, 0, 0);
 	d->SetVertexDeclaration(decl->original);
 	d->SetVertexShader(vs);
+	if (shifted) {
+		d->SetVertexShaderConstantF(0, firstEye, 4);
+	}
 	ReleaseIf(vs);
 	return SUCCEEDED(drawn);
 }

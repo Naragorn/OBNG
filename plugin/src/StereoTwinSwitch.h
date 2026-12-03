@@ -14,7 +14,10 @@
 //
 // Port of the device: Bound() -> the bound vertex program (0 none: fixed
 // function), Twin(program, copy) -> TwinInfo, Bind(program),
-// WriteEye(const float d[4]), Projection(float out[16]).
+// EnterSecondEye(const float d[4]) (D into the eye register, and known as
+// the second eye's shift to the draws inside - the instanced draws bind
+// programs of their own and add it to their matrix, DrawInstancingDevice.cpp),
+// LeaveSecondEye(), Projection(float out[16]).
 // The inner switch: Switch(eye), port (ReadView, SetViewport), eyes,
 // viewportOnly, carried, pairs (before, valid, second).
 
@@ -136,6 +139,7 @@ struct TwinSwitch {
 
 	void Back() {
 		if (path == Path::kTwin) {
+			device->LeaveSecondEye();
 			device->Bind(bound);
 			inner->port->SetViewport(inner->eyes->viewport[0]);
 		} else {
@@ -158,7 +162,7 @@ struct TwinSwitch {
 	void ThroughTwin(const TwinInfo& info) {
 		const Shift shift = ShiftNow();
 		device->Bind(info.twin);
-		device->WriteEye(shift.d);
+		device->EnterSecondEye(shift.d);
 		inner->port->SetViewport(inner->eyes->viewport[1]);
 		++counters->twin;
 	}

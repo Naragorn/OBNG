@@ -50,12 +50,13 @@ struct FakeDevice {
 		return info;
 	}
 	void Bind(std::uint32_t program) { g_log += "bind(" + std::to_string(program) + ");"; }
-	void WriteEye(const float d[4]) {
+	void EnterSecondEye(const float d[4]) {
 		char line[64];
 		std::snprintf(line, sizeof(line), "eye(%.4f,%.4f,%.4f,%.4f);", static_cast<double>(d[0]), static_cast<double>(d[1]), static_cast<double>(d[2]),
 		              static_cast<double>(d[3]));
 		g_log += line;
 	}
+	void LeaveSecondEye() { g_log += "leave;"; }
 	void Projection(float out[16]) {
 		for (int i = 0; i < 16; ++i) {
 			out[i] = i % 5 == 0 ? 2.0f : 0.0f;  // P00 = P11 = P22 = P33 = 2
@@ -111,8 +112,8 @@ void TestOffAndToday() {
 void TestTwin() {
 	Section("On: the second eye through the twin");
 	Rig on(st::Mode::kOn);
-	Check(on.Round() == "bound;twin(5,0);view;proj;bind(9);eye(-0.1250,-0.0000,-0.0000,-0.0000);vp1;|bind(5);vp0;",
-	      "the twin bound, D = -o x P00 into the eye register (the zeros negative: -o times 0), the second viewport; back the program and the first viewport; the eye switch not called");
+	Check(on.Round() == "bound;twin(5,0);view;proj;bind(9);eye(-0.1250,-0.0000,-0.0000,-0.0000);vp1;|leave;bind(5);vp0;",
+	      "the twin bound, D = -o x P00 into the eye register (the zeros negative: -o times 0), the second viewport; back: the second eye left, the program and the first viewport; the eye switch not called");
 	Check(on.counters.twin == 1 && on.counters.today == 0, "counted as a twin switch");
 	on.device.info = st::TwinInfo{};
 	Check(on.Round() == "bound;twin(5,0);inner1;|inner0;", "the next draw without a twin goes today's way again: the path does not stick");

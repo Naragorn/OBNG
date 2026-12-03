@@ -53,6 +53,8 @@ LogFn g_log = nullptr;
 st::Counters g_counters;
 std::uint32_t g_refusalLines = 0;
 std::unordered_map<IDirect3DVertexShader9*, Entry> g_entries;  // nodes: an entry's address stays
+bool g_inSecondEye = false;  // between EnterSecondEye and LeaveSecondEye
+st::Shift g_secondEye;
 
 // The last program seen at each slot, in front of the map.
 struct Front {
@@ -175,11 +177,24 @@ void StereoTwinDevice::Bind(std::uint32_t handle) {
 	}
 }
 
-void StereoTwinDevice::WriteEye(const float d[4]) {
+void StereoTwinDevice::EnterSecondEye(const float d[4]) {
 	IDirect3DDevice9* const device = Device();
 	if (device != nullptr) {
 		device->SetVertexShaderConstantF(st::kDefaultEyeRegister, d, 1);
 	}
+	std::memcpy(g_secondEye.d, d, sizeof(g_secondEye.d));
+	g_inSecondEye = true;
+}
+
+void StereoTwinDevice::LeaveSecondEye() {
+	g_inSecondEye = false;
+}
+
+bool StereoTwinSecondEye(st::Shift* shift) {
+	if (g_inSecondEye) {
+		*shift = g_secondEye;
+	}
+	return g_inSecondEye;
 }
 
 void StereoTwinDevice::Projection(float out[16]) {
