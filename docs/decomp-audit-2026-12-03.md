@@ -207,3 +207,36 @@ have - 8 a frame at most; the occlusion culler draws those although they lie out
   them. Not proven: a gain in beats. Open: the A B A B of the sweep on a quiet machine; the cost of an object
   entering the view (the relight and the pass list) as its own item.
 
+## The smooth turn measured cleanly: no gain from the two routes (2026-12-03 15:16 - 15:28)
+
+A fresh boot (7 of 30 GB used, no swap, no other run), A B A B, `tools/sweep-beats.py`; standing 88.5 - 89.5 fps in
+all four (runs obng-profile-anvil-harbour-sweep/20261203-151655, -151944, -152234, -152524):
+
+| | sweep-1 (first look, 300 deg/s) | sweep-2 (second look) | sweep-3 (600 deg/s) |
+|---|---|---|---|
+| routes off | 31 of 109 beats missed, scene max 21.5 ms | 8 | 2 of 56 |
+| CullWarm + TextureUploadAhead | 19 of 110, max 14.7 | 7 | 18 of 55 |
+| routes off | 19 of 109, max 34.3 | 4 | 15 of 56 |
+| CullWarm + TextureUploadAhead | 32 of 109, max 27.1 | 16 | 2 of 55 |
+
+Two runs of one setting differ by more (19 against 31 - 32 beats) than the settings do: **no measurable gain**. Both
+routes stay built and off; not to be deployed. What a first look costs in a smooth turn (17 - 29 % of its beats)
+is the work an object entering the view takes, not the buffers or the textures alone.
+
+## Nadi's Windows session of 2026-12-03 14:37 in Anvil's harbour (read from its capture)
+
+`artifacts/windows/2026-12-03-harbour/` (OBVR-performance-2026-12-03_14-37-55-2, 60 s in AnvilBay / AnvilBayEast01,
+no Walkers, OBNG.dll 0a1801d7 with the instancing, the culler's edge rule and AlphaGeometryIndex, real SteamVR at
+90 Hz): the work between two pose waits **10.4 ms at the median** (9.4 - 11.2 ms in every five-second bin), the scene
+pass 5.1 ms (p95 7.7, the longest 18.0), present 1.1 ms, between the passes and the HUD 1.2 ms; **21.5 % of the beats
+late**, no scene pass over 20 ms. The harbour on Windows stands steadily at the beat's edge; its trouble is the
+steady frame, not a turn. (Nadi: the arms flicker lightly in the heavy scenes only - derived: a late frame is
+reprojected for the head, the hands stay a beat behind.)
+
+The sampler by module (tools/re/pass-shares.py; outside the pass rescaled by the pass's samples): inside the pass
+Oblivion.exe 2.02 ms, **OBNG.dll 1.06**, D3D9.DLL 1.02, OBVR.dll 0.37, ntdll 0.26; outside it Oblivion.exe 2.4 ms
+(the update, flat: no function above 0.1 ms), OBNG.dll 0.32, OBVR.dll 0.30, win32u 0.27, the waits 3.4. Against
+Linux at the same place (run 20261201-112010: Oblivion.exe 1.47, D3D9 1.07, OBNG 0.59, OBVR 0.15 in a pass of 3.8
+ms) OBNG's own code costs nearly twice as much in the Windows pass - not explained yet (the Windows build's map is
+needed to name its functions).
+
