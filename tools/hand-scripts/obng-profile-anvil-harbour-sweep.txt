@@ -16,7 +16,7 @@ ini Hands PhysicsRate=0
 ini Performance Enabled=1
 ini Performance GpuTiming=1
 ini Performance StartAfterSeconds=24
-ini Performance CaptureSeconds=46
+ini Performance CaptureSeconds=70
 ini Performance MaxRecords=262144
 ini Performance Sampler=1
 console-at ready set timescale to 0

@@ -179,3 +179,31 @@ have - 8 a frame at most; the occlusion culler draws those although they lie out
   geometry that comes into view is drawn with far more records in its first frame** (its lights set anew, its pass
   list rebuilt). The count run for it: `tools/hand-scripts/obng-count-records-keys.txt`.
 
+## The jumps are the harness's; a smooth turn (2026-12-03 afternoon, no Walkers)
+
+- **The count of records does not explain the remaining spike** (run obng-profile-anvil-harbour/20261203-114537,
+  `obng-count-records-keys.txt`): the light slot resets, light setups and pipeline updates of a turn-in frame stay
+  under the spike line's 3 %; what the frame holds is 1 000 - 1 800 objects that enter the view at once, each
+  registered (1.3 us against 0.1), lit (775 - 1 300 UpdateQueuedObjectLighting calls), tested by the culler and bound
+  in DXVK for the first time in this view. The scenario turns the head 45 degrees in one frame; a head turns 2 - 3
+  degrees a frame, the stick 4.6.
+- **`tools/hand-scripts/obng-profile-anvil-harbour-sweep.txt`**: the same save, a full turn at 300 degrees a second in
+  steps of a frame over headings not seen (sweep-1), again over the same (sweep-2), and at 600 degrees a second
+  (sweep-3). Both routes off, a quiet machine (run obng-profile-anvil-harbour-sweep/20261203-115151; standing 89.4
+  fps): **sweep-1 90 of 109 frames (19 beats missed), sweep-2 108 (1 missed), sweep-3 39 of 55 (16 missed)**. So a
+  first look costs a smooth turn 17 % of its beats, a second look nothing, and at 600 degrees a second headings
+  already seen cost 29 %.
+- **The routes on are not measured cleanly.** Six more runs of the afternoon stood at 69 - 79 fps before any turn
+  (an Android emulator, node and Java jobs of other sessions beside them) and are void; the one that stood at
+  89.0 fps (run -134230, CullWarm with the unlit rule and TextureUploadAhead on) lost 19 beats in sweep-1, 6 in
+  sweep-2, 8 in sweep-3 - no gain in sweep-1 against the 19 of the run without them, one run a side. The captures of
+  these runs ended before the sweeps (CaptureSeconds 46 from the game's start; 70 since).
+- **The unlit rule does not settle** (the same run): with "never lit" as cold the route handed over 4 265 geometries
+  in the first ten seconds and 30 - 870 in every later window, with 3 700 - 5 800 meetings a window of geometry
+  handed over and cold again - shaders that set no lit flag, and geometry whose bound moves. `[Route] CullWarmUnlit`
+  (0 by default) since; the buffer alone is the mark again.
+- State: `[Route] CullWarm` and `TextureUploadAhead` built, tested, off, not deployed. Proven: the frustum test's
+  replica (19 million visits), the first packs gone from the turn-in frames, the texture uploads' 2.4 ms gone from
+  them. Not proven: a gain in beats. Open: the A B A B of the sweep on a quiet machine; the cost of an object
+  entering the view (the relight and the pass list) as its own item.
+

@@ -61,9 +61,9 @@ struct GamePort {
 	UInt32 ChildCount(UInt32 node) { return At<UInt32>(node + kNodeChildren) != 0 ? At<UInt16>(node + kNodeChildCount) : 0; }
 	UInt32 Child(UInt32 node, UInt32 i) { return At<UInt32>(At<UInt32>(node + kNodeChildren) + 4 * i); }
 	bool Skinned(UInt32 geometry) { return At<UInt32>(geometry + kGeometrySkin) != 0; }
-	bool Cold(UInt32 geometry) {
+	bool Cold(UInt32 geometry, bool unlitIsCold) {
 		const UInt32 data = At<UInt32>(geometry + kGeometryData);
-		return data != 0 && (At<UInt32>(data + kDataBuffer) == 0 || (At<UInt16>(geometry + kObjectFlags) & kFlagLit) == 0);
+		return data != 0 && (At<UInt32>(data + kDataBuffer) == 0 || (unlitIsCold && (At<UInt16>(geometry + kObjectFlags) & kFlagLit) == 0));
 	}
 	void Hand(UInt32 geometry) { reinterpret_cast<OnVisibleFn>(static_cast<std::uintptr_t>(OnVisible(geometry)))(geometry, culler); }
 };
@@ -151,6 +151,7 @@ void InstallCullWarm(const char* iniPath, LogFn log) {
 	s.geometriesAFrame = GetPrivateProfileIntA("Route", "CullWarmAFrame", 8, iniPath);
 	s.objectsAFrame = GetPrivateProfileIntA("Route", "CullWarmObjects", 4000, iniPath);
 	s.cleanFrames = GetPrivateProfileIntA("Route", "CullWarmCleanFrames", 240, iniPath);
+	s.unlitIsCold = GetPrivateProfileIntA("Route", "CullWarmUnlit", 0, iniPath) != 0;
 	char text[32] = "";
 	GetPrivateProfileStringA("Route", "CullWarmDistance", "10000", text, sizeof(text), iniPath);
 	const double distance = std::strtod(text, nullptr);

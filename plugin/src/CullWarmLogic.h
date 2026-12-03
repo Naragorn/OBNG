@@ -119,6 +119,10 @@ struct Settings {
 	std::uint32_t cleanFrames = 240;      // a subtree found without a cold geometry is not walked again for this long
 	std::uint32_t holdFrames = 5400;      // a geometry handed over and cold again (never packed or lit, or moving: its bound changes) is left alone for this long
 	std::uint32_t depth = 48;
+	// A geometry never lit counts as cold too. Off by default: measured 2026-12-03 (run
+	// obng-profile-anvil-harbour-sweep/20261203-134230) it never settles - geometry of shaders that set no lit flag and
+	// moving geometry stay cold, 30 - 870 were handed over in every five-second window.
+	bool unlitIsCold = false;
 };
 
 struct Counts {
@@ -174,11 +178,11 @@ struct State {
 // The port (the game's memory in CullWarm.cpp, a made-up scene in the test):
 //   bool AppCulled(object); uint32 OnVisible(object); float Radius(object); void Centre(object, float out[3]);
 //   uint32 ChildCount(node); uint32 Child(node, i);
-//   bool Skinned(geometry); bool Cold(geometry);        // Cold: it has model data, and no renderer buffer or never lit
+//   bool Skinned(geometry); bool Cold(geometry, unlitIsCold);  // Cold: it has model data and no renderer buffer (or, asked so, was never lit)
 //   void Hand(geometry);                                // the geometry's OnVisible with the culling process
 template <class Port>
 void WarmGeometry(Port& port, std::uint32_t geometry, State* s) {
-	if (port.Skinned(geometry) || !port.Cold(geometry)) {
+	if (port.Skinned(geometry) || !port.Cold(geometry, s->settings.unlitIsCold)) {
 		return;
 	}
 	float centre[3];

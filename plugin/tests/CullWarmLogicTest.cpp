@@ -40,7 +40,7 @@ struct Scene {
 	std::uint32_t ChildCount(std::uint32_t o) { return static_cast<std::uint32_t>(objects[o].children.size()); }
 	std::uint32_t Child(std::uint32_t o, std::uint32_t i) { return objects[o].children[i]; }
 	bool Skinned(std::uint32_t o) { return objects[o].skinned; }
-	bool Cold(std::uint32_t o) { return objects[o].hasData && (!objects[o].hasBuffer || !objects[o].lit); }
+	bool Cold(std::uint32_t o, bool unlitIsCold) { return objects[o].hasData && (!objects[o].hasBuffer || (unlitIsCold && !objects[o].lit)); }
 	void Hand(std::uint32_t o) {
 		handed.push_back(o);
 		objects[o].hasBuffer = objects[o].hasBuffer || packsOnHand;
@@ -192,7 +192,12 @@ int main() {
 		s = State{};
 		s.NewFrame();
 		WarmRejected(scene, 1, &s);
-		Check(scene.handed == std::vector<std::uint32_t>({10}) && scene.objects[10].lit, "handed over, and lit by the draw");
+		Check(scene.handed.empty(), "by default a packed geometry is warm whether lit or not");
+		s.settings.unlitIsCold = true;
+		s.settings.cleanFrames = 0;
+		s.NewFrame();
+		WarmRejected(scene, 1, &s);
+		Check(scene.handed == std::vector<std::uint32_t>({10}) && scene.objects[10].lit, "asked so: handed over, and lit by the draw");
 		scene.Geometry(11, 1);
 		scene.objects[11].lit = true;
 		s.settings.cleanFrames = 0;
