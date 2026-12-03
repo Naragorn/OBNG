@@ -477,10 +477,31 @@ re-apply and the carry. Class C (a different computation on purpose); the tolera
   saved on the main thread. The derived 0.15 - 0.25 ms of the stage plan counted the calls removed and not the ones
   added. The eye register's place is not the cost (DeepWiki: a statically indexed program uploads only the registers
   it reads, so c96 adds one register, not c31 - c95).
-- **The cause addressed** (stage 1b, not yet run): the twin stays bound after the second eye with a zero eye register
+- **The cause addressed** (stage 1b, build 9ebcccd4, commit 403f8e2): the twin stays bound after the second eye with a zero eye register
   (oPos = rT + 0, the program's own value), and the engine binds a program only when it changes
   (NiDX9RenderState::SetVertexShader 0x0077B350, tes4decomp: `if (m_hCurrentVertexShader != hShader)`), so the next
   draw of the same program draws both eyes with the twin and the eyes no longer change programs. Per draw that leaves
   two eye-register writes and two viewports. Programs change only where the engine changes them, once more each time
   (the game's program, then its twin). The first eye of a draw is then drawn by the twin with c96 = 0: the same
   position except the sign of a zero (derived; the picture gate checks the left eye against today's).
+- **Stage 1b: the downstream cost gone, still no gain** (measured, A B A B 19:14 - 19:25, the same setup):
+
+| run | scene ms | work ms | beats missed of 2 700 | present ms a frame | of it the interop flush |
+|---|---|---|---|---|---|
+| today-1 191451 | 3.991 | 7.126 | 11 | 0.326 | 0.151 |
+| twin-1 191744 | 4.129 | 7.371 | 5 | 0.317 | 0.140 |
+| today-2 192036 | 3.992 | 7.084 | 7 | 0.329 | 0.151 |
+| twin-2 192328 | 4.007 | 7.268 | 9 | 0.322 | 0.148 |
+
+  The twin had to be bound for 7 % of the second eyes (35 000 - 40 000 of 530 000 - 566 000 a window): the engine's
+  cache keeps it as read. The present and the interop flush are back at today's. But the scene pass is 0.14 and 0.02
+  ms longer, the work 0.25 and 0.18 ms; the expected gain (the switch's 0.3 - 0.4 ms a frame on Linux, derived from
+  block 3's draw timer and the one-eye ceiling, less the twin's own calls) is not there. Where the twin path's time
+  goes is not known yet: the next step is a pair with `StereoDrawTimer=1`, which times the switch and the device
+  calls apart. The picture gate holds (measured, run obng-profile-anvil-harbour-eyedump/20261203-191055): the
+  disparity per band of rows equal to today's at every mark, both eyes; pixels more than 8 grey levels apart 0.36 -
+  0.40 % left and 0.20 - 0.23 % right at the ship's marks, all but 0.03 - 0.05 % of it in one block - a furled sail on
+  a yard, which differs in every pair of runs (left eye, the six pairs of the four picture runs: 0.075 - 0.42 % with it,
+  0.013 - 0.06 % without it); at the
+  other marks 0.001 - 0.003 %. No z-fighting where the first eye's passes mix the game's program (a draw right after the
+  engine bound it) and the twin with a zero eye register. Off in play (`StereoTwin=0`), in no player INI.
