@@ -262,3 +262,16 @@ Nadi stood drew more than the harness's spot (1 230 - 1 640 draws a pass in the 
 changes against about 1 200), which is a part of the difference to Linux; the rest is not explained (a head that
 moves makes the culler test more - derived, not measured).
 
+### The system libraries' time in that capture, by the engine's caller
+
+`tools/re/system-callers.py` (the first stack word in Oblivion.exe above a sample in ntdll, KERNEL32, ucrtbase or
+win32u; stack words can be stale - a hint, checked in the instructions where named): inside the pass 0.33 ms a
+frame has an engine caller, outside it 0.64 ms (3.06 ms more are the waits). Spread thin: NiObjectNET::GetExtraData
+0x006FF9C0 0.056 ms (read: it enters the one global critical section at 0x00B3F600 at 0x006FF9D8 and leaves it at
+0x006FFA77, for every lookup - NiD3DShaderConstantMap::SetShaderConstants 0x009A8E30 and
+NiD3DShader::SetupShaderPrograms 0x0077A1F0 look up a name a draw), NiGeometry::GetPropertyState 0x00405760 0.027 ms
+(read: an InterlockedIncrement through the import at 0x00A28078), ShadowSceneLight::GetLight 0x00405AD0 0.020, the
+pass lists' node allocator 0x0044D810 / 0x0044D880 0.028; outside the pass TESGameSound::IsPlaying under
+AudioManager::UpdateAudio 0.10, the allocator 0.05. No caller above 0.06 ms that the instructions confirm: not a
+lever by itself (peas).
+
