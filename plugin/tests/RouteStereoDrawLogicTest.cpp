@@ -133,6 +133,8 @@ int main() {
 		Check(!skip::DrawNow(on), "every draw until the switch back");
 		Check(!skip::SwitchNow(on, 0) && skip::DrawNow(on), "the switch back is not made either (nothing was switched); draws are made again");
 		Check(!skip::SwitchNow(on, 0) && skip::DrawNow(on), "a second switch back changes nothing");
+		Check(skip::EyeTold(off, 0) == 0 && skip::EyeTold(off, 1) == 1 && skip::OffsetTold(off, 6.5f) == 6.5f, "off: the culler is told both eyes and their offset");
+		Check(skip::EyeTold(on, 0) == 0 && skip::EyeTold(on, 1) == 0 && skip::OffsetTold(on, 6.5f) == 0.0f, "on: the drawn eye twice, no offset (the empty half would pass every test)");
 	}
 	s.rangeWalk = true;
 	Check(s.Asked() == 5, "with the range walk: five");

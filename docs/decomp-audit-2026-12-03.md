@@ -308,3 +308,42 @@ run: its times are disturbed (77 long frames while standing), its counts are not
 - What a long frame of a smooth turn is made of is therefore not in the engine's cull walk; the profile of the
   sweeps (below) is the next evidence.
 
+
+## The smooth turn's long passes, profiled (2026-12-03 16:32)
+
+Run obng-profile-anvil-harbour-sweep/20261203-163241 (no Walkers, build 2a58ec34, perf from the mark `stood` for 9 s:
+the three sweeps; standing 88.6 fps, nothing beside the run). `tools/re/perf-pass.py` with the new `--max-ms`: the
+scene passes of 7 ms and more (148 of them, 9.24 ms in the mean) against those under 5.5 ms (260, 4.82 ms).
+
+| module, ms a pass | under 5.5 ms | 7 ms and more | more | x |
+|---|---|---|---|---|
+| Oblivion.exe | 1.78 | 3.35 | +1.57 | 1.9 |
+| D3D9.DLL (DXVK) | 1.34 | 2.55 | +1.21 | 1.9 |
+| OBNG.dll | 0.79 | 1.52 | +0.73 | 1.9 |
+| kernel32 | 0.21 | 0.58 | +0.37 | 2.8 |
+| ntdll | 0.20 | 0.33 | +0.13 | 1.7 |
+| OBVR.dll | 0.16 | 0.29 | +0.13 | 1.8 |
+
+- **A long pass of a smooth turn is more of everything, not one function** (measured): every module grows by the same
+  factor. In Oblivion.exe the largest growths are NiAVObject::GetProperty +0.12 ms, RegisterObject +0.09,
+  NiTransform's product +0.08, the water's cull +0.07, the texture stage states +0.05; in OBNG the culler's rectangles
+  (RectFromExtremes +0.08, BoundRect +0.06), the instancing's key and list (ReadKeyUnguarded +0.06, Pending::Add
+  +0.06) and the route's replacement +0.05. Nothing above 0.13 ms; 12 500 samples in each group, so the single
+  functions are rough.
+- Derived: a long pass draws and prepares more objects (the same factor in the engine, the driver and OBNG), and
+  kernel32's larger factor is the reference counts and locks of objects handled for the first time. What makes a
+  pass draw more is not separated here: new objects in the view, and the culler's tests of objects without a verdict
+  ("drawn and tested every frame until it has a result", artifacts/audit/entering-view.md section 4).
+- The spread between equal runs is as large as the effect: sweep-1 missed 20, 28 and 36 of 109 beats in three runs
+  with the same settings (16:20, 16:26, 16:32), sweep-2 3, 38 and 50. A setting's gain below that cannot be shown
+  with single runs of this scenario.
+
+## The one-eye ceiling, second try: void again (2026-12-03 16:20 - 16:32)
+
+`[Route] StereoTestOneEye=1` as built in 2a58ec34 (the second eye's switch and device draws left out, the two-eye
+plan kept) made the scene pass longer, not shorter: 5.13 against 4.14 ms. Read in the logs: the occlusion culler
+left out nothing ("0.0 candidate nodes asked, 0.0 left out", "its skips saved 0.000 ms a pass") and the pass lists
+held 2 333 records a frame against 1 094. Cause (read, OcclusionCull.cpp): a test is a rectangle for each eye, and
+in the second eye's empty half every rectangle passes. Fixed for the third try: in the test the culler is told the
+drawn eye twice (`second_eye_skip::EyeTold`, `OffsetTold`), so it tests as many rectangles as in play with eye 0's
+verdicts.

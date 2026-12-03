@@ -28,6 +28,16 @@ constexpr bool DrawNow(const State& state) {
 	return !state.skipping;
 }
 
+// What the culler is told of the eyes (StereoEyeData): with the second eye's half empty every test there would
+// pass and nothing be left out (measured 2026-12-03: 0 nodes left out, 2333 records a frame for 1094), so in the
+// test it tests the drawn eye twice - the same number of rectangles as in play, the same verdicts as eye 0's.
+constexpr int EyeTold(const State& state, int eye) {
+	return state.on ? 0 : eye;
+}
+constexpr float OffsetTold(const State& state, float secondEyeOffset) {
+	return state.on ? 0.0f : secondEyeOffset;
+}
+
 inline State g_state;
 
 }  // namespace obng::plugin::second_eye_skip

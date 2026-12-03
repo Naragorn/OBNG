@@ -9,11 +9,12 @@ its clock is CLOCK_MONOTONIC_RAW, which is Wine's QueryPerformanceCounter in 100
 capture, so a sample is inside the scene pass when its time lies in one of cpu_events.csv's scene_pass rows.
 Modules by OBVR's samples-modules.csv (64 KiB pages), then by the process's maps.
 
-Usage: perf-pass.py <run folder> <perf folder> [--map <link map>] [--module OBNG.dll] [--function <name part>] [--top 12] [--min-ms 12]
+Usage: perf-pass.py <run folder> <perf folder> [--map <link map>] [--module OBNG.dll] [--function <name part>] [--top 12] [--min-ms 12] [--max-ms 6]
   <perf folder>  holds perf.data and maps.txt (/proc/<pid>/maps at the recording)
   --module       the module whose functions and instructions are listed (the most expensive by each measure); its link map with --map
   --function     also the instructions of the functions with this in their name, by the cycles
-  --min-ms       only the scene passes at least this long (ms a frame is then a mean over those passes)"""
+  --min-ms       only the scene passes at least this long (ms a frame is then a mean over those passes)
+  --max-ms       only the scene passes shorter than this"""
 import bisect, collections, csv, os, re, subprocess, sys
 
 run, perf = sys.argv[1], sys.argv[2]
@@ -37,8 +38,9 @@ order = sorted(range(len(starts)), key=lambda i: starts[i])
 starts, ends = [starts[i] for i in order], [ends[i] for i in order]
 # --min-ms: only the scene passes at least that long (the long frames alone, e.g. the first look in a new direction)
 min_ticks = float(opt('--min-ms', '0')) * 1e4
-if min_ticks > 0:
-    kept_passes = [(a, b) for a, b in zip(starts, ends) if b - a >= min_ticks]
+max_ticks = float(opt('--max-ms', '0')) * 1e4  # --max-ms: only the passes shorter than that (the usual ones, to hold the long against)
+if min_ticks > 0 or max_ticks > 0:
+    kept_passes = [(a, b) for a, b in zip(starts, ends) if b - a >= min_ticks and (max_ticks <= 0 or b - a < max_ticks)]
     starts, ends = [a for a, _ in kept_passes], [b for _, b in kept_passes]
 pages, bases = {}, {}
 modules_csv = os.path.join(cap, 'samples-modules.csv')

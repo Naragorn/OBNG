@@ -1216,11 +1216,11 @@ bool StereoEyeData(ObngStereoEyes* out) {
 	}
 	out->size = sizeof(ObngStereoEyes);
 	out->version = kObngStereoEyesVersion;
-	out->secondEyeOffset[0] = g_eyes.secondEyeOffset.x;
-	out->secondEyeOffset[1] = g_eyes.secondEyeOffset.y;
-	out->secondEyeOffset[2] = g_eyes.secondEyeOffset.z;
+	out->secondEyeOffset[0] = second_eye_skip::OffsetTold(second_eye_skip::g_state, g_eyes.secondEyeOffset.x);
+	out->secondEyeOffset[1] = second_eye_skip::OffsetTold(second_eye_skip::g_state, g_eyes.secondEyeOffset.y);
+	out->secondEyeOffset[2] = second_eye_skip::OffsetTold(second_eye_skip::g_state, g_eyes.secondEyeOffset.z);
 	for (int eye = 0; eye < 2; ++eye) {
-		const eye::Viewport& v = g_eyes.viewport[eye];
+		const eye::Viewport& v = g_eyes.viewport[second_eye_skip::EyeTold(second_eye_skip::g_state, eye)];
 		out->viewport[eye] = ObngStereoViewport{v.x, v.y, v.width, v.height, v.minZ, v.maxZ};
 	}
 	return true;

@@ -71,6 +71,7 @@
 #include "TextureUploadAhead.h"
 #include "DrawKindCensus.h"
 #include "WanderSearch.h"
+#include "CellScripts.h"
 #include "SoundCommit.h"
 #include "TimedCalls.h"
 #include "FastConstantArrange.h"
@@ -442,6 +443,7 @@ uint32_t InstallProbesSideEffect(const obng::plugin::ShadowSettings& settings) {
 		obng::plugin::InstallDeviceCallCensus(path, &Log);  // the device calls by what a device thread would do with them, a measurement
 		obng::plugin::InstallDrawSize(path, &Log);  // the eye pass's draws by size on screen; [Route] OcclusionCullSmall
 		obng::plugin::InstallWanderSearch(path, &Log);  // the wander's furniture search, once a frame
+		obng::plugin::InstallCellScripts(path, &Log);  // the frame's script pass without the visits that do nothing
 		obng::plugin::InstallWanderNearDelay(path, &Log);  // the wander: an actor on its own wander point waits the normal delay
 		obng::plugin::InstallWanderGiveUp(path, &Log);  // HighProcess's path setup slot: a furniture choice that never gets its path, dropped
 		obng::plugin::InstallActorFarUpdate(path, &Log);  // before the census: the route has the entry first

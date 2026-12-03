@@ -121,6 +121,7 @@ di::Predictions g_predictions;
 di::Counts g_counts;
 di::VerifyCounts g_verify;
 di::Splits g_splits;
+bool g_splitsOn = false;  // [Route] DrawInstancingSplits: the census of what keeps waiting records apart
 std::uint32_t g_ignored = 0;     // [Route] DrawInstancingIgnore: key words left out
 bool g_multiPass = false;        // [Route] DrawInstancingMultiPass: geometries with more render passes may wait too (for the comparison)
 std::uint32_t g_lightsMode = 2;  // [Route] DrawInstancingLights: 2 all of the record's lights in the key, 1 the first, 0 none
@@ -464,7 +465,7 @@ void Flush(di::Flush why) {
 	}
 	const unsigned __int64 t0 = __rdtsc();
 	++g_counts.flushes[static_cast<int>(why)];
-	if (g_timedFrame) {
+	if (g_timedFrame && g_splitsOn) {
 		g_splits.Add(g_pending);  // a sample: counted in every frame it cost 0.024 ms in the harbour (perf, 2026-12-01)
 	}
 	g_replaying = true;
@@ -764,8 +765,10 @@ void WriteSummaryIfRequested() {
 		g_log("%s", line);
 		g_onePassVerify = di::OnePassVerify{};
 	}
-	di::FormatSplits(g_splits.counts, sampled_timer::kEvery, line, sizeof(line));
-	g_log("%s", line);
+	if (g_splitsOn) {
+		di::FormatSplits(g_splits.counts, sampled_timer::kEvery, line, sizeof(line));
+		g_log("%s", line);
+	}
 	di::FormatLearnSeen(g_learnSeen, line, sizeof(line));
 	g_log("%s", line);
 	g_learnSeen = di::LearnSeen{};
@@ -929,6 +932,7 @@ void InstallDrawInstancing(const char* iniPath, const RouteSettings& route, LogF
 	g_alternate = GetPrivateProfileIntA("Route", "DrawInstancingAlternate", 0, iniPath);
 	g_lightsMode = GetPrivateProfileIntA("Route", "DrawInstancingLights", 2, iniPath);
 	g_multiPass = GetPrivateProfileIntA("Route", "DrawInstancingMultiPass", 0, iniPath) != 0;
+	g_splitsOn = GetPrivateProfileIntA("Route", "DrawInstancingSplits", 0, iniPath) != 0;
 	g_lightsMode = g_lightsMode > 2 ? 2 : g_lightsMode;
 	char ignored[200] = {};
 	GetPrivateProfileStringA("Route", "DrawInstancingIgnore", "", ignored, sizeof(ignored), iniPath);
