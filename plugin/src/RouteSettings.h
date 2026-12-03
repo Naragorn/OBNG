@@ -95,6 +95,7 @@ struct RouteSettings {
 	bool stereoDrawTimer = false;      // [Route] StereoDrawTimer: the whole draw's device calls timed and logged a summary window; a measurement
 	bool stereoCarryConstants = true;  // [Route] StereoCarryConstants: the second eye also gets the view-dependent registers an earlier setup left on the device (the terrain's later texture passes draw with the first pass's ModelViewProj), and the switch back restores every changed register by value (StereoEyeSwitchLogic.h RegisterPairs); 0 for the comparison
 	bool stereoTraceConstants = false;  // [Route] StereoTraceConstants: in every sixteenth single-pass frame the device's vertex registers are read back around each routed draw's eye switch, and a line per shader class and pass says which registers the second eye's draw has of its own (EyeConstantsTraceLogic.h); off in play
+	int stereoTwin = 0;  // [Route] StereoTwin: the second eye through a twin program - 0 off, 1 check, 2 on, 3 clone (StereoTwin.h); off in play until measured
 	bool stereoFollowers = true;  // [Route] StereoFollowers: geometry below the camera-following roots (the sky) gets the second eye's viewport without the view shift; 0 for the comparison
 	bool occlusionCull = false;   // [Route] OcclusionCull: geometries hidden in both eyes by a query of the last frames are not drawn (OcclusionCull.cpp, OcclusionCullLogic.h); needs stereoDraw; off in play until measured
 	UInt32 occlusionCullMaxAge = 2;     // [Route] OcclusionCullMaxAge: frames a hidden verdict is acted on (1..8)

@@ -138,11 +138,31 @@ void TestCheck() {
 	second[11] = first[11] + s.d[2];
 	second[15] += 0.25f;
 	Check(st::CheckRegisters(first, second, s).worstRelative == 0.25f / 1e-6f, "a zero D: relative to 1e-6");
+	Check(!r.same && st::CheckRegisters(first, first, s).same, "all sixteen the same bits: same");
 	st::CheckCounts counts;
-	counts.Add(st::CheckResult{true, 0.001f, 0.01f}, 0.01f);
-	counts.Add(st::CheckResult{false, 0.002f, 0.02f}, 0.01f);
-	Check(counts.checked == 2 && counts.xyzDiffer == 1 && counts.outside == 1 && counts.worstAbsolute == 0.002f && counts.worstRelative == 0.02f,
-	      "the totals: two checked, one with x/y/z differing, one above the tolerance (at it is inside), the worst kept");
+	counts.Add(st::CheckResult{false, true, 0.001f, 0.01f}, 0.01f);
+	counts.Add(st::CheckResult{false, false, 0.002f, 0.02f}, 0.01f);
+	counts.Add(st::CheckResult{true, true, 0.06f, 1.0f}, 0.01f);
+	Check(counts.checked == 3 && counts.same == 1 && counts.xyzDiffer == 1 && counts.outside == 1 && counts.worstAbsolute == 0.002f &&
+	          counts.worstRelative == 0.02f,
+	      "the totals: one with x/y/z differing, one above the tolerance (at it is inside), the worst kept; a same one counted apart and not judged");
+}
+
+void TestSecondEyeRegisters() {
+	Section("The second eye's registers as today's switch leaves them");
+	eye::RegisterPairs pairs;
+	for (int i = 0; i < 4 * eye::kCarriedRegisters; ++i) {
+		pairs.before[i] = static_cast<float>(i);
+		pairs.second[i] = -static_cast<float>(i) - 1.0f;
+	}
+	pairs.valid = (std::uint64_t{1} << 1) | (std::uint64_t{1} << 3);
+	float out[16];
+	st::SecondEyeRegisters(pairs, 0, out);
+	Check(out[0] == 0.0f && out[4] == -5.0f && out[8] == 8.0f && out[12] == -13.0f && out[15] == -16.0f,
+	      "c0 and c2 without a pair: before; c1 and c3 with one: the pair's second value");
+	pairs.valid = std::uint64_t{1} << 47;
+	st::SecondEyeRegisters(pairs, 44, out);
+	Check(out[0] == 176.0f && out[12] == -189.0f, "the last carried register c47");
 }
 
 void TestPaths() {
@@ -174,6 +194,7 @@ int main() {
 	TestEyeShift();
 	TestOnlyTheTranslationRowMoves();
 	TestCheck();
+	TestSecondEyeRegisters();
 	TestPaths();
 	return Failures();
 }

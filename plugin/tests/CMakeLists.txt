@@ -209,6 +209,11 @@ target_include_directories(StereoTwinLogicTest PRIVATE ../src ../../tests ../../
 target_compile_options(StereoTwinLogicTest PRIVATE -Wall -Wextra -Werror)
 add_test(NAME StereoTwinLogicTest COMMAND StereoTwinLogicTest)
 
+add_executable(StereoTwinSwitchTest StereoTwinSwitchTest.cpp)
+target_include_directories(StereoTwinSwitchTest PRIVATE ../src ../../tests ../../src)
+target_compile_options(StereoTwinSwitchTest PRIVATE -Wall -Wextra -Werror)
+add_test(NAME StereoTwinSwitchTest COMMAND StereoTwinSwitchTest)
+
 # The CRT square root's dispatch (FastSqrtLogic.h): the decisions, the bytes,
 # and the generated code run on the host's x87.
 add_executable(FastSqrtLogicTest FastSqrtLogicTest.cpp ../src/CodeWriter.cpp)

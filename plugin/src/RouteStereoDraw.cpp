@@ -39,7 +39,7 @@
 #include "RouteStereoDrawLogic.h"
 #include "RoutedDrawDevice.h"
 #include "EntryDetour.h"
-#include "EyeConstantsTraceLogic.h"
+#include "EyeConstantsTrace.h"
 #include "GrassFadeFix.h"
 #include "GrassProbe.h"
 #include "Memory.h"
@@ -47,6 +47,7 @@
 #include "ShadowRecorder.h"
 #include "StereoEyeSwitchLogic.h"
 #include "StereoEyesApi.h"
+#include "StereoTwin.h"
 #include "TimedEyeSwitch.h"
 #include "UnroutedDrawProbe.h"
 #include "engine/render/ConstantReapply.h"
@@ -166,6 +167,7 @@ void FlushSummaryIfRequested() {
 	route::FormatStats(g_stats, ticksPerMillisecond, line, sizeof(line));
 	g_stats.Reset();
 	g_log("%s", line);
+	FlushStereoTwinSummary(g_log);
 	if (draw_timer::g_timers.on) {
 		draw_timer::g_timers.LogAndReset(ticksPerMillisecond, [](const char* text) { g_log("%s", text); });
 	}
@@ -236,13 +238,7 @@ UInt32 VtableSlot(std::uint32_t object, std::uint32_t slotOffset) {
 // arguments 1..8, this+0x34 as the pass index, 1 - read, 0x0077A1F0.md
 // C14 / C19), done by the rebuilt ApplyConstants with the view filter on
 // the map(s) whose vtable is NiD3DSCM_Vertex (StereoEyeSwitchLogic.h
-// ViewReapplyTargets).
-constexpr std::uint32_t kShaderMapAOffset = 0x2C;
-constexpr std::uint32_t kShaderMapBOffset = 0x30;
-constexpr std::uint32_t kShaderPassIndexOffset = 0x34;
-constexpr std::uint32_t kShaderPassObjectOffset = 0x3C;
-constexpr std::uint32_t kPassProgramAOffset = 0x44;
-constexpr std::uint32_t kPassProgramBOffset = 0x58;
+// ViewReapplyTargets; the offsets are its too).
 constexpr std::uint32_t kApplyLastArgument = 1;
 
 // What one draw call's re-applies saw, for the route's line.
@@ -272,7 +268,7 @@ void ViewReapply(std::uint32_t shader, const std::uint32_t args[8], ReapplySeen*
 	if (shader == 0) {
 		return;
 	}
-	const std::uint32_t pass = ReadAt<std::uint32_t>(shader + kShaderPassObjectOffset);
+	const std::uint32_t pass = ReadAt<std::uint32_t>(shader + eye::kShaderPassObjectOffset);
 	if (pass == 0) {
 		return;
 	}
@@ -280,11 +276,11 @@ void ViewReapply(std::uint32_t shader, const std::uint32_t args[8], ReapplySeen*
 	if (owner == 0) {
 		return;
 	}
-	const std::uint32_t mapA = ReadAt<std::uint32_t>(owner + kShaderMapAOffset);
-	const std::uint32_t mapB = ReadAt<std::uint32_t>(owner + kShaderMapBOffset);
-	const std::uint32_t programA = ReadAt<std::uint32_t>(pass + kPassProgramAOffset);
-	const std::uint32_t programB = ReadAt<std::uint32_t>(pass + kPassProgramBOffset);
-	const std::uint32_t passIndex = ReadAt<std::uint32_t>(shader + kShaderPassIndexOffset);
+	const std::uint32_t mapA = ReadAt<std::uint32_t>(owner + eye::kShaderMapAOffset);
+	const std::uint32_t mapB = ReadAt<std::uint32_t>(owner + eye::kShaderMapBOffset);
+	const std::uint32_t programA = ReadAt<std::uint32_t>(pass + eye::kPassProgramAOffset);
+	const std::uint32_t programB = ReadAt<std::uint32_t>(pass + eye::kPassProgramBOffset);
+	const std::uint32_t passIndex = ReadAt<std::uint32_t>(shader + eye::kShaderPassIndexOffset);
 	const eye::ReapplyTargets targets = eye::ViewReapplyTargets(mapA, programA, mapA != 0 ? ReadAt<std::uint32_t>(mapA) : 0u, mapB, programB,
 	                                                             mapB != 0 ? ReadAt<std::uint32_t>(mapB) : 0u);
 	for (std::uint8_t i = 0; i < targets.count; ++i) {
@@ -390,128 +386,13 @@ struct EyeEnginePort {
 
 using EngineEyeSwitch = eye::EyeSwitch<EyeEnginePort>;
 
-// The eye constants trace ([Route] StereoTraceConstants, off in play): in
-// every kTraceFrameEvery-th single-pass frame, for every routed draw with a
-// view shift, the device's vertex registers c0..c47 read back before the
-// second eye's switch, after it and after the switch back
-// (GetVertexShaderConstantF, device vtable +0x17C - slot 95 of
-// IDirect3DDevice9 in d3d9.h; the device answers it under DXVK), and a line
-// per shader class and pass index saying which registers the second eye's
-// draw has of its own (EyeConstantsTraceLogic.h). A class and pass with none
-// is drawn in the second eye with the first eye's view.
-constexpr std::uint32_t kTraceFrameEvery = 16;
-constexpr std::uint32_t kTraceShaderCandidateOffset = 0xBC;  // NiGeometry's shader (the draw functions' candidate)
-std::uint32_t g_traceFrames = 0;
-bool g_traceFrame = false;
-eye_trace::ClassBook g_traceBook;
+constexpr std::uint32_t kTraceShaderCandidateOffset = 0xBC;  // NiGeometry's shader (the draw functions' candidate), for the eye constants trace
 
-struct EyeConstantsTrace {
-	std::uintptr_t renderer = 0;
-	bool on = false;
-	bool taken[3] = {false, false, false};
-	float c[3][eye_trace::kRegisters * 4];  // before the second eye's switch, after it, after the switch back
-
-	void Take(int slot) {
-		if (!on || taken[slot]) {
-			return;
-		}
-		const std::uint32_t device = ReadAt<std::uint32_t>(renderer + kRendererDeviceOffset);
-		reinterpret_cast<GetVertexShaderConstantFFn>(VtableSlot(device, kDeviceGetVertexShaderConstantFOffset))(
-		    reinterpret_cast<void*>(static_cast<std::uintptr_t>(device)), 0, c[slot], eye_trace::kRegisters);
-		taken[slot] = true;
-	}
-};
-
-// One line per constant map of a shader: every live entry as
-// register x count : type nibble / predefined id.
-void LogShaderMaps(std::uint32_t shader) {
-	for (const std::uint32_t mapOffset : {kShaderMapAOffset, kShaderMapBOffset}) {
-		const std::uint32_t map = shader != 0 ? ReadAt<std::uint32_t>(shader + mapOffset) : 0u;
-		if (map == 0) {
-			continue;
-		}
-		char line[1200];
-		int used = std::snprintf(line, sizeof(line), "Route: eye constants -   map +%02X (vtable %08X) entries register x count : type/id -", mapOffset,
-		                         ReadAt<std::uint32_t>(map));
-		const std::uint32_t entries = ReadAt<std::uint32_t>(map + 0x10);
-		const std::uint32_t count = ReadAt<std::uint16_t>(map + 0x16);
-		for (std::uint32_t i = 0; entries != 0 && i < count && used > 0 && used < static_cast<int>(sizeof(line)) - 40; ++i) {
-			const std::uint32_t entry = ReadAt<std::uint32_t>(entries + 4 * i);
-			if (entry == 0) {
-				continue;
-			}
-			if (ReadAt<std::uint8_t>(entry + 0x08) == 0) {
-				break;
-			}
-			used += std::snprintf(line + used, sizeof(line) - static_cast<std::size_t>(used), " c%dx%u:%X/%u",
-			                      static_cast<int>(ReadAt<std::uint32_t>(entry + 0x1C)), ReadAt<std::uint32_t>(entry + 0x20),
-			                      ReadAt<std::uint32_t>(entry + 0x14) >> 28, ReadAt<std::uint32_t>(entry + 0x10) & 0xFFFFu);
-		}
-		g_log("%s", line);
-	}
-}
-
-// Whether this draw is traced: the setting, a trace frame, eye data, a view
-// shift (a camera follower has none by design).
-bool TraceThisDraw(bool eyesKnown, bool viewportOnly) {
-	return g_settings.stereoTraceConstants && g_traceFrame && eyesKnown && !viewportOnly;
-}
-
-// The line for one traced draw, when the book wants it. restoreExpected:
-// the route re-applies the first eye's constants after the switch back (the
-// direct entries); the other routes upload everything again before their
-// next draw and are not judged on it.
-void FinishTrace(const EyeConstantsTrace& trace, const char* route, std::uint32_t geometry, std::uint32_t shader, bool restoreExpected) {
-	if (!trace.on || !trace.taken[0] || !trace.taken[1] || !trace.taken[2]) {
-		return;
-	}
-	const std::uint32_t vtable = shader != 0 ? ReadAt<std::uint32_t>(shader) : 0u;
-	const std::uint32_t passIndex = shader != 0 ? ReadAt<std::uint32_t>(shader + kShaderPassIndexOffset) : 0u;
-	const std::uint64_t changed = eye_trace::ChangedRegisters(trace.c[0], trace.c[1]);
-	const std::uint64_t left = eye_trace::ChangedRegisters(trace.c[0], trace.c[2]);
-	const std::uint32_t key = ((vtable - 0x00A80000u) & 0x1FFFFu) | (passIndex << 17);
-	const bool firstOfClass = g_traceBook.Find(key) == nullptr;
-	if (!g_traceBook.Note(key, changed != 0, !restoreExpected || left == 0)) {
-		return;
-	}
-	char name[48];
-	ReadObjectName(geometry, name, sizeof(name));
-	char changedText[200];
-	char leftText[200];
-	eye_trace::FormatRegisters(changed, changedText, sizeof(changedText));
-	eye_trace::FormatRegisters(left, leftText, sizeof(leftText));
-	g_log("Route: eye constants - %s, shader class %08X pass %u, \"%s\" (%08X): the second eye's draw has its own %s; after the switch back "
-	      "differing from before: %s%s",
-	      route, vtable, passIndex, name, geometry, changedText, leftText, changed == 0 ? " - NO REGISTER OF ITS OWN" : "");
-	if (firstOfClass || changed == 0) {
-		LogShaderMaps(shader);
-	}
-	if (changed == 0 && shader != 0) {
-		// What the view re-apply had to work with: the pass object and its
-		// two programs, each map's last program, and whether the device has
-		// a vertex shader bound at all (GetVertexShader, device vtable
-		// +0x174 - slot 93; null is the fixed-function pipeline, which takes
-		// the view from SetTransform).
-		const std::uint32_t pass = ReadAt<std::uint32_t>(shader + kShaderPassObjectOffset);
-		const std::uint32_t mapA = ReadAt<std::uint32_t>(shader + kShaderMapAOffset);
-		const std::uint32_t mapB = ReadAt<std::uint32_t>(shader + kShaderMapBOffset);
-		const std::uint32_t device = ReadAt<std::uint32_t>(trace.renderer + kRendererDeviceOffset);
-		void* bound = nullptr;
-		using GetVertexShaderFn = std::int32_t(__stdcall*)(void* device, void** shader);
-		reinterpret_cast<GetVertexShaderFn>(VtableSlot(device, 0x174))(reinterpret_cast<void*>(static_cast<std::uintptr_t>(device)), &bound);
-		if (bound != nullptr) {
-			using ReleaseFn = std::uint32_t(__stdcall*)(void* self);
-			reinterpret_cast<ReleaseFn>(VtableSlot(static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(bound)), 0x08))(bound);
-		}
-		g_log("Route: eye constants -   shader %08X, pass object %08X with programs %08X / %08X, map +2C's last program %08X, map +30's %08X; "
-		      "the device's vertex shader %08X",
-		      shader, pass, pass != 0 ? ReadAt<std::uint32_t>(pass + kPassProgramAOffset) : 0u,
-		      pass != 0 ? ReadAt<std::uint32_t>(pass + kPassProgramBOffset) : 0u, mapA != 0 ? ReadAt<std::uint32_t>(mapA + 0x20) : 0u,
-		      mapB != 0 ? ReadAt<std::uint32_t>(mapB + 0x20) : 0u, static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(bound)));
-	}
-}
-
-using TimedEyeSwitch = TimedEyeSwitchOf<EngineEyeSwitch, SwitchTicks, EyeConstantsTrace>;  // TimedEyeSwitch.h
+// The switch as the rebuilds call it: the second eye through a twin program
+// where [Route] StereoTwin says so (StereoTwin.h), timed, traced
+// (EyeConstantsTrace.h), and left out for the one-eye measurement.
+using TwinEyeSwitch = stereo_twin::TwinSwitch<EngineEyeSwitch, StereoTwinDevice>;
+using TimedEyeSwitch = TimedEyeSwitchOf<TwinEyeSwitch, SwitchTicks, EyeConstantsTrace>;  // TimedEyeSwitch.h
 
 // The skinned rebuild's ports over the game's memory (the views and the
 // function types of NiDX9Renderer_DrawSkinnedPrimitive.h); each member is
@@ -692,7 +573,8 @@ UInt32 __fastcall RouteDrawPrimitive(void* self, void* /*edx*/, UInt32 geometry,
 	EyeConstantsTrace trace;
 	trace.renderer = reinterpret_cast<std::uintptr_t>(self);
 	trace.on = TraceThisDraw(eyes != nullptr, eyeSwitch.viewportOnly);
-	TimedEyeSwitch timed{&eyeSwitch, &ticks, &trace};
+	TwinEyeSwitch twin = StereoTwinOver(&eyeSwitch);
+	TimedEyeSwitch timed{&twin, &ticks, &trace};
 	const whole::DrawInput in{geometry, data, skin, world, worldBound, record};
 	const auto plan = route::PlanFor(g_settings, eyes != nullptr || (!outside && TestMode()));
 	draw_timer::g_timers.eyeDraw = eyes != nullptr;
@@ -740,7 +622,8 @@ UInt32 __fastcall RouteDrawSkinned(void* self, void* /*edx*/, UInt32 geometry, U
 	EyeConstantsTrace trace;
 	trace.renderer = reinterpret_cast<std::uintptr_t>(self);
 	trace.on = TraceThisDraw(eyes != nullptr, eyeSwitch.viewportOnly);
-	TimedEyeSwitch timed{&eyeSwitch, &ticks, &trace};
+	TwinEyeSwitch twin = StereoTwinOver(&eyeSwitch);
+	TimedEyeSwitch timed{&twin, &ticks, &trace};
 	ports.eyes = &timed;
 	const skinned::DrawArguments args{static_cast<UInt32>(reinterpret_cast<std::uintptr_t>(self)), geometry, data, skin, world, worldBound};
 	const skinned::Outcome outcome =
@@ -1010,7 +893,8 @@ UInt32 RouteDirect(void* self, UInt32 geometry, bool strips, Run&& run, std::uin
 	EyeConstantsTrace trace;
 	trace.renderer = reinterpret_cast<std::uintptr_t>(self);
 	trace.on = TraceThisDraw(eyes != nullptr, eyeSwitch.viewportOnly);
-	TimedEyeSwitch timed{&eyeSwitch, &ticks, &trace};
+	TwinEyeSwitch twin = StereoTwinOver(&eyeSwitch);
+	TimedEyeSwitch timed{&twin, &ticks, &trace};
 	Ports ports{{reinterpret_cast<std::uintptr_t>(self), &context, &timed}};
 	run(ports, route::PlanFor(g_settings, eyes != nullptr || (!outside && TestMode())));
 	FinishTrace(trace, "direct draw", geometry, context.shader, g_settings.stereoRestoreDirect);
@@ -1101,7 +985,8 @@ std::int32_t __stdcall RouteParticleDraw(void* device, UInt32 type, std::int32_t
 	eye::Viewport seen;
 	const eye::EyeData* eyes = EyesForDraw(eyePort, &outside, &seen);
 	EngineEyeSwitch eyeSwitch{&eyePort, &counters, eyes, eyes != nullptr ? 0.0f : g_settings.stereoTestEyeShift};
-	TimedEyeSwitch timed{&eyeSwitch, &ticks};
+	TwinEyeSwitch twin{&eyeSwitch, &g_stereoTwinDevice};  // the switch alone: the particles have no vertex program
+	TimedEyeSwitch timed{&twin, &ticks};
 	const std::int32_t result = route::DrawWithPlan(route::PlanFor(g_settings, eyes != nullptr || (!outside && TestMode())), draw, timed);
 	++g_stats.particleDraws;
 	g_stats.AddSwitches(counters);
@@ -1163,6 +1048,8 @@ UInt32 InstallRouteStereoDraw(const RouteSettings& settings, LogFn log) {
 	                           sizeof(kDrawTriStripsDirectBytes), reinterpret_cast<const void*>(&RouteDrawTriStripsDirect),
 	                           reinterpret_cast<void**>(&g_originalDrawTriStripsDirect), log, DetourRole::Route) ? 1 : 0;
 	g_on = made == kRouteStereoDrawDetours;
+	InstallEyeConstantsTrace(settings.stereoTraceConstants, log);
+	InstallStereoTwin(g_on ? settings.stereoTwin : 0, log);
 	if (g_on && settings.stereoParticles) {
 		InstallParticleDraw(log);
 	}
@@ -1191,7 +1078,7 @@ UInt32 SetStereoEyes(const ObngStereoEyes* eyes) {
 	}
 	g_eyes = eye::FromApi(*eyes);
 	g_eyesSet = true;
-	g_traceFrame = g_settings.stereoTraceConstants && g_traceFrames++ % kTraceFrameEvery == 0;
+	EyeConstantsTraceFrame();
 	if (draw_timer::g_timers.on) {
 		draw_timer::g_timers.FrameBoundary();
 	}

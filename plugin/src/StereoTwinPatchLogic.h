@@ -251,6 +251,7 @@ enum class Verdict : std::uint8_t {
 	kInstanced,        // the grass's program: InstanceData uploads reach far beyond its table
 	kTooLong,          // no room for one more instruction slot
 };
+constexpr std::size_t kVerdicts = static_cast<std::size_t>(Verdict::kTooLong) + 1;
 
 constexpr const char* VerdictName(Verdict v) {
 	switch (v) {
@@ -404,6 +405,29 @@ inline void WriteTwin(const std::uint32_t* code, std::size_t count, const Patch&
 	out->resize(end);
 	out->insert(out->end(), add, add + 4);
 	out->push_back(kEndToken);
+}
+
+// The clone mode's copy of a program ([Route] StereoTwin=3): the same tokens
+// with a comment of one dword ("OBNG") before the end token. A device keys a
+// program by its bytes - DXVK by an MD5 of the byte code up to its end token
+// (src/d3d9/d3d9_device.cpp CreateShaderModule, read on master 2026-12-03) -
+// so the copy is a program of its own with the same instructions: binding it
+// costs what a change of program costs and changes nothing on screen.
+constexpr std::uint32_t kCloneMarker = 0x474E424Fu;  // "OBNG"
+
+inline bool CloneProgram(const std::uint32_t* code, std::size_t count, std::vector<std::uint32_t>* out) {
+	if (code == nullptr || count < 2 || !IsVertexShader(code[0])) {
+		return false;
+	}
+	std::size_t end = 1;
+	if (!ForInstructions(code, count, [&end](const Instruction& in) { end = in.at + in.tokens; })) {
+		return false;
+	}
+	out->assign(code, code + end);
+	out->push_back(kOpComment | (1u << 16));
+	out->push_back(kCloneMarker);
+	out->push_back(kEndToken);
+	return true;
 }
 
 // Decides and, for kPatched, writes the twin into *out (null: decide only).

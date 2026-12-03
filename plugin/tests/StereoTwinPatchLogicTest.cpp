@@ -384,8 +384,43 @@ void TestConstantTable() {
 
 }  // namespace
 
+void TestClone() {
+	Section("The clone mode's copy: the same instructions with a comment, a program of its own");
+	int wrong = 0;
+	for (const Code& program : {Dp4Program(), Sm1Program(), RelativeProgram(42, {{"Bones", 42, 54}, {"ModelViewProj", 0, 4}})}) {
+		Code copy;
+		const bool cloned = st::CloneProgram(program.data(), program.size(), &copy);
+		const std::size_t n = program.size();
+		const bool shape = cloned && copy.size() == n + 2 && std::memcmp(copy.data(), program.data(), (n - 1) * sizeof(std::uint32_t)) == 0 &&
+		                   copy[n - 1] == (st::kOpComment | 1u << 16) && copy[n] == st::kCloneMarker && copy.back() == st::kEndToken;
+		Machine a;
+		Machine b;
+		Inputs(&a);
+		Inputs(&b);
+		a.Run(program);
+		b.Run(copy);
+		const bool same = !a.unknown && !b.unknown && std::memcmp(a.position, b.position, sizeof(a.position)) == 0;
+		const st::Patch p = st::PatchStereoTwin(program.data(), n, kEye, nullptr);
+		const st::Patch q = cloned ? st::PatchStereoTwin(copy.data(), copy.size(), kEye, nullptr) : st::Patch{};
+		const bool scansSame = q.verdict == p.verdict && q.positionWrites == p.positionWrites && q.slots == p.slots && q.tempRegister == p.tempRegister;
+		wrong += shape && same && scansSame ? 0 : 1;
+	}
+	Check(wrong == 0, "vs_2_0, vs_1_1 and a relative read: the tokens up to the end, the comment \"OBNG\", the end; the same position bits; the same scan");
+	Code copy;
+	Check(!st::CloneProgram(nullptr, 0, &copy), "no byte code: no copy");
+	const std::uint32_t pixel[] = {0xFFFF0200u, st::kEndToken};
+	Check(!st::CloneProgram(pixel, 2, &copy), "a pixel shader: no copy");
+	Code cut = Dp4Program();
+	cut.pop_back();
+	Check(!st::CloneProgram(cut.data(), cut.size(), &copy), "no end token: no copy");
+	const std::uint32_t empty[] = {0xFFFE0200u, st::kEndToken};
+	Check(st::CloneProgram(empty, 2, &copy) && copy.size() == 4 && copy[0] == 0xFFFE0200u && copy[1] == (st::kOpComment | 1u << 16),
+	      "no instruction at all: the version, the comment, the end");
+}
+
 int main() {
 	TestPatchedShapes();
+	TestClone();
 	TestRefusals();
 	TestSlots();
 	TestConstantTable();

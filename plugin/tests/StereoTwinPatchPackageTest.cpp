@@ -84,7 +84,7 @@ int main(int argc, char** argv) {
 	std::memcpy(head, bytes.data(), bytes.size() >= sizeof(head) ? sizeof(head) : 0);
 	std::printf("  %s: %u entries\n", path.c_str(), head[1]);
 	std::map<std::string, std::uint32_t> verdicts;
-	std::uint32_t vertexShaders = 0, patched = 0, unexpected = 0, badTwins = 0, mostSlots[3] = {};
+	std::uint32_t vertexShaders = 0, patched = 0, unexpected = 0, badTwins = 0, badCopies = 0, mostSlots[3] = {};
 	std::size_t at = sizeof(head);
 	for (std::uint32_t entry = 0; entry < head[1] && at + 0x104 <= bytes.size(); ++entry) {
 		const std::string name(bytes.data() + at, strnlen(bytes.data() + at, 0x100));
@@ -118,6 +118,14 @@ int main(int argc, char** argv) {
 			++badTwins;
 			std::printf("  %s: the twin is not its original with the position moved and the add\n", name.c_str());
 		}
+		Code copy;
+		const bool cloned = st::CloneProgram(code.data(), code.size(), &copy);
+		const st::Patch again = cloned ? st::PatchStereoTwin(copy.data(), copy.size(), st::kDefaultEyeRegister, nullptr) : st::Patch{};
+		if (!cloned || copy.size() != code.size() + 2 || std::memcmp(copy.data(), code.data(), (code.size() - 1) * 4) != 0 ||
+		    again.verdict != st::Verdict::kPatched || again.positionWrites != patch.positionWrites || again.slots != patch.slots) {
+			++badCopies;
+			std::printf("  %s: the copy is not its original plus a comment\n", name.c_str());
+		}
 	}
 	std::printf("  %u vertex programs, %u with a twin; the most slots: %u in 1.x, %u in 2.x\n", vertexShaders, patched, mostSlots[1], mostSlots[2]);
 	for (const auto& [verdict, count] : verdicts) {
@@ -127,5 +135,6 @@ int main(int argc, char** argv) {
 	Check(vertexShaders > 0, "the package has vertex programs");
 	Check(unexpected == 0, "no refusal but the instanced grass");
 	Check(badTwins == 0, "every twin walks, has one instruction more, fits its slots and changes only the position writes");
+	Check(badCopies == 0, "every copy for the clone mode is its original with a comment before the end token, and scans the same");
 	return Failures();
 }

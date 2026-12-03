@@ -241,6 +241,18 @@ constexpr std::uint32_t kShaderManagerTableAddress = 0x00B42EC0;  // (&DAT_00b42
 constexpr std::uint32_t kShaderManagerType1 = 1;
 constexpr std::uint32_t kShaderManagerEntryShaderOffset = 0x04;  // [entry+4] = the shader
 
+// The shader's two maps, its pass index and pass object, and the pass
+// object's two programs: SetupShaderPrograms 0x0077A1F0 applies map
+// this+0x2C against [this+0x3C]+0x44 and map this+0x30 against
+// [this+0x3C]+0x58, this+0x34 the pass index (read, 0x0077A1F0.md V2 / V3,
+// C14 / C19).
+constexpr std::uint32_t kShaderMapAOffset = 0x2C;
+constexpr std::uint32_t kShaderMapBOffset = 0x30;
+constexpr std::uint32_t kShaderPassIndexOffset = 0x34;
+constexpr std::uint32_t kShaderPassObjectOffset = 0x3C;
+constexpr std::uint32_t kPassProgramAOffset = 0x44;
+constexpr std::uint32_t kPassProgramBOffset = 0x58;
+
 enum class MapsSource : std::uint8_t {
 	kOwn,         // the shader's own +0x2C / +0x30
 	kType1Shader, // the manager's type-1 shader's +0x2C / +0x30 (SpeedTree branches)

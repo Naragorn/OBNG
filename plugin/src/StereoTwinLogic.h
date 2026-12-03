@@ -61,9 +61,23 @@ inline Shift EyeShift(const eye::ViewAxes& axes, eye::Vec3 offset, const float* 
 	return s;
 }
 
+// The second eye's four registers from `first` on as today's switch leaves
+// them on the device: a register the carry holds a pair for has the pair's
+// second value (the re-apply's, or the remembered one it was given), any
+// other one its value from before the switch (StereoEyeSwitchLogic.h
+// EyeSwitch::Carry: valid = changed | sticky, second[r] the value written).
+inline void SecondEyeRegisters(const eye::RegisterPairs& pairs, int first, float out[16]) {
+	for (int k = 0; k < 4; ++k) {
+		const int r = first + k;
+		const float* source = ((pairs.valid >> r) & 1u) != 0 ? pairs.second + 4 * r : pairs.before + 4 * r;
+		std::memcpy(out + 4 * k, source, 4 * sizeof(float));
+	}
+}
+
 // One switched draw's check: the first eye's four ModelViewProj registers
 // against the second eye's.
 struct CheckResult {
+	bool same = false;        // all four the same bits: today's second eye drew with the first eye's matrix
 	bool xyzSame = true;      // .x .y .z of all four the same bits
 	float worstAbsolute = 0;  // max over k of |second.w - (first.w + D[k])|
 	float worstRelative = 0;  // the same over max(|D[k]|, 1e-6)
@@ -71,6 +85,7 @@ struct CheckResult {
 
 inline CheckResult CheckRegisters(const float* first, const float* second, const Shift& shift) {
 	CheckResult r;
+	r.same = std::memcmp(first, second, 16 * sizeof(float)) == 0;
 	for (int k = 0; k < 4; ++k) {
 		r.xyzSame = r.xyzSame && std::memcmp(first + 4 * k, second + 4 * k, 3 * sizeof(float)) == 0;
 		const float difference = std::fabs(second[4 * k + 3] - (first[4 * k + 3] + shift.d[k]));
@@ -81,9 +96,12 @@ inline CheckResult CheckRegisters(const float* first, const float* second, const
 	return r;
 }
 
-// The totals the check's line reports.
+// The totals the check's line reports. A draw whose second eye has the
+// first eye's registers is counted apart: that is today's switch missing the
+// shift (no re-apply, nothing carried), not the twin's claim failing.
 struct CheckCounts {
 	std::uint64_t checked = 0;
+	std::uint64_t same = 0;
 	std::uint64_t xyzDiffer = 0;
 	std::uint64_t outside = 0;  // worstRelative above the tolerance
 	float worstAbsolute = 0;
@@ -91,6 +109,10 @@ struct CheckCounts {
 
 	void Add(const CheckResult& r, float tolerance) {
 		++checked;
+		if (r.same) {
+			++same;
+			return;
+		}
 		xyzDiffer += r.xyzSame ? 0u : 1u;
 		outside += r.worstRelative > tolerance ? 1u : 0u;
 		worstAbsolute = r.worstAbsolute > worstAbsolute ? r.worstAbsolute : worstAbsolute;
