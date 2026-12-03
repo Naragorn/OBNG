@@ -41,7 +41,7 @@ work="artifacts/shadow/_measure/$name"; mkdir -p "$work"
 ini="$work/OBNG-test.ini"
 python3 tools/as-played-ini.py "$ini" Log.SummaryTimer=1 Log.SummaryEverySeconds=5 "$@" > /dev/null || exit 2
 
-if command -v nvidia-smi > /dev/null && nvidia-smi 2>&1 | grep -q "Driver/library version mismatch"; then
+if [[ "$(nvidia-smi 2>&1)" == *"Driver/library version mismatch"* ]]; then  # not a pipe into grep -q: with pipefail its early exit fails the pipeline
 	echo "measure: the NVIDIA driver and its libraries differ (an upgrade without a reboot) - no game can start; reboot first"; exit 4
 fi
 quiet=0; waited=0
