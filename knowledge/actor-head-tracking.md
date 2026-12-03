@@ -94,3 +94,22 @@ with `dumpbin /DISASM` (the decompiles lose ECX on these thiscalls).
 How a modern engine does it (general knowledge, not looked up): a look-at or aim constraint names the
 aim axis of the head joint explicitly in the rig (Unreal's Look At node "Look at Axis", Unity's
 Multi-Aim "Aim Axis"), so no engine constant and no animated pose stands in for "straight ahead".
+
+## The face's phoneme get and set are not a pair (OBVR, 2026-12-03)
+
+- **Read [R]** in the shipped bytes of Oblivion.exe 1.2.0416: the face animation object's
+  (BSFaceGenAnimationData) table +0x68 = 0x0054BF70 is `mov edx,[ecx+0x100]; add ecx,0x100;
+  push eax; mov eax,[edx+0x48]; call eax` - it reads the *current* phonemes' keyframe (+0x100).
+  Its +0x6C = 0x0054BFB0 is `mov edx,[ecx+0xC8]; add ecx,0xC8; ... mov eax,[edx+0x4C]; call eax` -
+  it writes the *speech* phonemes' keyframe (+0xC8). tes4decomp-public names them
+  `CurrentPhonemeData` and `CurrentSpeechPhonemeData`; the face's own update blends the speech's
+  (and the animation's, +0xEC) into the current ones, and the FaceGen morph 0x0055D1B0 reads the
+  current ones through +0x68 (tes4decomp-public `BSFaceGenNiNode::ApplyFacialPhonemes`).
+- **Measured [M]** (OBVR harness, tablet-mirror-mouth 20261203-110809-slot1): with the update
+  stopped (+0x1DA set), BigAah 1.0 written through +0x6C read back 0.0 through +0x68. Written into
+  +0x100 through that keyframe's +0x4C, it read back 1.0 and the mirror's face opened its jaw after
+  the morph (20261203-111227-slot2); the weights and both FaceGen nodes' morph cost 0.022 to
+  0.029 ms mean.
+- **A modern engine** keeps one blended pose per face and lets a caller set a layer's weight
+  explicitly (speech, animation, override), the blend done once per frame before skinning - no
+  setter that silently writes a different layer than its getter reads.
