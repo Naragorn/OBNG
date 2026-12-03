@@ -41,6 +41,9 @@ work="artifacts/shadow/_measure/$name"; mkdir -p "$work"
 ini="$work/OBNG-test.ini"
 python3 tools/as-played-ini.py "$ini" Log.SummaryTimer=1 Log.SummaryEverySeconds=5 "$@" > /dev/null || exit 2
 
+if command -v nvidia-smi > /dev/null && nvidia-smi 2>&1 | grep -q "Driver/library version mismatch"; then
+	echo "measure: the NVIDIA driver and its libraries differ (an upgrade without a reboot) - no game can start; reboot first"; exit 4
+fi
 quiet=0; waited=0
 while (( quiet < 30 )); do
 	if tools/machine-busy.py > /dev/null; then quiet=0; else quiet=$((quiet + 5)); fi
@@ -116,7 +119,12 @@ for f in autosave.ess autosave.obse autosave.bak autosave.obse.bak; do
 	if [[ -f "$kept/$f" ]]; then cp -p "$kept/$f" "$saves/$f"; else rm -f "$saves/$f"; fi
 done
 kill "$watch" 2>/dev/null
-[[ -n "$perf" ]] && wait "$perf"
+# The recording waits for the game and for its mark: when the run ended without either (a refused start, a game that
+# never came up), nothing will come - it is ended instead of waited for (2026-12-03: two runs hung for that).
+if [[ -n "$perf" ]]; then
+	grep -q "^perf: recording" "$work/perf.log" 2>/dev/null || { pkill -P "$perf" 2>/dev/null; kill "$perf" 2>/dev/null; echo "measure: no perf recording (the run ended before its mark)"; }
+	wait "$perf" 2>/dev/null
+fi
 folder="$(ls -d "artifacts/shadow/$(basename "$scenario" .txt)"/*/ | tail -1)"
 if [[ -n "$mango" ]]; then
 	rm -rf "${folder}mangohud" && mv "$mango" "${folder}mangohud"
