@@ -12,9 +12,14 @@
 // visits it only when no plane has it on its negative side (read; Rejected below is that test). For a rejected
 // object the route walks the subtree itself - through plain nodes and fade nodes, by the rules NiAVObject::Cull
 // 0x007073D0 and NiNode::OnVisible 0x0070AB40 apply (not app-culled; a node with a bound radius) - and hands each
-// geometry that has no renderer buffer yet (NiGeometryData +0x38 null), is not skinned and lies within a distance of
-// the eye to the culling process as the walk would have (the geometry's own OnVisible: NiCullingProcess::Append).
-// The engine then draws it this frame by its normal path, outside the frustum: clipped, but packed, uploaded and lit.
+// geometry that is cold - it has no renderer buffer yet (NiGeometryData +0x38 null) or was never lit (NiAVObject's
+// flag 0x80 clear: BSShaderAccumulator::RegisterObject 0x007AD270 sets it after the geometry's lights are made, and
+// only NiGeometry::UpdateWorldBound 0x00722AA0 clears it, when the bound moved) -, is not skinned and lies within a
+// distance of the eye to the culling process as the walk would have (the geometry's own OnVisible:
+// NiCullingProcess::Append). The engine then draws it this frame by its normal path, outside the frustum: clipped,
+// but packed, uploaded, lit and with its pass list built. (Measured 2026-12-03: with the buffer alone as the mark
+// the first packs left the turn's frames and 775 - 1 500 geometries a frame were still lit for the first time -
+// copies of a mesh share the buffer, not the lights.)
 // Class B: the same first draws, earlier and in another frame; nothing drawn where the eye sees it.
 //
 // The decisions and the walk over a port of plain values; 64-bit clean (objects are 32-bit handles).
@@ -112,7 +117,7 @@ struct Settings {
 	std::uint32_t objectsAFrame = 4000;   // looked at by the route's own walks a frame at most
 	float distance = 10000.0f;
 	std::uint32_t cleanFrames = 240;      // a subtree found without a cold geometry is not walked again for this long
-	std::uint32_t holdFrames = 600;       // a geometry handed over and still cold later is left alone for this long
+	std::uint32_t holdFrames = 5400;      // a geometry handed over and cold again (never packed or lit, or moving: its bound changes) is left alone for this long
 	std::uint32_t depth = 48;
 };
 
@@ -144,7 +149,7 @@ struct State {
 	std::uint32_t warmed[kWarmedAFrameAtMost] = {};  // this frame's, for the occlusion culler's pass-through
 	float eye[3] = {};
 	Stamps<4096> clean;
-	Stamps<2048> tried;
+	Stamps<8192> tried;
 
 	void NewFrame() {
 		++frame;
@@ -169,11 +174,11 @@ struct State {
 // The port (the game's memory in CullWarm.cpp, a made-up scene in the test):
 //   bool AppCulled(object); uint32 OnVisible(object); float Radius(object); void Centre(object, float out[3]);
 //   uint32 ChildCount(node); uint32 Child(node, i);
-//   bool Skinned(geometry); bool HasBuffer(geometry);   // HasBuffer: no model data counts as having one (nothing to pack)
+//   bool Skinned(geometry); bool Cold(geometry);        // Cold: it has model data, and no renderer buffer or never lit
 //   void Hand(geometry);                                // the geometry's OnVisible with the culling process
 template <class Port>
 void WarmGeometry(Port& port, std::uint32_t geometry, State* s) {
-	if (port.Skinned(geometry) || port.HasBuffer(geometry)) {
+	if (port.Skinned(geometry) || !port.Cold(geometry)) {
 		return;
 	}
 	float centre[3];
@@ -183,7 +188,7 @@ void WarmGeometry(Port& port, std::uint32_t geometry, State* s) {
 		return;
 	}
 	if (s->tried.Within(geometry, s->frame, s->settings.holdFrames)) {
-		++s->counts.stillCold;  // handed over and not packed: not counted as cold, or its subtree would be walked for ever
+		++s->counts.stillCold;  // handed over and cold again: not counted as cold, or its subtree would be walked for ever
 		return;
 	}
 	++s->counts.cold;

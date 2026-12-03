@@ -20,6 +20,7 @@ constexpr UInt32 kCullerPlanes = 0x2C;        // six planes of 16 bytes (0x0070D
 constexpr UInt32 kCullerActivePlanes = 0x8C;  // their active bits (0x0070DFB4)
 constexpr UInt32 kCameraWorldTranslate = 0x88;  // NiAVObject's world transform at +0x64 (0x0070E053), its translation after the rotation
 constexpr UInt32 kObjectFlags = 0x18;         // bit 0: app-culled (NiAVObject::Cull 0x007073D0)
+constexpr UInt16 kFlagLit = 0x80;             // its lights are made (RegisterObject 0x007AD270 sets it; UpdateWorldBound 0x00722AA0 clears it on a moved bound)
 constexpr UInt32 kObjectBound = 0x20;         // the world bound: centre, radius at +0x0C (0x0070DFF6, NiBound::WhichSide 0x0047DA70)
 constexpr UInt32 kSlotOnVisible = 0x7C;       // the vtable's OnVisible (0x0070DFC8)
 constexpr UInt32 kNodeChildren = 0xB0;        // NiNode's child array (NiNode::OnVisible 0x0070AB60)
@@ -60,9 +61,9 @@ struct GamePort {
 	UInt32 ChildCount(UInt32 node) { return At<UInt32>(node + kNodeChildren) != 0 ? At<UInt16>(node + kNodeChildCount) : 0; }
 	UInt32 Child(UInt32 node, UInt32 i) { return At<UInt32>(At<UInt32>(node + kNodeChildren) + 4 * i); }
 	bool Skinned(UInt32 geometry) { return At<UInt32>(geometry + kGeometrySkin) != 0; }
-	bool HasBuffer(UInt32 geometry) {
+	bool Cold(UInt32 geometry) {
 		const UInt32 data = At<UInt32>(geometry + kGeometryData);
-		return data == 0 || At<UInt32>(data + kDataBuffer) != 0;
+		return data != 0 && (At<UInt32>(data + kDataBuffer) == 0 || (At<UInt16>(geometry + kObjectFlags) & kFlagLit) == 0);
 	}
 	void Hand(UInt32 geometry) { reinterpret_cast<OnVisibleFn>(static_cast<std::uintptr_t>(OnVisible(geometry)))(geometry, culler); }
 };

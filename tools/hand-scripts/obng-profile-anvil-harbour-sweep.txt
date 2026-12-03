@@ -1,0 +1,607 @@
+# Anvil's harbour (obng-profile-anvil-harbour.txt's save and settings), the head turned smoothly instead of in jumps of
+# 45 degrees: after thirty seconds of standing a full turn at 300 degrees a second in steps of a frame (3.3 degrees
+# each 0.011 s) over headings not seen yet (sweep-1), a second over the same headings (sweep-2), and one at 600
+# degrees a second (sweep-3). A real head or stick turn brings a few new objects a frame into view; the jumps of the
+# other scenario bring a whole view at once (2026-12-03: their one frame of 12 - 32 ms is mostly that). Made by the
+# snippet in docs/decomp-audit-2026-12-03.md. Run as the other scenario.
+ini Render SinglePassStereo=1
+ini SelfCheck ShowPanel=0
+ini Render GameResolutionWidth=4036
+ini Render GameResolutionHeight=3376
+expect Single-pass stereo: OBNG took the eyes ok (0)
+ini Hands Enabled=1
+ini Hands ReachOpens=0
+ini Hands BodyCollision=1
+ini Hands PhysicsRate=0
+ini Performance Enabled=1
+ini Performance GpuTiming=1
+ini Performance StartAfterSeconds=24
+ini Performance CaptureSeconds=46
+ini Performance MaxRecords=262144
+ini Performance Sampler=1
+console-at ready set timescale to 0
+console-at ready SetNumericINISetting "fAutoVanityModeDelay:Camera" 100000
+console-at stand CloseAllMenus
+
+expect HandScript: finished
+expect Performance: capture 1 started
+expect Performance: export
+reject Performance: export partial
+reject menu Container
+reject HandScript: WARNING
+
+wait 14
+mark ready
+wait 14
+mark stand
+wait 30
+mark stood
+head yaw 0
+wait 1
+mark sweep-1
+head yaw -3.3
+wait 0.011
+head yaw -6.6
+wait 0.011
+head yaw -9.9
+wait 0.011
+head yaw -13.2
+wait 0.011
+head yaw -16.5
+wait 0.011
+head yaw -19.8
+wait 0.011
+head yaw -23.1
+wait 0.011
+head yaw -26.4
+wait 0.011
+head yaw -29.7
+wait 0.011
+head yaw -33.0
+wait 0.011
+head yaw -36.3
+wait 0.011
+head yaw -39.6
+wait 0.011
+head yaw -42.9
+wait 0.011
+head yaw -46.2
+wait 0.011
+head yaw -49.5
+wait 0.011
+head yaw -52.8
+wait 0.011
+head yaw -56.1
+wait 0.011
+head yaw -59.4
+wait 0.011
+head yaw -62.7
+wait 0.011
+head yaw -66.0
+wait 0.011
+head yaw -69.3
+wait 0.011
+head yaw -72.6
+wait 0.011
+head yaw -75.9
+wait 0.011
+head yaw -79.2
+wait 0.011
+head yaw -82.5
+wait 0.011
+head yaw -85.8
+wait 0.011
+head yaw -89.1
+wait 0.011
+head yaw -92.4
+wait 0.011
+head yaw -95.7
+wait 0.011
+head yaw -99.0
+wait 0.011
+head yaw -102.3
+wait 0.011
+head yaw -105.6
+wait 0.011
+head yaw -108.9
+wait 0.011
+head yaw -112.2
+wait 0.011
+head yaw -115.5
+wait 0.011
+head yaw -118.8
+wait 0.011
+head yaw -122.1
+wait 0.011
+head yaw -125.4
+wait 0.011
+head yaw -128.7
+wait 0.011
+head yaw -132.0
+wait 0.011
+head yaw -135.3
+wait 0.011
+head yaw -138.6
+wait 0.011
+head yaw -141.9
+wait 0.011
+head yaw -145.2
+wait 0.011
+head yaw -148.5
+wait 0.011
+head yaw -151.8
+wait 0.011
+head yaw -155.1
+wait 0.011
+head yaw -158.4
+wait 0.011
+head yaw -161.7
+wait 0.011
+head yaw -165.0
+wait 0.011
+head yaw -168.3
+wait 0.011
+head yaw -171.6
+wait 0.011
+head yaw -174.9
+wait 0.011
+head yaw -178.2
+wait 0.011
+head yaw 178.5
+wait 0.011
+head yaw 175.2
+wait 0.011
+head yaw 171.9
+wait 0.011
+head yaw 168.6
+wait 0.011
+head yaw 165.3
+wait 0.011
+head yaw 162.0
+wait 0.011
+head yaw 158.7
+wait 0.011
+head yaw 155.4
+wait 0.011
+head yaw 152.1
+wait 0.011
+head yaw 148.8
+wait 0.011
+head yaw 145.5
+wait 0.011
+head yaw 142.2
+wait 0.011
+head yaw 138.9
+wait 0.011
+head yaw 135.6
+wait 0.011
+head yaw 132.3
+wait 0.011
+head yaw 129.0
+wait 0.011
+head yaw 125.7
+wait 0.011
+head yaw 122.4
+wait 0.011
+head yaw 119.1
+wait 0.011
+head yaw 115.8
+wait 0.011
+head yaw 112.5
+wait 0.011
+head yaw 109.2
+wait 0.011
+head yaw 105.9
+wait 0.011
+head yaw 102.6
+wait 0.011
+head yaw 99.3
+wait 0.011
+head yaw 96.0
+wait 0.011
+head yaw 92.7
+wait 0.011
+head yaw 89.4
+wait 0.011
+head yaw 86.1
+wait 0.011
+head yaw 82.8
+wait 0.011
+head yaw 79.5
+wait 0.011
+head yaw 76.2
+wait 0.011
+head yaw 72.9
+wait 0.011
+head yaw 69.6
+wait 0.011
+head yaw 66.3
+wait 0.011
+head yaw 63.0
+wait 0.011
+head yaw 59.7
+wait 0.011
+head yaw 56.4
+wait 0.011
+head yaw 53.1
+wait 0.011
+head yaw 49.8
+wait 0.011
+head yaw 46.5
+wait 0.011
+head yaw 43.2
+wait 0.011
+head yaw 39.9
+wait 0.011
+head yaw 36.6
+wait 0.011
+head yaw 33.3
+wait 0.011
+head yaw 30.0
+wait 0.011
+head yaw 26.7
+wait 0.011
+head yaw 23.4
+wait 0.011
+head yaw 20.1
+wait 0.011
+head yaw 16.8
+wait 0.011
+head yaw 13.5
+wait 0.011
+head yaw 10.2
+wait 0.011
+head yaw 6.9
+wait 0.011
+head yaw 3.6
+wait 0.011
+head yaw 0.3
+wait 0.011
+head yaw -3.0
+wait 0.011
+mark sweep-1-end
+wait 1
+head yaw 0
+wait 1
+mark sweep-2
+head yaw -3.3
+wait 0.011
+head yaw -6.6
+wait 0.011
+head yaw -9.9
+wait 0.011
+head yaw -13.2
+wait 0.011
+head yaw -16.5
+wait 0.011
+head yaw -19.8
+wait 0.011
+head yaw -23.1
+wait 0.011
+head yaw -26.4
+wait 0.011
+head yaw -29.7
+wait 0.011
+head yaw -33.0
+wait 0.011
+head yaw -36.3
+wait 0.011
+head yaw -39.6
+wait 0.011
+head yaw -42.9
+wait 0.011
+head yaw -46.2
+wait 0.011
+head yaw -49.5
+wait 0.011
+head yaw -52.8
+wait 0.011
+head yaw -56.1
+wait 0.011
+head yaw -59.4
+wait 0.011
+head yaw -62.7
+wait 0.011
+head yaw -66.0
+wait 0.011
+head yaw -69.3
+wait 0.011
+head yaw -72.6
+wait 0.011
+head yaw -75.9
+wait 0.011
+head yaw -79.2
+wait 0.011
+head yaw -82.5
+wait 0.011
+head yaw -85.8
+wait 0.011
+head yaw -89.1
+wait 0.011
+head yaw -92.4
+wait 0.011
+head yaw -95.7
+wait 0.011
+head yaw -99.0
+wait 0.011
+head yaw -102.3
+wait 0.011
+head yaw -105.6
+wait 0.011
+head yaw -108.9
+wait 0.011
+head yaw -112.2
+wait 0.011
+head yaw -115.5
+wait 0.011
+head yaw -118.8
+wait 0.011
+head yaw -122.1
+wait 0.011
+head yaw -125.4
+wait 0.011
+head yaw -128.7
+wait 0.011
+head yaw -132.0
+wait 0.011
+head yaw -135.3
+wait 0.011
+head yaw -138.6
+wait 0.011
+head yaw -141.9
+wait 0.011
+head yaw -145.2
+wait 0.011
+head yaw -148.5
+wait 0.011
+head yaw -151.8
+wait 0.011
+head yaw -155.1
+wait 0.011
+head yaw -158.4
+wait 0.011
+head yaw -161.7
+wait 0.011
+head yaw -165.0
+wait 0.011
+head yaw -168.3
+wait 0.011
+head yaw -171.6
+wait 0.011
+head yaw -174.9
+wait 0.011
+head yaw -178.2
+wait 0.011
+head yaw 178.5
+wait 0.011
+head yaw 175.2
+wait 0.011
+head yaw 171.9
+wait 0.011
+head yaw 168.6
+wait 0.011
+head yaw 165.3
+wait 0.011
+head yaw 162.0
+wait 0.011
+head yaw 158.7
+wait 0.011
+head yaw 155.4
+wait 0.011
+head yaw 152.1
+wait 0.011
+head yaw 148.8
+wait 0.011
+head yaw 145.5
+wait 0.011
+head yaw 142.2
+wait 0.011
+head yaw 138.9
+wait 0.011
+head yaw 135.6
+wait 0.011
+head yaw 132.3
+wait 0.011
+head yaw 129.0
+wait 0.011
+head yaw 125.7
+wait 0.011
+head yaw 122.4
+wait 0.011
+head yaw 119.1
+wait 0.011
+head yaw 115.8
+wait 0.011
+head yaw 112.5
+wait 0.011
+head yaw 109.2
+wait 0.011
+head yaw 105.9
+wait 0.011
+head yaw 102.6
+wait 0.011
+head yaw 99.3
+wait 0.011
+head yaw 96.0
+wait 0.011
+head yaw 92.7
+wait 0.011
+head yaw 89.4
+wait 0.011
+head yaw 86.1
+wait 0.011
+head yaw 82.8
+wait 0.011
+head yaw 79.5
+wait 0.011
+head yaw 76.2
+wait 0.011
+head yaw 72.9
+wait 0.011
+head yaw 69.6
+wait 0.011
+head yaw 66.3
+wait 0.011
+head yaw 63.0
+wait 0.011
+head yaw 59.7
+wait 0.011
+head yaw 56.4
+wait 0.011
+head yaw 53.1
+wait 0.011
+head yaw 49.8
+wait 0.011
+head yaw 46.5
+wait 0.011
+head yaw 43.2
+wait 0.011
+head yaw 39.9
+wait 0.011
+head yaw 36.6
+wait 0.011
+head yaw 33.3
+wait 0.011
+head yaw 30.0
+wait 0.011
+head yaw 26.7
+wait 0.011
+head yaw 23.4
+wait 0.011
+head yaw 20.1
+wait 0.011
+head yaw 16.8
+wait 0.011
+head yaw 13.5
+wait 0.011
+head yaw 10.2
+wait 0.011
+head yaw 6.9
+wait 0.011
+head yaw 3.6
+wait 0.011
+head yaw 0.3
+wait 0.011
+head yaw -3.0
+wait 0.011
+mark sweep-2-end
+wait 1
+head yaw 0
+wait 1
+mark sweep-3
+head yaw -6.6
+wait 0.011
+head yaw -13.2
+wait 0.011
+head yaw -19.8
+wait 0.011
+head yaw -26.4
+wait 0.011
+head yaw -33.0
+wait 0.011
+head yaw -39.6
+wait 0.011
+head yaw -46.2
+wait 0.011
+head yaw -52.8
+wait 0.011
+head yaw -59.4
+wait 0.011
+head yaw -66.0
+wait 0.011
+head yaw -72.6
+wait 0.011
+head yaw -79.2
+wait 0.011
+head yaw -85.8
+wait 0.011
+head yaw -92.4
+wait 0.011
+head yaw -99.0
+wait 0.011
+head yaw -105.6
+wait 0.011
+head yaw -112.2
+wait 0.011
+head yaw -118.8
+wait 0.011
+head yaw -125.4
+wait 0.011
+head yaw -132.0
+wait 0.011
+head yaw -138.6
+wait 0.011
+head yaw -145.2
+wait 0.011
+head yaw -151.8
+wait 0.011
+head yaw -158.4
+wait 0.011
+head yaw -165.0
+wait 0.011
+head yaw -171.6
+wait 0.011
+head yaw -178.2
+wait 0.011
+head yaw 175.2
+wait 0.011
+head yaw 168.6
+wait 0.011
+head yaw 162.0
+wait 0.011
+head yaw 155.4
+wait 0.011
+head yaw 148.8
+wait 0.011
+head yaw 142.2
+wait 0.011
+head yaw 135.6
+wait 0.011
+head yaw 129.0
+wait 0.011
+head yaw 122.4
+wait 0.011
+head yaw 115.8
+wait 0.011
+head yaw 109.2
+wait 0.011
+head yaw 102.6
+wait 0.011
+head yaw 96.0
+wait 0.011
+head yaw 89.4
+wait 0.011
+head yaw 82.8
+wait 0.011
+head yaw 76.2
+wait 0.011
+head yaw 69.6
+wait 0.011
+head yaw 63.0
+wait 0.011
+head yaw 56.4
+wait 0.011
+head yaw 49.8
+wait 0.011
+head yaw 43.2
+wait 0.011
+head yaw 36.6
+wait 0.011
+head yaw 30.0
+wait 0.011
+head yaw 23.4
+wait 0.011
+head yaw 16.8
+wait 0.011
+head yaw 10.2
+wait 0.011
+head yaw 3.6
+wait 0.011
+head yaw -3.0
+wait 0.011
+mark sweep-3-end
+wait 1
+mark done
+# The capture's "Performance: export" line comes some seconds after its end; the script waits for it.
+wait 15
+mark end

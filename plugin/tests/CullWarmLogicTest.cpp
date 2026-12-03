@@ -20,6 +20,8 @@ struct Object {
 	std::vector<std::uint32_t> children;
 	bool skinned = false;
 	bool hasBuffer = false;
+	bool lit = false;
+	bool hasData = true;
 };
 
 struct Scene {
@@ -38,10 +40,11 @@ struct Scene {
 	std::uint32_t ChildCount(std::uint32_t o) { return static_cast<std::uint32_t>(objects[o].children.size()); }
 	std::uint32_t Child(std::uint32_t o, std::uint32_t i) { return objects[o].children[i]; }
 	bool Skinned(std::uint32_t o) { return objects[o].skinned; }
-	bool HasBuffer(std::uint32_t o) { return objects[o].hasBuffer; }
+	bool Cold(std::uint32_t o) { return objects[o].hasData && (!objects[o].hasBuffer || !objects[o].lit); }
 	void Hand(std::uint32_t o) {
 		handed.push_back(o);
-		objects[o].hasBuffer = packsOnHand;
+		objects[o].hasBuffer = objects[o].hasBuffer || packsOnHand;
+		objects[o].lit = objects[o].lit || packsOnHand;
 	}
 
 	std::uint32_t Geometry(std::uint32_t id, std::uint32_t parent) {
@@ -152,6 +155,9 @@ int main() {
 		scene.objects[10].skinned = true;
 		scene.Geometry(11, 1);
 		scene.objects[11].hasBuffer = true;
+		scene.objects[11].lit = true;
+		scene.Geometry(17, 1);
+		scene.objects[17].hasData = false;
 		scene.Geometry(12, 1);
 		scene.objects[12].appCulled = true;
 		scene.Geometry(13, 1);
@@ -169,11 +175,30 @@ int main() {
 		s = State{};
 		s.NewFrame();
 		WarmRejected(scene, 1, &s);
-		Check(scene.handed.empty(), "skinned, packed, app-culled, far, under an app-culled node, under a node without a radius, under another class: none");
+		Check(scene.handed.empty(), "skinned, packed and lit, without data, app-culled, far, under an app-culled node, under a node without a radius, under another class: none");
 		Check(s.counts.beyond == 1 && s.counts.cold == 0, "the far one counted apart");
 		s.NewFrame();
 		WarmRejected(scene, 1, &s);
 		Check(s.counts.pruned == 1, "the whole subtree is clean now");
+	}
+
+	Section("The walk: a packed geometry that was never lit is cold too (a copy of a mesh drawn elsewhere)");
+	{
+		Scene scene;
+		scene.Node(1, 0);
+		scene.Geometry(10, 1);
+		scene.objects[10].hasBuffer = true;
+		static State s;
+		s = State{};
+		s.NewFrame();
+		WarmRejected(scene, 1, &s);
+		Check(scene.handed == std::vector<std::uint32_t>({10}) && scene.objects[10].lit, "handed over, and lit by the draw");
+		scene.Geometry(11, 1);
+		scene.objects[11].lit = true;
+		s.settings.cleanFrames = 0;
+		s.NewFrame();
+		WarmRejected(scene, 1, &s);
+		Check(scene.handed.size() == 2 && scene.handed[1] == 11, "lit without a buffer is cold as well");
 	}
 
 	Section("The walk: a geometry that stays cold after its draw is held");
@@ -206,6 +231,7 @@ int main() {
 		for (std::uint32_t i = 0; i < 10; ++i) {
 			scene.Geometry(100 + i, 1);
 			scene.objects[100 + i].hasBuffer = true;
+			scene.objects[100 + i].lit = true;
 		}
 		scene.Geometry(200, 1);
 		static State s;
