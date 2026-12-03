@@ -105,3 +105,50 @@ feeds it, and only one animation plays per gait.
   velocity (buoyancy, drag, input as a desired velocity in the view's or the
   hands' frame), the skill progress counted from distance swum rather than from
   keys held for a second.
+
+## On a horse: the same controls, a turn of its own (read and measured 2026-12-03, OBVR)
+
+Found for OBVR's riding by the reins (OBVR `docs/riding-reins-spec.md`).
+
+- Read [R] (rea-all `0x00671620.c`, the names from tes4decomp's
+  `PlayerCharacter.cpp`): mounted, the player's handler reads the same
+  controls as on foot and gives them to the horse. Forward and Back set the
+  horse's movement flags, Run makes the walk a gallop.
+- Read [R]: the left and right controls do not strafe. Each ramps a turn
+  speed of its own (`g_fHorseTurnLeftSpeed`, `g_fHorseTurnRightSpeed`) by
+  `iHorseTurnDegreesRampUpPerSecond` (80) up to `iHorseTurnDegreesPerSecond`
+  (45) and calls the actor's turn-by (`ModHeading`, 0x00659B90) on the horse
+  with speed x frame seconds x `fPCTurnScale`. The handler writes that scale
+  as 1.5 on every mounted frame, so a held control turns the horse at 67.5
+  degrees a second after 0.56 s of ramp.
+- Read [R], bytes checked in the EXE: the two calls are `E8 rel32` at
+  0x0067247B (left) and 0x006724FF (right), both to 0x00659B90.
+- Read [R]: `Actor::PickAnimations` (0x005FCAB0) takes the gamepad's pace
+  factor 0x00B14E58 for the player's mount too. Not measured: whether a
+  factor under 1 gives the horse a slower gallop as it gives the player a
+  slower run.
+- Measured [M] (OBVR harness horse-ride-compass.txt, Linux under Proton, no
+  SteamVR, run 20261203-120724-slot2 in the OBVR reins worktree): the left
+  control held 2.5 s at a stand turned the horse 148.4 degrees, the right one
+  149.2; the ramp and 67.5 a second give 149.8. Held 1.5 s while riding
+  forward: 80.9 and 81.9 (82.3 expected). The horse turns on the spot: 1.9
+  units moved in the 148 degrees.
+- Measured [M] (reins-ride.txt, runs 20261203-120120 and 20261203-120704):
+  OBVR takes both calls and hands the turn on times a share. A share of 0.55
+  for 3 s turned the horse 100.0 to 100.7 degrees (100.9 expected), 0.44 for
+  3 s 79.8 to 80.1 (80.7). So the turn's rate can be scaled at the call
+  without touching the ramp or the flags.
+- Measured [M], same runs: the mounted walk covered 284 to 301 units in 4.2 s
+  from a stand, the gallop 977 to 1042 units in 2.2 s; backing 164 to 166
+  units in 4 s.
+- A console line with the horse's reference before it (`0002008C.setpos x
+  ...`) handed whole to xOBSE's `RunScriptLine2` did nothing; the same
+  command run with the horse as the calling reference moved it. Guessed [G],
+  not checked: the script compiler reads a name that starts with a digit as
+  a number, so only form IDs that start with a letter (`FF000BAF.resurrect`
+  worked on 2026-10-23) pass as a reference's prefix.
+
+What a modern engine does instead: a mount takes an analog steering value
+and a wanted speed, turns by a rate scaled with both, and blends its gaits
+by speed. Oblivion has two gaits and a digital turn with a ramp; the analog
+part has to be put in at the call.
