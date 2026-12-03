@@ -1,0 +1,47 @@
+# Other plugins' code patches in Oblivion.exe: what already stands at an address
+
+Status: knowledge, started 2026-12-03 from Oblivion Walkers' grip hook
+(`~/Projects/OblivionWalkers`, spec 4.26, commit 783e136). A place for what
+other OBSE plugins write into the EXE's code, found when a new hook met it.
+One row per patch; add to it.
+
+Marks: **read** = read in the running game or in the plugin's DLL (source
+given), **derived** = follows from what was read, **unverified** = not
+checked.
+
+## Why this matters
+
+A hook that checks "the EXE's bytes are here" before it writes refuses in a
+modded game, because another plugin was there first. A hook that writes
+without checking breaks the other plugin. Both happened to nobody here only
+because Walkers' hook refused and logged the bytes (runs 2026-12-03 10:33,
+10:39, 10:43, harness slot, the player's plugin folder mirrored).
+
+Two rules followed from it (**derived**):
+
+- At a call site, read what is there and chain to it. A thunk that keeps
+  every register, the flags and the stack (pushad, pushfd, call, popfd,
+  popad, jmp old target) stands before a `call rel32` and before a
+  `jmp rel32` alike.
+- Write the hook late (first use in the game), not at the plugin's load.
+  Plugins load in the folder's order; one that loads later and writes the
+  same five bytes with a hard-coded target drops the earlier hook without a
+  word.
+
+## Patches found
+
+| Address | The EXE has | In the game | Who | Source |
+| --- | --- | --- | --- | --- |
+| 0x0040D658 (the ordinary world pass's call of `kRenderScene` 0x0040C830, in 0x0040D4D0) | `E8 D3 F1 FF FF` | `E9 A3 6B 96 79` - a jump to Blockhead.dll + 0x44200 | Blockhead (sha1 5c54c29eeb07...) | **read**: the slot's game, and the DLL: `pusha; call +0x1A (its handler); popa; call [ptr]; jmp [ptr -> 0x0040D65D]`; the DLL holds the literals 0x0040D658 and 0x0040D65D |
+| 0x00707370 (the node update: thiscall, a float and an int) | `D9 44 24 04 56 8B F1 8B 4C 24 0C ...` | `E9 FB D0 A0 78 90 90`, then the EXE's `8B 4C 24 0C ...` - a jump and two nops over `fld [esp+4]; push esi; mov esi,ecx` | OBNG (OBVR's `TorchFire.cpp` and `OwnedNode.cpp` name it) | **read**: the slot's game, Walkers' log |
+
+Blockhead's handler runs once per ordinary world pass, before the render it
+then calls itself (**read** in the DLL). What the handler does was not read
+(**unverified**).
+
+## What a modern engine does instead
+
+Per-frame extension points are named events with an order (before
+animation, after animation, before render), and plugins subscribe to them.
+No plugin has to find five bytes in the frame loop, and two plugins on one
+event do not have to know of each other.
