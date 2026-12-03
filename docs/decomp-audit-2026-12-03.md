@@ -155,3 +155,27 @@ and force a repack), or by registering geometry just outside the frustum with th
 engine's own first draw runs early and clipped (it warms the pack, DXVK's uploads and pipelines and the relight in
 one). Not built.
 
+## `[Route] CullWarm` built and measured (2026-12-03 midday, no Walkers)
+
+CullWarmLogic.h / CullWarm.cpp (class B, off, not deployed): what the eye walk's frustum test rejects is walked by the
+route itself (plain and fade nodes, not app-culled, a bound radius), and geometry with no renderer buffer yet
+(NiGeometryData +0x38 null), not skinned, within 10 000 units is handed to the culling process as the walk would
+have - 8 a frame at most; the occlusion culler draws those although they lie outside both frustums.
+
+- **The frustum test's replica is exact** (mode 1, run obng-profile-anvil-harbour/20261203-112710): 19 126 549
+  geometry visits of the eye walk compared with what NiCullingProcess::Append 0x0070E1A0 saw, 0 mismatches.
+- **It warms what it is meant to** (runs -113038, -113406): 1 095 geometries handed over in the first window after
+  the load (43 - 45 frames cut at the 4 000-object budget there), none cold afterwards, none still cold after its
+  draw; later about 575 objects walked a frame, 413 rejected objects looked below, 267 subtrees known clean. With it
+  the turn-in frames hold no CreateChip and no pack above the early-out (the spike watch, run -113038).
+- **The spikes are still there** (run -113406, with TextureUploadAhead=2): the turn-in frames 10.2 / 7.7 / 26.6 /
+  23.5 / 14.8 / 17.7 / 11.8 ms (134 ms in all without both routes, 114 with the texture route alone, 112 with both).
+  The first packs are gone and the frames cost nearly the same: the pack was a part that something else replaces.
+- **What the remaining spike frames are made of** (perf, 24 passes of 13 ms and more from three runs, against the
+  mean pass): BSShaderAccumulator::DrawPass 0.31 against 0.03 ms, the instancing's record step 0.19 against 0.02,
+  Lighting30ShaderProperty::GetRenderPasses 0.19 against 0.01, UpdateQueuedObjectLighting 0.20 against 0.006,
+  SetupShaderPrograms 0.18 against 0.013, ModelDataSort 0.15 against 0.013 - the per-record work at about ten times
+  its mean, the per-object work (RegisterObject 0.25 against 0.03) at seven. **Derived, not counted yet: a
+  geometry that comes into view is drawn with far more records in its first frame** (its lights set anew, its pass
+  list rebuilt). The count run for it: `tools/hand-scripts/obng-count-records-keys.txt`.
+

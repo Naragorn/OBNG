@@ -66,6 +66,7 @@
 #include "WanderGiveUp.h"
 #include "WanderNearDelay.h"
 #include "AlphaGeometryIndex.h"
+#include "CullWarm.h"
 #include "DeviceCallCensus.h"
 #include "TextureUploadAhead.h"
 #include "DrawKindCensus.h"
@@ -433,6 +434,7 @@ uint32_t InstallProbesSideEffect(const obng::plugin::ShadowSettings& settings) {
 		obng::plugin::InstallDrawKindCensus(path, &Log);  // the eye pass's draws by kind, a measurement
 		obng::plugin::InstallAlphaGeometryIndex(path, &Log);  // the blended geometry's particle passes by an index (0x007ACF40)
 		obng::plugin::InstallTextureUploadAhead(path, &Log);  // managed textures uploaded before their first draw (a step hook, two device slots)
+		obng::plugin::InstallCullWarm(path, &Log);  // geometry beside the view drawn ahead of its first look (a step hook; the culler's walk hook calls it)
 		obng::plugin::InstallDeviceCallCensus(path, &Log);  // the device calls by what a device thread would do with them, a measurement
 		obng::plugin::InstallDrawSize(path, &Log);  // the eye pass's draws by size on screen; [Route] OcclusionCullSmall
 		obng::plugin::InstallWanderSearch(path, &Log);  // the wander's furniture search, once a frame

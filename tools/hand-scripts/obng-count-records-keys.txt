@@ -1,0 +1,13 @@
+Timed.F1=0070C0B0 8B0D28F9B300 NiDrawScene
+Timed.F2=007ECB20 F605D866B40001 ResetLightSlots
+Timed.F3=007EE390 A1B82EB4008B08 SetSceneLight
+Timed.F4=007FF4A0 6AFF6848069D00 Lighting30UpdatePipeline
+Timed.F5=007C9F30 6AFF6818E99C00 ShadowLightUpdatePipeline
+Timed.F6=00767B40 83EC285356 PackGeometryBuffer
+Timed.F7=007AD270 83EC7C803DDA2CB40000 RegisterObject
+Timed.F8=007D85D0 83EC405355 PPGetRenderPasses
+Timed.F9=0077AC90 8B4424088B542410 PrepareTexture
+Timed.F10=007C6100 6AFF6878E69C00 UpdateQueuedObjectLighting
+Timed.SpikeName=NiDrawScene
+Timed.SpikeMs=9
+Timed.SpikeLines=40

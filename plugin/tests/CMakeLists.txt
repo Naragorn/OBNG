@@ -277,3 +277,8 @@ add_executable(TextureUploadAheadLogicTest TextureUploadAheadLogicTest.cpp)
 target_include_directories(TextureUploadAheadLogicTest PRIVATE ../src ../../tests)
 target_compile_options(TextureUploadAheadLogicTest PRIVATE -Wall -Wextra -Werror)
 add_test(NAME TextureUploadAheadLogicTest COMMAND TextureUploadAheadLogicTest)
+
+add_executable(CullWarmLogicTest CullWarmLogicTest.cpp)
+target_include_directories(CullWarmLogicTest PRIVATE ../src ../../tests)
+target_compile_options(CullWarmLogicTest PRIVATE -Wall -Wextra -Werror)
+add_test(NAME CullWarmLogicTest COMMAND CullWarmLogicTest)

@@ -38,7 +38,6 @@
 
 #include <d3d9.h>
 #include <intrin.h>
-
 #include <cstring>
 
 #include "Memory.h"
@@ -52,6 +51,7 @@
 #include "OcclusionCullSeeThrough.h"
 #include "OcclusionCullStandDown.h"
 #include "DrawSize.h"
+#include "CullWarm.h"
 #include "OcclusionCullDepthTrace.h"
 #include "OcclusionRectDevice.h"
 #include "ProbeLogic.h"
@@ -936,7 +936,7 @@ void __fastcall CullVisit(void* self, void* /*edx*/, UInt32 object) {
 			}
 		}
 	}
-	g_cullVisit(self, nullptr, object);
+	CullWarmVisit(self, object, g_walk && g_driverDepth == 1, g_cullVisit);  // the original's visit, and [Route] CullWarm below what it rejects
 }
 
 }  // namespace

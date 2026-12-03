@@ -1,5 +1,6 @@
 #include "OcclusionCullAct.h"
 
+#include "CullWarm.h"
 #include "OcclusionCullActLogic.h"
 
 namespace obng::plugin {
@@ -22,6 +23,9 @@ void OcclusionCullActInit(LogFn log, int iniValue) {
 
 cull::Decided OcclusionCullActDecide(cull::Table& table, std::uint32_t geometry, std::uint32_t frame, cull::TestKind kind, const cull::Settings& settings,
                                      const cull::Cameras& cameras, cull::Stats* stats, std::uint32_t identity, cull::LodFn isLod) {
+	if (kind == cull::TestKind::kBothOutside && CullWarmDraws(geometry)) {
+		kind = cull::TestKind::kNone;  // [Route] CullWarm handed it over to be drawn outside the frustum: drawn, not tested
+	}
 	return cull::act::Decide(g_act, table, geometry, frame, kind, settings, cameras, stats, identity, isLod);
 }
 
