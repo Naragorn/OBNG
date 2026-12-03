@@ -49,7 +49,10 @@ struct FakeDevice {
 		g_log += line;
 		return info;
 	}
-	void Bind(std::uint32_t program) { g_log += "bind(" + std::to_string(program) + ");"; }
+	void Bind(std::uint32_t program) {
+		bound = program;
+		g_log += "bind(" + std::to_string(program) + ");";
+	}
 	void EnterSecondEye(const float d[4]) {
 		char line[64];
 		std::snprintf(line, sizeof(line), "eye(%.4f,%.4f,%.4f,%.4f);", static_cast<double>(d[0]), static_cast<double>(d[1]), static_cast<double>(d[2]),
@@ -110,13 +113,24 @@ void TestOffAndToday() {
 }
 
 void TestTwin() {
-	Section("On: the second eye through the twin");
+	Section("On: the second eye through the twin, which stays bound");
 	Rig on(st::Mode::kOn);
-	Check(on.Round() == "bound;twin(5,0);view;proj;bind(9);eye(-0.1250,-0.0000,-0.0000,-0.0000);vp1;|leave;bind(5);vp0;",
-	      "the twin bound, D = -o x P00 into the eye register (the zeros negative: -o times 0), the second viewport; back: the second eye left, the program and the first viewport; the eye switch not called");
-	Check(on.counters.twin == 1 && on.counters.today == 0, "counted as a twin switch");
+	Check(on.Round() == "bound;twin(5,0);view;proj;bind(9);eye(-0.1250,-0.0000,-0.0000,-0.0000);vp1;|leave;vp0;",
+	      "the twin bound, D = -o x P00 into the eye register (the zeros negative: -o times 0), the second viewport; back: the eye register left "
+	      "(zero), the first viewport, the twin kept; the eye switch not called");
+	Check(on.counters.twin == 1 && on.counters.binds == 1 && on.counters.today == 0, "counted as a twin switch that bound the twin");
+	Check(on.Round() == "bound;twin(9,0);view;proj;eye(-0.1250,-0.0000,-0.0000,-0.0000);vp1;|leave;vp0;",
+	      "the next draw of the same program finds its twin bound (the engine binds a program only when it changes): no program change, "
+	      "only the eye register and the viewports");
+	Check(on.counters.twin == 2 && on.counters.binds == 1, "two twin switches, one bind");
+	on.device.bound = 5;
 	on.device.info = st::TwinInfo{};
 	Check(on.Round() == "bound;twin(5,0);inner1;|inner0;", "the next draw without a twin goes today's way again: the path does not stick");
+	on.device.info = st::TwinInfo{9, 0};
+	on.inner.viewportOnly = true;
+	on.device.bound = 9;
+	Check(on.Round() == "inner1;|inner0;" && on.counters.follower == 1,
+	      "a camera follower with the twin still bound: today's viewport-only switch, the twin drawing with its zero eye register as the program would");
 }
 
 void TestClone() {
@@ -170,11 +184,13 @@ void TestLine() {
 	c.noTwin = 1;
 	c.noProgram = 2;
 	c.made = 300;
+	c.binds = 2;
 	c.refusedBy[static_cast<int>(st::Verdict::kInstanced)] = 27;
 	char line[1024];
 	st::FormatCounters(st::Mode::kOn, c, line, sizeof(line));
-	Check(std::strcmp(line, "Route: stereo twin (on) - second eyes: 7 through the twin, 0 by the copy, 3 today's way (0 without eye data, 0 camera followers, "
-	                        "2 without a vertex program, 1 without a twin); programs so far: 300 made, 27 refused (the instanced grass program)") == 0,
+	Check(std::strcmp(line, "Route: stereo twin (on) - second eyes: 7 through the twin (2 of them binding it), 0 by the copy, 3 today's way (0 without eye "
+	                        "data, 0 camera followers, 2 without a vertex program, 1 without a twin); programs so far: 300 made, 27 refused (a program "
+	                        "with InstanceData)") == 0,
 	      "on: the switches by way and reason, the programs made and refused by verdict");
 	std::printf("  %s\n", line);
 	c.check.checked = 5;
@@ -189,7 +205,7 @@ void TestLine() {
 	char small[40];
 	Check(st::FormatCounters(st::Mode::kCheck, c, small, sizeof(small)) > 0 && std::strlen(small) == sizeof(small) - 1, "a short buffer: cut, ended");
 	c.ResetWindow();
-	Check(c.twin == 0 && c.today == 0 && c.noTwin == 0 && c.check.checked == 0 && c.made == 300 && c.createFailed == 1 &&
+	Check(c.twin == 0 && c.binds == 0 && c.today == 0 && c.noTwin == 0 && c.check.checked == 0 && c.made == 300 && c.createFailed == 1 &&
 	          c.refusedBy[static_cast<int>(st::Verdict::kInstanced)] == 27,
 	      "a new window: the switches and the check from zero, the programs kept");
 }

@@ -10,6 +10,9 @@
 // knows, so no other program can be made at a known one's address while the
 // cache keeps it (the grass fix watches CreateVertexShader for that; a second
 // hook on the same method-table entry would race the first one's install).
+// A twin has an entry of its own that names itself: the switch leaves the
+// twin bound after the second eye (StereoTwinSwitch.h), and the next draw
+// of the same program finds it bound.
 // The programs are the shader packages', made once at load: the references
 // keep a few hundred of them alive that the game keeps anyway.
 //
@@ -131,6 +134,7 @@ Entry Make(IDirect3DDevice9* device, IDirect3DVertexShader9* program, bool copy)
 	}
 	++g_counters.made;
 	e.program = twin;
+	g_entries.emplace(twin, Entry{twin, e.projectionRegister});  // the cache's own: no second reference
 	return e;
 }
 
@@ -186,7 +190,14 @@ void StereoTwinDevice::EnterSecondEye(const float d[4]) {
 	g_inSecondEye = true;
 }
 
+// Zero into the eye register: the twin stays bound and draws, for the next
+// draw's first eye or anything else, what its program draws.
 void StereoTwinDevice::LeaveSecondEye() {
+	IDirect3DDevice9* const device = Device();
+	if (device != nullptr) {
+		static constexpr float kZero[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+		device->SetVertexShaderConstantF(st::kDefaultEyeRegister, kZero, 1);
+	}
 	g_inSecondEye = false;
 }
 

@@ -7,17 +7,25 @@
 // StereoTwinSwitchTest.cpp); the engine's side is StereoTwin.cpp.
 //
 // The twin path (mode on), for a draw with eye data, no camera follower and
-// a bound program that has a twin: the twin bound, D into the eye register,
-// the second eye's viewport - instead of the view rows, SetTransform, the
-// re-apply and the carry. Back: the first eye's program and viewport. The
-// first eye is never touched: it draws with the game's program.
+// a bound program that has a twin: the twin bound if it is not yet, D into
+// the eye register, the second eye's viewport - instead of the view rows,
+// SetTransform, the re-apply and the carry. Back: the eye register to zero
+// and the first eye's viewport; the twin stays bound. With a zero eye
+// register the twin draws what its program draws (oPos = rT + 0), and the
+// engine binds a program only when it changes (NiDX9RenderState::
+// SetVertexShader 0x0077B350, tes4decomp), so the next draw of the same
+// program draws both eyes with the twin and no program changes between the
+// eyes. Changing the program for each eye (the first build) cost more than
+// it saved: under DXVK every change marks the input layout dirty and binds
+// another pipeline (docs/decomp-audit-2026-12-03.md, block 5).
 //
 // Port of the device: Bound() -> the bound vertex program (0 none: fixed
-// function), Twin(program, copy) -> TwinInfo, Bind(program),
-// EnterSecondEye(const float d[4]) (D into the eye register, and known as
-// the second eye's shift to the draws inside - the instanced draws bind
-// programs of their own and add it to their matrix, DrawInstancingDevice.cpp),
-// LeaveSecondEye(), Projection(float out[16]).
+// function), Twin(program, copy) -> TwinInfo (for a twin itself: itself),
+// Bind(program), EnterSecondEye(const float d[4]) (D into the eye register,
+// and known as the second eye's shift to the draws inside - the instanced
+// draws bind programs of their own and add it to their matrix,
+// DrawInstancingDevice.cpp), LeaveSecondEye() (zero into the eye register),
+// Projection(float out[16]).
 // The inner switch: Switch(eye), port (ReadView, SetViewport), eyes,
 // viewportOnly, carried, pairs (before, valid, second).
 
@@ -38,6 +46,7 @@ struct TwinInfo {
 struct Counters {
 	// Since the last line:
 	std::uint64_t twin = 0;       // second eyes drawn through the twin
+	std::uint64_t binds = 0;      // of those: the twin was not bound yet
 	std::uint64_t clone = 0;      // through today's switch, drawn by the copy
 	std::uint64_t today = 0;      // through today's switch
 	std::uint64_t noEyes = 0;     // of those: no eye data (the test mode)
@@ -52,7 +61,7 @@ struct Counters {
 	std::uint64_t noCode = 0;                       // programs that gave no byte code
 
 	void ResetWindow() {
-		twin = clone = today = noEyes = follower = noProgram = noTwin = 0;
+		twin = binds = clone = today = noEyes = follower = noProgram = noTwin = 0;
 		check = CheckCounts{};
 	}
 };
@@ -65,9 +74,10 @@ constexpr float kCheckTolerance = 0.05f;
 inline int FormatCounters(Mode mode, const Counters& c, char* out, std::size_t size) {
 	using U = unsigned long long;
 	int used = std::snprintf(out, size,
-	                         "Route: stereo twin (%s) - second eyes: %llu through the twin, %llu by the copy, %llu today's way (%llu without eye data, "
-	                         "%llu camera followers, %llu without a vertex program, %llu without a twin); programs so far: %llu made",
-	                         ModeName(mode), U(c.twin), U(c.clone), U(c.today), U(c.noEyes), U(c.follower), U(c.noProgram), U(c.noTwin), U(c.made));
+	                         "Route: stereo twin (%s) - second eyes: %llu through the twin (%llu of them binding it), %llu by the copy, %llu today's way "
+	                         "(%llu without eye data, %llu camera followers, %llu without a vertex program, %llu without a twin); programs so far: %llu made",
+	                         ModeName(mode), U(c.twin), U(c.binds), U(c.clone), U(c.today), U(c.noEyes), U(c.follower), U(c.noProgram), U(c.noTwin),
+	                         U(c.made));
 	const auto append = [&](const char* format, auto... values) {
 		if (used >= 0 && static_cast<std::size_t>(used) < size) {
 			used += std::snprintf(out + used, size - static_cast<std::size_t>(used), format, values...);
@@ -140,7 +150,6 @@ struct TwinSwitch {
 	void Back() {
 		if (path == Path::kTwin) {
 			device->LeaveSecondEye();
-			device->Bind(bound);
 			inner->port->SetViewport(inner->eyes->viewport[0]);
 		} else {
 			inner->Switch(0);
@@ -161,7 +170,10 @@ struct TwinSwitch {
 
 	void ThroughTwin(const TwinInfo& info) {
 		const Shift shift = ShiftNow();
-		device->Bind(info.twin);
+		if (bound != info.twin) {
+			device->Bind(info.twin);
+			++counters->binds;
+		}
 		device->EnterSecondEye(shift.d);
 		inner->port->SetViewport(inner->eyes->viewport[1]);
 		++counters->twin;

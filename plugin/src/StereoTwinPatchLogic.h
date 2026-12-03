@@ -248,7 +248,7 @@ enum class Verdict : std::uint8_t {
 	kNoFreeTemp,       // r11 is in use
 	kRegisterTaken,    // the eye register is read, defined or named by the constant table
 	kRelativeUnknown,  // a relative read whose array the table does not name
-	kInstanced,        // the grass's program: InstanceData uploads reach far beyond its table
+	kInstanced,        // InstanceData (the grass's, distant LOD's): the instance uploads reach far beyond the table
 	kTooLong,          // no room for one more instruction slot
 };
 constexpr std::size_t kVerdicts = static_cast<std::size_t>(Verdict::kTooLong) + 1;
@@ -265,7 +265,7 @@ constexpr const char* VerdictName(Verdict v) {
 	case Verdict::kNoFreeTemp: return "no free temp register";
 	case Verdict::kRegisterTaken: return "the eye register in use";
 	case Verdict::kRelativeUnknown: return "a relative read outside the named arrays";
-	case Verdict::kInstanced: return "the instanced grass program";
+	case Verdict::kInstanced: return "a program with InstanceData";
 	default: return "no room for one more instruction";
 	}
 }

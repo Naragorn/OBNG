@@ -274,3 +274,16 @@ run of the game as a noise reference. Strips: https://claude.ai/artifact/FBkeHqq
 time (plugin/src/WordHash.h) instead of FNV-1a a byte at a time. Measured in Anvil's harbour sweep, two pairs of runs
 (docs/decomp-audit-2026-12-03.md block 4): the record step 0.165 and 0.170 ms a frame before, 0.094 and 0.096 after;
 the grouping the same within the runs' spread (2.67 - 2.68 records a group in both builds).
+
+**The second eye through the twin (2026-12-03, build 1418fccf).** An instanced draw binds a program of OBNG's own inside
+the eye's device draw and takes the leader's ModelViewProj from the device (SLS2003's derived ViewProj from c0 - c3, the one
+pass's programs c0 - c3 as they are). With `[Route] StereoTwin=2` the second eye's draw keeps the first eye's registers
+and adds D in its twin program (docs/subsystems/single-pass-stereo.md, stage 1), so the instanced programs, which have no
+twin, add D to the four .w of their matrix themselves while the switch marks the second eye (`StereoTwinSecondEye`,
+plugin/src/StereoTwin.h; `stereo_twin::AddShift`, tested against the engine's second-eye matrix to 4.8e-7). Without that
+the copies lost their parallax (measured, Anvil's harbour eye dumps obng-profile-anvil-harbour-eyedump/20261203-183444
+today's switch, -183841 the twin before the fix, -184243 after): the ship's ratlines, a yard and a crate differed in the
+right eye, pixels more than 8 grey levels apart 0.92 / 0.94 / 0.18 % at three marks before the fix and 0.05 / 0.07 /
+0.002 % after, the untouched left eye's difference between the same runs 0.08 / 0.12 / 0.002 %; the disparity per band
+of rows the same as today's at every mark after the fix (73 - 74 px against 75 in two bands before it). The instancing
+drew 11 000 - 30 000 groups a 5 s window in these runs.

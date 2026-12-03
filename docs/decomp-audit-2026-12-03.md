@@ -431,3 +431,56 @@ FadeNodeExtraData`) against 6b92858b (old), no Walkers, `[Route] AlphaGeometryIn
 - **Deployed** 2026-12-03 17:59: OBNG.dll fd980ed7 in both games (the word hash and the kept cosine on, as the
   instancing and the culler already were; `FadeNodeExtraData` off). The INIs unchanged. Backups of both games'
   OBNG.dll 5aac19c1 and OBNG.ini in artifacts/backups/20261203-1759-word-hash-both. Not tested on Windows.
+
+## Block 5 (2026-12-03 18:34 - 19:01): stage 1 of the one draw for both eyes, the stereo twin
+
+`[Route] StereoTwin` (plugin/src/StereoTwin{,Switch,Logic,PatchLogic}.h, StereoTwin.cpp; tests StereoTwinLogicTest,
+StereoTwinSwitchTest, StereoTwinPatchLogicTest, StereoTwinPatchPackageTest): the second eye draws through a twin of the
+draw's vertex program, the game's program with every write to oPos moved into a free temp and `add oPos, rT, c96`;
+c96 holds D = dt x P, dt the shift of the view's translation row today's switch makes, P the renderer's projection
+(+0x9C0, re/functions/0x00762640.md). The engine uploads ModelViewProj transposed, so the second eye's four registers
+are the first eye's with D[k] added to register k's .w (derived; StereoTwinLogicTest: x/y/z bitwise, .w within 0.8 %
+of D at 40 000 units in single precision). That replaces, for a twinned draw, the view rows, SetTransform(VIEW), the
+re-apply and the carry. Class C (a different computation on purpose); the tolerance below. Build 9ff1f13d, then
+1418fccf with the instancing fix; no Walkers, OBVR's stand-in Dream Air at 90 Hz, headless.
+
+- **The check is clean** (measured, run obng-profile-anvil-harbour-eyedump/20261203-183444, `StereoTwin=1`: today's
+  switch, and per switched draw the re-apply's ModelViewProj against the first eye's plus D): about 470 000 draws a
+  5 s window, 0 with x/y/z differing, 0 off by more than 5 % of D in any window, the worst .w off by 0.0078 (0.25 % of
+  D). One window of the loading (2 063 draws) had 28 draws whose second eye kept the first eye's registers under
+  today's switch; none after it (not looked into). 50 - 55 twins made in the harbour, 2 programs refused: they declare
+  InstanceData (the distant LOD's, 0x00A946B4; the instance uploads run far past their table, so c96 is not theirs to
+  keep, knowledge/culling-and-draw-setup.md), and with the fixed-function draws (NiD3DDefaultShader 0x00A896EC) and
+  the camera followers they go today's way: about 25 000 of 490 000 second eyes a window.
+- **The instanced draws needed D too** (measured, runs -183841 before the fix and -184243 after): OBNG's instanced
+  draws bind their own programs inside the eye's draw and read the leader's ModelViewProj from the device, which in
+  the twin path is the first eye's; the ship's ratlines, a yard and a crate lost their parallax in the right eye.
+  Fixed in 4dc0d15 (they add D themselves while the switch marks the second eye); knowledge/draw-instancing.md has
+  the numbers. After the fix both eyes match today's switch within the noise between two runs at every mark.
+- **It costs more than it saves** (measured, obng-profile-anvil-harbour-sweep, `AlphaGeometryIndex=2`, build 1418fccf
+  in all four, A B A B; OBVR.dll md5 b9d74740 in all four):
+
+| run | scene ms | work ms | beats missed of 2 700 | present ms a frame | of it the interop flush | second eyes a window |
+|---|---|---|---|---|---|---|
+| today-1 185023 | 3.949 | 7.125 | 9 | 0.318 | 0.145 | 444 671 today's way |
+| twin-1 185316 | 4.082 | 8.078 | 4 | 1.098 | 0.919 | 415 568 twin, 29 864 today's |
+| today-2 185608 | 3.977 | 7.120 | 3 | 0.309 | 0.138 | 454 248 today's way |
+| twin-2 185900 | 4.021 | 7.639 | 9 | 0.822 | 0.646 | 415 349 twin, 30 268 today's |
+
+  The scene pass did not get shorter (+0.13 and +0.04 ms), and the frame's work grew by 0.95 and 0.52 ms, all of it
+  in OBVR's interop flush at the present: the main thread waits there for what DXVK and the GPU still have to do.
+  Why (read, DXVK master d3d9_device.cpp SetVertexShader and DeepWiki on doitsujin/dxvk; the Linux game runs DXVK
+  v3.1.1-97 of proton-cachyos, assumed the same): every change of vertex shader marks the input layout and the fog
+  dirty, compares the constant layouts and binds the shader; the next draw rebuilds the input layout and the
+  context binds another pipeline. The first build changed the program twice a draw (twin, then the game's program
+  back), about 2 300 changes a frame that today's switch never made, and they cost more downstream than the re-apply
+  saved on the main thread. The derived 0.15 - 0.25 ms of the stage plan counted the calls removed and not the ones
+  added. The eye register's place is not the cost (DeepWiki: a statically indexed program uploads only the registers
+  it reads, so c96 adds one register, not c31 - c95).
+- **The cause addressed** (stage 1b, not yet run): the twin stays bound after the second eye with a zero eye register
+  (oPos = rT + 0, the program's own value), and the engine binds a program only when it changes
+  (NiDX9RenderState::SetVertexShader 0x0077B350, tes4decomp: `if (m_hCurrentVertexShader != hShader)`), so the next
+  draw of the same program draws both eyes with the twin and the eyes no longer change programs. Per draw that leaves
+  two eye-register writes and two viewports. Programs change only where the engine changes them, once more each time
+  (the game's program, then its twin). The first eye of a draw is then drawn by the twin with c96 = 0: the same
+  position except the sign of a zero (derived; the picture gate checks the left eye against today's).

@@ -7,9 +7,10 @@
 //
 // [Route] StereoTwin: 0 off (today's switch alone), 1 check (today's switch;
 // per switched draw the re-apply's ModelViewProj against the first eye's
-// plus D), 2 on (the second eye through the twin), 3 clone (today's switch,
-// the second eye drawn by a copy of the program - the cost of a change of
-// program alone). Off in play until measured.
+// plus D), 2 on (the second eye through the twin, which then stays bound
+// with a zero eye register), 3 clone (today's switch, the second eye drawn
+// by a copy of the program and the program bound back - the cost of a
+// change of program for each eye). Off in play until measured.
 
 #include <cstdint>
 
