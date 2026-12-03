@@ -99,10 +99,8 @@ the timed functions inside), over five-second windows. The timing adds about 0.1
   0.1, all peas. ReorderLightPriority is nothing (few lights).
 - **With the crowd** the fade walk, the relight with its linear remove, the bone matrices and the detection add up to
   about 2.5 - 3 ms a frame in the heavy windows (in which the game ran at 30 - 45 fps with the probes on).
-- **The first packs are not what a spike frame costs** (no Walkers): the head sweep creates 985 vertex buffers
-  (CreateChip 184 / 105 / 506 / 152 / 38 a window), all of CreateChip 12 ms over those 25 s and PackGeometryBuffer's
-  own time no higher in those windows than before them. The longest single calls: CreateChip 4.4 ms, a pack 3.5 ms,
-  LockVB 3.5 ms.
+- (Corrected the same day, see "The spike frames, frame by frame": the window sums hid that the head sweep's 985
+  vertex buffer creations fall into a handful of frames.)
 
 **The spike frames without Walkers** (run -102701): the scene pass is 4.4 ms at the median; the frame in which the
 head turns to a heading not seen yet is 12 - 32 ms (20.5, 14.5, 31.8, 31.3, 19.6, 18.6, 11.7 for the seven turns),
@@ -115,3 +113,45 @@ loads miss the cache 526 of 1 000 times) - the uploads DXVK defers to a managed 
 once under the device lock). Built for it: `[Route] TextureUploadAhead` (class B, TextureUploadAheadLogic.h; the
 textures the loader creates under the renderer's lock pre-loaded at a step's start within a budget) - **not
 measured yet**.
+
+## The spike frames, frame by frame (2026-12-03, no Walkers)
+
+**`[Route] TextureUploadAhead` off against on** (runs obng-profile-anvil-harbour/20261203-104817 and -105143, OBNG.dll
+8cceb7c8, perf beside both): the route noted 1 696 textures (320 MB by its estimate) after the load and pre-loaded
+them in 88 steps, 14.6 ms in all, 0.36 ms the longest step. The turn-in frames: 17.9 / 14.0 / 23.7 / 30.3 / 19.5 /
+17.9 / 11.0 ms off, 11.2 / 9.1 / 28.4 / 20.8 / 20.0 / 12.9 / 11.2 ms on (134 against 114 ms in all; two runs of the
+same setting differ by up to 8 ms in one turn). perf on the passes of 11 ms and more: msvcrt 2.94 -> 0.58 ms a pass,
+D3D9.DLL 3.47 -> 3.11, the rest unchanged. So the deferred texture uploads are about 2.5 ms of a spike frame: real,
+and not the main part. The route stays off until the rest is done; not deployed.
+
+**The spike watch on NiDrawScene 0x0070C0B0** (run -105621, `tools/hand-scripts/obng-count-spike-keys.txt`: every
+call over 9 ms with what the timed functions did inside it). A normal frame: 1 430 RegisterObject calls, 1 100 -
+1 600 PackGeometryBuffer calls (0.15 ms, the early-out), no CreateChip. The turn-in frames:
+
+| turn to | NiDrawScene | CreateChip | PackGeometryBuffer (own) | RegisterObject | UpdateQueuedObjectLighting |
+|---|---:|---:|---:|---:|---:|
+| -90 | 14.8 ms | 101 calls, 4.3 ms | 1 353 calls, 6.2 ms | 1 663, 0.9 ms | |
+| -135 | 18.5 ms | | 1 587, 1.4 ms | 1 843, 1.8 ms | 876, 1.0 ms |
+| 180 | 25.9 ms | 347, 5.7 ms | 2 127, 3.2 ms | 2 949, 2.6 ms | 1 559, 1.4 ms |
+| 135 | 22.4 ms | 158, 3.6 ms | 1 848, 5.1 ms | 3 241, 2.5 ms | 1 032, 1.2 ms |
+| 90 | 11.4 ms | | 1 492, 0.6 ms | 2 296, 0.9 ms | |
+| 45 | 10.3 ms | | 1 858, 0.5 ms | 2 551, 1.2 ms | 217, 0.4 ms |
+
+No shader was compiled and no texture created in any of them (0 calls).
+
+Derived, a spike frame has three parts:
+1. **First use** - the vertex and index buffers made and packed (up to 9 ms in one frame: the audit's first-draw
+   finding holds), DXVK's deferred uploads of them and of the textures (about 2.5 ms for the textures, the buffers'
+   share not separated).
+2. **The culler starts cold** - up to twice the objects registered and a half more draws for that one frame (the
+   verdicts are dropped when the camera turns, and nothing in the new view has one).
+3. **The newly visible objects are relit** (500 - 1 500 UpdateQueuedObjectLighting calls, 1 - 1.4 ms).
+Turns back to headings seen cost 4.6 - 10 ms: parts 2 and 3 alone. Part 1 is the difference to the 15 - 30 ms.
+
+The lever for part 1: what is about to come into view drawn ahead, a few objects a frame - either through the
+engine's PrecacheGeometry 0x00768E90 (it takes the geometry shader's own declaration when none is given; a pack
+kept under a wrong declaration is never repacked, read 0x00767B6B - 0x00767B8F, so the real first draw must check
+and force a repack), or by registering geometry just outside the frustum with the scene's accumulator so that the
+engine's own first draw runs early and clipped (it warms the pack, DXVK's uploads and pipelines and the relight in
+one). Not built.
+
