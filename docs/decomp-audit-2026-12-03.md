@@ -393,3 +393,41 @@ alone. The A and B runs alternate: base, `CellScripts=2`, `StereoTestOneEye=1`, 
   viewport and one register would leave about 0.05 us of the 0.44, about 0.4 ms a frame on Linux before the timers'
   share is taken off. Stage 2 (one draw) would add the second eye's device draw calls, about 0.2 ms (2 180 device
   calls a frame at 0.2 us, half of them the second eye's). The ceiling above, 0.63 ms, holds both.
+
+## Block 4 (2026-12-03 17:39 - 17:57): the fade node's lookup in the game, the word hash, the kept cosine
+
+Build fd980ed7 (new: the instancing key hashed by words with MurmurHash3, the culler's kept cosine, `[Route]
+FadeNodeExtraData`) against 6b92858b (old), no Walkers, `[Route] AlphaGeometryIndex=2`, OBVR's stand-in Dream Air at
+90 Hz, headless, each run alone, `Timed.F1=004A0920` (BSFadeNode::OnVisible) in all four; the new runs with
+`FadeNodeExtraData=2`. Scenario obng-profile-anvil-harbour-sweep.
+
+| run | scene ms | work ms | beats missed of 2 700 | OnVisible a call | instancing record step a frame | culler decide a pass |
+|---|---|---|---|---|---|---|
+| old-1 174603 | 4.15 | 7.25 | 7 | 0.733 us | 0.165 ms | 0.303 ms |
+| new-1 174855 | 4.06 | 7.09 | 7 | 0.707 us | 0.094 ms | 0.303 ms |
+| old-2 175147 | 4.32 | 7.73 | 111 | 0.756 us | 0.170 ms | 0.310 ms |
+| new-2 175439 | 4.23 | 7.42 | 7 | 0.790 us | 0.096 ms | 0.306 ms |
+
+- **The fade node's lookup without the lock is clean in the game** (measured, run
+  obng-verify-cell-scripts/20261203-174003, `FadeNodeExtraData=1`): 2 704 078 lookups, 0 mismatches, and no other
+  thread held the lock during any of them. Every one of them was "not found": no fade node in the harbour or the five
+  interiors carries "MAL", so the game only ran the search's not-found path. The found path is covered by
+  tests/ExtraDataFindOracleTest.cpp against the EXE's own 0x006FF9C0 (40 000 lookups), not in the game.
+- **It gains nothing measurable on Linux** (measured): the harbour makes 346 lookups a frame (the on mode's line);
+  OnVisible took 0.733 and 0.756 us a call with the lock and 0.707 and 0.790 without it - the two runs of one build
+  differ by more than the builds do. OnVisible itself runs about 390 times a frame, about 0.29 ms (measured; its
+  subtree's culling is inside, no function in it was timed). Derived: 346 uncontended critical-section pairs are about
+  0.01 ms if a pair costs 20 - 30 ns (that cost is an assumption, not measured here), below this spread. The 0.056 ms of
+  Nadi's Windows capture is NiObjectNET::GetExtraData's lock time for all its callers - SetupShaderPrograms 0x0077A1F0
+  and ApplyConstants 0x009A8E30 look a name up for every draw - not this call site's; the knowledge file said "for this
+  caller" and is corrected. The route stays off (`FadeNodeExtraData=0`), in no player INI.
+- **The word hash halves the instancing's record step** (measured): 0.165 and 0.170 ms a frame before, 0.094 and 0.096
+  after, in both pairs. The grouping did not change within the runs' spread: 2.674 - 2.682 records a group in both
+  builds, 45.4 - 46.0 % of the waited records in groups. The scene pass went down by 0.09 ms in both pairs (4.15 to 4.06,
+  4.32 to 4.23 ms).
+- **The kept cosine changes nothing measurable** (measured): the culler's decide 0.303 and 0.310 ms a pass before, 0.303
+  and 0.306 after; 25.2 - 25.6 % of the draws skipped in both builds. It stays: the decisions are the same (derived: the
+  cosine of the same angle, now taken once per setting instead of once per hidden verdict).
+- **Deployed** 2026-12-03 17:59: OBNG.dll fd980ed7 in both games (the word hash and the kept cosine on, as the
+  instancing and the culler already were; `FadeNodeExtraData` off). The INIs unchanged. Backups of both games'
+  OBNG.dll 5aac19c1 and OBNG.ini in artifacts/backups/20261203-1759-word-hash-both. Not tested on Windows.

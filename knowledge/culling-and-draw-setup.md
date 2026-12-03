@@ -51,11 +51,21 @@ GameAddresses.h names the slot the same). Ghidra split it in two
   the object's entries (array +0x10, 16-bit count +0x14, an entry's name at
   +0x08; signed 16-bit bounds, the names compared as unsigned bytes).
   Measured in Nadi's Windows harbour capture of 2026-12-03: the system
-  libraries' time for this caller 0.056 ms a frame. `[Route]
+  libraries' time under GetExtraData 0.056 ms a frame - for all its
+  callers (SetupShaderPrograms 0x0077A1F0 and ApplyConstants 0x009A8E30
+  look a name up for every draw), not for this call site alone. `[Route]
   FadeNodeExtraData` (class B: the same search without the lock; `=1`
   compares it with the original on every call and counts the calls during
   which another thread held the lock) - tests/ExtraDataFindOracleTest.cpp
   checks it against the real 0x006FF9C0 on 40 000 lookups.
+- Measured in the game (2026-12-03, docs/decomp-audit-2026-12-03.md block
+  4): OnVisible runs about 390 times a frame in Anvil's harbour, 0.71 -
+  0.79 us a call with its subtree's culling inside (about 0.29 ms a frame);
+  346 of those calls look up "MAL", and in the harbour and five interiors
+  no fade node had it (2.7 million lookups, all not found, 0 mismatches,
+  the lock never held by another thread meanwhile). Without the lock
+  OnVisible was not measurably faster on Linux (the two runs of one build
+  differ by more), so the route stays off.
 
 ## The shadow light's range test: ShadowSceneLight::IsInRange 0x007D2EA0 (read)
 

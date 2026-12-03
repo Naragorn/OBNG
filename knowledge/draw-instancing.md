@@ -269,3 +269,8 @@ about 115 a frame, pass not predicted about 65, skinned about 55, first of list 
 mark's film, eight headings): mean difference 0.73 - 1.31 grey levels, pixels over 24 apart 0 - 0.12 %; the largest (heading
 45) is a guard walking through the frame, the rest the film's compression noise - every still object the same. No second
 run of the game as a noise reference. Strips: https://claude.ai/artifact/FBkeHqq88xHbmmRzhxzxYf. Not done: Windows.
+
+**The key's hash (2026-12-03, build fd980ed7).** The record step hashes the key words with MurmurHash3 x86_32 a word at a
+time (plugin/src/WordHash.h) instead of FNV-1a a byte at a time. Measured in Anvil's harbour sweep, two pairs of runs
+(docs/decomp-audit-2026-12-03.md block 4): the record step 0.165 and 0.170 ms a frame before, 0.094 and 0.096 after;
+the grouping the same within the runs' spread (2.67 - 2.68 records a group in both builds).
