@@ -103,7 +103,10 @@ OBVR's tools/perf-pose-prediction.py plays any such capture.
 - **A late call** (measured): a WaitGetPoses called after the beat its frame
   would have had but before that beat's vsync returns at once, on that beat
   (46 of 55 such calls at full rate); throttled, the waits end every second
-  beat (379 of 385).
+  beat (379 of 385). Such a return is not a beat: a renderer that counts the
+  next frame's beat from it is off by however late the call was - 74 of the
+  904 frames 0.2 to 5.5 ms (derived); counting from the last wait that
+  blocked, a grid of beats, 5.
 - **What goes wrong when a renderer predicts by itself and misses** (measured
   in OBVR, derived for the eye): OBVR's late wait predicted the head and the
   hands without the long running start and without the throttle - 11.0 ms
