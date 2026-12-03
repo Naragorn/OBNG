@@ -67,3 +67,12 @@ returned false and left T as the kept writes would.
   leaves the temporary reference byte for byte as the kept writes do; the route's walk against the real
   TESObjectCELL::RunScripts on 20 000 random cells (9 179 of them ended by a script) makes the same RunScript calls
   in the same order but for the inert references' (22 201 left out) and returns the same.
+- **Measured in the game** (2026-12-03, run obng-verify-cell-scripts/20261203-170204, `CellScripts=1`, the harbour and
+  five interiors): 20 431 870 inert visits and 2 749 423 inventory calls predicted to run nothing, 0 mismatches.
+  The harbour: 25 walks a frame, 4 650 references, 85 % inert, about 610 inventory calls of which 92 % run nothing,
+  465 scripts run.
+- **No gain** (measured, A B A B in the harbour, docs/decomp-audit-2026-12-03.md "Block 3"): TES::RunScripts 336 and
+  371 us a frame without the route, 347 and 346 us with it. The visits it leaves out cost little (RunScript's own
+  cycles 0.21 % of the game thread, the cell walk's 0.33 %, the inventory walk's 0.96 %, perf of run 163241), and
+  the route reads the same fields to know that a visit does nothing (derived). The pass's time is in the scripts
+  that run. The route stays off.

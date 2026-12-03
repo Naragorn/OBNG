@@ -347,3 +347,49 @@ held 2 333 records a frame against 1 094. Cause (read, OcclusionCull.cpp): a tes
 in the second eye's empty half every rectangle passes. Fixed for the third try: in the test the culler is told the
 drawn eye twice (`second_eye_skip::EyeTold`, `OffsetTold`), so it tests as many rectangles as in play with eye 0's
 verdicts.
+
+## Block 3 (2026-12-03 17:01 - 17:27): the cell scripts in the game, the one-eye ceiling, the eye switch's steps
+
+Build 6b92858b, no Walkers, `[Route] AlphaGeometryIndex=2`, OBVR's stand-in Dream Air at 90 Hz, headless, each run
+alone. The A and B runs alternate: base, `CellScripts=2`, `StereoTestOneEye=1`, twice; then one run with
+`StereoDrawTimer=1`. Scenario obng-profile-anvil-harbour-sweep (stand, three sweeps).
+
+| run | scene ms (stand..stood) | work ms | beats missed of 2 700 | TES::RunScripts a frame (median of the 5 s windows) |
+|---|---|---|---|---|
+| base-1 170758 | 4.16 | 7.29 | 14 | 336 us |
+| CellScripts=2 171051 | 4.43 | 8.17 | 97 | 347 us |
+| one eye 171345 | 3.70 | 7.39 | 49 | 389 us |
+| base-2 171639 | 4.59 | 8.20 | 70 | 371 us |
+| CellScripts=2 171936 | 4.51 | 8.25 | 107 | 346 us |
+| one eye 172233 | 3.79 | 7.37 | 34 | 365 us |
+| draw timer 172529 | 4.77 | 8.39 | 100 | 368 us |
+
+- **The cell scripts' route is clean in the game** (measured, run obng-verify-cell-scripts/20261203-170204,
+  `CellScripts=1`): 23 827 frames, 20 431 870 inert visits checked and 2 749 423 of 3 336 846 inventory calls predicted
+  to run nothing, 0 mismatches. The harbour: 25 cell walks a frame, 4 650 references, 85 % of them inert, 465 scripts
+  run a frame. The jumps reached five more cells by OBVR's cell lines (0006E30F, 0002C170, 000260DF, 0001FBB9,
+  000313B2; `coc ICMarketDistrict` left no new cell), each with one walk a frame and 2 to 510 references, so the
+  grid's call site was checked in the harbour only. The harness's pictures of this run are black.
+- **It gains nothing measurable** (measured): TES::RunScripts took 336 and 371 us a frame in the base runs and 347 and
+  346 us with the route; the two base runs differ by more than the modes do. Where the pass's time is (measured,
+  perf of block 2's run 163241, the game thread's own cycles): RunScript 0x004D7190 0.21 %, the cell walk 0x004CB8C0
+  0.33 %, InventoryChanges::RunScripts 0x0048E740 0.96 %, Script::Run 0x004FBE00 0.27 % of the thread - together about
+  0.13 ms a frame at the thread's 7.3 ms of work (derived from the cycles and the counters' 26.4 G cycles in 9 s).
+  Why the route cannot win (derived, CellScriptsLogic.h): to know that a visit does nothing it reads the same
+  reference, base form and extra list flags the original reads; it saves only the calls. The earlier estimate of 0.07
+  to 0.12 ms counted the visits' cost without the route's own reads, and was wrong. The rest of the pass is the scripts
+  that do run. The route stays off (`CellScripts=0`) and goes into no player INI.
+- **The one-eye ceiling, third try, is valid** (measured): the culler worked as in play (95 to 97 nodes left out a pass
+  against 94 to 95, 945 and 997 records a frame against 982 and 949). Scene 3.70 and 3.79 ms against 4.16 and 4.59:
+  **0.63 ms** in the mean of the two pairs. That bounds what the second eye costs the processor in the scene pass:
+  its switch and its device draws. The work time moved less (7.38 against 7.74 ms) and within the spread.
+- **The eye switch's steps** (measured, the draw timer run; the timers' own cost is in the numbers, its scene pass was
+  0.4 ms longer than the base runs'): about 1 150 switches a frame, 0.42 to 0.44 us each and 0.08 to 0.09 us for the
+  re-apply after it: about 0.6 ms a frame. Its device calls: GetVertexShaderConstantF 2 x 0.028 us,
+  SetTransform(VIEW) 2 x 0.018, SetViewport 2 x 0.011, SetVertexShaderConstantF 1.1 x 0.026, GetViewport 1.1 x 0.011,
+  the view read 0.009 and the two rows written 2 x 0.008: 0.18 us of the 0.44. The rest is the route's own work
+  between them (the registers' compare, carry and restore) and the timers.
+- Derived for stage 1 of the one draw for both eyes (artifacts/audit/one-draw-stereo.md): a switch that is one
+  viewport and one register would leave about 0.05 us of the 0.44, about 0.4 ms a frame on Linux before the timers'
+  share is taken off. Stage 2 (one draw) would add the second eye's device draw calls, about 0.2 ms (2 180 device
+  calls a frame at 0.2 us, half of them the second eye's). The ceiling above, 0.63 ms, holds both.
