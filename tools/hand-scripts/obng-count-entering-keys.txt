@@ -1,0 +1,14 @@
+Timed.F1=0070C0B0 8B0D28F9B300 NiDrawScene
+Timed.F2=007AD270 83EC7C803DDA2CB40000 RegisterObject
+Timed.F3=007C6100 6AFF6878E69C00 UpdateQueuedObjectLighting
+Timed.F4=007D6940 6AFF6808F89C00 RemoveTriGeom
+Timed.F5=007E24C0 53558BE933DB ClearRenderPasses
+Timed.F6=008637D0 6AFF6885489D00 Lighting30GetRenderPasses
+Timed.F7=007D85D0 83EC405355 PPGetRenderPasses
+Timed.F8=007D6390 81ECA4000000 TestFrustumCull
+Timed.F9=004A0920 6AFF68EB339C00 BSFadeNodeOnVisible
+Timed.F10=00707610 6AFF687B969C00 UpdateProperties
+Timed.SpikeName=NiDrawScene
+Timed.SpikeMs=6
+Timed.SpikeLines=400
+Timed.SpikeLeastPercent=0

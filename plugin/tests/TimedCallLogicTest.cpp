@@ -289,6 +289,11 @@ void TestSpikes() {
 		const std::string tagged(line);
 		Check(tagged.find("actors:HighUpdate 15.000 ms (1 call, longest 15.000 by 00012345 of 000ABCDE)") != std::string::npos, "the longest call's tags after it");
 		Check(tagged.find("Timed spike: actors:ProcessManager 20.000 ms ending at tick 987654321 -") == 0, "the end's tick when given");
+		FormatSpike(spike, names, 4, 1000.0, 0.0, line, sizeof(line));
+		Check(std::string(line).find("tiny 0.040 ms (4 calls, longest 0.020)") != std::string::npos, "a least share of 0 lists every function that was called");
+		spike.of[3] = {0, 0, 0};
+		FormatSpike(spike, names, 4, 1000.0, 0.0, line, sizeof(line));
+		Check(std::string(line).find("tiny") == std::string::npos, "one never called is left out at any share");
 		char small[40];
 		FormatSpike(spike, names, 4, 1000.0, 0.1, small, sizeof(small));
 		Check(std::strlen(small) < sizeof(small), "a small buffer is not overrun");

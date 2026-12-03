@@ -86,6 +86,7 @@ struct RouteSettings {
 	bool rangeWalk = false;   // ShadowSceneLight::CollectGeometryInRange 0x007D59E0 runs BatchedWalk; off in play
 	bool stereoDraw = false;  // the two draw functions run OBNG's rebuilds (RouteStereoDraw.cpp); off in play
 	UInt8 stereoEyes = 1;     // the eyes the stereo draw may serve (1 or 2); two need eye data (StereoEyesApi.h)
+	bool stereoTestOneEye = false;  // a measurement only: the second eye's switch and device draws left out (SecondEyeSkipLogic.h)
 	float stereoTestEyeShift = 0.0f;  // the plugin's own eye data: the viewport split in halves, eye 1 this many
 	                                  // game units along the camera's right axis (StereoEyeSwitchLogic.h); 0 = off
 	StereoReapply stereoReapply = StereoReapply::kView;  // the second eye's constants re-apply

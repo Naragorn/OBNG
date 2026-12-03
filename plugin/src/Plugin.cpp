@@ -265,6 +265,10 @@ bool ReadSettings(obng::plugin::Settings* settings) {
 	if (!eyesKnown) {
 		Log("Settings: [Route] StereoEyes is neither 1 nor 2 - 1 used");
 	}
+	r.stereoTestOneEye = GetPrivateProfileIntA("Route", "StereoTestOneEye", 0, path) != 0;
+	if (r.stereoTestOneEye) {
+		Log("Settings: [Route] StereoTestOneEye=1 - A MEASUREMENT, NOT FOR PLAY: the second eye is not drawn, its half of the picture stays empty");
+	}
 	char shift[32] = {};
 	GetPrivateProfileStringA("Route", "StereoTestEyeShift", "0", shift, sizeof(shift), path);
 	r.stereoTestEyeShift = static_cast<float>(std::strtod(shift, nullptr));

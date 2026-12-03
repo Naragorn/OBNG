@@ -34,7 +34,7 @@ bool g_spikes = false;
 double g_ticksPerMs = 0.0;       // measured once at install
 volatile LONG g_spikeLines = 0;  // lines written in this summary window
 LONG g_spikeLinesAtMost = 20;
-constexpr double kSpikeLeastShare = 0.03;
+double g_spikeLeastShare = 0.03;  // [Timed] SpikeLeastPercent: a function below this share of the spike is left out of its line
 // [Timed] SpikeActor: a listed function whose ECX is an actor (or any reference) - its calls carry the reference's
 // form id and its base's, so that a spike names the one whose call was the longest.
 UInt32 g_tagIndex = timed::kFunctionsAtMost;
@@ -57,7 +57,7 @@ void WriteSpike(const timed::Spike& spike) {
 	const double since = sinceMs * static_cast<double>(g_frequency.QuadPart) / 1000.0;
 	const unsigned long long end = static_cast<unsigned long long>(clock.QuadPart) - static_cast<unsigned long long>(since);
 	char line[900];
-	timed::FormatSpike(spike, names, g_count, g_ticksPerMs, kSpikeLeastShare, line, sizeof(line), end);
+	timed::FormatSpike(spike, names, g_count, g_ticksPerMs, g_spikeLeastShare, line, sizeof(line), end);
 	g_log("%s", line);
 }
 
@@ -77,7 +77,8 @@ double MeasureTicksPerMs() {
 	return ms > 0.0 ? static_cast<double>(__rdtsc() - stamp) / ms : 0.0;
 }
 
-// [Timed] SpikeName=<a listed function's name> SpikeMs=<its call longer than this> SpikeLines=<at most a window>.
+// [Timed] SpikeName=<a listed function's name> SpikeMs=<its call longer than this> SpikeLines=<at most a window>
+// SpikeLeastPercent=<a function's least share of the spike to be listed, 3; 0 lists every one that was called>.
 void InstallSpikeWatch(const char* iniPath, LogFn log) {
 	char name[96] = {};
 	if (GetPrivateProfileStringA("Timed", "SpikeName", "", name, sizeof(name), iniPath) == 0) {
@@ -103,6 +104,8 @@ void InstallSpikeWatch(const char* iniPath, LogFn log) {
 	}
 	const UINT lines = GetPrivateProfileIntA("Timed", "SpikeLines", 20, iniPath);
 	g_spikeLinesAtMost = static_cast<LONG>(lines > 1000 ? 1000 : lines);
+	const UINT least = GetPrivateProfileIntA("Timed", "SpikeLeastPercent", 3, iniPath);
+	g_spikeLeastShare = static_cast<double>(least > 100 ? 100 : least) / 100.0;
 	char actor[96] = {};
 	GetPrivateProfileStringA("Timed", "SpikeActor", "", actor, sizeof(actor), iniPath);
 	for (UInt32 i = 0; i < g_count && actor[0] != 0; ++i) {

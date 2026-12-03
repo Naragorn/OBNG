@@ -47,6 +47,7 @@
 #include "ShadowRecorder.h"
 #include "StereoEyeSwitchLogic.h"
 #include "StereoEyesApi.h"
+#include "TimedEyeSwitch.h"
 #include "UnroutedDrawProbe.h"
 #include "engine/render/ConstantReapply.h"
 #include "engine/render/NiD3DShaderConstantMap_ApplyConstants.h"
@@ -510,29 +511,7 @@ void FinishTrace(const EyeConstantsTrace& trace, const char* route, std::uint32_
 	}
 }
 
-// The switch timed as a whole (both Switch calls), for the route's line.
-struct TimedEyeSwitch {
-	EngineEyeSwitch* inner;
-	SwitchTicks* ticks;
-	EyeConstantsTrace* trace = nullptr;
-	void Switch(std::uint8_t e) {
-		if (trace != nullptr && e == 1) {
-			trace->Take(0);
-		}
-		// Timed only for the measurement: two reads of the clock a call are about
-		// 4 % of the switch (2026-11-12).
-		if (!draw_timer::g_timers.on) {
-			inner->Switch(e);
-		} else {
-			const std::uint64_t t0 = __rdtsc();
-			inner->Switch(e);
-			ticks->all += __rdtsc() - t0;
-		}
-		if (trace != nullptr) {
-			trace->Take(e == 1 ? 1 : 2);
-		}
-	}
-};
+using TimedEyeSwitch = TimedEyeSwitchOf<EngineEyeSwitch, SwitchTicks, EyeConstantsTrace>;  // TimedEyeSwitch.h
 
 // The skinned rebuild's ports over the game's memory (the views and the
 // function types of NiDX9Renderer_DrawSkinnedPrimitive.h); each member is
@@ -619,6 +598,7 @@ struct SkinnedEnginePorts {
 		    Object(renderer->renderState), v);
 	}
 	void drawIndexedPrimitive(const skinned::DrawIndexedCall& d) const {
+		if (!second_eye_skip::DrawNow(second_eye_skip::g_state)) { return; }
 		reinterpret_cast<skinned_engine::DrawIndexedPrimitiveFn>(VtableSlot(d.device, skinned_engine::kDeviceDrawIndexedPrimitiveOffset))(
 		    Object(d.device), d.primitiveType, static_cast<std::int32_t>(d.baseVertexIndex), d.minVertexIndex, d.numVertices, d.startIndex,
 		    d.primitiveCount);
@@ -887,10 +867,12 @@ struct DirectEngineBase {
 	}
 	void drawIndexed(Handle device_, std::uint32_t type, std::uint32_t base, std::uint32_t minIndex, std::uint32_t numVertices,
 	                 std::uint32_t start, std::uint32_t count) const {
+		if (!second_eye_skip::DrawNow(second_eye_skip::g_state)) { return; }
 		reinterpret_cast<shape_direct_engine::DrawIndexedPrimitiveFn>(VtableSlot(device_, shape_direct_engine::kDeviceDrawIndexedPrimitiveOffset))(
 		    Object(device_), type, static_cast<std::int32_t>(base), minIndex, numVertices, start, count);
 	}
 	void drawPlain(Handle device_, std::uint32_t type, std::uint32_t startVertex, std::uint32_t count) const {
+		if (!second_eye_skip::DrawNow(second_eye_skip::g_state)) { return; }
 		reinterpret_cast<shape_direct_engine::DrawPrimitiveFn>(VtableSlot(device_, shape_direct_engine::kDeviceDrawPrimitiveOffset))(
 		    Object(device_), type, startVertex, count);
 	}
@@ -1100,6 +1082,7 @@ std::int32_t __stdcall RouteParticleDraw(void* device, UInt32 type, std::int32_t
 		UInt32 start;
 		UInt32 count;
 		std::int32_t Draw() const {
+			if (!second_eye_skip::DrawNow(second_eye_skip::g_state)) { return 0; }
 			const std::uint32_t handle = static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(device));
 			return reinterpret_cast<DrawIndexedPrimitiveFn>(VtableSlot(handle, kDeviceDrawIndexedPrimitiveOffset))(device, type, baseVertex,
 			                                                                                                     minIndex, vertices, start, count);
@@ -1163,6 +1146,7 @@ UInt32 InstallRouteStereoDraw(const RouteSettings& settings, LogFn log) {
 	s_done = true;
 	g_log = log;
 	g_settings = settings;
+	second_eye_skip::g_state.on = settings.stereoTestOneEye;
 	draw_timer::g_timers.on = settings.stereoDrawTimer;
 	g_stats.eyes = settings.stereoEyes;
 	UInt32 made = 0;

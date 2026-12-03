@@ -275,3 +275,36 @@ pass lists' node allocator 0x0044D810 / 0x0044D880 0.028; outside the pass TESGa
 AudioManager::UpdateAudio 0.10, the allocator 0.05. No caller above 0.06 ms that the instructions confirm: not a
 lever by itself (peas).
 
+## Entering the view, counted in a smooth turn (2026-12-03 15:52)
+
+The reading is in `artifacts/audit/entering-view.md` (an agent's, checked here only where named): RegisterObject
+relights a geometry whose flag 0x80 is clear, and only NiGeometry::UpdateWorldBound clears it (on a moved bound);
+ShadowSceneLight::TestFrustumCull 0x007D6390 zeroes the pass-list key of every geometry in a light's list when the
+light's sphere goes in or out of the frustum (0x007D6840 - 0x007D6869). Its first proposal was to light geometry
+ahead of the turn. The count says no:
+
+Run obng-profile-anvil-harbour-sweep/20261203-155257 (`tools/hand-scripts/obng-count-entering-keys.txt`, the spike
+watch at 6 ms with `[Timed] SpikeLeastPercent=0`, read with `tools/spike-phases.py`). **A build ran beside this
+run: its times are disturbed (77 long frames while standing), its counts are not.**
+
+| per long frame (median, largest) | standing | sweep-1 (first look) | sweep-2 (second look) | sweep-3 (600 deg/s) |
+|---|---|---|---|---|
+| RegisterObject calls | 1 434 | 1 675, 2 331 | 1 953, 2 163 | 2 233, 2 625 |
+| UpdateQueuedObjectLighting calls | 39 | 152, 695 | 111, 153 | 143, 243 |
+| its time | 0.06 ms | 0.16, 0.74 ms | 0.09, 0.16 ms | 0.15, 0.28 ms |
+| ClearRenderPasses calls | 9 | 91, 678 | 53, 114 | 74, 164 |
+| RemoveTriGeom calls | 9 | 55, 506 | 41, 106 | 121, 147 |
+| TestFrustumCull calls | 41 | 41 | 41 | 41 |
+| UpdateProperties calls | 0 | 1, 31 | 0 | 0 |
+
+- **The relight is not the turn's cost** (measured): in sweep-1's 21 long frames (186 ms of NiDrawScene together)
+  UpdateQueuedObjectLighting took 4.4 ms, 2.4 %; all of RegisterObject with what it calls 14.8 ms, 8 %. Lighting
+  ahead would gain 0.1 - 0.2 ms in a frame of 7 - 18 ms: **not built**.
+- 41 lights are tested a pass (20 or 21 an eye walk - derived). Pass lists cleared beyond the relights: none worth
+  naming (ClearRenderPasses follows the relights' count), so the lights' flips are not the cost either.
+- Relights at a second look (111 a long frame against 39 standing): geometry whose bound moves is relit in every
+  frame it is seen (the standing 39), and a turn sees other such geometry - derived, not separated from a true
+  second relight of still geometry.
+- What a long frame of a smooth turn is made of is therefore not in the engine's cull walk; the profile of the
+  sweeps (below) is the next evidence.
+

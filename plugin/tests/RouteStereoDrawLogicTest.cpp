@@ -4,6 +4,7 @@
 
 #include "Check.h"
 #include "RouteSettings.h"
+#include "SecondEyeSkipLogic.h"
 #include "RouteStereoDrawLogic.h"
 
 #include <cstring>
@@ -116,6 +117,23 @@ int main() {
 	Check(s.Asked() == 4 && route::PlanFor(s, true).eyes == 2 && obng::engine::render::stereo_draw::DrawsTwice(route::PlanFor(s, true)),
 	      "on with two eyes and eye data: four detours, a two-eye plan that draws twice");
 	Check(route::PlanFor(s, false).eyes == 1, "on with two eyes but no eye data: one eye");
+	s.stereoTestOneEye = true;
+	Check(route::PlanFor(s, true).eyes == 2, "the one-eye measurement keeps the two-eye plan (the culler, the instancing and OBVR as in play)");
+	s.stereoTestOneEye = false;
+
+	Section("The one-eye measurement: the second eye's switch and draws left out");
+	{
+		namespace skip = obng::plugin::second_eye_skip;
+		skip::State off;
+		Check(skip::SwitchNow(off, 1) && skip::DrawNow(off) && skip::SwitchNow(off, 0) && skip::DrawNow(off), "off: every switch and every draw made");
+		skip::State on;
+		on.on = true;
+		Check(skip::DrawNow(on), "on: the first eye's draw is made");
+		Check(!skip::SwitchNow(on, 1) && !skip::DrawNow(on), "the switch to the second eye is not made, the draws after it are left out");
+		Check(!skip::DrawNow(on), "every draw until the switch back");
+		Check(!skip::SwitchNow(on, 0) && skip::DrawNow(on), "the switch back is not made either (nothing was switched); draws are made again");
+		Check(!skip::SwitchNow(on, 0) && skip::DrawNow(on), "a second switch back changes nothing");
+	}
 	s.rangeWalk = true;
 	Check(s.Asked() == 5, "with the range walk: five");
 	s.occlusionCull = true;

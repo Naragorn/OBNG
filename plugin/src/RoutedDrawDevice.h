@@ -9,12 +9,13 @@
 
 #include "DrawInstancing.h"
 #include "DrawInstancingLogic.h"
+#include "SecondEyeSkipLogic.h"
 #include "StereoDrawTimer.h"
 
 namespace obng::plugin {
 
 inline bool RoutedDeviceWanted() {
-	return draw_timer::g_timers.on || draw_instancing::g_on;
+	return draw_timer::g_timers.on || draw_instancing::g_on || second_eye_skip::g_state.on;
 }
 
 template <class Ports, class IndexedDraw, class PlainDraw>
@@ -28,6 +29,9 @@ struct RoutedDevice {
 
 	// Always inlined into the draw: see IssueDraws (NiDX9Renderer_DrawPrimitiveLogic.h).
 	[[clang::always_inline]] void DrawIndexedPrimitive(const IndexedDraw& d) const {
+		if (!second_eye_skip::DrawNow(second_eye_skip::g_state)) {
+			return;
+		}
 		if (draw_instancing::g_on) {
 			// The usual draw is neither a replay nor one to learn from: two reads, no call.
 			switch (draw_instancing::DrawPathOf(draw_instancing::g_replaying, geometry, draw_instancing::g_learnGeometry)) {
@@ -52,6 +56,9 @@ struct RoutedDevice {
 		}
 	}
 	void DrawPrimitive(const PlainDraw& d) const {
+		if (!second_eye_skip::DrawNow(second_eye_skip::g_state)) {
+			return;
+		}
 		if (draw_instancing::g_on) {
 			draw_instancing::RoutePlainDraw(geometry);
 		}
