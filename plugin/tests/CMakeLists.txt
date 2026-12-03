@@ -193,6 +193,17 @@ target_compile_options(GrassFadePatchPackageTest PRIVATE -Wall -Wextra -Werror)
 add_test(NAME GrassFadePatchPackageTest COMMAND GrassFadePatchPackageTest)
 set_tests_properties(GrassFadePatchPackageTest PROPERTIES SKIP_RETURN_CODE 77)
 
+add_executable(StereoTwinPatchLogicTest StereoTwinPatchLogicTest.cpp)
+target_include_directories(StereoTwinPatchLogicTest PRIVATE ../src ../../tests)
+target_compile_options(StereoTwinPatchLogicTest PRIVATE -Wall -Wextra -Werror)
+add_test(NAME StereoTwinPatchLogicTest COMMAND StereoTwinPatchLogicTest)
+
+add_executable(StereoTwinPatchPackageTest StereoTwinPatchPackageTest.cpp)
+target_include_directories(StereoTwinPatchPackageTest PRIVATE ../src ../../tests)
+target_compile_options(StereoTwinPatchPackageTest PRIVATE -Wall -Wextra -Werror)
+add_test(NAME StereoTwinPatchPackageTest COMMAND StereoTwinPatchPackageTest)
+set_tests_properties(StereoTwinPatchPackageTest PROPERTIES SKIP_RETURN_CODE 77)
+
 # The CRT square root's dispatch (FastSqrtLogic.h): the decisions, the bytes,
 # and the generated code run on the host's x87.
 add_executable(FastSqrtLogicTest FastSqrtLogicTest.cpp ../src/CodeWriter.cpp)
