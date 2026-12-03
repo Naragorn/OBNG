@@ -176,6 +176,7 @@ struct ConstantTable {
 	static constexpr std::size_t kMaxRanges = 64;
 	bool found = false;
 	bool instanceData = false;
+	int projection = -1;  // the first register of ModelViewProj / SkinModelViewProj / WorldViewProj (four), -1 none
 	std::size_t ranges = 0;
 	std::uint16_t first[kMaxRanges] = {};
 	std::uint16_t count[kMaxRanges] = {};
@@ -220,8 +221,14 @@ inline ConstantTable ReadConstantTable(const std::uint32_t* words, std::size_t w
 			continue;
 		}
 		const char* name = reinterpret_cast<const char*>(base + nameOffset);
-		const std::size_t n = sizeof("InstanceData");
-		table.instanceData = table.instanceData || (n <= room - nameOffset && std::memcmp(name, "InstanceData", n) == 0);
+		const auto is = [name, most = room - nameOffset](const char* word) {
+			const std::size_t n = std::strlen(word) + 1;  // with the terminator: the whole name
+			return n <= most && std::memcmp(name, word, n) == 0;
+		};
+		table.instanceData = table.instanceData || is("InstanceData");
+		if (fields[2] == 4 && table.projection < 0 && (is("ModelViewProj") || is("SkinModelViewProj") || is("WorldViewProj"))) {
+			table.projection = fields[1];
+		}
 		table.first[table.ranges] = fields[1];
 		table.count[table.ranges] = fields[2];
 		++table.ranges;
@@ -371,6 +378,7 @@ struct Patch {
 	std::uint32_t eyeRegister = 0;
 	std::size_t positionWrites = 0;  // destinations moved from oPos to rT
 	std::uint32_t slots = 0;         // the original's instruction slots
+	int projectionRegister = -1;     // ConstantTable::projection
 };
 
 // The twin's tokens: the original with its writes to oPos moved to rT, and
@@ -414,6 +422,7 @@ inline Patch PatchStereoTwin(const std::uint32_t* code, std::size_t count, std::
 	patch.verdict = Decide(code, s, eyeRegister);
 	patch.positionWrites = s.positionWrites;
 	patch.slots = s.slots;
+	patch.projectionRegister = s.table.projection;
 	patch.tempRegister = s.anyTemp ? s.highestTemp + 1 : 0;
 	if (patch.verdict == Verdict::kPatched && out != nullptr) {
 		WriteTwin(code, count, patch, out);

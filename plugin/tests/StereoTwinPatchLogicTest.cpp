@@ -240,8 +240,8 @@ void TestPatchedShapes() {
 	Code twin;
 	const Code dp4 = Dp4Program();
 	st::Patch p = st::PatchStereoTwin(dp4.data(), dp4.size(), kEye, &twin);
-	Check(p.verdict == st::Verdict::kPatched && p.positionWrites == 4 && p.tempRegister == 0 && p.slots == 4,
-	      "vs_2_0, four dp4 straight into oPos: patched, four writes moved to r0 (no temp in use)");
+	Check(p.verdict == st::Verdict::kPatched && p.positionWrites == 4 && p.tempRegister == 0 && p.slots == 4 && p.projectionRegister == 0,
+	      "vs_2_0, four dp4 straight into oPos: patched, four writes moved to r0 (no temp in use), ModelViewProj at c0");
 	Check(twin.size() == dp4.size() + 4 && Instructions(twin) == Instructions(dp4) + 1, "the twin is one add (four tokens) longer");
 	Check(twin[twin.size() - 5] == (st::kOpAdd | 3u << 24) && twin[twin.size() - 4] == 0xC00F0000u && twin[twin.size() - 3] == 0x80E40000u &&
 	          twin[twin.size() - 2] == (0xA0E40000u | kEye) && twin.back() == st::kEndToken,
@@ -361,6 +361,17 @@ void TestConstantTable() {
 	st::ConstantTable t = st::ReadConstantTable(c.data() + 2, c.size() - 2);
 	Check(t.found && t.instanceData && t.ranges == 2 && t.RangeOf(95) == 0 && t.RangeOf(96) == st::ConstantTable::kMaxRanges && t.RangeOf(21) == 1,
 	      "two ranges, the bone palette ends before c96, InstanceData seen");
+	Check(t.projection == -1, "no ModelViewProj named: no projection register");
+	const auto projection = [](std::initializer_list<Constant> constants) {
+		Code code{kVs20};
+		Table(&code, constants);
+		return st::ReadConstantTable(code.data() + 2, code.size() - 2).projection;
+	};
+	Check(projection({{"Bones", 42, 54}, {"SkinModelViewProj", 1, 4}}) == 1 && projection({{"WorldViewProj", 0, 4}}) == 0 &&
+	          projection({{"ModelViewProj", 9, 4}, {"SkinModelViewProj", 1, 4}}) == 9,
+	      "SkinModelViewProj, WorldViewProj, and the first one named");
+	Check(projection({{"ModelViewProj", 0, 3}}) == -1 && projection({{"ModelViewProjX", 0, 4}}) == -1 && projection({{"ModelView", 0, 4}}) == -1,
+	      "three registers, a longer or a shorter name: none");
 	Code bad = c;
 	const std::uint32_t far = 0x10000;
 	std::memcpy(reinterpret_cast<unsigned char*>(bad.data() + 2) + 4 + 28, &far, 4);

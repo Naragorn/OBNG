@@ -204,6 +204,11 @@ target_compile_options(StereoTwinPatchPackageTest PRIVATE -Wall -Wextra -Werror)
 add_test(NAME StereoTwinPatchPackageTest COMMAND StereoTwinPatchPackageTest)
 set_tests_properties(StereoTwinPatchPackageTest PROPERTIES SKIP_RETURN_CODE 77)
 
+add_executable(StereoTwinLogicTest StereoTwinLogicTest.cpp)
+target_include_directories(StereoTwinLogicTest PRIVATE ../src ../../tests ../../src)
+target_compile_options(StereoTwinLogicTest PRIVATE -Wall -Wextra -Werror)
+add_test(NAME StereoTwinLogicTest COMMAND StereoTwinLogicTest)
+
 # The CRT square root's dispatch (FastSqrtLogic.h): the decisions, the bytes,
 # and the generated code run on the host's x87.
 add_executable(FastSqrtLogicTest FastSqrtLogicTest.cpp ../src/CodeWriter.cpp)
