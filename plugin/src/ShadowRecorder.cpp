@@ -62,6 +62,7 @@
 #include "DrawKindCensus.h"
 #include "WanderSearch.h"
 #include "CellScripts.h"
+#include "FadeNodeExtraData.h"
 #include "SoundCommit.h"
 #include "TimedCalls.h"
 #include "FastConstantArrange.h"
@@ -184,6 +185,7 @@ void SummaryIfDue(UInt32 tick, const shadow::PlannerSample* planner, bool resetP
 	LogCullWarmSummary();
 	LogWanderSearchSummary();
 	LogCellScriptsSummary();
+	LogFadeNodeExtraDataSummary();
 	LogWanderGiveUpSummary();
 	LogRangeWalkSummary();
 	LogRouteSummary();

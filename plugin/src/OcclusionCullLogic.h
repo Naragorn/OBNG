@@ -70,11 +70,22 @@ enum class LodRule : std::uint8_t {
 	kCount = 2,      // drawn, but tested and counted: how often rule 1 would skip (a measurement)
 };
 
+inline float CosOfDegrees(float degrees) {
+	return std::cos(degrees * 3.14159265358979f / 180.0f);
+}
+
 struct Settings {
 	std::uint32_t maxAge = 2;       // frames a hidden verdict is acted on
 	std::uint32_t margin = 2;       // pixels
 	float maxMoveUnits = 100.0f;    // the camera moved further since the verdict: no skip
-	float maxTurnDegrees = 10.0f;   // the camera turned further since the verdict: no skip
+	float maxTurnDegrees = 10.0f;   // the camera turned further since the verdict: no skip (set with SetMaxTurn)
+	// Its cosine, taken once: a decision with a hidden verdict compared against CosOfDegrees(maxTurnDegrees) - a
+	// call of the C library's cosine for every such draw (0.03 ms in a long pass, perf 2026-12-03).
+	float minTurnCosine = CosOfDegrees(10.0f);
+	void SetMaxTurn(float degrees) {
+		maxTurnDegrees = degrees;
+		minTurnCosine = CosOfDegrees(degrees);
+	}
 	LodRule lodRule = LodRule::kMaySkip;  // [Route] OcclusionCullLod
 };
 
@@ -231,10 +242,6 @@ inline Camera CameraOf(const float view[16], const float inverseRow[3], const fl
 		c.direction[k] = view[k * 4 + 2];
 	}
 	return c;
-}
-
-inline float CosOfDegrees(float degrees) {
-	return std::cos(degrees * 3.14159265358979f / 180.0f);
 }
 
 // Whether a verdict made with camera `then` may be acted on now.
@@ -571,7 +578,7 @@ inline Decided Decide(Table& table, std::uint32_t geometry, std::uint32_t frame,
 	if (kind == TestKind::kBothOutside) {
 		v.decision = Decision::kSkipFrustum;
 	} else if (kind == TestKind::kTest && v.hiddenFrame != 0 && frame - v.hiddenFrame <= settings.maxAge) {
-		if (MotionAllows(cameras.At(frame), cameras.At(v.hiddenFrame), settings.maxMoveUnits, CosOfDegrees(settings.maxTurnDegrees))) {
+		if (MotionAllows(cameras.At(frame), cameras.At(v.hiddenFrame), settings.maxMoveUnits, settings.minTurnCosine)) {
 			v.decision = Decision::kSkip;
 		} else {
 			++stats->motionBlocked;

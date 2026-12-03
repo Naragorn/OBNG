@@ -218,6 +218,11 @@ target_include_directories(DrawInstancingLogicTest PRIVATE ../src ../../tests)
 target_compile_options(DrawInstancingLogicTest PRIVATE -Wall -Wextra -Werror)
 add_test(NAME DrawInstancingLogicTest COMMAND DrawInstancingLogicTest)
 
+add_executable(WordHashTest WordHashTest.cpp)
+target_include_directories(WordHashTest PRIVATE ../src ../../tests)
+target_compile_options(WordHashTest PRIVATE -Wall -Wextra -Werror -O2)  # -O2: it times the hash
+add_test(NAME WordHashTest COMMAND WordHashTest)
+
 add_executable(GpuPassTimerLogicTest GpuPassTimerLogicTest.cpp)
 target_include_directories(GpuPassTimerLogicTest PRIVATE ../src ../../tests)
 target_compile_options(GpuPassTimerLogicTest PRIVATE -Wall -Wextra -Werror)

@@ -214,7 +214,7 @@ int main() {
 		Check(a == b && KeyHash(a) == KeyHash(b), "equal");
 		b.w[kWordMaterial] = 5;
 		Check(!(a == b), "a material apart");
-		Check(HashWords(nullptr, 0) == 2166136261u, "no words: the FNV basis");
+		Check(HashWords(nullptr, 0) == obng::plugin::word_hash::Hash(nullptr, 0) && HashWords(a.w, kKeyWords) == KeyHash(a), "the key's hash is the word hash over its words");
 	}
 
 	Section("IgnoredWords and LeaveOut: words named, the structural three never");

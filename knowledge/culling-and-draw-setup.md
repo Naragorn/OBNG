@@ -41,6 +41,21 @@ GameAddresses.h names the slot the same). Ghidra split it in two
   visit; fewer tests deeper in the tree when parents lie inside planes.
   BSFadeNode's +0x7C override 0x004A0920 (distance fade) is unread and
   decides what most game objects do once visible.
+- One read of it (2026-12-03): every fade node on every cull walk looks up
+  its "MAL" extra data (0x00A3FA90) through NiObjectNET::GetExtraData
+  0x006FF9C0, called at 0x004A0B65 (`E8 56 EE 25 00`, `mov ecx,esi` before
+  it); the result multiplies the fade. The lookup takes the global critical
+  section 0x00B3F600 (owner thread id +0x78, count +0x7C) through the
+  imports EnterCriticalSection [0x00A2806C], GetCurrentThreadId
+  [0x00A2808C] and LeaveCriticalSection [0x00A28074], then binary-searches
+  the object's entries (array +0x10, 16-bit count +0x14, an entry's name at
+  +0x08; signed 16-bit bounds, the names compared as unsigned bytes).
+  Measured in Nadi's Windows harbour capture of 2026-12-03: the system
+  libraries' time for this caller 0.056 ms a frame. `[Route]
+  FadeNodeExtraData` (class B: the same search without the lock; `=1`
+  compares it with the original on every call and counts the calls during
+  which another thread held the lock) - tests/ExtraDataFindOracleTest.cpp
+  checks it against the real 0x006FF9C0 on 40 000 lookups.
 
 ## The shadow light's range test: ShadowSceneLight::IsInRange 0x007D2EA0 (read)
 

@@ -995,7 +995,7 @@ UInt32 InstallOcclusionCull(const RouteSettings& settings, LogFn log) {
 	log("Route: occlusion cull - the tests go out %s", cull::see_through::ModeName(OcclusionCullSeeThroughMode()));
 	g_visibleAlternate = settings.occlusionCullVisibleAlternate;
 	g_settings.maxMoveUnits = settings.occlusionCullMaxMove;
-	g_settings.maxTurnDegrees = settings.occlusionCullMaxTurn;
+	g_settings.SetMaxTurn(settings.occlusionCullMaxTurn);
 	g_nodeLogLeft = settings.occlusionCullNodeLog;
 	g_settings.lodRule = cull::guard::LodRuleFromIni(settings.occlusionCullLod, cull::LodRule::kNeverSkip);
 	OcclusionCullGuardInit(log, g_settings.lodRule);

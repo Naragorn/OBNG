@@ -20,6 +20,8 @@
 #include <cstdio>
 #include <cstring>
 
+#include "WordHash.h"
+
 namespace obng::plugin::draw_instancing {
 
 // ---- The mode -----------------------------------------------------------------
@@ -196,16 +198,9 @@ inline bool operator==(const Key& a, const Key& b) {
 	return std::memcmp(a.w, b.w, sizeof(a.w)) == 0;
 }
 
-// FNV-1a over dwords.
+// A hash over dwords (WordHash.h; FNV-1a a byte at a time until 2026-12-03).
 inline std::uint32_t HashWords(const std::uint32_t* words, std::size_t count) {
-	std::uint32_t h = 2166136261u;
-	for (std::size_t i = 0; i < count; ++i) {
-		for (int b = 0; b < 4; ++b) {
-			h ^= (words[i] >> (8 * b)) & 0xFFu;
-			h *= 16777619u;
-		}
-	}
-	return h;
+	return word_hash::Hash(words, count);
 }
 
 inline std::uint32_t KeyHash(const Key& k) {

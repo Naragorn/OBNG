@@ -251,6 +251,12 @@ void TestCameraGate() {
 	turned.direction[0] = std::sin(11.0f * 3.14159265f / 180.0f);
 	turned.direction[1] = std::cos(11.0f * 3.14159265f / 180.0f);
 	Check(!cull::MotionAllows(turned, c, 100.0f, cull::CosOfDegrees(10.0f)), "turned 11 degrees: refused");
+	Settings gate;
+	Check(gate.minTurnCosine == cull::CosOfDegrees(10.0f) && gate.maxTurnDegrees == 10.0f, "the settings hold the default gate's cosine");
+	Check(!cull::MotionAllows(turned, c, gate.maxMoveUnits, gate.minTurnCosine), "the kept cosine refuses the 11 degrees as the computed one");
+	gate.SetMaxTurn(12.0f);
+	Check(gate.maxTurnDegrees == 12.0f && gate.minTurnCosine == cull::CosOfDegrees(12.0f) && cull::MotionAllows(turned, c, gate.maxMoveUnits, gate.minTurnCosine),
+	      "SetMaxTurn takes the cosine again: 11 degrees pass a 12-degree gate");
 
 	Section("The camera ring keeps the last frames' cameras by frame number");
 	Cameras cameras;
@@ -341,6 +347,29 @@ void TestDecide() {
 	table.Record(0x1000, 6, true);
 	Check(cull::Decide(table, 0x1000, 7, TestKind::kTest, settings, cameras, &stats).decision == Decision::kDraw && stats.motionBlocked == 1,
 	      "hidden, but the camera moved too far since: drawn and counted");
+	{
+		// The decision reads the settings' kept cosine: a turn of 11 degrees is refused at 10 and passes at 12.
+		Table turnTable;
+		Cameras turnCameras;
+		Camera before{};
+		before.direction[1] = 1.0f;
+		Camera after = before;
+		after.direction[0] = std::sin(11.0f * 3.14159265f / 180.0f);
+		after.direction[1] = std::cos(11.0f * 3.14159265f / 180.0f);
+		turnCameras.Set(20, before);
+		turnCameras.Set(21, after);
+		turnCameras.Set(22, after);  // a frame's decision is kept within the frame: the second gate is asked a frame later
+		Settings turnSettings = settings;
+		cull::Stats turnStats;
+		cull::Decide(turnTable, 0x9000, 20, TestKind::kTest, turnSettings, turnCameras, &turnStats);
+		turnTable.Record(0x9000, 20, true);
+		Check(cull::Decide(turnTable, 0x9000, 21, TestKind::kTest, turnSettings, turnCameras, &turnStats).decision == Decision::kDraw && turnStats.motionBlocked == 1,
+		      "hidden, the camera turned 11 degrees at a 10-degree gate: drawn and counted");
+		turnSettings.SetMaxTurn(12.0f);
+		Check(cull::Decide(turnTable, 0x9000, 22, TestKind::kTest, turnSettings, turnCameras, &turnStats).decision == Decision::kSkip &&
+		          turnStats.motionBlocked == 1,
+		      "the same turn at a 12-degree gate, the verdict still young enough: skipped");
+	}
 	Table full;
 	const std::uint32_t home = Table::Home(0x7000);
 	for (std::uint32_t i = 0; i < cull::kProbeLength; ++i) {
