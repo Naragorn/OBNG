@@ -272,3 +272,8 @@ add_executable(AlphaGeometryIndexLogicTest AlphaGeometryIndexLogicTest.cpp)
 target_include_directories(AlphaGeometryIndexLogicTest PRIVATE ../src ../../tests)
 target_compile_options(AlphaGeometryIndexLogicTest PRIVATE -Wall -Wextra -Werror)
 add_test(NAME AlphaGeometryIndexLogicTest COMMAND AlphaGeometryIndexLogicTest)
+
+add_executable(TextureUploadAheadLogicTest TextureUploadAheadLogicTest.cpp)
+target_include_directories(TextureUploadAheadLogicTest PRIVATE ../src ../../tests)
+target_compile_options(TextureUploadAheadLogicTest PRIVATE -Wall -Wextra -Werror)
+add_test(NAME TextureUploadAheadLogicTest COMMAND TextureUploadAheadLogicTest)

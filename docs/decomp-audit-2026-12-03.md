@@ -71,3 +71,47 @@ reboot.
 The scene update and cull passes, the alpha accumulator's sort, the controllers and sequences, the draw path's state
 loops, the pass lists and their sorts, the constant maps (SortByEnabled is one linear partition), the gated process
 lists, the audio positions.
+
+## Counted (2026-12-03, runs obng-profile-anvil-harbour/20261203-102701 without Oblivion Walkers' DLL and -103020 with it)
+
+Both as played but for the DLL, OBNG.dll b2ac2a52, `[Timed]` on 19 of the 20 functions (FinishAccumulating is held
+by the culler's own detour, so no spike watch) and perf beside it; ms a frame are the functions' own time (without
+the timed functions inside), over five-second windows. The timing adds about 0.1 us a call.
+
+| function | calls a frame | ms a frame, no Walkers | ms a frame, Walkers' heavy windows |
+|---|---:|---:|---:|
+| RecursiveSetMaterialAlpha 0x004A2A90 | 380 - 1 170 (5 200 - 6 500) | 0.03 - 0.09 | **0.72 - 0.81** |
+| UpdateQueuedObjectLighting 0x007C6100 | 20 - 100 (310 - 370) | 0.02 - 0.09 | 0.33 - 0.37 |
+| RemoveTriGeom 0x007D6940 | 6 - 100 (190 - 270) | 0.00 - 0.03 | 0.25 - 0.34 |
+| CalculateBoneMatrices 0x007655F0 | 25 - 100 (670 - 820) | 0.01 - 0.04 | 0.41 |
+| RunDetection 0x006411E0 | 1 (2) | 0.09 - 0.15 | **0.5 - 1.0** |
+| ProcessManager::Update 0x00678510 (own) | 1 | 0.9 - 1.5 | 2.3 - 3.2 |
+| UpdateUpwardPass 0x00709EC0 | 1 330 - 1 610 (2 020) | 0.13 - 0.17 | 0.32 - 0.34 |
+| TES::RunScripts 0x004402F0 (all) | 1 | 0.33 - 0.53 | 0.5 - 1.0 |
+| - TESObjectCELL::RunScripts 0x004CB8C0 | 25 | 0.18 - 0.30 | 0.4 - 0.56 |
+| - TESQuest::RunScript 0x00529AA0 | 445 | 0.13 - 0.21 | 0.2 - 0.39 |
+| UpdateLight 0x007C6FF0 / UpdateQueuedLight | 2 - 4 | 0.08 - 0.16 | 0.09 - 0.14 |
+| ProcessTracking 0x00603500 | 10 - 15 (25 - 40) | 0.05 - 0.10 | 0.1 - 0.2 |
+| ReorderLightPriority 0x007C71B0 | 1 | 0.00 - 0.01 | 0.01 |
+| PackGeometryBuffer 0x00767B40 | 1 000 - 1 600 | 0.1 - 0.2 (mostly the early-out) | 0.3 |
+
+- **Without a crowd nothing here is large**: the scripts 0.35 - 0.5 ms, the upward pass 0.13 - 0.17, detection
+  0.1, all peas. ReorderLightPriority is nothing (few lights).
+- **With the crowd** the fade walk, the relight with its linear remove, the bone matrices and the detection add up to
+  about 2.5 - 3 ms a frame in the heavy windows (in which the game ran at 30 - 45 fps with the probes on).
+- **The first packs are not what a spike frame costs** (no Walkers): the head sweep creates 985 vertex buffers
+  (CreateChip 184 / 105 / 506 / 152 / 38 a window), all of CreateChip 12 ms over those 25 s and PackGeometryBuffer's
+  own time no higher in those windows than before them. The longest single calls: CreateChip 4.4 ms, a pack 3.5 ms,
+  LockVB 3.5 ms.
+
+**The spike frames without Walkers** (run -102701): the scene pass is 4.4 ms at the median; the frame in which the
+head turns to a heading not seen yet is 12 - 32 ms (20.5, 14.5, 31.8, 31.3, 19.6, 18.6, 11.7 for the seven turns),
+the frames after it normal; turns back to headings seen (the walks) 4 - 8.6 ms. perf on the nine passes of 14 ms and
+more, ms a pass: Oblivion.exe 6.7 (1.5 in a normal pass), D3D9.DLL 6.1 (1.1), OBNG.dll 2.9 (0.6), msvcrt 1.6 (0.07),
+kernel32 1.2, OblivionFrameFixes 0.8, ntdll 0.6 - a flat list in the engine (no function above 0.6 ms; 1 318
+samples). Derived: about half of the extra 16 ms is DXVK and the C runtime under it (msvcrt is DXVK's memcpy: its
+loads miss the cache 526 of 1 000 times) - the uploads DXVK defers to a managed texture's or buffer's first draw
+(DeepWiki on doitsujin/dxvk: UnlockRect defers, PrepareDraw uploads what is bound and pending, PreLoad uploads at
+once under the device lock). Built for it: `[Route] TextureUploadAhead` (class B, TextureUploadAheadLogic.h; the
+textures the loader creates under the renderer's lock pre-loaded at a step's start within a budget) - **not
+measured yet**.

@@ -34,6 +34,7 @@
 #include "LooseFileList.h"
 #include "ArchiveLooseCheck.h"
 #include "TextureLockSkip.h"
+#include "TextureUploadAhead.h"
 #include "LoaderWaitProbe.h"
 #include "BodyTexturePreload.h"
 #include "BodyTexturePremake.h"
@@ -177,6 +178,7 @@ void SummaryIfDue(UInt32 tick, const shadow::PlannerSample* planner, bool resetP
 	LogDrawKindCensusSummary();
 	LogDeviceCallCensusSummary();
 	LogAlphaGeometryIndexSummary();
+	LogTextureUploadAheadSummary();
 	LogWanderSearchSummary();
 	LogWanderGiveUpSummary();
 	LogRangeWalkSummary();
