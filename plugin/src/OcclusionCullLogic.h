@@ -537,6 +537,7 @@ inline bool TestDue(const Verdict& v, Decision decision, std::uint32_t frame, st
 struct Decided {
 	Decision decision = Decision::kDraw;
 	bool newThisFrame = false;  // the first time this frame: a test is due when the kind allows one
+	bool made = false;          // the verdict's identity is new: a slot claimed for it, or another object at the address
 	Verdict* verdict = nullptr;
 };
 
@@ -571,6 +572,7 @@ inline Decided Decide(Table& table, std::uint32_t geometry, std::uint32_t frame,
 			v.testedFrame = 0;
 		}
 		v.identity = identity;
+		out.made = true;
 		v.lod = isLod != nullptr && isLod(geometry);
 	}
 	v.seenFrame = frame;

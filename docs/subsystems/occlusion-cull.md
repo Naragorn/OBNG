@@ -750,3 +750,53 @@ miss what it would save when the view turns back.
   Nadi's play says how often it would rest where.
 - Not tried: a short rest (32 to 64 passes) - the probes then cost a window's work more often; a rule by draws
   rather than by time (the horde's passes have 2 000+ draws, the house's 370).
+
+## The pop-in probe: what blinks after a cell change (2026-12-04)
+
+OBVR's report (Nadi, Windows headset, 2026-12-04): after an exterior cell change, things popping
+in at a distance "flicker a bit - briefly there, then gone, instead of directly there". Two
+causes fit that shape, and nothing in the logs told them apart:
+
+1. **The culler** [read]: a geometry made in the crossing has no verdict and is drawn; its test
+   comes back a frame later, and a hidden result leaves it out for up to MaxAge passes, until a
+   visible test brings it back. The window line of 2026-12-04's session (OBNG.log, 13 windows)
+   counted 1,329 of 111,619 skips in the 32 passes after a change seen by their own pass's test
+   [measured], but not which objects, nor whether they were new.
+2. **The engine's far LOD handoff** [read]: the far grid's update 0x00483D60, called at the start
+   of the grid attach 0x00444340, hides the LOD of every cell that comes into the loaded grid; a
+   cell not in the exterior cell buffer has its references' models queued as IO tasks
+   (0x00438060 -> 0x004BCB70) that arrive frames later. Between them, nothing is there. The culler
+   never leaves the far LOD out (OcclusionCullLod, the default), so it cannot cause this one.
+
+`[Route] OcclusionCullPopProbe=N` (default 0, off; a measurement) watches the 64 passes after
+each change of the player's cell (`OcclusionCullPopProbeLogic.h`, pure, with
+`OcclusionCullPopProbeLogicTest`; `OcclusionCullPopProbe.cpp` reads the game):
+
+- **Blips**: each geometry whose verdict's identity is new in the window (`Decided::made`) is
+  tracked; drawn, then left out of one pass or more, then drawn again is a blip. Why it was left
+  out is kept per pass: a hidden verdict (the culler), too small (OcclusionCullSmall), outside both
+  frustums, or not asked at all (no draw reached the culler - a node the culler left out, the
+  engine's own cull, a fade). A blip by a hidden verdict whose left-out pass's test saw pixels is a
+  hole the culler made on the screen. The first N blips of a session are named (name, parent,
+  distance, the passes).
+- **The far LOD's gap**: the LOD pieces drawn in the pass before the change are watched; the pass
+  each stops being drawn and the first pass a geometry is made inside its bound. Made at or before
+  it went: no gap. Made after: a gap of that many passes, which the engine leaves.
+- One line a window (64 a session): "Route: pop probe after a cell change - pass P, ...: M
+  object(s) made ...; B blip(s) ... X by a hidden verdict (Y of them seen ...), ... not asked; F at
+  4096 units or farther ... The far LOD: L piece(s) ..., G gone - a refilled at or before they
+  went, b after a gap (the longest K pass(es)), c not refilled".
+
+How it reads: blips by a hidden verdict, seen, at a distance, after the changes - the culler is
+the cause, and the names say what blinked. No such blips but LOD gaps of a few passes - the
+engine's handoff is. Both can be true.
+
+Cost [derived, not measured]: nothing outside a window or with the key at 0 (one flag test per
+decision). Inside a window: a hash lookup per first decision of a geometry, a sweep of the
+tracked objects (at most 4,096 in 8,192 slots) and the LOD pieces (at most 512) per pass, and
+for each geometry made a check against the LOD pieces; one scan of the verdict table (16,384
+slots) when a window opens.
+
+Not verified: not run in the game yet. "Not asked" mixes the culler's node skips with the
+engine's own culling; the camera's turn is not kept, so a blip by a head turn at the view's edge
+counts there too.

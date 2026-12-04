@@ -23,6 +23,9 @@ std::uint32_t OcclusionCullIdentity(UInt32 object, bool node, const float centre
 // distant objects, the LOD trees). Asked once per identity.
 bool OcclusionCullIsLod(std::uint32_t object);
 
+// The player's cell (0: none - no player, or a load).
+UInt32 OcclusionCullPlayerCell();
+
 // At an eye pass's begin, after the results were read: the player's cell is
 // looked at, and a window that closed is written (`live` are the counts
 // since the last summary).

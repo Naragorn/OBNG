@@ -111,6 +111,7 @@ struct RouteSettings {
 	float occlusionCullMaxMove = 100.0f;  // [Route] OcclusionCullMaxMove: the camera moved further since the verdict: drawn
 	float occlusionCullMaxTurn = 10.0f;   // [Route] OcclusionCullMaxTurn: the camera turned further (degrees): drawn
 	bool occlusionCullNodes = false;      // [Route] OcclusionCullNodes: a scene node whose draws were all hidden is tested by its own bound and, hidden, not visited by the cull walk (two more detours); off until measured
+	UInt32 occlusionCullPopProbe = 0;     // [Route] OcclusionCullPopProbe: the passes after a cell change watched for blips (drawn, left out, drawn again) and the far LOD's gap, this many blips named; 0 off; a measurement (OcclusionCullPopProbeLogic.h)
 	UInt32 occlusionCullNodeLog = 0;      // [Route] OcclusionCullNodeLog: the first this many nodes left out are logged by name, parents and children; a measurement
 	bool occlusionCullEyeTarget = true;    // [Route] OcclusionCullEyeTarget: with eye data a pass is an eye pass only when its render target holds both eyes' ports (the water's reflection is none); 0 is the earlier behaviour, for the comparison
 	bool occlusionCullDriverLog = false;   // [Route] OcclusionCullDriverLog: the driver's calls of a summary window apart by caller, culling process and render target (time, visits, nodes left out); a measurement

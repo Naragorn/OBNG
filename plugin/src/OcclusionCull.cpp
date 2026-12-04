@@ -47,6 +47,7 @@
 #include "OcclusionCullGuard.h"
 #include "OcclusionCullGuardLogic.h"
 #include "OcclusionCullLogic.h"
+#include "OcclusionCullPopProbe.h"
 #include "OcclusionCullQuick.h"
 #include "OcclusionCullSeeThrough.h"
 #include "OcclusionCullStandDown.h"
@@ -551,9 +552,14 @@ cull::Decision DecideDraw(UInt32 geometry, cull::DrawKind kind, bool countRepeat
 			++g_stats.testsBeyondCapacity;
 		}
 	}
+	bool tooSmall = false;
 	if (decided.newThisFrame && !node && decided.verdict != nullptr &&
 	    DrawSizeSmall(bound, g_frame, g_ports[0].width, kind == cull::DrawKind::kSkinned, decided.verdict->lod, decided.decision == cull::Decision::kDraw)) {
 		decided.verdict->decision = decided.decision = cull::Decision::kSkip;  // [Route] OcclusionCullSmall, for this frame's later passes too
+		tooSmall = true;
+	}
+	if (decided.newThisFrame && !node) {
+		OcclusionCullPopProbeAsked(geometry, decided, decided.decision, tooSmall, bound, g_cameras.At(g_frame));  // [Route] OcclusionCullPopProbe
 	}
 	NoteDecideTicks(t0);
 	return decided.decision;
@@ -667,6 +673,9 @@ void Collect() {
 	cull::Collect(&g_ring, &g_table, &g_stats, [](const cull::Batch& batch, UInt32 test, std::uint32_t* pixels) {
 		const UInt32 index = static_cast<UInt32>(&batch - g_ring.batches);
 		const cull::Read read = ReadQuery(g_queries[index][test], pixels);
+		if (read == cull::Read::kDone) {
+			OcclusionCullPopProbeTested(batch.tests[test], *pixels);  // [Route] OcclusionCullPopProbe
+		}
 		// The trace logs the controls and every hidden or skipped test it kept.
 		if (batch.traced && read == cull::Read::kDone &&
 		    (batch.tests[test].control || (test < cull::kTraceTests && (*pixels == 0 || batch.tests[test].skipped)))) {
@@ -739,6 +748,7 @@ bool BeginEyePass() {
 	++g_stats.eyePasses;
 	Collect();
 	OcclusionCullGuardPass(g_frame, g_stats);
+	OcclusionCullPopProbePass(g_frame, g_table);
 	bool lost = false;
 	g_batchIndex = g_frame % cull::kBatches;
 	g_batch = &g_ring.Begin(g_frame, &lost);
@@ -999,6 +1009,7 @@ UInt32 InstallOcclusionCull(const RouteSettings& settings, LogFn log) {
 	g_nodeLogLeft = settings.occlusionCullNodeLog;
 	g_settings.lodRule = cull::guard::LodRuleFromIni(settings.occlusionCullLod, cull::LodRule::kNeverSkip);
 	OcclusionCullGuardInit(log, g_settings.lodRule);
+	OcclusionCullPopProbeInit(log, settings.occlusionCullPopProbe);
 	OcclusionCullActInit(log, settings.occlusionCullAct);
 	OcclusionCullQuickInit(log, settings.occlusionCullQuick);
 	OcclusionCullStandDownInit(log, settings.occlusionCullStandDown);

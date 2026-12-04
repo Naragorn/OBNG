@@ -67,9 +67,13 @@ bool OcclusionCullIsLod(std::uint32_t object) {
 	return cull::guard::UnderRoot(object, ReadAt<UInt32>(kLodRootGlobal), [](std::uint32_t o) { return ReadAt<UInt32>(o + kObjectParentOffset); });
 }
 
-void OcclusionCullGuardPass(UInt32 frame, const cull::Stats& live) {
+UInt32 OcclusionCullPlayerCell() {
 	const UInt32 player = ReadAt<UInt32>(kPlayerPointer);
-	const UInt32 cell = player != 0 ? ReadAt<UInt32>(player + kRefParentCellOffset) : 0;
+	return player != 0 ? ReadAt<UInt32>(player + kRefParentCellOffset) : 0;
+}
+
+void OcclusionCullGuardPass(UInt32 frame, const cull::Stats& live) {
+	const UInt32 cell = OcclusionCullPlayerCell();
 	cull::guard::Totals now = g_totals;
 	now += cull::guard::TotalsOf(live);
 	cull::guard::CellWatch::Window window;
