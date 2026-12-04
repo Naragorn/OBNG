@@ -217,6 +217,8 @@ public:
 	}
 
 	std::uint32_t TrackedCount() const { return trackedCount_; }
+	// The pass the open window's change was seen at; 0 with none open.
+	std::uint32_t WindowFrame() const { return open_ ? summary_.frame : 0; }
 
 private:
 	void Begin(std::uint32_t frame) {

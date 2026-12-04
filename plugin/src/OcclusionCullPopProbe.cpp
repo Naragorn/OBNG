@@ -6,9 +6,11 @@
 #include <windows.h>
 
 #include <cmath>
+#include <cstdio>
 #include <cstring>
 
 #include "OcclusionCullGuard.h"
+#include "OcclusionCullOccluderLogLogic.h"
 #include "OcclusionCullPopProbeLogic.h"
 
 namespace obng::plugin {
@@ -18,6 +20,7 @@ namespace {
 namespace cull = occlusion_cull;
 namespace oc = occlusion;
 namespace pop = occlusion_cull::pop_probe;
+namespace ol = occlusion_cull::occluder_log;
 
 constexpr UInt32 kObjectParentOffset = 0x1C;   // NiAVObject's parent (the probe's)
 constexpr UInt32 kGeometryBoundOffset = 0x20;  // its world bound (OcclusionCull.cpp's)
@@ -27,7 +30,41 @@ LogFn g_log = nullptr;
 bool g_on = false;
 UInt32 g_linesLeft = 0;
 UInt32 g_windowsLeft = kWindowLines;
+UInt32 g_tracePasses = 0;    // [Route] OcclusionCullPopProbeTrace
+UInt32 g_traceWindows = 4;   // windows traced a session
+bool g_occludersOn = false;  // [Route] OcclusionCullPopProbeOccluders
+ol::Log g_occluders;         // about 0.9 MB, static
+UInt32 g_occluderLines = 24;
 pop::Probe g_probe;  // about 0.3 MB, static
+
+// The bound each object had in the pass it was made, for the blip's line:
+// whether the bound the culler tested then was the one it has when drawn again.
+struct MadeBound {
+	UInt32 geometry = 0;
+	oc::Bound bound{};
+};
+constexpr UInt32 kMadeSlots = 8192;
+MadeBound g_made[kMadeSlots];
+UInt32 MadeHome(UInt32 geometry) { return ((geometry >> 3) * 2654435761u) >> (32 - 13); }
+void NoteMade(UInt32 geometry, const oc::Bound& bound) {
+	for (UInt32 i = 0; i < 16; ++i) {
+		MadeBound& m = g_made[(MadeHome(geometry) + i) & (kMadeSlots - 1)];
+		if (m.geometry == geometry || m.geometry == 0 || i == 15) {
+			m.geometry = geometry;
+			m.bound = bound;
+			return;
+		}
+	}
+}
+const oc::Bound* MadeBoundOf(UInt32 geometry) {
+	for (UInt32 i = 0; i < 16; ++i) {
+		const MadeBound& m = g_made[(MadeHome(geometry) + i) & (kMadeSlots - 1)];
+		if (m.geometry == geometry) {
+			return &m.bound;
+		}
+	}
+	return nullptr;
+}
 
 bool ReadBound(UInt32 geometry, oc::Bound* out) {
 	__try {
@@ -51,7 +88,45 @@ void TakeLods(UInt32 frame, const cull::Table& table) {
 	}
 }
 
-void NameBlip(const pop::Blip& b) {
+// The draws that stood in front of a blip seen while left out, in the pass
+// whose test hid it (the pass before it was left out, or the one before that).
+void NameOccluders(const pop::Blip& b) {
+	if (!g_occludersOn || g_occluderLines == 0 || g_log == nullptr || (b.reasons & pop::kOutHidden) == 0 || !b.seenWhileOut) {
+		return;
+	}
+	ol::Found f = g_occluders.Occluders(b.outFrom - 1, b.geometry);
+	UInt32 pass = b.outFrom - 1;
+	if (!f.targetFound) {
+		f = g_occluders.Occluders(b.outFrom - 2, b.geometry);
+		pass = b.outFrom - 2;
+	}
+	--g_occluderLines;
+	char text[1400];
+	int at = std::snprintf(text, sizeof(text), "Route: pop probe occluders - 0x%08X in pass %u: %s", b.geometry, pass,
+	                       !f.passLogged ? "the pass not in the log" : !f.targetFound ? "not drawn in the logged passes" : "");
+	if (f.targetFound && at > 0) {
+		at += std::snprintf(text + at, sizeof(text) - at, "its rectangle %.0f,%.0f-%.0f,%.0f at depth %.6f; %u draw(s) over it and nearer before the tests:",
+		                    static_cast<double>(f.target.left), static_cast<double>(f.target.top), static_cast<double>(f.target.right),
+		                    static_cast<double>(f.target.bottom), static_cast<double>(f.target.depth), f.considered);
+		for (UInt32 i = 0; i < f.namedCount && at > 0 && static_cast<std::size_t>(at) < sizeof(text); ++i) {
+			char name[oc::kNameWidth];
+			char parent[oc::kNameWidth];
+			OcclusionCullReadName(f.named[i].geometry, name);
+			UInt32 parentObject = 0;
+			__try {
+				parentObject = *reinterpret_cast<const UInt32*>(static_cast<std::uintptr_t>(f.named[i].geometry + kObjectParentOffset));
+			} __except (EXCEPTION_EXECUTE_HANDLER) {
+				parentObject = 0;
+			}
+			OcclusionCullReadName(parentObject, parent);
+			at += std::snprintf(text + at, sizeof(text) - at, " 0x%08X '%s' in '%s' over %.0f%% at %.6f;", f.named[i].geometry, name, parent,
+			                    static_cast<double>(100.0f * f.named[i].overlap), static_cast<double>(f.named[i].depth));
+		}
+	}
+	g_log("%s", text);
+}
+
+void NameBlip(const pop::Blip& b, const oc::Bound& now) {
 	if (g_linesLeft == 0 || g_log == nullptr) {
 		return;
 	}
@@ -66,11 +141,16 @@ void NameBlip(const pop::Blip& b) {
 		parentObject = 0;
 	}
 	OcclusionCullReadName(parentObject, parent);
+	const oc::Bound* made = MadeBoundOf(b.geometry);
+	const oc::Bound then = made != nullptr ? *made : oc::Bound{};
 	g_log("Route: pop probe blip - 0x%08X '%s' in '%s', made at pass %u, %.0f units away: left out at pass %u for %u pass(es) (%s), "
-	      "drawn again at pass %u%s",
+	      "drawn again at pass %u%s; its bound when made %.1f %.1f %.1f r %.1f, when drawn again %.1f %.1f %.1f r %.1f",
 	      b.geometry, name, parent, b.born, static_cast<double>(b.distance), b.outFrom, b.outPasses, pop::ReasonWords(b.reasons), b.back,
 	      (b.reasons & pop::kOutHidden) != 0 ? (b.seenWhileOut ? "; a test of a pass it was left out of saw it" : "; no test saw it while out")
-	                                         : "");
+	                                         : "",
+	      static_cast<double>(then.centre[0]), static_cast<double>(then.centre[1]), static_cast<double>(then.centre[2]),
+	      static_cast<double>(then.radius), static_cast<double>(now.centre[0]), static_cast<double>(now.centre[1]),
+	      static_cast<double>(now.centre[2]), static_cast<double>(now.radius));
 }
 
 }  // namespace
@@ -91,6 +171,8 @@ void OcclusionCullPopProbePass(UInt32 frame, const cull::Table& table) {
 	if (g_probe.Open() && (!wasOpen || closed)) {
 		TakeLods(frame, table);
 	}
+	const UInt32 opened = g_probe.WindowFrame();
+	g_occluders.Begin(frame, g_occludersOn && opened != 0 && frame - opened < ol::kLoggedPasses);
 }
 
 void OcclusionCullPopProbeAsked(UInt32 geometry, const cull::Decided& decided, cull::Decision final, bool tooSmall, const oc::Bound& bound,
@@ -109,8 +191,12 @@ void OcclusionCullPopProbeAsked(UInt32 geometry, const cull::Decided& decided, c
 	}
 	const pop::Blip* blip = g_probe.Asked(geometry, decided.verdict->identity, decided.verdict->seenFrame, decided.made, decided.verdict->lod, out,
 	                                      bound.centre, std::sqrt(d2));
+	if (decided.made && !decided.verdict->lod) {
+		NoteMade(geometry, bound);
+	}
 	if (blip != nullptr) {
-		NameBlip(*blip);
+		NameBlip(*blip, bound);
+		NameOccluders(*blip);
 	}
 }
 
@@ -120,10 +206,40 @@ void OcclusionCullPopProbeTested(const cull::Test& test, std::uint32_t pixels) {
 	}
 }
 
-void OcclusionCullPopProbeInit(LogFn log, UInt32 lines) {
+bool OcclusionCullPopProbeLogsDraws() { return g_occluders.Logging(); }
+
+void OcclusionCullPopProbeDrawn(UInt32 geometry, const cull::EyeRects& rects, bool afterTests) {
+	if (!rects.has[0]) {
+		return;
+	}
+	ol::Draw d;
+	d.geometry = geometry;
+	d.left = rects.rect[0].left;
+	d.top = rects.rect[0].top;
+	d.right = rects.rect[0].right;
+	d.bottom = rects.rect[0].bottom;
+	d.depth = rects.rect[0].depth;
+	d.afterTests = afterTests;
+	g_occluders.Add(d);
+}
+
+bool OcclusionCullPopProbeTraceDue(UInt32 frame) {
+	const UInt32 opened = g_probe.WindowFrame();
+	if (!g_on || g_tracePasses == 0 || opened == 0 || frame - opened >= g_tracePasses || g_traceWindows == 0) {
+		return false;
+	}
+	if (frame - opened + 1 == g_tracePasses) {
+		--g_traceWindows;  // the window's last traced pass
+	}
+	return true;
+}
+
+void OcclusionCullPopProbeInit(LogFn log, UInt32 lines, UInt32 trace, bool occluders) {
 	g_log = log;
 	g_on = lines != 0;
 	g_linesLeft = lines;
+	g_tracePasses = trace;
+	g_occludersOn = occluders;
 	if (g_on) {
 		log("Route: pop probe on - the %u passes after each cell change watched: objects made there that are drawn, left out and drawn "
 		    "again, and the far LOD's pieces until something is made in them; up to %u blips named ([Route] OcclusionCullPopProbe)",

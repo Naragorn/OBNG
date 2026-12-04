@@ -857,3 +857,28 @@ the object. So the cause is not one stale test but something in the depth the te
 the first passes after the attach - the false occluder - and holding verdicts only moves the
 blink. The rule is not shipped (root cause first). Next: OcclusionCullTrace over the attach's
 first three passes, naming the hidden tests and what stood in front of them.
+
+### What stands in front: the bound ruled out, the grass ruled out, the cover not named (2026-12-04 night)
+
+Three more runs of obng-popin-probe.txt on Windows, the probe extended [M]:
+
+- **The bound** (each blip's bound logged when made and when drawn again): the same to the unit
+  in every named blip - a stale bound is not the cause. Self-cover is not either: the test sits
+  at the bound's nearest depth (`RectTriangles`), in front of the object's own surface.
+- **A cover over the whole screen**: none - `[Route] OcclusionCullPopProbeTrace=4` traced the
+  first four passes after the change; their control rectangles read as any pass (5.35 million
+  samples beyond depth 0.999, 5.01 million at 1.0, the sky). Tracing changes the result (2,970
+  blips with it), so it is no count.
+- **The draws in front** (`[Route] OcclusionCullPopProbeOccluders=1`,
+  OcclusionCullOccluderLogLogic.h): for 24 blips seen while left out, 73 to 314 draws of the
+  hiding pass overlapped their rectangle nearer than their bound, before the tests; the five
+  largest overlaps named were grass patches 3,000 to 4,000 units away (117 of 120 names) -
+  but a patch's bound covers a whole cell, so a bound's overlap says little.
+- **The grass** switched off before the teleport (the console's `tg`, run: "the interface
+  answered 1"): 123 blips, 106 seen while left out - as with the grass. The grass is not the
+  cover [M, as far as tg keeps it from being drawn; not checked in the draws].
+
+Open: what covers the objects in the attach's first two passes. Next would be a test that names
+the cover by pixels, not bounds: for a blip, the depth under its rectangle read back in the
+hiding pass, and the draw that wrote it (the depth trace's per-draw counts over that rectangle
+instead of the whole port).

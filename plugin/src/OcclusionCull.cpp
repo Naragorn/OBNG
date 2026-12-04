@@ -501,7 +501,8 @@ cull::Decision DecideDraw(UInt32 geometry, cull::DrawKind kind, bool countRepeat
 	oc::RectKind kinds[2] = {oc::RectKind::kTestable, oc::RectKind::kTestable};
 	cull::TestKind testKind = cull::TestKind::kTest;
 	cull::Decided decided;
-	if (!OcclusionCullQuick(seen, g_frame, identity, every, g_settings, &g_stats, &decided)) {  // quick: no rectangles, no test due
+	const bool quick = OcclusionCullQuick(seen, g_frame, identity, every, g_settings, &g_stats, &decided);
+	if (!quick) {  // quick: no rectangles, no test due
 		testKind = OcclusionCullRects(g_renderer, bound, g_ports, g_eyes.secondEyeOffset, static_cast<float>(g_settings.margin), g_eyeCount, &rects, kinds);
 		decided = OcclusionCullActDecide(g_table, geometry, g_frame, testKind, g_settings, g_cameras, &g_stats, identity, &OcclusionCullIsLod);
 		OcclusionCullQuickCompare(decided, testKind);
@@ -560,6 +561,12 @@ cull::Decision DecideDraw(UInt32 geometry, cull::DrawKind kind, bool countRepeat
 	}
 	if (decided.newThisFrame && !node) {
 		OcclusionCullPopProbeAsked(geometry, decided, decided.decision, tooSmall, bound, g_cameras.At(g_frame));  // [Route] OcclusionCullPopProbe
+		if (decided.decision == cull::Decision::kDraw && OcclusionCullPopProbeLogsDraws()) {
+			if (quick) {  // the quick decision made no rectangles: made here for the occluder log
+				OcclusionCullRects(g_renderer, bound, g_ports, g_eyes.secondEyeOffset, static_cast<float>(g_settings.margin), g_eyeCount, &rects, kinds);
+			}
+			OcclusionCullPopProbeDrawn(geometry, rects, g_testsEnded);  // [Route] OcclusionCullPopProbeOccluders
+		}
 	}
 	NoteDecideTicks(t0);
 	return decided.decision;
@@ -755,7 +762,7 @@ bool BeginEyePass() {
 	if (lost) {
 		++g_stats.batchesLost;
 	}
-	g_batch->traced = cull::TraceDue(g_frame, g_trace, g_traced);
+	g_batch->traced = cull::TraceDue(g_frame, g_trace, g_traced) || OcclusionCullPopProbeTraceDue(g_frame);
 	g_batch->earlyIssued = false;
 	g_batch->earlyCount = 0;
 	if (g_batch->traced) {
@@ -1009,7 +1016,7 @@ UInt32 InstallOcclusionCull(const RouteSettings& settings, LogFn log) {
 	g_nodeLogLeft = settings.occlusionCullNodeLog;
 	g_settings.lodRule = cull::guard::LodRuleFromIni(settings.occlusionCullLod, cull::LodRule::kNeverSkip);
 	OcclusionCullGuardInit(log, g_settings.lodRule);
-	OcclusionCullPopProbeInit(log, settings.occlusionCullPopProbe);
+	OcclusionCullPopProbeInit(log, settings.occlusionCullPopProbe, settings.occlusionCullPopProbeTrace, settings.occlusionCullPopProbeOccluders);
 	OcclusionCullActInit(log, settings.occlusionCullAct);
 	OcclusionCullQuickInit(log, settings.occlusionCullQuick);
 	OcclusionCullStandDownInit(log, settings.occlusionCullStandDown);

@@ -92,6 +92,11 @@ target_include_directories(OcclusionCullPopProbeLogicTest PRIVATE ../src ../../t
 target_compile_options(OcclusionCullPopProbeLogicTest PRIVATE -Wall -Wextra -Werror)
 add_test(NAME OcclusionCullPopProbeLogicTest COMMAND OcclusionCullPopProbeLogicTest)
 
+add_executable(OcclusionCullOccluderLogLogicTest OcclusionCullOccluderLogLogicTest.cpp)
+target_include_directories(OcclusionCullOccluderLogLogicTest PRIVATE ../src ../../tests)
+target_compile_options(OcclusionCullOccluderLogLogicTest PRIVATE -Wall -Wextra -Werror)
+add_test(NAME OcclusionCullOccluderLogLogicTest COMMAND OcclusionCullOccluderLogLogicTest)
+
 add_executable(OcclusionCullSeeThroughLogicTest OcclusionCullSeeThroughLogicTest.cpp)
 target_include_directories(OcclusionCullSeeThroughLogicTest PRIVATE ../src ../../tests)
 target_compile_options(OcclusionCullSeeThroughLogicTest PRIVATE -Wall -Wextra -Werror)

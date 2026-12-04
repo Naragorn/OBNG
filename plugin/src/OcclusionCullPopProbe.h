@@ -25,7 +25,21 @@ void OcclusionCullPopProbeAsked(UInt32 geometry, const occlusion_cull::Decided& 
 // A test's result read back.
 void OcclusionCullPopProbeTested(const occlusion_cull::Test& test, std::uint32_t pixels);
 
-// `lines`: the blips named in the log, a session; 0 the probe off.
-void OcclusionCullPopProbeInit(LogFn log, UInt32 lines);
+// Whether this pass is one of the first `trace` passes after a change
+// ([Route] OcclusionCullPopProbeTrace): the culler traces it as it traces
+// [Route] OcclusionCullTrace's passes (camera, surfaces, control rectangles,
+// the first tests by name).
+bool OcclusionCullPopProbeTraceDue(UInt32 frame);
+
+// The occluder log ([Route] OcclusionCullPopProbeOccluders,
+// OcclusionCullOccluderLogLogic.h): whether this pass's draws are kept, and a
+// draw the culler let through with its rectangles (made by the caller when
+// the quick decision made none) and whether the pass's tests were out.
+bool OcclusionCullPopProbeLogsDraws();
+void OcclusionCullPopProbeDrawn(UInt32 geometry, const occlusion_cull::EyeRects& rects, bool afterTests);
+
+// `lines`: the blips named in the log, a session; 0 the probe off. `trace`:
+// the passes after each change traced in full. `occluders`: the occluder log.
+void OcclusionCullPopProbeInit(LogFn log, UInt32 lines, UInt32 trace, bool occluders);
 
 }  // namespace obng::plugin
