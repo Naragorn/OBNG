@@ -800,3 +800,39 @@ slots) when a window opens.
 Not verified: not run in the game yet. "Not asked" mixes the culler's node skips with the
 engine's own culling; the camera's turn is not kept, so a blip by a head turn at the view's edge
 counts there too.
+
+### The probe's first run: the culler makes the blink (2026-12-04 15:29, Windows)
+
+`tools/hand-scripts/obng-popin-probe.txt` on Windows (OBVR's PowerShell runner, the stand-in
+headset - Dream Air 72 Hz, no SteamVR; OBNG popin-probe f006cc3 with the live OBNG.ini and
+`OcclusionCullPopProbe=32`; a BlacklistVR game ran beside it on the same GPU for part of the run).
+OBNG.log kept in OBVR's run logs, `2026-12-04-runs/popin/OBNG.log`. Six windows [M]:
+
+| window (pass) | objects made | blips | by a hidden verdict | of them seen while out | not asked | far LOD pieces / gone / gap |
+|---|---|---|---|---|---|---|
+| 825 (the teleport onto the meadow: the whole grid attached) | 2,755 | 127 | 127 | 108 | 19 | 0 / 0 / - (the pass before was the load) |
+| 3111 (a crossing) | 60 | 3 | 3 | 3 | 0 | 214 / 0 / - |
+| 6129 | 58 | 0 | 0 | 0 | 0 | 196 / 1 / 1 not refilled |
+| 7310 | 3 | 0 | 0 | 0 | 0 | 251 / 0 / - |
+| 7627 | 13 | 0 | 0 | 0 | 0 | 184 / 1 / 1 not refilled |
+| 8849 | 2 | 0 | 0 | 0 | 0 | 251 / 0 / - |
+
+- **The culler is the blink [M].** All 130 blips were left out on a hidden verdict, every one
+  7,900 to 12,550 units away - the distance, as the report has it. 111 of them were seen by the
+  test of a pass they were left out of: on the screen and not drawn. The named ones: the Imperial
+  City's walls (CastleWall01, CastleWallCurve07, CastleKeepGate01), a stable, tree leaves and
+  branches and SpeedTree billboards. The pattern is the one the read predicted: made and drawn at
+  pass 825, hidden by that pass's test, left out from 826 for 2 to 9 passes (the longest 60),
+  drawn again when a later test saw them.
+- **The far LOD's handoff made no gap here [M]:** of 1,096 LOD pieces watched over five
+  crossings, 2 went within a window and nothing was made in their bound inside it (out of the
+  view or out of the grid, not looked at); no LOD piece went with a model made after it. The
+  crossings back and forth over one border attached few new objects (2 to 60): the cells were in
+  the buffer. A walk into unvisited land would test the handoff harder.
+- **Not known yet [U]:** why the first test of a freshly made distant object says hidden while
+  the next sees it. Candidates: what stands in the depth buffer in the attach's first pass (the
+  near land at a lower detail, the cells' land not yet in), or a bound not yet updated when the
+  test's rectangle is made. OcclusionCullTrace over pass 825-826 with the names would say.
+- The fix's direction: a verdict made in a geometry's first pass (its identity new) is not acted
+  on alone - its next test decides. Cost small: one rule in Decide plus its flows; the price, a
+  pass more of drawing for the objects made at a crossing.
