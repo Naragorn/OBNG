@@ -836,3 +836,24 @@ OBNG.log kept in OBVR's run logs, `2026-12-04-runs/popin/OBNG.log`. Six windows 
 - The fix's direction: a verdict made in a geometry's first pass (its identity new) is not acted
   on alone - its next test decides. Cost small: one rule in Decide plus its flows; the price, a
   pass more of drawing for the objects made at a crossing.
+
+### A first test's verdict held for the next: tried, it does not help (2026-12-04 evening)
+
+The rule "a hidden result of a geometry's first test is not acted on alone, its next test
+decides" (`[Route] OcclusionCullFirstWaits`, the experiment's diff kept in OBVR's run logs,
+`2026-12-04-runs/obng-firstwaits/firstwaits-experiment.diff`; not committed) was built with its
+tests and measured A/B with one DLL, obng-popin-probe.txt twice on Windows, the key 0 then 1, no
+other game beside it [M]:
+
+| window | off: blips (seen while out) | on: blips (seen while out) | on: first results held |
+|---|---|---|---|
+| the teleport (whole grid) | 102 (93) | 116 (101) | 1,542 |
+| first crossing | 3 (3) | 63 (3; 52 not asked) | 41 |
+| the other four | 1 / 0 / 0 / 0 | 0 / 0 / 0 / 0 | 0 |
+
+With the rule the blips start one pass later (made at 848, left out from 850 instead of 849) and
+are as many: the tests of the first two passes after the attach both say hidden, the third sees
+the object. So the cause is not one stale test but something in the depth the tests meet for
+the first passes after the attach - the false occluder - and holding verdicts only moves the
+blink. The rule is not shipped (root cause first). Next: OcclusionCullTrace over the attach's
+first three passes, naming the hidden tests and what stood in front of them.
