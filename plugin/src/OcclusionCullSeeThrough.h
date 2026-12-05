@@ -14,17 +14,20 @@
 namespace obng::plugin {
 
 // The mode from the INI's value (0, 1 or 2; anything else is 1), at install; `alternate`: modes 1 and 2 take turns
-// window by window ([Route] OcclusionCullBeforeBlendAlternate).
-void OcclusionCullSeeThroughInstall(int iniValue, bool alternate);
+// window by window ([Route] OcclusionCullBeforeBlendAlternate); `wind`: the trees' leaves and fronds see-through too
+// ([Route] OcclusionCullWindSeeThrough, see_through::SeeThroughDraw).
+void OcclusionCullSeeThroughInstall(int iniValue, bool alternate, bool wind);
 occlusion_cull::see_through::Mode OcclusionCullSeeThroughMode();
+bool OcclusionCullSeeThroughWind();
 
 // The eye pass's begin: no surface kept yet.
 void OcclusionCullSeeThroughBegin();
 
 // A record, a shape drawn without a record or a direct shape or strips draw about to be drawn while the pass's tests
-// are open: true when they must go out before it (see_through::Looked says which paths a mode looks at).
-bool OcclusionCullSeeThroughEnds(UInt32 geometry, occlusion_cull::see_through::Path path, UInt32 renderer, const occlusion::Viewport ports[2], const float secondEyeOffset[3],
-                                 float margin, UInt32 eyes);
+// are open: true when they must go out before it (see_through::Looked says which paths a mode looks at). `passId`:
+// a record's pass id, see_through::kNoPassId for the others.
+bool OcclusionCullSeeThroughEnds(UInt32 geometry, occlusion_cull::see_through::Path path, UInt32 passId, UInt32 renderer, const occlusion::Viewport ports[2],
+                                 const float secondEyeOffset[3], float margin, UInt32 eyes);
 
 // The tests going out: in mode 2 those that would read through a kept surface are taken out of the batch; a traced
 // batch's names, parents and bounds follow their tests.

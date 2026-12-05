@@ -655,8 +655,8 @@ void EndTests() {
 
 // A blended draw ends the pass's tests before it runs, so that they read the opaque depth only
 // (OcclusionCullSeeThroughLogic.h says which draws a mode looks at).
-void EndTestsBefore(UInt32 geometry, cull::see_through::Path path) {
-	if (!g_testsEnded && OcclusionCullSeeThroughEnds(geometry, path, g_renderer, g_ports, g_eyes.secondEyeOffset, static_cast<float>(g_settings.margin), g_eyeCount)) {
+void EndTestsBefore(UInt32 geometry, cull::see_through::Path path, UInt32 passId = cull::see_through::kNoPassId) {
+	if (!g_testsEnded && OcclusionCullSeeThroughEnds(geometry, path, passId, g_renderer, g_ports, g_eyes.secondEyeOffset, static_cast<float>(g_settings.margin), g_eyeCount)) {
 		EndTests();
 		g_testsEnded = true;
 		++g_endedEarly;
@@ -847,7 +847,7 @@ UInt32 __fastcall CullDrawRenderPass(void* self, void* /*edx*/, UInt32 record, U
 		return g_drawRenderPass(self, nullptr, record, pass);
 	}
 	const cull::DrawKind kind = ReadAt<UInt32>(geometry + kGeometrySkinOffset) != 0 ? cull::DrawKind::kSkinned : cull::DrawKind::kShape;
-	EndTestsBefore(geometry, cull::see_through::Path::kRecord);
+	EndTestsBefore(geometry, cull::see_through::Path::kRecord, pass & 0xFFFFu);
 	const bool first = g_lists.First(pass & 0xFFFFu);
 	if (DecideDraw(geometry, kind, true) == cull::Decision::kDraw) {
 		return g_drawRenderPass(self, nullptr, record, pass);
@@ -1009,8 +1009,8 @@ UInt32 InstallOcclusionCull(const RouteSettings& settings, LogFn log) {
 	g_settings.maxAge = settings.occlusionCullMaxAge;
 	g_settings.margin = settings.occlusionCullMargin;
 	g_visibleEvery = settings.occlusionCullVisibleEvery;
-	OcclusionCullSeeThroughInstall(settings.occlusionCullBeforeBlend, settings.occlusionCullBeforeBlendAlternate);
-	log("Route: occlusion cull - the tests go out %s", cull::see_through::ModeName(OcclusionCullSeeThroughMode()));
+	OcclusionCullSeeThroughInstall(settings.occlusionCullBeforeBlend, settings.occlusionCullBeforeBlendAlternate, settings.occlusionCullWindSeeThrough);
+	log("Route: occlusion cull - the tests go out %s%s", cull::see_through::ModeName(OcclusionCullSeeThroughMode()), cull::see_through::WindNote(OcclusionCullSeeThroughMode(), OcclusionCullSeeThroughWind()));
 	g_visibleAlternate = settings.occlusionCullVisibleAlternate;
 	g_settings.maxMoveUnits = settings.occlusionCullMaxMove;
 	g_settings.SetMaxTurn(settings.occlusionCullMaxTurn);

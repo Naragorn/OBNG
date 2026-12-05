@@ -65,6 +65,33 @@ constexpr bool ShapeHasNoRecord(bool hasVerdict, std::uint32_t seenFrame, std::u
 // A record blends when its NiAlphaProperty has the blend bit (flags bit 0), as EndsTestsBefore reads it.
 constexpr bool Blends(bool hasAlpha, std::uint32_t alphaFlags) { return hasAlpha && (alphaFlags & 1u) != 0; }
 
+// [Route] OcclusionCullWindSeeThrough: the trees' leaves and fronds as see-through surfaces too (mode 2 only). They
+// are alpha-tested and the wind moves them, so the depth they write is not the same two passes running: the depth
+// trace of 2026-12-05 found far wall pieces of the Imperial City covered whole by leaf draws when one pass's tests
+// went out and free in the next, and a hidden verdict acted on while the leaves moved on is a far object blinking out
+// (docs/subsystems/occlusion-cull.md, the pop-in sections). The passes by the record's pass id, the PC's
+// eBSSMPassEnum (tes4decomp-public src/BSShader/BSShaderProperty.h): BSSM_LEAVES 14, BSSM_FRONDS 15. The tall
+// grass's (BSSM_GRASS_NOALPHABLEND 12, BSSM_GRASSPT_NOALPHABLEND 13) is not counted: the grass off did not stop the
+// blink (2026-12-04), and a grass patch's bound covers half the view - its rectangle would drop most tests.
+constexpr std::uint32_t kNoPassId = 0xFFFFFFFFu;  // a draw without a record (a shape, a direct draw)
+constexpr std::uint32_t kPassLeaves = 14;
+constexpr std::uint32_t kPassFronds = 15;
+
+constexpr bool WindMoved(std::uint32_t passId) { return passId == kPassLeaves || passId == kPassFronds; }
+
+// Whether a draw's depth must not count as cover: it blends, or - the rule on, in mode 2 - the wind moves it. Mode 1
+// is left out: there a see-through draw sends the tests before it, and the leaves come before the land.
+constexpr bool SeeThroughDraw(Mode mode, bool blends, bool wind, std::uint32_t passId) {
+	return blends || (wind && mode == Mode::kSeeThrough && WindMoved(passId));
+}
+
+// The culler's install line's words for the rule.
+constexpr const char* WindNote(Mode mode, bool wind) {
+	return !wind                       ? ""
+	       : mode == Mode::kSeeThrough ? ", the trees' leaves and fronds see-through (the wind moves them)"
+	                                   : ", the trees' leaves and fronds as see-through asked for, but only mode 2 has it: not done";
+}
+
 struct Surfaces {
 	EyeRects rects[kSurfacesAtMost];
 	std::uint32_t count = 0;
@@ -156,15 +183,16 @@ struct Counts {
 	std::uint64_t tests = 0;        // tests looked at when they went out
 	std::uint64_t testsDropped = 0; // of them dropped as reading through
 	std::uint64_t shapes = 0;       // blended shapes drawn without a record (Path::kShape)
+	std::uint64_t windKept = 0;     // of the kept, the trees' leaf and frond records (SeeThroughDraw's wind rule)
 };
 
 inline void FormatSummary(const Counts& c, Mode mode, std::uint64_t passes, char* out, std::size_t capacity) {
 	const double p = passes != 0 ? static_cast<double>(passes) : 1.0;
 	std::snprintf(out, capacity,
-	              "Route: occlusion cull see-through (%s) - %.1f blended records a pass kept as rectangles, %.1f off screen; the tests ended early in %llu "
-	              "passes (%llu without a rectangle, %llu with the list full); %.1f of %.1f tests a pass dropped as reading through a kept surface; "
-	              "%.1f blended shapes a pass drawn without a record",
-	              ModeName(mode), static_cast<double>(c.kept) / p, static_cast<double>(c.offScreen) / p,
+	              "Route: occlusion cull see-through (%s) - %.1f blended records a pass kept as rectangles (%.1f of them the trees' leaves and fronds), "
+	              "%.1f off screen; the tests ended early in %llu passes (%llu without a rectangle, %llu with the list full); %.1f of %.1f tests a pass "
+	              "dropped as reading through a kept surface; %.1f blended shapes a pass drawn without a record",
+	              ModeName(mode), static_cast<double>(c.kept) / p, static_cast<double>(c.windKept) / p, static_cast<double>(c.offScreen) / p,
 	              static_cast<unsigned long long>(c.endedNoRect + c.endedFull), static_cast<unsigned long long>(c.endedNoRect),
 	              static_cast<unsigned long long>(c.endedFull), static_cast<double>(c.testsDropped) / p, static_cast<double>(c.tests) / p,
 	              static_cast<double>(c.shapes) / p);

@@ -22,6 +22,7 @@ constexpr UInt32 kPropertyFlagsOffset = 0x18;
 
 st::Mode g_mode = st::Mode::kBeforeFirstBlended;
 bool g_alternate = false;  // [Route] OcclusionCullBeforeBlendAlternate
+bool g_wind = false;       // [Route] OcclusionCullWindSeeThrough
 st::Surfaces g_surfaces;
 st::Counts g_counts;
 
@@ -38,18 +39,25 @@ bool Blends(UInt32 geometry) {
 
 }  // namespace
 
-void OcclusionCullSeeThroughInstall(int iniValue, bool alternate) {
+void OcclusionCullSeeThroughInstall(int iniValue, bool alternate, bool wind) {
 	g_mode = st::ModeFromIni(iniValue);
 	g_alternate = alternate;
+	g_wind = wind;
 }
 
 st::Mode OcclusionCullSeeThroughMode() { return g_mode; }
 
+bool OcclusionCullSeeThroughWind() { return g_wind; }
+
 void OcclusionCullSeeThroughBegin() { g_surfaces.Reset(); }
 
-bool OcclusionCullSeeThroughEnds(UInt32 geometry, st::Path path, UInt32 renderer, const oc::Viewport ports[2], const float secondEyeOffset[3],
-                                 float margin, UInt32 eyes) {
-	if (!st::Looked(g_mode, path) || !Blends(geometry)) {
+bool OcclusionCullSeeThroughEnds(UInt32 geometry, st::Path path, UInt32 passId, UInt32 renderer, const oc::Viewport ports[2],
+                                 const float secondEyeOffset[3], float margin, UInt32 eyes) {
+	if (!st::Looked(g_mode, path)) {
+		return false;
+	}
+	const bool blends = Blends(geometry);
+	if (!st::SeeThroughDraw(g_mode, blends, g_wind, passId)) {
 		return false;
 	}
 	g_counts.shapes += path == st::Path::kShape ? 1 : 0;
@@ -64,6 +72,7 @@ bool OcclusionCullSeeThroughEnds(UInt32 geometry, st::Path path, UInt32 renderer
 	const st::Outcome outcome = st::OnRecord(g_mode, true, rects, kinds, eyes, &g_surfaces);
 	if (g_mode == st::Mode::kSeeThrough) {
 		g_counts.kept += outcome == st::Outcome::kKept ? 1 : 0;
+		g_counts.windKept += outcome == st::Outcome::kKept && !blends ? 1 : 0;
 		g_counts.offScreen += outcome == st::Outcome::kOffScreen ? 1 : 0;
 		g_counts.endedFull += outcome == st::Outcome::kEnds && full ? 1 : 0;
 		g_counts.endedNoRect += outcome == st::Outcome::kEnds && !full ? 1 : 0;
@@ -98,7 +107,7 @@ void OcclusionCullSeeThroughSummary(LogFn log, std::uint64_t passes) {
 	if (log == nullptr || g_mode == st::Mode::kAtFinishEnd) {
 		return;
 	}
-	char line[480];
+	char line[600];
 	st::FormatSummary(g_counts, g_mode, passes, line, sizeof(line));
 	log("%s", line);
 	g_counts = st::Counts{};

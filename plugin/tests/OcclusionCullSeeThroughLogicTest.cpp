@@ -199,7 +199,7 @@ void TestSummary() {
 	c.endedFull = 1;
 	c.tests = 30000;
 	c.testsDropped = 600;
-	char line[400];
+	char line[600];
 	st::FormatSummary(c, st::Mode::kSeeThrough, 100, line, sizeof(line));
 	const std::string text(line);
 	Check(text.find("see-through") != std::string::npos, "the mode named");
@@ -212,6 +212,9 @@ void TestSummary() {
 	c.shapes = 250;
 	st::FormatSummary(c, st::Mode::kBeforeFirstBlended, 100, line, sizeof(line));
 	Check(std::string(line).find("2.5 blended shapes a pass drawn without a record") != std::string::npos, "the blended shapes outside a record, a pass");
+	c.windKept = 1500;
+	st::FormatSummary(c, st::Mode::kSeeThrough, 100, line, sizeof(line));
+	Check(std::string(line).find("15.0 of them the trees' leaves and fronds") != std::string::npos, "the leaf and frond records kept, a pass");
 }
 
 // The prison gate's OverlayPlane01 (material alpha 0, blended, depth written) is drawn by Do_RenderShape without a
@@ -233,9 +236,49 @@ void TestPaths() {
 	Check(!st::ShapeHasNoRecord(true, 7, 7), "asked about in this frame: its record was looked at");
 }
 
+// The trees' leaves and fronds are alpha-tested and the wind moves them: the depth trace of 2026-12-05 found far wall
+// pieces covered whole by leaf draws (pass id 14) when one pass's tests went out and free in the next, so a hidden
+// verdict from such a pass blinked the wall out while the leaves moved on (docs/subsystems/occlusion-cull.md).
+void TestWind() {
+	Section("The wind's draws: the trees' leaves and fronds as see-through surfaces when asked");
+	Check(st::WindMoved(st::kPassLeaves) && st::WindMoved(st::kPassFronds) && st::kPassLeaves == 14 && st::kPassFronds == 15,
+	      "BSSM_LEAVES 14 and BSSM_FRONDS 15: the wind moves them");
+	Check(!st::WindMoved(12) && !st::WindMoved(13), "the tall grass's passes (12, 13): not counted - the grass off did not stop the blink");
+	Check(!st::WindMoved(16) && !st::WindMoved(st::kNoPassId), "an ambient pass, or a draw without a record: no");
+	Check(st::SeeThroughDraw(st::Mode::kSeeThrough, false, true, st::kPassLeaves) && st::SeeThroughDraw(st::Mode::kSeeThrough, false, true, st::kPassFronds),
+	      "mode 2 with the rule on: an opaque leaf or frond record is see-through");
+	Check(!st::SeeThroughDraw(st::Mode::kSeeThrough, false, false, st::kPassLeaves), "the rule off: a leaf record is cover, as before");
+	Check(!st::SeeThroughDraw(st::Mode::kBeforeFirstBlended, false, true, st::kPassLeaves),
+	      "mode 1: not - it would send the tests before the first leaf, ahead of the land");
+	Check(st::SeeThroughDraw(st::Mode::kBeforeFirstBlended, true, false, 16) && st::SeeThroughDraw(st::Mode::kSeeThrough, true, true, 16),
+	      "a blended record: see-through as before, the rule on or off");
+	Check(!st::SeeThroughDraw(st::Mode::kSeeThrough, false, true, 16) && !st::SeeThroughDraw(st::Mode::kSeeThrough, false, true, st::kNoPassId),
+	      "an opaque record of another pass, or a draw without one: cover");
+
+	st::Surfaces s;
+	const cull::EyeRects crown = Both(Rect(100, 100, 400, 300, 0.9990f));
+	Check(st::OnRecord(st::Mode::kSeeThrough, st::SeeThroughDraw(st::Mode::kSeeThrough, false, true, st::kPassLeaves), crown, kTestable, 2, &s) ==
+	          st::Outcome::kKept,
+	      "a tree's crown with its rectangles: kept as a surface, the tests stay open");
+	cull::Test tests[3];
+	tests[0].rects = Both(Rect(200, 150, 220, 170, 0.9996f));  // a far wall behind the crown
+	tests[1].rects = Both(Rect(500, 150, 520, 170, 0.9996f));  // a far wall beside it
+	tests[2].rects = Both(Rect(200, 150, 220, 170, 0.9950f));  // a rock in front of the crown
+	tests[2].rects.rect[0].depth = 0.9950f;
+	std::uint32_t moved = 0;
+	const std::uint32_t kept = st::KeepTests(tests, 3, s, [&](std::uint32_t, std::uint32_t) { ++moved; });
+	Check(kept == 2 && tests[0].rects.rect[0].left == 500.0f, "the wall behind the leaves: its test dropped (drawn); the wall beside them tested");
+	Check(tests[1].rects.rect[0].depth == 0.9950f && moved == 2, "a rock in front of the crown: still tested");
+	Check(std::string(st::WindNote(st::Mode::kSeeThrough, true)).find("leaves and fronds") != std::string::npos, "the install line names the rule");
+	Check(std::string(st::WindNote(st::Mode::kBeforeFirstBlended, true)).find("mode 2") != std::string::npos,
+	      "asked for outside mode 2: the line says it does nothing there");
+	Check(std::string(st::WindNote(st::Mode::kSeeThrough, false)).empty(), "off: nothing added");
+}
+
 }  // namespace
 
 int main() {
+	TestWind();
 	TestPaths();
 	TestMode();
 	TestAlternate();
