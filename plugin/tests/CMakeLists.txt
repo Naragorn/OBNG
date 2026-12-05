@@ -181,6 +181,11 @@ target_include_directories(EyeConstantsTraceLogicTest PRIVATE ../src ../../tests
 target_compile_options(EyeConstantsTraceLogicTest PRIVATE -Wall -Wextra -Werror)
 add_test(NAME EyeConstantsTraceLogicTest COMMAND EyeConstantsTraceLogicTest)
 
+add_executable(GrassFadeInstallLogicTest GrassFadeInstallLogicTest.cpp)
+target_include_directories(GrassFadeInstallLogicTest PRIVATE ../src ../../tests)
+target_compile_options(GrassFadeInstallLogicTest PRIVATE -Wall -Wextra -Werror)
+add_test(NAME GrassFadeInstallLogicTest COMMAND GrassFadeInstallLogicTest)
+
 add_executable(GrassFadePatchLogicTest GrassFadePatchLogicTest.cpp)
 target_include_directories(GrassFadePatchLogicTest PRIVATE ../src ../../tests)
 target_compile_options(GrassFadePatchLogicTest PRIVATE -Wall -Wextra -Werror)

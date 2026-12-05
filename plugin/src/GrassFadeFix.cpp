@@ -19,10 +19,14 @@
 // there (FoliageAA) see it. FoliageAA knows a grass vertex shader by its
 // constant table, which the twin keeps.
 //
-// The device comes into being after the plugin is loaded: a thread waits
-// for the renderer ([0x00B3F928]; re/functions/0x007C78D0.md, OBVR's
-// GameAddresses.h) and its device (+0x280; re/functions/0x00762640.md,
-// xOBSE) and then writes the two entries.
+// The device comes into being after the plugin is loaded, inside the game's
+// call of NiDX9Renderer::Create (0x0076BD40) at 0x00498519: that call is
+// redirected through CreateRendererThenHook, which writes the two entries on
+// the main thread as soon as Create returns (the renderer [0x00B3F928],
+// re/functions/0x007C78D0.md and OBVR's GameAddresses.h; its device +0x280,
+// re/functions/0x00762640.md, xOBSE). GrassFadeInstallLogic.h says why not
+// from a thread of the fix's own (the startup crash of 2026-12-05) and the
+// two other places (a device already there, the call taken by another module).
 
 #include "GrassFadeFix.h"
 
@@ -34,8 +38,10 @@
 #include <unordered_map>
 #include <vector>
 
+#include "GrassFadeInstallLogic.h"
 #include "GrassFadePatchLogic.h"
 #include "Memory.h"
+#include "StepHooks.h"
 #include "Types.h"
 
 namespace obng::plugin {
@@ -43,12 +49,18 @@ namespace obng::plugin {
 namespace {
 
 namespace gf = grass_fade;
+namespace gi = grass_fade_install;
 
 constexpr UInt32 kRendererGlobal = 0x00B3F928;
 constexpr UInt32 kRendererDeviceOffset = 0x280;
 constexpr int kSlotCreateVertexShader = 91;
 constexpr int kSlotSetVertexShader = 92;
-constexpr DWORD kWaitStepMs = 250;
+// The game's renderer setup 0x00498340 calls NiDX9Renderer::Create here (read in Oblivion.exe 1.2.0.416:
+// E8 22 38 2D 00, then mov esi,eax and add esp,38h); Create is __cdecl with 14 dword arguments (it ends in a
+// plain ret; re/export/rea-all/functions/0x76bd40.c, tes4decomp-public NiDX9Renderer.cpp).
+constexpr UInt32 kRendererCallSite = 0x00498519;
+constexpr UInt8 kRendererCallBytes[] = {0xE8, 0x22, 0x38, 0x2D, 0x00};
+constexpr UInt32 kCreateRenderer = 0x0076BD40;
 
 using CreateVertexShaderFn = HRESULT(__stdcall*)(IDirect3DDevice9* device, const DWORD* function, IDirect3DVertexShader9** shader);
 using SetVertexShaderFn = HRESULT(__stdcall*)(IDirect3DDevice9* device, IDirect3DVertexShader9* shader);
@@ -71,6 +83,9 @@ volatile LONG g_generation = 1;
 
 // The render thread's: whether the last bind was a twin's.
 bool g_twinBound = false;
+
+// The main thread's: the two entries written.
+bool g_hooked = false;
 
 template <class T>
 T ReadAt(std::uintptr_t address) {
@@ -183,28 +198,51 @@ HRESULT __stdcall HookCreateVertexShader(IDirect3DDevice9* device, const DWORD* 
 	return hr;
 }
 
-DWORD WINAPI WaitForDevice(LPVOID) {
-	for (;;) {
-		const UInt32 renderer = ReadAt<UInt32>(kRendererGlobal);
-		const UInt32 device = renderer != 0 ? ReadAt<UInt32>(renderer + kRendererDeviceOffset) : 0u;
-		if (device != 0) {
-			void** table = *reinterpret_cast<void***>(static_cast<std::uintptr_t>(device));
-			g_originalCreate = reinterpret_cast<CreateVertexShaderFn>(table[kSlotCreateVertexShader]);
-			g_originalSet = reinterpret_cast<SetVertexShaderFn>(table[kSlotSetVertexShader]);
-			void* const create = reinterpret_cast<void*>(&HookCreateVertexShader);
-			void* const set = reinterpret_cast<void*>(&HookSetVertexShader);
-			// SetVertexShader last: its hook is the one that acts, and it needs both originals in place.
-			if (SafeWrite(static_cast<UInt32>(reinterpret_cast<std::uintptr_t>(&table[kSlotCreateVertexShader])), &create, sizeof(create)) &&
-			    SafeWrite(static_cast<UInt32>(reinterpret_cast<std::uintptr_t>(&table[kSlotSetVertexShader])), &set, sizeof(set))) {
-				g_log("Fix: grass fade - the device %08X is there, CreateVertexShader and SetVertexShader hooked in its method table at %p", device,
-				      static_cast<void*>(table));
-			} else {
-				g_log("Fix: grass fade - the device's method table at %p could not be written; the game's grass shaders stay", static_cast<void*>(table));
-			}
-			return 0;
-		}
-		Sleep(kWaitStepMs);
+UInt32 CurrentDevice() {
+	const UInt32 renderer = ReadAt<UInt32>(kRendererGlobal);
+	return renderer != 0 ? ReadAt<UInt32>(renderer + kRendererDeviceOffset) : 0u;
+}
+
+// Main thread only: the two entries of the device's method table, once.
+void HookDevice(UInt32 device, const char* when) {
+	if (!gi::HookNow(g_hooked, device)) {
+		return;
 	}
+	g_hooked = true;
+	void** table = *reinterpret_cast<void***>(static_cast<std::uintptr_t>(device));
+	g_originalCreate = reinterpret_cast<CreateVertexShaderFn>(table[kSlotCreateVertexShader]);
+	g_originalSet = reinterpret_cast<SetVertexShaderFn>(table[kSlotSetVertexShader]);
+	void* const create = reinterpret_cast<void*>(&HookCreateVertexShader);
+	void* const set = reinterpret_cast<void*>(&HookSetVertexShader);
+	// SetVertexShader last: its hook is the one that acts, and it needs both originals in place.
+	if (SafeWrite(static_cast<UInt32>(reinterpret_cast<std::uintptr_t>(&table[kSlotCreateVertexShader])), &create, sizeof(create)) &&
+	    SafeWrite(static_cast<UInt32>(reinterpret_cast<std::uintptr_t>(&table[kSlotSetVertexShader])), &set, sizeof(set))) {
+		g_log("Fix: grass fade - %s, on the main thread: the device %08X, CreateVertexShader and SetVertexShader hooked in its method table at %p",
+		      when, device, static_cast<void*>(table));
+	} else {
+		g_log("Fix: grass fade - the device's method table at %p could not be written; the game's grass shaders stay", static_cast<void*>(table));
+	}
+}
+
+using CreateRendererFn = UInt32(__cdecl*)(UInt32, UInt32, UInt32, UInt32, UInt32, UInt32, UInt32, UInt32, UInt32, UInt32, UInt32, UInt32,
+                                          UInt32, UInt32);
+
+// In place of the game's call of NiDX9Renderer::Create: the same 14 arguments on, then the hooks.
+UInt32 __cdecl CreateRendererThenHook(UInt32 a1, UInt32 a2, UInt32 a3, UInt32 a4, UInt32 a5, UInt32 a6, UInt32 a7, UInt32 a8, UInt32 a9,
+                                      UInt32 a10, UInt32 a11, UInt32 a12, UInt32 a13, UInt32 a14) {
+	const UInt32 renderer =
+	    reinterpret_cast<CreateRendererFn>(static_cast<std::uintptr_t>(kCreateRenderer))(a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14);
+	HookDevice(renderer != 0 ? ReadAt<UInt32>(renderer + kRendererDeviceOffset) : 0u, gi::InstallAtName(gi::InstallAt::kRendererMade));
+	return renderer;
+}
+
+void HookBeforeStep() { HookDevice(CurrentDevice(), gi::InstallAtName(gi::InstallAt::kFirstStep)); }
+
+bool RedirectRendererCall() {
+	UInt8 call[sizeof(kRendererCallBytes)] = {0xE8};
+	const UInt32 rel = static_cast<UInt32>(reinterpret_cast<std::uintptr_t>(&CreateRendererThenHook)) - (kRendererCallSite + 5);
+	std::memcpy(call + 1, &rel, 4);
+	return SafeWrite(kRendererCallSite, call, sizeof(call));
 }
 
 }  // namespace
@@ -212,12 +250,24 @@ DWORD WINAPI WaitForDevice(LPVOID) {
 bool InstallGrassFadeFix(const FixSettings& settings, LogFn log) {
 	g_log = log;
 	g_settings = settings;
-	HANDLE thread = CreateThread(nullptr, 0, &WaitForDevice, nullptr, 0, nullptr);
-	if (thread == nullptr) {
-		return false;
+	const UInt32 device = CurrentDevice();
+	switch (gi::ChooseInstall(device != 0, Verify(kRendererCallSite, kRendererCallBytes, sizeof(kRendererCallBytes)))) {
+	case gi::InstallAt::kNow:
+		HookDevice(device, gi::InstallAtName(gi::InstallAt::kNow));
+		return g_hooked;
+	case gi::InstallAt::kRendererMade:
+		if (RedirectRendererCall()) {
+			log("Fix: grass fade - the game's call of NiDX9Renderer::Create at %08X goes through OBNG: the device's two entries are written as it returns",
+			    kRendererCallSite);
+			return true;
+		}
+		log("Fix: grass fade - the call at %08X could not be written; the hooks wait for the first update step", kRendererCallSite);
+		break;
+	case gi::InstallAt::kFirstStep:
+		log("Fix: grass fade - the call at %08X is not the game's own; the hooks wait for the first update step", kRendererCallSite);
+		break;
 	}
-	CloseHandle(thread);
-	return true;
+	return AddStepHook(&HookBeforeStep, "the grass fade fix's hooks (once the device is there)", log);
 }
 
 int GrassFadeFixBoundTwin() {

@@ -9,9 +9,10 @@
 
 namespace obng::plugin {
 
-// Starts the wait for the game's device and hooks it when it is there
-// (CreateVertexShader and SetVertexShader in the device's method table).
-// False if the wait could not be started.
+// Hooks the game's device on the main thread (CreateVertexShader and
+// SetVertexShader in its method table): at once when it is there, else as the
+// game's renderer is made, else before the first update step
+// (GrassFadeInstallLogic.h). False if none of these could be arranged.
 bool InstallGrassFadeFix(const FixSettings& settings, LogFn log);
 
 // Render thread: 0 when the vertex shader bound last is not a twin, else

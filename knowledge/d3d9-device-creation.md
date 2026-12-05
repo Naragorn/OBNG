@@ -27,3 +27,18 @@ Status: read in the EXE and in apphelp.dll (2026-11-21); the shim's presence obs
 
 - Make one factory, keep it, and create the device from it; query adapter data from the same object. A port that owns its renderer has no shared method table for a shim or an overlay to fight over.
 - The engine's two CreateDevice call sites in 0x0076A1C0 are 0x0076A542 and 0x0076A5AF (`mov eax,[ecx+40h]` `call eax`, read). They are not free: oblivion_display_tweaks.dll holds 0x0076A542 and its return address 0x0076A547 (derived: it hooks the first). OBVR therefore stays in the method table and takes slot 16 back after every factory (OBVR render/CreateDeviceSlot.h, 2026-11-21).
+
+## Writing the device's method table from another thread: a startup crash (2026-12-05)
+
+- **Read** (OBVR's crash report and OBNG.map of a158787's build, Windows): OBNG's grass fade fix polled from a thread of its own
+  for [0x00B3F928]+0x280 and wrote two entries of the device's method table (slots 91/92) as soon as the device appeared. The
+  device appears inside 0x0076BD40 (NiDX9Renderer::Create), while the main thread is still creating it; OBVR's CreateDevice hook
+  and DXVK write entries of the same table (D3D9.DLL's, one page) on the main thread then. "Access violation writing 5775E9BC
+  (D3D9.DLL+69E9BC) at OBNG.dll+99A73" = SafeWrite + 0xA3, called from the poller.
+- **Derived**: VirtualProtect is per page, not per writer - one writer putting the old protection back closes the page under
+  the other's write. About 2 of 25 starts.
+- **The rule**: write a shared method table only on the thread that creates and uses the device. The game's renderer setup
+  0x00498340 calls 0x0076BD40 at 0x00498519 (`E8 22 38 2D 00`, then `mov esi,eax` and `add esp,38h`: __cdecl, 14 dword
+  arguments, read in Oblivion.exe 1.2.0.416); a call there that returns into a hook is the first main-thread point with a
+  device. OBNG's grass fade fix uses it (branch grass-fade-main-thread).
+- **A modern engine**: one owner of the device and its interfaces; no module patches a COM table at all.

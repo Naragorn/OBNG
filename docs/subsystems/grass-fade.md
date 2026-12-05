@@ -62,13 +62,33 @@ into one component, and that register moved to oPos. The distant trees'
 alone (no WindData, no such dp4).
 
 The device side: CreateVertexShader (slot 91) and SetVertexShader (slot 92)
-in the device's method table, hooked by a thread that waits for the
-renderer's device. A shader bound for the first time is asked for its byte
+in the device's method table, hooked on the main thread as the game's call of
+NiDX9Renderer::Create (0x0076BD40, at 0x00498519 in the renderer setup
+0x00498340) returns - or at once when the device is already there at the
+plugin's load, or before the first update step when that call is not the
+game's own (`GrassFadeInstallLogic.h`, tested by GrassFadeInstallLogicTest).
+Until 2026-12-05 a thread of the fix's own polled for the device and wrote the
+two entries from there: the startup crash below. A shader bound for the first time is asked for its byte
 code; a twin is created through the method table (FoliageAA, hooked there
 too, sees it and knows it as a grass shader by its constant table, which
 the twin keeps); a bind of the shader binds the twin. A direct-mapped table
 without a lock stands in front of the record, since the hook runs for every
 bind of a frame.
+
+## The startup crash of the polling thread (2026-12-05)
+
+Read in OBVR's crash report (Windows, OBVR.log of alchemy-bench-menu-up
+20261205-210424) against the OBNG.map of the build that crashed (a158787):
+"access violation writing 5775E9BC at OBNG.dll+99A73" is `SafeWrite` + 0xA3
+(Memory.cpp), the stack `WaitForDevice` (the poller) -> `SafeWrite`, the
+address D3D9.DLL+69E9BC, an entry of DXVK's device method table. The poller
+wrote as soon as [0x00B3F928]+0x280 held the device, which is while the main
+thread is still inside the renderer's creation - where OBVR's CreateDevice hook
+and DXVK write entries on the same page. SafeWrite opens the page, writes and
+puts the old protection back; with two writers one puts it back to read-only
+while the other writes. Seen at about 2 of 25 game starts that day
+(reins-off 20261205-120442 too). [R: the report, the map, the code; D: the
+interleaving.] Since then nothing of the fix runs off the main thread.
 
 ## What did not work first
 
