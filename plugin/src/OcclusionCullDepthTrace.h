@@ -13,6 +13,7 @@
 // and four draw entries are hooked in its method table at the first eye pass.
 // A diagnostic: thousands of queries a traced pass.
 
+#include "OcclusionCullDepthTraceLogic.h"
 #include "ShadowTimeInfo.h"
 #include "Types.h"
 
@@ -27,6 +28,27 @@ void OcclusionCullDepthTraceBegin(void* device, UInt32 frame, UInt32 x, UInt32 y
 void OcclusionCullDepthTraceEnd();
 void OcclusionCullDepthTraceGeometry(UInt32 geometry);
 void OcclusionCullDepthTraceRelease();
+
+// [Probe] OcclusionCullDepthTraceTargets (OcclusionCullDepthTraceLogic.h,
+// the target pass): the pop probe asks for eye pass `frame` to be traced (its
+// targets handed over during it, AddTarget); whether it may ask; a target
+// added as the culler decides its draw (false: not tracing, or full); and the
+// culler's mark that the pass's tests went out (the calls after it cannot
+// hide a target from its test).
+void OcclusionCullDepthTraceTargetPass(UInt32 frame);
+// The same targets again in a later pass (the probe's blinkers were hidden
+// by tests of passes 2 to 26 after the change, 2026-12-05 run 3): their
+// rectangles as handed over, counted from the pass's first call; a line only
+// for a target the pass covered whole when its tests went out, and one line
+// for the pass. Asked for every pass; taken when no traced pass waits.
+void OcclusionCullDepthTraceTargetPassAgain(UInt32 frame, const occlusion_cull::depth_trace::Target* targets, UInt32 count);
+bool OcclusionCullDepthTraceTargetsWanted();
+// [Probe] OcclusionCullDepthTraceTargetName: only objects whose name or
+// parent's name holds this are targets ("" any) - the probe's blinkers are
+// the same each run of a scenario (the Imperial City's walls from the meadow).
+const char* OcclusionCullDepthTraceTargetName();
+bool OcclusionCullDepthTraceAddTarget(const occlusion_cull::depth_trace::Target& target);
+void OcclusionCullDepthTraceTestsOut();
 
 // The culler's own trace line of the device: the render target, the
 // depth-stencil and the viewport bound right now.

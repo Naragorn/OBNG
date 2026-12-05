@@ -9,6 +9,7 @@
 #include <cstdio>
 #include <cstring>
 
+#include "OcclusionCullDepthTrace.h"
 #include "OcclusionCullGuard.h"
 #include "OcclusionCullOccluderLogLogic.h"
 #include "OcclusionCullPopProbeLogic.h"
@@ -35,6 +36,12 @@ UInt32 g_traceWindows = 4;   // windows traced a session
 bool g_occludersOn = false;  // [Route] OcclusionCullPopProbeOccluders
 ol::Log g_occluders;         // about 0.9 MB, static
 UInt32 g_occluderLines = 24;
+// The depth trace's targets ([Probe] OcclusionCullDepthTraceTargets): the far,
+// small objects made in a change's pass, handed over as they are decided.
+UInt32 g_chosenCount = 0;
+occlusion_cull::depth_trace::Target g_chosenTargets[occlusion_cull::depth_trace::kMaxTargets];  // as handed over, for the passes after
+constexpr UInt32 kTracedAgainPasses = 48;  // the passes after the change the targets are traced in again
+UInt32 g_chosenFrame = 0;
 pop::Probe g_probe;  // about 0.3 MB, static
 
 // The bound each object had in the pass it was made, for the blip's line:
@@ -172,7 +179,20 @@ void OcclusionCullPopProbePass(UInt32 frame, const cull::Table& table) {
 		TakeLods(frame, table);
 	}
 	const UInt32 opened = g_probe.WindowFrame();
-	g_occluders.Begin(frame, g_occludersOn && opened != 0 && frame - opened < ol::kLoggedPasses);
+	const bool targets = OcclusionCullDepthTraceTargetsWanted();
+	if (targets && opened == frame) {
+		g_chosenCount = 0;  // the change's pass: traced, its far small objects handed over as the culler decides their draws
+		g_chosenFrame = frame;
+		OcclusionCullDepthTraceTargetPass(frame);
+	} else if (targets && opened != 0 && g_chosenFrame == opened && frame > opened && frame - opened <= kTracedAgainPasses && g_chosenCount != 0) {
+		if (frame == opened + 1 && g_log != nullptr) {
+			g_log("Route: pop probe - pass %u traced for the depth trace, %u far object(s) made in it handed over; traced again in the %u passes "
+			      "after it as the trace has room",
+			      opened, g_chosenCount, kTracedAgainPasses);
+		}
+		OcclusionCullDepthTraceTargetPassAgain(frame, g_chosenTargets, g_chosenCount);
+	}
+	g_occluders.Begin(frame, (g_occludersOn || targets) && opened != 0 && frame - opened < ol::kLoggedPasses);
 }
 
 void OcclusionCullPopProbeAsked(UInt32 geometry, const cull::Decided& decided, cull::Decision final, bool tooSmall, const oc::Bound& bound,
@@ -208,9 +228,44 @@ void OcclusionCullPopProbeTested(const cull::Test& test, std::uint32_t pixels) {
 
 bool OcclusionCullPopProbeLogsDraws() { return g_occluders.Logging(); }
 
-void OcclusionCullPopProbeDrawn(UInt32 geometry, const cull::EyeRects& rects, bool afterTests) {
+// Whether the object's name or its parent's holds the depth trace's target
+// name ([Probe] OcclusionCullDepthTraceTargetName; empty: any).
+bool NamedAsAsked(UInt32 geometry) {
+	const char* const wanted = OcclusionCullDepthTraceTargetName();
+	if (wanted == nullptr || wanted[0] == '\0') {
+		return true;
+	}
+	char name[oc::kNameWidth];
+	OcclusionCullReadName(geometry, name);
+	if (std::strstr(name, wanted) != nullptr) {
+		return true;
+	}
+	UInt32 parentObject = 0;
+	__try {
+		parentObject = *reinterpret_cast<const UInt32*>(static_cast<std::uintptr_t>(geometry + kObjectParentOffset));
+	} __except (EXCEPTION_EXECUTE_HANDLER) {
+		parentObject = 0;
+	}
+	OcclusionCullReadName(parentObject, name);
+	return std::strstr(name, wanted) != nullptr;
+}
+
+void OcclusionCullPopProbeDrawn(UInt32 geometry, const cull::EyeRects& rects, bool afterTests, bool made, float portArea) {
 	if (!rects.has[0]) {
 		return;
+	}
+	if (made && !afterTests && g_chosenFrame != 0 && g_probe.WindowFrame() == g_chosenFrame) {
+		occlusion_cull::depth_trace::Target t;
+		t.geometry = geometry;
+		t.left = rects.rect[0].left;
+		t.top = rects.rect[0].top;
+		t.right = rects.rect[0].right;
+		t.bottom = rects.rect[0].bottom;
+		t.depth = rects.rect[0].depth;
+		if (occlusion_cull::depth_trace::TargetEligible(t, portArea) && NamedAsAsked(geometry) && OcclusionCullDepthTraceAddTarget(t) &&
+		    g_chosenCount < occlusion_cull::depth_trace::kMaxTargets) {
+			g_chosenTargets[g_chosenCount++] = t;
+		}
 	}
 	ol::Draw d;
 	d.geometry = geometry;

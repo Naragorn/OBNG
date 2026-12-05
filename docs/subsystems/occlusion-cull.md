@@ -882,3 +882,38 @@ Open: what covers the objects in the attach's first two passes. Next would be a 
 the cover by pixels, not bounds: for a blip, the depth under its rectangle read back in the
 hiding pass, and the draw that wrote it (the depth trace's per-draw counts over that rectangle
 instead of the whole port).
+
+### The cover named: the trees' leaves (2026-12-05, the depth trace's target passes)
+
+`[Probe] OcclusionCullDepthTraceTargets=N` with `OcclusionCullDepthTraceTargetName=Castle`
+(OcclusionCullDepthTrace.cpp, the target pass in OcclusionCullDepthTraceLogic.h, tests in
+OcclusionCullDepthTraceTargetLogicTest): the probe hands the depth trace the Imperial City's wall
+pieces made in the change's pass (far, small on the screen), and after every device call of that
+pass - and of every pass the trace has room for in the 48 after it - a quad over each piece's
+rectangle at its bound's nearest depth counts the samples not yet covered. Four runs on Windows
+(obng-popin-probe.txt; OBVR's run logs `2026-12-05-runs/popin-pixels`) [M]:
+
+- Run 1 and 2 chose the wrong targets (grass patches, then the first far objects drawn) - all
+  rightly hidden, by the land block in front and nearby vegetation; none of them blinked.
+- Run 3 (the change's pass 828, 16 wall pieces): 14 free when the tests went out (1,900 to
+  146,000 samples free), two covered by other wall pieces. The walls that blinked were left out
+  from passes 831 to 854 - by tests of later passes, not of the change's.
+- **Run 4** (the same 16 pieces traced again in 16 of the 48 passes after the change, pass 842's
+  change): CastleWallCurve07:13 and :14 were covered whole when the tests went out in passes 845,
+  848 and 857 and not covered in 851, 854, 860 and the eleven traced after. The calls that covered
+  them, the largest first, in every one of those passes: DrawIndexedPrimitive of **pass id 14
+  (SpeedTreeLeafShader, the trees' leaves), alpha test on, Z write on**, 49,574 to 59,896 of the
+  79,074 / 95,340 samples by one leaf draw, then more leaf draws, a land block, a rock.
+
+**Cause [D, from run 4 and the pass ids]:** the trees' leaves are alpha-tested and move with the
+wind; their cover of a far object's rectangle changes from pass to pass. A test in a pass where
+they happen to cover the rectangle whole gives a hidden verdict the culler acts on for MaxAge
+passes, while the leaves move on and the object shows between them - a visible blink, longer
+when a later test is hidden again. The cell change only multiplies it (thousands of objects
+tested afresh); it is not tied to it.
+
+Fix direction (not built): the leaves as see-through for the tests, as mode 2 treats blended
+surfaces (`OcclusionCullSeeThroughLogic.h`): a test whose rectangle meets a leaf draw's that is not
+behind its nearest point is dropped (drawn). The price: nothing behind a tree's crown is left out
+by the crown. To measure: the probe's blips seen while out (now about 110-150 after the teleport)
+and the culler's skips, before and after.

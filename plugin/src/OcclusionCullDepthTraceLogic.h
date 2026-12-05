@@ -22,7 +22,110 @@ struct Settings {
 	std::uint32_t passes = 0;   // eye passes to trace; 0 off
 	std::uint32_t every = 300;  // one pass in this many
 	std::uint32_t from = 0;     // none before this eye pass
+	std::uint32_t targets = 0;  // [Probe] OcclusionCullDepthTraceTargets: the pop probe's target passes (below); 0 off
 };
+
+// ---- The target pass ([Probe] OcclusionCullDepthTraceTargets) -----------------------
+//
+// The pop-in probe (OcclusionCullPopProbeLogic.h) found distant objects made
+// at a cell change tested hidden in their first passes and seen later, and
+// the bounds of the draws in front of them could not say what covered them
+// (docs/subsystems/occlusion-cull.md). A target pass names the cover by its
+// pixels. The cover is there in the change's own pass only (the blips' first
+// run of it, 2026-12-05: traced in the pass after, the objects' rectangles
+// were free when its tests went out), so that pass is traced: the probe hands
+// over up to kMaxTargets objects made in it as the culler decides their draws
+// - each with its left eye's rectangle and its bound's nearest depth, as the
+// culler tests it, and only far, small ones (TargetEligible) - and from then
+// on, after every device call of the finish, a quad over each target's
+// rectangle at its depth counts the samples no draw has yet covered nearer
+// than that. A call after which a target's count fell covered that many of
+// its samples; the calls before the pass's tests went out are the ones that
+// could hide it from its test. What covered it before it was handed over
+// shows as its count when handed over.
+
+constexpr std::uint32_t kMaxTargets = 16;
+constexpr float kTargetDepthFrom = 0.9993f;  // the bound's nearest at about 5,700 units (near 4, far 284,364)
+constexpr float kTargetAreaShare = 0.05f;    // of the eye's port: a grass patch's bound covers half the view
+constexpr std::uint32_t kCoversNamed = 6;
+
+struct Target {
+	std::uint32_t geometry = 0;
+	float left = 0.0f;
+	float top = 0.0f;
+	float right = 0.0f;
+	float bottom = 0.0f;
+	float depth = 0.0f;  // the bound's nearest
+};
+
+struct Cover {
+	std::uint32_t call = 0;
+	std::uint32_t samples = 0;  // the count's fall at this call
+};
+
+struct TargetCovers {
+	bool readFirst = false;
+	std::uint32_t first = 0;          // samples free after the finish's first call
+	bool readAtTests = false;
+	std::uint32_t atTests = 0;        // ... after the last call before the tests went out
+	std::uint32_t coveredBefore = 0;  // the falls summed over the calls before the tests
+	std::uint32_t covers = 0;         // calls with a fall before the tests
+	Cover named[kCoversNamed];        // the largest falls, largest first
+	std::uint32_t namedCount = 0;
+};
+
+// One target's counts, `counts[i]` after call i (read[i] false: not read),
+// `calls` of them, the tests out after call `testsAfter` (calls past it are
+// not counted; `testsAfter` >= calls: all are).
+inline TargetCovers CoversOf(const std::uint32_t* counts, const bool* read, std::uint32_t calls, std::uint32_t testsAfter) {
+	TargetCovers t;
+	if (calls == 0) {
+		return t;
+	}
+	t.readFirst = read[0];
+	t.first = counts[0];
+	const std::uint32_t last = testsAfter < calls ? testsAfter : calls - 1;
+	t.readAtTests = read[last];
+	t.atTests = counts[last];
+	std::uint32_t previous = counts[0];
+	bool previousRead = read[0];
+	for (std::uint32_t i = 1; i <= last; ++i) {
+		if (!read[i]) {
+			previousRead = false;
+			continue;
+		}
+		if (previousRead && counts[i] < previous) {
+			const Cover c{i, previous - counts[i]};
+			t.coveredBefore += c.samples;
+			++t.covers;
+			std::uint32_t at = t.namedCount;
+			while (at > 0 && t.named[at - 1].samples < c.samples) {
+				--at;
+			}
+			if (at < kCoversNamed) {
+				const std::uint32_t end = t.namedCount < kCoversNamed ? t.namedCount : kCoversNamed - 1;
+				for (std::uint32_t k = end; k > at; --k) {
+					t.named[k] = t.named[k - 1];
+				}
+				t.named[at] = c;
+				t.namedCount += t.namedCount < kCoversNamed ? 1 : 0;
+			}
+		}
+		previous = counts[i];
+		previousRead = true;
+	}
+	return t;
+}
+
+// Whether an object is a target: far (its bound's nearest depth from
+// kTargetDepthFrom on) and small on the screen (at most kTargetAreaShare of
+// the port's area) - the castle walls, trees and stables that blinked, not
+// the grass patches and land blocks whose bounds cover the view.
+inline bool TargetEligible(const Target& t, float portArea) {
+	const float area = (t.right - t.left) * (t.bottom - t.top);
+	return t.geometry != 0 && area > 0.0f && portArea > 0.0f && area <= kTargetAreaShare * portArea && t.depth >= kTargetDepthFrom && t.depth < 1.0f;
+}
+
 
 inline bool Due(std::uint32_t frame, const Settings& s, std::uint32_t tracedSoFar) {
 	return s.passes != 0 && tracedSoFar < s.passes && s.every != 0 && frame >= s.from && frame % s.every == 0;

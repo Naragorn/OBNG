@@ -29,7 +29,7 @@ constexpr UInt32 kSlotDrawIndexedPrimitive = 82;
 constexpr UInt32 kSlotDrawPrimitiveUP = 83;
 constexpr UInt32 kSlotDrawIndexedPrimitiveUP = 84;
 constexpr UInt32 kPassIdGlobal = 0x00B42E90;  // what DrawRenderPass publishes (re/functions/0x007A9820.md)
-constexpr UInt32 kMaxCalls = 6000;
+constexpr UInt32 kMaxCalls = 8000;
 constexpr UInt32 kStackWords = 96;
 constexpr UInt32 kPassesBeforeRead = 2;
 
@@ -63,6 +63,18 @@ dt::Draw* g_calls = nullptr;  // kMaxCalls of them, made when the trace is asked
 IDirect3DQuery9* (*g_queries)[dt::kControls] = nullptr;
 UInt32 g_count = 0;
 UInt32 g_dropped = 0;
+// The target pass (OcclusionCullDepthTraceTargets).
+bool g_targetMode = false;
+dt::Target g_targets[dt::kMaxTargets];
+UInt32 g_targetCount = 0;
+UInt32 g_requestFrame = 0;
+dt::Target g_again[dt::kMaxTargets];  // OcclusionCullDepthTraceTargetPassAgain's targets
+UInt32 g_againCount = 0;
+bool g_onlyCovered = false;  // a pass of the targets again: a line only for one covered whole
+UInt32 g_targetFrom[dt::kMaxTargets] = {};  // the call each target was handed over before
+char g_targetName[64] = "";                 // [Probe] OcclusionCullDepthTraceTargetName
+UInt32 g_testsAfter = 0xFFFFFFFFu;  // the last call before the tests went out
+IDirect3DQuery9* (*g_targetQueries)[dt::kMaxTargets] = nullptr;
 
 UInt32 Handle(IUnknown* object) {
 	const UInt32 handle = static_cast<UInt32>(reinterpret_cast<std::uintptr_t>(object));
@@ -105,8 +117,37 @@ void ReadStates(IDirect3DDevice9* device, dt::Draw* d) {
 	d->pixelShader = SUCCEEDED(device->GetPixelShader(&pixelShader)) ? Handle(pixelShader) : 0;
 }
 
+// The target pass: a quad over each target's rectangle at its depth.
+void IssueTargets(IDirect3DDevice9* device, UInt32 index) {
+	g_block->Capture();
+	occlusion_device::SetTestState(device);
+	device->SetViewport(&g_port);
+	for (UInt32 t = 0; t < g_targetCount; ++t) {
+		if (index < g_targetFrom[t]) {
+			continue;
+		}
+		IDirect3DQuery9*& query = g_targetQueries[index][t];
+		if (query == nullptr && FAILED(device->CreateQuery(D3DQUERYTYPE_OCCLUSION, &query))) {
+			query = nullptr;
+			continue;
+		}
+		const dt::Target& r = g_targets[t];
+		const float z = r.depth;
+		const float vertices[6][4] = {{r.left, r.top, z, 1.0f},  {r.right, r.top, z, 1.0f},    {r.left, r.bottom, z, 1.0f},
+		                              {r.right, r.top, z, 1.0f}, {r.right, r.bottom, z, 1.0f}, {r.left, r.bottom, z, 1.0f}};
+		query->Issue(D3DISSUE_BEGIN);
+		device->DrawPrimitiveUP(D3DPT_TRIANGLELIST, 2, vertices, 4 * sizeof(float));
+		query->Issue(D3DISSUE_END);
+	}
+	g_block->Apply();
+}
+
 // The control rectangles over the left eye's port into this call's queries.
 void IssueControls(IDirect3DDevice9* device, UInt32 index) {
+	if (g_targetMode) {
+		IssueTargets(device, index);
+		return;
+	}
 	const float left = static_cast<float>(g_port.X);
 	const float top = static_cast<float>(g_port.Y);
 	const float right = left + static_cast<float>(g_port.Width);
@@ -238,9 +279,70 @@ void ModuleOf(UInt32 address, char* name, std::size_t size, UInt32* offset) {
 	*offset = address - static_cast<UInt32>(reinterpret_cast<std::uintptr_t>(module));
 }
 
+// The target pass's counts read and a line a target written.
+void ReadAndLogTargets() {
+	static UInt32 s_counts[kMaxCalls];
+	static bool s_read[kMaxCalls];
+	UInt32 covered = 0;
+	for (UInt32 t = 0; t < g_targetCount; ++t) {
+		const UInt32 from = g_targetFrom[t] < g_count ? g_targetFrom[t] : g_count;
+		for (UInt32 i = from; i < g_count; ++i) {
+			DWORD pixels = 0;
+			s_read[i] = g_targetQueries[i][t] != nullptr && g_targetQueries[i][t]->GetData(&pixels, sizeof(pixels), D3DGETDATA_FLUSH) == S_OK;
+			s_counts[i] = pixels;
+		}
+		const UInt32 testsAfter = g_testsAfter >= from ? g_testsAfter - from : 0;
+		const dt::TargetCovers c = dt::CoversOf(s_counts + from, s_read + from, g_count - from, g_testsAfter == 0xFFFFFFFFu ? 0xFFFFFFFFu : testsAfter);
+		if (g_testsAfter != 0xFFFFFFFFu && from > g_testsAfter) {
+			continue;  // handed over after the tests went out: nothing to say
+		}
+		if (g_onlyCovered) {
+			covered += c.readAtTests && c.atTests == 0 ? 1 : 0;
+			if (!c.readAtTests || c.atTests != 0) {
+				continue;
+			}
+		}
+		const dt::Target& r = g_targets[t];
+		char name[occlusion::kNameWidth];
+		char parent[occlusion::kNameWidth];
+		OcclusionCullReadName(r.geometry, name);
+		UInt32 parentObject = 0;
+		__try {
+			parentObject = *reinterpret_cast<const UInt32*>(static_cast<std::uintptr_t>(r.geometry + 0x1C));
+		} __except (EXCEPTION_EXECUTE_HANDLER) {
+			parentObject = 0;
+		}
+		OcclusionCullReadName(parentObject, parent);
+		char line[1800];
+		int at = std::snprintf(line, sizeof(line),
+		                       "Probe: depth trace pass %u target %u 0x%08X '%s' in '%s' - rectangle %.0f,%.0f-%.0f,%.0f at depth %.6f: handed over before "
+		                       "call %u, %u samples free after it%s, %u when the tests went out (after call %u of %u)%s; %u call(s) covered %u samples before them:",
+		                       g_frame, t, r.geometry, name, parent, static_cast<double>(r.left), static_cast<double>(r.top), static_cast<double>(r.right),
+		                       static_cast<double>(r.bottom), static_cast<double>(r.depth), from, c.first, c.readFirst ? "" : " (not read)", c.atTests,
+		                       g_testsAfter < g_count ? g_testsAfter : g_count - 1, g_count, c.readAtTests ? "" : " (not read)", c.covers, c.coveredBefore);
+		for (UInt32 k = 0; k < c.namedCount && at > 0 && static_cast<std::size_t>(at) < sizeof(line); ++k) {
+			const dt::Draw& d = g_calls[from + c.named[k].call];
+			char module[64];
+			UInt32 offset = 0;
+			ModuleOf(d.caller, module, sizeof(module), &offset);
+			at += std::snprintf(line + at, sizeof(line) - static_cast<std::size_t>(at), " call %u %s \"%s\" pass id %u from %s+%X Z %u write %u alpha test %u (-%u);",
+			                    from + c.named[k].call, dt::CallName(d.call), d.name, d.passId, module, offset, d.zEnable, d.zWrite, d.alphaTest, c.named[k].samples);
+		}
+		g_log("%s", line);
+	}
+	if (g_onlyCovered) {
+		g_log("Probe: depth trace pass %u - the targets again: %u of %u covered whole when the tests went out", g_frame, covered, g_targetCount);
+	}
+}
+
 // The traced pass's counts read and its lines written.
 void ReadAndLog() {
 	g_pending = false;
+	if (g_targetMode) {
+		ReadAndLogTargets();
+		g_log("Probe: depth trace pass %u (targets) - %u device calls inside the finish, %u beyond the trace's room", g_frame, g_count, g_dropped);
+		return;
+	}
 	UInt32 lines = 0;
 	for (UInt32 i = 0; i < g_count; ++i) {
 		dt::Draw& d = g_calls[i];
@@ -271,9 +373,19 @@ void InstallOcclusionCullDepthTrace(const char* iniPath, LogFn log) {
 	g_settings.passes = GetPrivateProfileIntA("Probe", "OcclusionCullDepthTrace", 0, iniPath);
 	g_settings.every = GetPrivateProfileIntA("Probe", "OcclusionCullDepthTraceEvery", 300, iniPath);
 	g_settings.from = GetPrivateProfileIntA("Probe", "OcclusionCullDepthTraceFrom", 0, iniPath);
-	if (g_settings.passes != 0) {
+	g_settings.targets = GetPrivateProfileIntA("Probe", "OcclusionCullDepthTraceTargets", 0, iniPath);
+	GetPrivateProfileStringA("Probe", "OcclusionCullDepthTraceTargetName", "", g_targetName, sizeof(g_targetName), iniPath);
+	if (g_settings.passes != 0 || g_settings.targets != 0) {
 		g_calls = new dt::Draw[kMaxCalls];
 		g_queries = new IDirect3DQuery9*[kMaxCalls][dt::kControls]();
+	}
+	if (g_settings.targets != 0) {
+		g_targetQueries = new IDirect3DQuery9*[kMaxCalls][dt::kMaxTargets]();
+		log("Probe: depth trace - target passes for the pop probe, %u a session: after every device call of the pass after a cell change "
+		    "the samples of up to %u objects made in the change's pass not yet covered nearer than their bound are counted",
+		    g_settings.targets, dt::kMaxTargets);
+	}
+	if (g_settings.passes != 0) {
 		log("Probe: depth trace - %u eye passes, one in %u from pass %u: after every device call of the finish the left eye's pixels at or beyond "
 		    "depth 0.99 and 1 are counted (needs [Route] OcclusionCull)",
 		    g_settings.passes, g_settings.every, g_settings.from);
@@ -283,12 +395,15 @@ void InstallOcclusionCullDepthTrace(const char* iniPath, LogFn log) {
 void OcclusionCullDepthTraceBegin(void* device, UInt32 frame, UInt32 x, UInt32 y, UInt32 width, UInt32 height) {
 	DeviceCallCensusAttach(device);  // [Probe] DeviceCallCensus wraps the device once
 	DrawKindCensusPassBegin(frame);  // the eye pass's begin for [Probe] DrawKindCensus too (OcclusionCull.cpp may not grow)
-	if (g_settings.passes == 0 || device == nullptr) {
+	if ((g_settings.passes == 0 && g_settings.targets == 0) || device == nullptr) {
 		return;
 	}
 	auto* const d3d = static_cast<IDirect3DDevice9*>(device);
 	if (d3d != g_device) {
 		std::memset(g_queries, 0, sizeof(IDirect3DQuery9*) * kMaxCalls * dt::kControls);
+		if (g_targetQueries != nullptr) {
+			std::memset(g_targetQueries, 0, sizeof(IDirect3DQuery9*) * kMaxCalls * dt::kMaxTargets);
+		}
 		g_block = nullptr;
 		g_pending = false;
 		g_device = d3d;
@@ -303,9 +418,24 @@ void OcclusionCullDepthTraceBegin(void* device, UInt32 frame, UInt32 x, UInt32 y
 		}
 		return;
 	}
-	if (!dt::Due(frame, g_settings, g_traced)) {
+	const bool targetPass = g_settings.targets != 0 && g_requestFrame == frame;
+	if (!targetPass && !dt::Due(frame, g_settings, g_traced)) {
 		return;
 	}
+	g_targetMode = targetPass;
+	if (targetPass) {
+		g_targetCount = 0;  // handed over during the pass (OcclusionCullDepthTraceAddTarget), or the same again
+		g_onlyCovered = g_againCount != 0;
+		for (UInt32 t = 0; t < g_againCount; ++t) {
+			g_targets[t] = g_again[t];
+			g_targetFrom[t] = 0;
+		}
+		g_targetCount = g_againCount;
+		g_againCount = 0;
+		g_requestFrame = 0;
+		--g_settings.targets;
+	}
+	g_testsAfter = 0xFFFFFFFFu;
 	if (g_block == nullptr && (FAILED(d3d->CreateStateBlock(D3DSBT_ALL, &g_block)) || g_block == nullptr)) {
 		g_block = nullptr;
 		return;
@@ -338,6 +468,14 @@ void OcclusionCullDepthTraceGeometry(UInt32 geometry) {
 }
 
 void OcclusionCullDepthTraceRelease() {
+	for (UInt32 i = 0; g_targetQueries != nullptr && i < kMaxCalls; ++i) {
+		for (IDirect3DQuery9*& query : g_targetQueries[i]) {
+			if (query != nullptr) {
+				query->Release();
+				query = nullptr;
+			}
+		}
+	}
 	for (UInt32 i = 0; g_queries != nullptr && i < kMaxCalls; ++i) {
 		for (IDirect3DQuery9*& query : g_queries[i]) {
 			if (query != nullptr) {
@@ -352,6 +490,42 @@ void OcclusionCullDepthTraceRelease() {
 	}
 	g_tracing = false;
 	g_pending = false;
+}
+
+void OcclusionCullDepthTraceTargetPass(UInt32 frame) {
+	if (g_settings.targets != 0) {
+		g_requestFrame = frame;
+		g_againCount = 0;
+	}
+}
+
+void OcclusionCullDepthTraceTargetPassAgain(UInt32 frame, const dt::Target* targets, UInt32 count) {
+	if (g_settings.targets == 0 || targets == nullptr || count == 0 || g_pending || g_tracing) {
+		return;
+	}
+	g_againCount = count < dt::kMaxTargets ? count : dt::kMaxTargets;
+	std::memcpy(g_again, targets, sizeof(dt::Target) * g_againCount);
+	g_requestFrame = frame;
+}
+
+bool OcclusionCullDepthTraceAddTarget(const dt::Target& target) {
+	if (!g_tracing || !g_targetMode || g_targetCount >= dt::kMaxTargets) {
+		return false;
+	}
+	g_targets[g_targetCount] = target;
+	g_targetFrom[g_targetCount] = g_count;  // counted from the next call on
+	++g_targetCount;
+	return true;
+}
+
+bool OcclusionCullDepthTraceTargetsWanted() { return g_settings.targets != 0; }
+
+const char* OcclusionCullDepthTraceTargetName() { return g_targetName; }
+
+void OcclusionCullDepthTraceTestsOut() {
+	if (g_tracing && g_testsAfter == 0xFFFFFFFFu) {
+		g_testsAfter = g_count != 0 ? g_count - 1 : 0;
+	}
 }
 
 void OcclusionCullLogSurfaces(void* device, UInt32 frame, const char* when, LogFn log) {

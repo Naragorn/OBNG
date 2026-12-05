@@ -36,7 +36,10 @@ bool OcclusionCullPopProbeTraceDue(UInt32 frame);
 // draw the culler let through with its rectangles (made by the caller when
 // the quick decision made none) and whether the pass's tests were out.
 bool OcclusionCullPopProbeLogsDraws();
-void OcclusionCullPopProbeDrawn(UInt32 geometry, const occlusion_cull::EyeRects& rects, bool afterTests);
+// `made` and `portArea` (the left eye's): for the depth trace's targets
+// ([Probe] OcclusionCullDepthTraceTargets) - far, small objects made in a
+// change's pass, handed over as the culler decides their draws.
+void OcclusionCullPopProbeDrawn(UInt32 geometry, const occlusion_cull::EyeRects& rects, bool afterTests, bool made, float portArea);
 
 // `lines`: the blips named in the log, a session; 0 the probe off. `trace`:
 // the passes after each change traced in full. `occluders`: the occluder log.

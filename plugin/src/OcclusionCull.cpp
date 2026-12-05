@@ -565,7 +565,7 @@ cull::Decision DecideDraw(UInt32 geometry, cull::DrawKind kind, bool countRepeat
 			if (quick) {  // the quick decision made no rectangles: made here for the occluder log
 				OcclusionCullRects(g_renderer, bound, g_ports, g_eyes.secondEyeOffset, static_cast<float>(g_settings.margin), g_eyeCount, &rects, kinds);
 			}
-			OcclusionCullPopProbeDrawn(geometry, rects, g_testsEnded);  // [Route] OcclusionCullPopProbeOccluders
+			OcclusionCullPopProbeDrawn(geometry, rects, g_testsEnded, decided.made, static_cast<float>(g_ports[0].width) * static_cast<float>(g_ports[0].height));  // [Route] OcclusionCullPopProbeOccluders
 		}
 	}
 	NoteDecideTicks(t0);
@@ -605,6 +605,7 @@ void IssueFarTests() {
 }
 
 void EndTests() {
+	OcclusionCullDepthTraceTestsOut();  // [Probe] OcclusionCullDepthTraceTargets: the calls after this cannot hide a target
 	OcclusionCullSeeThroughKeepTests(g_batch);  // [Route] OcclusionCullBeforeBlend=2: none reads through a blended surface
 	if (g_batch->traced) {
 		char ids[1400];
