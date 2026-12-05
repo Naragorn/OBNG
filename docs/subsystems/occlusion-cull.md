@@ -917,3 +917,28 @@ surfaces (`OcclusionCullSeeThroughLogic.h`): a test whose rectangle meets a leaf
 behind its nearest point is dropped (drawn). The price: nothing behind a tree's crown is left out
 by the crown. To measure: the probe's blips seen while out (now about 110-150 after the teleport)
 and the culler's skips, before and after.
+
+### `[Route] OcclusionCullWindSeeThrough` (0f11e5f): built, the A/B not settled (2026-12-05)
+
+The fix direction above, built: with the key on, in mode 2, a leaf (BSSM_LEAVES 14) or frond (BSSM_FRONDS 15) record
+is kept as a see-through surface (`SeeThroughDraw` in OcclusionCullSeeThroughLogic.h, tested in
+OcclusionCullSeeThroughLogicTest). Off by default. The tall grass (12, 13) is left out (the grass off did not stop
+the blink; a grass patch's bound covers half the view).
+
+A/B on Windows, obng-popin-probe.txt, the same DLL, the key off/on (OBVR's run logs
+`2026-12-05-runs/wind-ab/batch1`, `OcclusionCullPopProbe=32`) [M], the change to the meadow:
+
+| run | key | blips seen by a test while out | left out after the change | blips with "not asked" |
+|---|---|---:|---:|---:|
+| off-1 | off | 108 | 26.1 % | 603 |
+| off-2 | off | 135 | 29.4 % | 596 |
+| on-1 | on | 107 | 30.0 % | 607 |
+| on-2 | on | 10 | 29.7 % | 0 |
+
+Not settled: on-1 shows no change, on-2 a large one - but on-2 also differs in a count the key should not touch (no
+blip from an object not asked, against about 600 in the other three), so it is read as an outlier, not as proof. The
+culler left out as much with the key on (no cost seen here). The 32 blips named per run were all left out within 3
+passes of the change - possibly a second kind of blink the leaves do not explain (the walls the depth trace followed
+blinked later). The summary lines (leaf records kept, tests dropped) were not written: `[Log] SummaryEverySeconds` was
+300. A second batch (`OcclusionCullPopProbe=4000`, `SummaryEverySeconds=10`, six runs) was stopped by Nadi before
+its first run ended. Next: that batch, the blips split by kind and by time after the change.
