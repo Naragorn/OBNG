@@ -151,8 +151,9 @@ def chart(rows, title, subtitle, sides, path):
             if value is None:
                 continue
             ax.barh(y, value, height=0.7, color=colour, zorder=3)
-            ax.scatter([v for v in rounds if v is not None], [y] * len([v for v in rounds if v is not None]), color=charts.TEXT, s=30, zorder=4)
-            ax.text(value, y, f'  {fmt(value)} {unit}', va='center', ha='left', fontsize=20, color=charts.TEXT, zorder=5)
+            dots = [v for v in rounds if v is not None]
+            ax.scatter(dots, [y] * len(dots), color=charts.TEXT, s=30, zorder=4)
+            ax.text(max([value] + dots), y, f'   {fmt(value)} {unit}', va='center', ha='left', fontsize=20, color=charts.TEXT, zorder=5)  # past the dots
         ax.set_yticks([])
         ax.set_ylim(1.6, -0.6)
         ax.set_xlim(0, max([v for v in values if v is not None] + [1e-9]) * 1.35)
