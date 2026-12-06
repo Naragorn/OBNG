@@ -287,3 +287,13 @@ right eye, pixels more than 8 grey levels apart 0.92 / 0.94 / 0.18 % at three ma
 0.002 % after, the untouched left eye's difference between the same runs 0.08 / 0.12 / 0.002 %; the disparity per band
 of rows the same as today's at every mark after the fix (73 - 74 px against 75 in two bands before it). The instancing
 drew 11 000 - 30 000 groups a 5 s window in these runs.
+
+**A program bound by someone else than the engine (2026-12-03).** The learner and the emission check decide by the code of
+the vertex program the device holds (`ProgramKindOf`: size and FNV-1a). Anything that leaves another program bound where
+the engine bound one of SLS2003's or the one pass's switches the instancing off without an error line: with the stereo
+twin kept bound after the second eye (`[Route] StereoTwin=2`, stage 1b, commit 403f8e2) every pass was "not predicted"
+(743 - 785 records a frame against 51) and no group was drawn in 20 windows of two runs (measured,
+obng-profile-anvil-harbour-sweep/20261203-191744 and -192328); the engine then drew 17 - 20 % more whole draws, and the
+render cost more than the twin saved (docs/decomp-audit-2026-12-03.md, block 5). The classifier now takes a twin by its
+original's code (`ProgramKindMemoLogic.h`, `StereoTwinOriginalOf`); a new program-swapping route has to do the same. The
+summary line's "groups of two or more drawn instanced" is the first number to look at after such a change.

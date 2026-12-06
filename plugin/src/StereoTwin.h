@@ -42,6 +42,12 @@ stereo_twin::Counters* StereoTwinCounters();
 // AddShift).
 bool StereoTwinSecondEye(stereo_twin::Shift* shift);
 
+// Render thread: the program a twin (or in the clone mode a copy) was made
+// from; any other program itself. For code that classifies the bound vertex
+// program (the instancing's ProgramKindOf, ProgramKindMemoLogic.h): the twin
+// stays bound after the second eye, where the engine bound the original.
+std::uint32_t StereoTwinOriginalOf(std::uint32_t program);
+
 // The twin's line, written by the render thread beside the route's; nothing
 // when the mode is off.
 void FlushStereoTwinSummary(LogFn log);

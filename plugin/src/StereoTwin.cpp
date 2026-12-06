@@ -12,7 +12,8 @@
 // hook on the same method-table entry would race the first one's install).
 // A twin has an entry of its own that names itself: the switch leaves the
 // twin bound after the second eye (StereoTwinSwitch.h), and the next draw
-// of the same program finds it bound.
+// of the same program finds it bound. The entry also names the original, for
+// the code that classifies the bound program (StereoTwinOriginalOf).
 // The programs are the shader packages', made once at load: the references
 // keep a few hundred of them alive that the game keeps anyway.
 //
@@ -49,6 +50,7 @@ constexpr std::uint32_t kRefusalLines = 8;
 struct Entry {
 	IDirect3DVertexShader9* program = nullptr;  // the twin, or in the clone mode the copy; null: none
 	int projectionRegister = -1;
+	IDirect3DVertexShader9* original = nullptr;  // a twin's (or copy's) own entry: the program it was made from
 };
 
 st::Mode g_mode = st::Mode::kOff;
@@ -134,7 +136,7 @@ Entry Make(IDirect3DDevice9* device, IDirect3DVertexShader9* program, bool copy)
 	}
 	++g_counters.made;
 	e.program = twin;
-	g_entries.emplace(twin, Entry{twin, e.projectionRegister});  // the cache's own: no second reference
+	g_entries.emplace(twin, Entry{twin, e.projectionRegister, program});  // the cache's own: no second reference
 	return e;
 }
 
@@ -199,6 +201,11 @@ void StereoTwinDevice::LeaveSecondEye() {
 		device->SetVertexShaderConstantF(st::kDefaultEyeRegister, kZero, 1);
 	}
 	g_inSecondEye = false;
+}
+
+std::uint32_t StereoTwinOriginalOf(std::uint32_t program) {
+	const auto found = g_entries.find(FromHandle(program));
+	return found != g_entries.end() && found->second.original != nullptr ? ToHandle(found->second.original) : program;
 }
 
 bool StereoTwinSecondEye(st::Shift* shift) {

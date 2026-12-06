@@ -496,12 +496,30 @@ re-apply and the carry. Class C (a different computation on purpose); the tolera
   The twin had to be bound for 7 % of the second eyes (35 000 - 40 000 of 530 000 - 566 000 a window): the engine's
   cache keeps it as read. The present and the interop flush are back at today's. But the scene pass is 0.14 and 0.02
   ms longer, the work 0.25 and 0.18 ms; the expected gain (the switch's 0.3 - 0.4 ms a frame on Linux, derived from
-  block 3's draw timer and the one-eye ceiling, less the twin's own calls) is not there. Where the twin path's time
-  goes is not known yet: the next step is a pair with `StereoDrawTimer=1`, which times the switch and the device
-  calls apart. The picture gate holds (measured, run obng-profile-anvil-harbour-eyedump/20261203-191055): the
+  block 3's draw timer and the one-eye ceiling, less the twin's own calls) is not there - for the reason below. The
+  picture gate holds (measured, run obng-profile-anvil-harbour-eyedump/20261203-191055): the
   disparity per band of rows equal to today's at every mark, both eyes; pixels more than 8 grey levels apart 0.36 -
   0.40 % left and 0.20 - 0.23 % right at the ship's marks, all but 0.03 - 0.05 % of it in one block - a furled sail on
   a yard, which differs in every pair of runs (left eye, the six pairs of the four picture runs: 0.075 - 0.42 % with it,
   0.013 - 0.06 % without it); at the
   other marks 0.001 - 0.003 %. No z-fighting where the first eye's passes mix the game's program (a draw right after the
   engine bound it) and the twin with a zero eye register. Off in play (`StereoTwin=0`), in no player INI.
+- **Why stage 1b gained nothing: the twin kept bound switched the draw instancing off.** Measured in the same runs:
+  the instancing drew no group at all in both twin runs (0 groups in each of their 20 windows; in window 8, 0 records
+  waited and 743 - 785 records a frame "pass not predicted") against 40 000 - 58 800 groups a window once warm and 51
+  "not predicted" in the two today runs - and 53 900 / 54 500 groups (window 8) in the first build's twin runs
+  (185316, 185900), where the program was bound back after each second eye. The route's whole draws rose by 17 - 20 % (from window 7 on about 465 000 a window today, 545 000 -
+  613 000 with the twin). Read: the instancing's learner and its emission check classify the device's bound vertex
+  program by its code (DrawInstancingDevice.cpp ProgramKindOf: size and FNV-1a against SLS2003's and the one pass's);
+  with the twin kept bound they found the twin's code, 12 bytes longer, and took every pass for "none". The
+  render sampler (tools/re/beat-compare.py over the whole captures, ms a beat, today -> twin, both pairs): OBNG.dll
+  0.906 -> 0.694 and 0.915 -> 0.695 (the switch the twin replaces), msvcrt -0.03 / -0.04, OBVR.dll -0.02, but
+  Oblivion.exe's own render code +0.22 / +0.22 (37 functions up by 2 us or more, 3 down: the render state setters
+  NiD3DRenderState::SetTextureStage(State) 0x0077B140, NiDX9RenderState::SetSamplerState 0x0077B610,
+  NiD3DTextureStageGroup::SetAllStates 0x007732B0 / 0x00773330, Lighting30Shader::SetupTransformations 0x007FB6F0, ...
+  - the draws the instancing no longer merged) and D3D9.DLL +0.10 / +0.11; the same-mode pairs differ by +0.005 /
+  +0.008 in Oblivion.exe. Derived: the twin saved what it should; the instancing's loss ate it and more.
+  The fix: the program classifier sees through a twin - a twin's kind is its original's
+  (plugin/src/ProgramKindMemoLogic.h, test ProgramKindMemoLogicTest; StereoTwinOriginalOf in StereoTwin.cpp; the memo
+  256 slots for the programs and their twins); the verify mode compares the programs the engine bound. Not yet built
+  or run: the machine queue has OBNG last (Nadi, 2026-12-03).

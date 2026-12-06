@@ -239,6 +239,11 @@ target_include_directories(DrawInstancingLogicTest PRIVATE ../src ../../tests)
 target_compile_options(DrawInstancingLogicTest PRIVATE -Wall -Wextra -Werror)
 add_test(NAME DrawInstancingLogicTest COMMAND DrawInstancingLogicTest)
 
+add_executable(ProgramKindMemoLogicTest ProgramKindMemoLogicTest.cpp)
+target_include_directories(ProgramKindMemoLogicTest PRIVATE ../src ../../tests)
+target_compile_options(ProgramKindMemoLogicTest PRIVATE -Wall -Wextra -Werror)
+add_test(NAME ProgramKindMemoLogicTest COMMAND ProgramKindMemoLogicTest)
+
 add_executable(WordHashTest WordHashTest.cpp)
 target_include_directories(WordHashTest PRIVATE ../src ../../tests)
 target_compile_options(WordHashTest PRIVATE -Wall -Wextra -Werror -O2)  # -O2: it times the hash
