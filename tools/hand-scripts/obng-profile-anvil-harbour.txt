@@ -17,6 +17,14 @@
 # Do not change the game's hour for this save: Basic Primary Needs.esp counts the hours jumped and its penalties take
 # the player's strength (the most fatigue 164 -> 153 after "set gamehour to 10"); the player then cannot walk
 # (runs obng-release-pier-probe/20261130-140807 and -2/20261130-141223: the stick at 1.0, "running", no step).
+# Since the Windows mod list of 2026-12-02 (Vanilla Gear Redux, SetBody, BreakArmor and the Bashed Patch taken out) the
+# save's player is over-encumbered ("You are over-encumbered." on the flat game's screen) and does not move at all:
+# the eyes went 11 units between walk-1-out and walk-1-back on 2026-12-06 (the head's turn), 108 on 2026-11-30 14:17.
+# More strength does not lift it, an empty inventory does (tools/hand-scripts/obng-harbour-walk-probe.txt, run
+# obng-harbour-walk-probe/20261206-135410: three seconds at full stick went 0 units after "player.modav strength
+# 2000" and after "player.setav encumbrance 0", 983 after "player.removeallitems"). So the player's things are taken
+# away at the start; what is drawn changes only in the player's own gear. Why the strength does not count (a mod's
+# own carry weight?) is not checked.
 # Run with the Windows mod list at 90 Hz, exclusive:
 #   artifacts/shadow/_measure/anvil-harbour.sh <name>      (the frame's stages timed), or
 #   HZ=90 SCENARIO=tools/hand-scripts/obng-profile-anvil-harbour.txt SAVE=OBNGAnvilHarbourNadi tools/measure-fight.sh <name> [keys]
@@ -36,6 +44,7 @@ ini Performance CaptureSeconds=110
 ini Performance MaxRecords=262144
 ini Performance Sampler=1
 console-at ready set timescale to 0
+console-at ready player.removeallitems
 console-at ready SetNumericINISetting "fAutoVanityModeDelay:Camera" 100000
 console-at stand CloseAllMenus
 

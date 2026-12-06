@@ -42,3 +42,16 @@ def graph_points(beats, mark_tick, t, seconds, width, height, top_ms):
         age = t - (b['tick'] - mark_tick) / 1e7
         points.append((round(width * (1.0 - age / seconds)), round(height * (1.0 - min(b['beat'], top_ms) / top_ms))))
     return points
+
+
+def flat_beats(frames, start_seconds):
+    """The normal screen's frames in the beats' shape: MangoHud's (seconds since its log began, frame time in ms), the
+    log's start in the marks' clock (CLOCK_MONOTONIC seconds). Each frame ends at its tick; its work is its time (no
+    headset to wait for)."""
+    return [{'tick': round((start_seconds + t) * 1e7), 'beat': ms, 'render': ms, 'update': 0.0} for t, ms in frames]
+
+
+def recording_times(pts, recording_start, mark_seconds):
+    """Seconds after the mark of a recording's pictures: their presentation times from the recording's start, the
+    start and the mark in the same clock. Sorted."""
+    return sorted(recording_start + p - mark_seconds for p in pts)

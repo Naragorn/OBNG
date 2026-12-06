@@ -1,0 +1,49 @@
+# Why the harbour save's player does not walk since 2026-12-02 ("You are over-encumbered." on the flat screen; the
+# eyes 11 units between walk-1-out and walk-1-back, with "player.modav strength 200" too). Four legs of three seconds
+# at full stick along the quay (head yaw 57, as obng-profile-anvil-harbour.txt), each after one more change: none,
+# strength 2000, encumbrance set to 0, all items taken away. The eyes' place at the marks (OBVR.log "Camera: at the
+# mark") gives each leg's distance. Save OBNGAnvilHarbourNadi, the Windows mod list, as measure-fight.sh runs it.
+ini Render SinglePassStereo=1
+ini SelfCheck ShowPanel=0
+ini Hands Enabled=1
+expect HandScript: finished
+console-at ready set timescale to 0
+console-at leg2 player.modav strength 2000
+console-at leg3 player.setav encumbrance 0
+console-at leg4 player.removeallitems
+wait 14
+mark ready
+wait 6
+head yaw 57
+wait 1
+mark leg1
+left stick 0 1.0
+wait 3
+left stick 0 0
+mark leg1-end
+wait 1
+mark leg2
+wait 2
+mark leg2-go
+left stick 0 1.0
+wait 3
+left stick 0 0
+mark leg2-end
+wait 1
+mark leg3
+wait 2
+mark leg3-go
+left stick 0 1.0
+wait 3
+left stick 0 0
+mark leg3-end
+wait 1
+mark leg4
+wait 2
+mark leg4-go
+left stick 0 1.0
+wait 3
+left stick 0 0
+mark leg4-end
+wait 3
+mark done

@@ -1,8 +1,10 @@
 # The release film of Anvil's harbour with Better Cities: Nadi's own save on the quay at night, as played
 # (OBNGAnvilHarbourNadi, as tools/hand-scripts/obng-profile-anvil-harbour.txt), the time stopped; a look round, the
-# walk along the quay and back. The save stands in a house's doorway; the quay runs at yaw 57 (that scenario's notes).
-# The hour stays the save's: a jump in time lets Basic Primary Needs.esp take the strength to walk. The stick is full
-# (running): at half stick the save's player went some 110 units in four seconds (2026-11-30), too slow for a film.
+# walk along the quay and back. The save stands in a house's doorway; the quay runs at yaw 57 (that scenario's notes),
+# open for some 690 units. The hour stays the save's: a jump in time lets Basic Primary Needs.esp take the strength to
+# walk.
+# The empty inventory: since the mod list of 2026-12-02 the save's player is over-encumbered and does not move (as in
+# tools/hand-scripts/obng-profile-anvil-harbour.txt); unburdened, the half stick walks.
 # Written by tools/release/make-film-scripts.py - change the timeline there.
 ini Render SinglePassStereo=1
 ini SelfCheck ShowPanel=0
@@ -26,6 +28,7 @@ expect Performance: export
 reject Performance: export partial
 reject HandScript: WARNING
 console-at ready set timescale to 0
+console-at ready player.removeallitems
 console-at settle CloseAllMenus
 console-at film CloseAllMenus
 
@@ -549,7 +552,7 @@ head yaw 56.06
 wait 0.05
 head yaw 57.00
 wait 0.05
-left stick 0 1.0
+left stick 0 0.5
 wait 4.0
 left stick 0 0
 head yaw 59.25
@@ -712,7 +715,7 @@ head yaw 234.75
 wait 0.05
 head yaw 237.00
 wait 0.05
-left stick 0 1.0
+left stick 0 0.5
 wait 3.5
 left stick 0 0
 mark done

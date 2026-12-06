@@ -36,5 +36,15 @@ pts = f.graph_points(beats, 0, 2.0, 1.0, 100, 50, 200.0)
 check(len(pts) == 11 and pts[-1] == (100, 25) and pts[0] == (0, 25), 'a second of beats across the box, 100 of 200 ms half way up')
 check(f.graph_points(long, 0, 1.0, 0.05, 100, 50, 200.0) == [(100, 0)], 'a beat longer than the top stays at the top')
 check(f.graph_points([], 0, 1.0, 1.0, 100, 50, 200.0) == [], 'no beats')
+# The normal screen: MangoHud's frames (seconds since its log began, ms) as beats on the marks' clock.
+flat = f.flat_beats([(0.5, 10.0), (0.52, 20.0)], 100.0)
+check(flat == [{'tick': 1005000000, 'beat': 10.0, 'render': 10.0, 'update': 0.0},
+               {'tick': 1005200000, 'beat': 20.0, 'render': 20.0, 'update': 0.0}], 'a frame ends at the log\'s start plus its elapsed')
+check(f.numbers_at(f.flat_beats([(k / 100.0, 10.0) for k in range(300)], 0.0), 0, 2.0) == (100.0, 10.0), 'a hundred frames a second')
+check(f.flat_beats([], 5.0) == [], 'no frames')
+# The recording's pictures (presentation times from the recording's start) as seconds after the mark.
+check(f.recording_times([0.0, 0.5, 0.25], 100.0, 101.0) == [-1.0, -0.75, -0.5], 'sorted, before the mark negative')
+check(f.picture_at(f.recording_times([0.0, 0.5, 1.0, 1.5], 100.0, 100.6), 0.5) == 2, 'the picture on screen half a second after the mark')
+check(f.recording_times([], 1.0, 2.0) == [], 'no pictures')
 print('filmlogic-test:', 'FAILED' if failures else 'ok')
 sys.exit(1 if failures else 0)

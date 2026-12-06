@@ -61,11 +61,13 @@ def look_and_walk(ahead=0, left=80, right=80, out=7.0, back=6.0, stick=0.5):
 PLACES = {
     'harbour': ("""# The release film of Anvil's harbour with Better Cities: Nadi's own save on the quay at night, as played
 # (OBNGAnvilHarbourNadi, as tools/hand-scripts/obng-profile-anvil-harbour.txt), the time stopped; a look round, the
-# walk along the quay and back. The save stands in a house's doorway; the quay runs at yaw 57 (that scenario's notes).
-# The hour stays the save's: a jump in time lets Basic Primary Needs.esp take the strength to walk. The stick is full
-# (running): at half stick the save's player went some 110 units in four seconds (2026-11-30), too slow for a film.
-""", 48, ['console-at ready set timescale to 0', 'console-at settle CloseAllMenus', 'console-at film CloseAllMenus'],
-                ['wait 14', 'mark ready', 'wait 12', 'mark settle', 'wait 6', 'head yaw 40', 'mark film'], look_and_walk(57, 60, 60, out=4.0, back=3.5, stick=1.0)),
+# walk along the quay and back. The save stands in a house's doorway; the quay runs at yaw 57 (that scenario's notes),
+# open for some 690 units. The hour stays the save's: a jump in time lets Basic Primary Needs.esp take the strength to
+# walk.
+# The empty inventory: since the mod list of 2026-12-02 the save's player is over-encumbered and does not move (as in
+# tools/hand-scripts/obng-profile-anvil-harbour.txt); unburdened, the half stick walks.
+""", 48, ['console-at ready set timescale to 0', 'console-at ready player.removeallitems', 'console-at settle CloseAllMenus', 'console-at film CloseAllMenus'],
+                ['wait 14', 'mark ready', 'wait 12', 'mark settle', 'wait 6', 'head yaw 40', 'mark film'], look_and_walk(57, 60, 60, out=4.0, back=3.5, stick=0.5)),
     'market': ("""# The release film of the Imperial City's Market District (coc ICMarketDistrict01, noon, clear weather, the time
 # stopped, as tools/hand-scripts/obng-profile-market.txt); a look round, a walk ahead and back. Save OBVRHarnessMOO.
 """, 60, ['console-at ready coc ICMarketDistrict01', 'console-at placed set gamehour to 12', 'console-at placed set timescale to 0',
