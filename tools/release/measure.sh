@@ -14,7 +14,6 @@ round="${1:?usage: $0 <round> [place ...]}"; shift
 places=("$@"); [[ ${#places[@]} -eq 0 ]] && places=(harbour market ride)
 export HZ=90 TIMEOUT=600
 kind=release; [[ -n "${RECORD:-}" ]] && kind=film; [[ -n "${FLAT:-}" ]] && kind=flat
-export MANGOHUD_SECONDS=900
 for place in "${places[@]}"; do
 	case "$place" in
 	harbour) export SCENARIO=tools/hand-scripts/obng-profile-anvil-harbour.txt SAVE=OBNGAnvilHarbourNadi ;;
