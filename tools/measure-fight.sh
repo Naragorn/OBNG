@@ -83,16 +83,6 @@ if [[ -n "$suffix" ]]; then
 		edits+=(-e 's/^ini Render SinglePassStereo=1/ini Render SinglePassStereo=0/')
 	fi
 	sed "${edits[@]}" "$scenario" > "$derived"
-	# The flat game's frame log: MangoHud writes its file when the logging's duration ends, not reliably when the game
-	# is ended (2026-12-06: no file after the harness's SIGTERM; 2026-11-30 one run of two). So the duration ends while
-	# the game still runs: the script's own time plus 45 s (the log starts 5 s after the swap chain, the script's first
-	# line some 20 s after it), and the script waits 60 s more at its end - 30 s of room on either side.
-	if [[ -n "${FLAT:-}" ]]; then
-		script_seconds="$(awk '$1 == "wait" {s += $2} END {printf "%d", s + 0.5}' "$derived")"
-		mango_seconds="${MANGOHUD_SECONDS:-$((script_seconds + 45))}"
-		printf '# measure-fight.sh: the game kept 60 s past the script, so that MangoHud writes its log (%s s) first\nwait 60\n' \
-			"$mango_seconds" >> "$derived"
-	fi
 	scenario="$derived"
 fi
 if [[ -n "${ALONE:-}" ]]; then
@@ -101,13 +91,16 @@ elif [[ -n "${FLAT:-}" ]]; then
 	run=(python3 tools/run-with-windows-mods.py -- tools/shadow-run.sh --ini "$ini" "$scenario" --save "$save" --run-timeout "${TIMEOUT:-420}" --no-steamvr --exclusive)
 fi
 # MangoHud's log for the flat game: every frame (log_interval 0), from 5 s after the game's start for MANGOHUD_SECONDS
-# (by default the script's time plus 45 s, above)
-# (the scenario has to run longer: the log is written when it ends). Under the Steam runtime's container the home
+# (900: to the run's end; MangoHud writes each row as it goes). Its overlay stays on, small: with no_display MangoHud
+# never starts an autostart log (update_hud_info skips the frame update that checks autostart_log while no logger
+# runs - read in MangoHud's source through DeepWiki, 2026-12-06; the runs of 2026-11-30 and 2026-12-06 with no_display
+# wrote nothing, the one without it a full log). MANGOHUD_LOOK replaces the small overlay (the films show a larger one).
+# Under the Steam runtime's container the home
 # folder is shared, the game folder's disk is not - the log goes to ~/.cache first and is moved into the run's folder.
 mango=""
 if [[ -n "${FLAT:-}" ]]; then
 	mango="$HOME/.cache/obng-mangohud/$name"; rm -rf "$mango"; mkdir -p "$mango"
-	run+=(--env MANGOHUD=1 --env MANGOHUD_LOG_LEVEL=debug --env "MANGOHUD_CONFIG=${MANGOHUD_LOOK:-no_display,}autostart_log=5,log_duration=${mango_seconds},log_interval=0,output_folder=$mango")
+	run+=(--env MANGOHUD=1 --env MANGOHUD_LOG_LEVEL=debug --env "MANGOHUD_CONFIG=${MANGOHUD_LOOK:-cpu_stats=0,gpu_stats=0,frame_timing=0,font_size=20,}autostart_log=5,log_duration=${MANGOHUD_SECONDS:-900},log_interval=0,output_folder=$mango")
 	GAME_INI="${GAME_INI:-} Display:iPresentInterval=0"
 fi
 for pair in ${RUNNER_ENV:-}; do run+=(--env "$pair"); done
