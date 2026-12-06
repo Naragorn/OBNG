@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The review page of the other Oblivion plugins' Nexus releases (WaterAA, FoliageAA, Oblivion Frame Fixes, Engine
-Crash Fixes), one section each, for Nadi: the films, pictures and charts made for the page, the numbers, the short
+Crash Fixes, Oblivion Always Active), one section each, for Nadi: the films, pictures and charts made for the page, the numbers, the short
 description, the description as Nexus shows it (each repository's docs/nexus-description.bbcode) and what is open
 (its docs/nexus.md checklist). Written to <out>/index.html with the files it shows copied beside it, for publishing as
 an Artifact. The page's own words are German (Nadi's page); the release texts are shown as written.
@@ -21,7 +21,8 @@ spec.loader.exec_module(review)
 PLUGINS = (('WaterAA', 'WaterAA', '1.0', 'Ruhige Spiegelungen auf fernem Wasser'),
            ('FoliageAA', 'FoliageAA', '1.0', 'Blätter und Gras ohne Flimmern'),
            ('OblivionFrameFixes', 'OblivionFrameFixes', '1.0', 'Vier kleine Engine-Fixes für ruhigere Bilder und kürzere Hänger'),
-           ('EngineCrashFixes', 'EngineCrashFixes', '0.1', 'Abstürze der Engine behoben, einer bisher, dazu eine Sonde'))
+           ('EngineCrashFixes', 'EngineCrashFixes', '0.1', 'Abstürze der Engine behoben, einer bisher, dazu eine Sonde'),
+           ('OblivionAlwaysActive', 'OblivionAlwaysActive', '1.0', 'Das Spiel läuft weiter, wenn ein anderes Fenster vorne ist'))
 
 
 def short_description(page_md):
