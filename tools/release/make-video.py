@@ -15,7 +15,7 @@ pictures, the title above them.
 
 Usage: make-video.py <run without OBNG> <run with OBNG> <out.mp4> --title "Anvil harbour, Better Cities"
            [--mark film] [--from 3] [--seconds 32] [--every-left 1] [--every-right 1] [--hz 90] [--fps 60]
-           [--flat <rec without>,<rec with>]
+           [--flat <rec without>,<rec with>] [--sides "Without WaterAA,With WaterAA"] [--note "a crop of the eye"]
 Needs ffmpeg, Pillow and numpy. Arithmetic: filmlogic.py (checks filmlogic-test.py)."""
 import importlib.util, json, os, re, subprocess, sys, time
 
@@ -42,7 +42,7 @@ FLAT_LIMIT_MS = 1000.0 / 60.0
 GRAPH = (400, 46, 520, 172)  # x, y in the band, width, height
 GRAPH_SECONDS, GRAPH_TOP_MS = 6.0, 50.0
 BACK, RULE, TEXT, DIM = (13, 15, 18), (44, 49, 56), (236, 238, 240), (139, 146, 155)
-SIDES = [("Without OBNG", (231, 102, 36)), ("With OBNG", (51, 140, 237))]
+SIDE_COLOURS = ((231, 102, 36), (51, 140, 237))
 LATE = (255, 92, 92)
 
 
@@ -58,6 +58,9 @@ FONTS = {'label': font('SemiBold', 28), 'big': font('Bold', 96), 'unit': font('M
 
 def opt(name, default):
     return sys.argv[sys.argv.index(name) + 1] if name in sys.argv else default
+
+
+SIDES = opt('--sides', 'Without OBNG,With OBNG').split(',')  # another plugin's film: "Without WaterAA,With WaterAA"
 
 
 class Film:
@@ -117,7 +120,7 @@ def read_up_to(film, want):
 
 def band(film, side, t, shown, period):
     """The numbers and the graph under one picture. `shown` are the numbers held for a quarter of a second."""
-    name, colour = SIDES[side]
+    name, colour = SIDES[side], SIDE_COLOURS[side]
     image = Image.new('RGB', (PANE_W, BAND), BACK)
     draw = ImageDraw.Draw(image)
     fps, work = shown
@@ -163,7 +166,8 @@ def main():
     caption = Image.new('RGB', (W, CAPTION), BACK)
     where = ('a normal screen, 2560 x 1440, no frame cap  ·  the numbers from MangoHud\'s frame log' if FLAT
              else f'Pimax Dream Air picture size (4036 x 3376 an eye) at {hz:.0f} Hz')
-    ImageDraw.Draw(caption).text((32, 8), f'{title}  ·  {where}  ·  played in real time', font=FONTS['tiny'], fill=DIM)
+    note = opt('--note', '')  # e.g. "a crop of the eye, enlarged"
+    ImageDraw.Draw(caption).text((32, 8), f'{title}  ·  {where}{"  ·  " + note if note else ""}  ·  played in real time', font=FONTS['tiny'], fill=DIM)
     caption = np.asarray(caption)
     if TOP:
         heading = Image.new('RGB', (W, TOP), BACK)

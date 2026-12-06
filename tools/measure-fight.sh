@@ -9,6 +9,9 @@
 #   PERF=1                 record the game with perf from the mark h01 (PERF_MARK, PERF_SECONDS: 42) (tools/perf-record-run.sh); the recording is
 #                          put into the run's folder as perf/, for tools/re/perf-pass.py
 #   OBNG_DLL=<file>        run with this OBNG.dll instead of the game's (put back afterwards; no deploy)
+#   PLUGIN_FILES="<name>=<file> ..."   run with these files in place of the Linux game's Data/OBSE/Plugins/<name>, each
+#                          put back afterwards and checked by md5 (tools/with-plugin-dll.sh): another plugin's INI with
+#                          the plugin off, for the release films of FoliageAA and WaterAA
 #   SPECULAR=0             bDoSpecularPass for the run (1)
 #   GAME_INI="Section:Key=Value ..."   more keys of Oblivion.ini for the run (Display:bDoCanopyShadowPass=0)
 #   PLAYED_INI=0           not the Windows game's Oblivion.ini values (the default since 2026-11-30: every key in
@@ -109,6 +112,7 @@ for pair in ${RUNNER_ENV:-}; do run+=(--env "$pair"); done
 [[ -n "${RECORD_WIDTH:-}" ]] && run+=(--record-width "$RECORD_WIDTH")
 [[ -n "${HZ:-}" && -z "${FLAT:-}" ]] && run+=(--hz "$HZ")  # flat: no headset to ask a rate of
 [[ -n "${OBNG_DLL:-}" ]] && run=(tools/with-plugin-dll.sh OBNG.dll "$OBNG_DLL" -- "${run[@]}")
+for pair in ${PLUGIN_FILES:-}; do run=(tools/with-plugin-dll.sh "${pair%%=*}" "${pair#*=}" -- "${run[@]}"); done
 read -r -a more <<< "${GAME_INI:-}"
 # Every key in which the Linux game's Oblivion.ini differs from the Windows one Nadi plays (the view distance
 # sliders, the grass's reach, the shadow counts: tools/as-played-game-ini.py); PLAYED_INI=0 leaves the Linux values
