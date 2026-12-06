@@ -7,12 +7,14 @@ Nadi's page); the release's texts are shown as written.
 Usage: review-page.py [--release artifacts/release] [--out artifacts/evidence/<date>-nexus-release]
 Reads <release>/numbers.json, charts/*.png, pictures/*.jpg, video/*-preview.mp4, dist/*.sha256 and
 docs/nexus-description.bbcode, docs/nexusmods-page.md (its short description and its checklist)."""
-import glob, html, json, os, re, shutil, sys, zipfile
+import glob, html, json, os, re, shutil, sys, time, zipfile
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..')
 SIDES = (('alone', 'ohne OBNG'), ('obng', 'mit OBNG'))
 STRETCH = {'standing': 'stehend', 'looking round': 'umsehen', 'walking the pier': 'den Steg entlang', 'a minute of riding': 'eine Minute Ritt',
            'looking round and walking': 'umsehen und gehen', 'the fight': 'der Kampf'}
+FILM_NOTE = {'vr': ', VR: links ohne OBNG, rechts mit. In Echtzeit abgespielt, darunter die Bildrate des jeweiligen Laufs.',
+             'flat': ', normaler Bildschirm: links ohne OBNG, rechts mit. In Echtzeit aufgenommen, darunter die Zahlen aus MangoHuds Protokoll des jeweiligen Laufs.'}
 VIDEO = {'harbour': 'Anvil, Hafen mit Better Cities', 'market': 'Kaiserstadt, Marktviertel', 'ride': 'Goldstraße Richtung Anvil'}
 
 
@@ -110,7 +112,7 @@ def main():
                 f'<div><b>{number(a["late_percent"], 0)} % → {number(b["late_percent"])} %</b><span>verpasste Takte des Headsets</span></div></div>')
     video_html = ''.join(
         f'<figure><video controls muted loop playsinline preload="metadata" src="video/{name}"></video>'
-        f'<figcaption>{VIDEO.get(name.split("-")[0], name)}: links ohne OBNG, rechts mit. In Echtzeit abgespielt, darunter die Bildrate des jeweiligen Laufs.'
+        f'<figcaption>{VIDEO.get(name.split("-")[0], name)}{FILM_NOTE["flat" if "-flat" in name else "vr"]}'
         f' Volle Qualität: <code>artifacts/release/video/{name.replace("-preview", "")}</code></figcaption></figure>' for name in videos)
     chart_order = sorted((n for n in charts if 'flat' not in n), key=lambda n: (not n.startswith('fps'), not n.startswith('frame'), n))
     chart_html = ''.join(f'<img src="charts/{name}" alt="Diagramm {name}" loading="lazy">' for name in chart_order)
@@ -118,7 +120,7 @@ def main():
     flat_html = (FLAT.format(table=table(flat, flat=True), charts=''.join(f'<img src="charts/{n}" alt="Diagramm {n}" loading="lazy">' for n in flat_order))
                  if flat else '')
     picture_html = ''.join(f'<img src="pictures/{name}" alt="Screenshot {name}" loading="lazy">' for name in pictures)
-    page = TEMPLATE.format(flat=flat_html, hero=hero, videos=video_html or '<p class="note">Noch kein Film.</p>', table=table(numbers), charts=chart_html,
+    page = TEMPLATE.format(date=opt('--date', time.strftime('%d.%m.%Y')), flat=flat_html, hero=hero, videos=video_html or '<p class="note">Noch kein Film.</p>', table=table(numbers), charts=chart_html,
                            pictures=picture_html or '<p class="note">Noch keine Bilder.</p>', short=html.escape(short), description=bbcode(description),
                            inside=''.join(f'<li><code>{html.escape(i)}</code></li>' for i in inside), sums=html.escape(sums), checklist=checklist(page_md))
     os.makedirs(out, exist_ok=True)
@@ -184,9 +186,9 @@ pre {{ margin: 0; font: 0.82rem/1.5 var(--mono); overflow-x: auto; color: var(--
 <main>
 <header>
 <section>
-<p class="note">OBNG 0.1.0 · Stand 30.11.2026 · noch nichts veröffentlicht</p>
+<p class="note">OBNG 0.1.0 · Stand {date} · noch nichts veröffentlicht</p>
 <h1>Der erste Nexus-Release von OBNG, zum Durchsehen</h1>
-<p class="lead">Filme, Zahlen, Bilder, der Seitentext und das Paket. Gemessen auf Linux mit der Windows-Modliste, in der Bildgröße der Dream Air bei 90 Hz, je Seite ein Lauf.</p>
+<p class="lead">Filme, Zahlen, Bilder, der Seitentext und das Paket, für VR und für den normalen Bildschirm. Gemessen auf Linux, so wie du spielst: Windows-Modliste und -Einstellungen, ohne Walkers-DLL, VR in der Bildgröße der Dream Air bei 90 Hz.</p>
 {hero}
 </section>
 </header>

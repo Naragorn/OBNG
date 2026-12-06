@@ -65,9 +65,11 @@ PLACES = {
 # open for some 690 units. The hour stays the save's: a jump in time lets Basic Primary Needs.esp take the strength to
 # walk.
 # The empty inventory: since the mod list of 2026-12-02 the save's player is over-encumbered and does not move (as in
-# tools/hand-scripts/obng-profile-anvil-harbour.txt); unburdened, the half stick walks.
+# tools/hand-scripts/obng-profile-anvil-harbour.txt). Unburdened, the full stick runs some 980 units in three
+# seconds (obng-harbour-walk-probe/20261206-135410), the half stick walks some 107 in four (as on 2026-11-30): two
+# seconds at full stick stay short of the grain sack.
 """, 48, ['console-at ready set timescale to 0', 'console-at ready player.removeallitems', 'console-at settle CloseAllMenus', 'console-at film CloseAllMenus'],
-                ['wait 14', 'mark ready', 'wait 12', 'mark settle', 'wait 6', 'head yaw 40', 'mark film'], look_and_walk(57, 60, 60, out=4.0, back=3.5, stick=0.5)),
+                ['wait 14', 'mark ready', 'wait 12', 'mark settle', 'wait 6', 'head yaw 40', 'mark film'], look_and_walk(57, 60, 60, out=2.0, back=2.0, stick=1.0)),
     'market': ("""# The release film of the Imperial City's Market District (coc ICMarketDistrict01, noon, clear weather, the time
 # stopped, as tools/hand-scripts/obng-profile-market.txt); a look round, a walk ahead and back. Save OBVRHarnessMOO.
 """, 60, ['console-at ready coc ICMarketDistrict01', 'console-at placed set gamehour to 12', 'console-at placed set timescale to 0',

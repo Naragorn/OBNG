@@ -1,50 +1,62 @@
 [size=5][b]OBNG - Oblivion Next Generation[/b][/size]
 
-OBNG makes the original Oblivion (2006) run faster in VR. In a crowded town the game needs less than half the time for a frame, so the headset gets its 90 frames a second where it got 45 before.
+OBNG makes the original Oblivion (2006) run faster, on a normal screen and in VR with [url=https://github.com/Naragorn/OBVR]OBVR[/url].
 
-It works together with [url=https://github.com/Naragorn/OBVR]OBVR[/url], the VR mod for the original game. Nothing to set up: copy it in and play.
+In VR, busy towns go from about 45 fps to the headset's full 90. On a normal screen, the same towns get 38 to 63 % more frames.
+
+Nothing to set up: copy it in and play.
 
 [size=4][b]What you get[/b][/size]
 [list]
-[*]About twice the frame rate in towns (numbers below).
+[*]In VR: Anvil's harbour and the Imperial City market at about 90 fps instead of 45.
+[*]On a normal screen: 38 to 63 % more frames in busy towns.
 [*]Fewer hitches when you walk or ride across the land.
 [*]No graphics setting is lowered for it.
 [*]Oblivion.exe and your saves stay untouched. Delete three files and it is gone.
 [/list]
 
-[size=4][b]Numbers[/b][/size]
-Measured at the picture size of a Pimax Dream Air (4036 x 3376 for each eye) at 90 Hz, with 73 mods (Better Cities, Unique Landscapes, Maskar's Oblivion Overhaul and more) and the view distances at the top. PC: Ryzen 7 7800X3D, RTX 4090.
+[size=4][b]Numbers in VR[/b][/size]
+Measured at the picture size of a Pimax Dream Air (4036 x 3376 for each eye) at 90 Hz, with a load order of 69 plugins (Better Cities, Unique Landscapes, Maskar's Oblivion Overhaul and more) and the view distances at the top. PC: Ryzen 7 7800X3D, RTX 4090.
 
 [list]
-[*][b]Anvil harbour with Better Cities, standing:[/b] 44 fps without OBNG, 90 fps with it. One frame takes 17.4 ms without, 7.3 ms with.
-[*][b]Anvil harbour, walking the pier:[/b] 44 fps without, 90 fps with (19.2 ms / 6.1 ms).
-[*][b]Imperial City, Market District, looking round:[/b] 49 fps without, 87 fps with (14.7 ms / 8.0 ms).
-[*][b]Imperial City, Market District, standing:[/b] 52 fps without, 88 fps with (11.8 ms / 7.7 ms).
-[*][b]Riding the Gold Road:[/b] 90 fps both ways on this PC. The hitches at cell borders drop from 27 to 15 in a minute.
+[*][b]Anvil harbour at night (Better Cities):[/b] 42 - 45 fps without OBNG, 87 - 90 fps with it. A frame takes 16 - 19 ms without, 7 - 9 ms with.
+[*][b]Imperial City, Market District:[/b] 44 - 53 fps without, 88 - 90 fps with. 13 - 17 ms a frame without, 6 - 7 ms with.
+[*][b]Riding the Gold Road towards Anvil:[/b] 89 fps without, 90 with. Both keep up here; with OBNG the longest hitch drops from 78 ms to 33 ms.
 [/list]
 
 A headset at 90 Hz shows a new picture every 11.1 ms. A game that needs longer falls to half the rate, 45 fps, and the headset fills in the missing pictures. That is what "without OBNG" is in the towns above.
+
+[size=4][b]Numbers on a normal screen[/b][/size]
+The same PC, mods and places, 2560 x 1440, no frame cap.
+
+[list]
+[*][b]Anvil harbour at night:[/b] 110 - 128 fps without OBNG, 168 - 193 fps with it.
+[*][b]Imperial City, Market District:[/b] 162 - 175 fps without, 241 fps with.
+[*]The slowest 1 % of frames: in the market 67 - 90 fps without, 126 - 156 fps with. In the harbour 72 - 92 without, 99 - 131 with while standing and looking round; while walking the pier both sides stay at 80.
+[/list]
 
 The videos show both side by side, played in real time, with the frame rate under each picture.
 
 [size=4][b]How it does that[/b][/size]
 [list]
-[*]The world is drawn once for both eyes, not once for each.
-[*]Things hidden behind walls are not drawn.
+[*]People far away or behind you are updated less often. Shadows of people who stand still are redrawn less often.
 [*]Lights on an object are drawn in one go instead of one pass a light.
 [*]Many copies of the same object are drawn together.
-[*]People far away or behind you are updated less often. Shadows of people who stand still are redrawn less often.
 [*]Loading while you travel is cut into small steps. Files, skins, faces, voices and music are made ready before they are needed, so the picture does not wait for them.
+[*]In VR also: the world is drawn once for both eyes, not once for each, and things hidden behind walls are not drawn.
 [/list]
 
-[size=4][b]Do I need this file?[/b][/size]
-OBVR 0.3 (from beta 9 on) already comes with OBNG. Take this file when it is newer than the one in your OBVR, or when you want to try a new build between two OBVR releases.
+[size=4][b]Which file do I need?[/b][/size]
+[list]
+[*][b]VR:[/b] OBVR 0.3 (from beta 9 on) already comes with OBNG. Take this file only when it is newer than the one in your OBVR.
+[*][b]Normal screen:[/b] take this file. You do not need OBVR.
+[/list]
 
 [size=4][b]Requirements[/b][/size]
 [list]
 [*]Oblivion 1.2.0.416 (the Steam Game of the Year build is the one tested)
 [*][url=https://www.nexusmods.com/oblivion/mods/37952]xOBSE[/url] 22.13 or newer
-[*][url=https://github.com/Naragorn/OBVR]OBVR[/url] 0.3 or newer, with everything OBVR needs (DXVK, SteamVR)
+[*]For VR only: [url=https://github.com/Naragorn/OBVR]OBVR[/url] 0.3 or newer, with everything OBVR needs (DXVK, SteamVR)
 [/list]
 
 [size=4][b]Installing[/b][/size]
@@ -56,17 +68,18 @@ OBVR 0.3 (from beta 9 on) already comes with OBNG. Take this file when it is new
 Updating: let the new OBNG.dll and OBNG.ini replace the old ones.
 
 [size=4][b]Uninstalling[/b][/size]
-Delete OBNG.dll, OBNG.ini and OBNG-LICENSE.txt from Data/OBSE/Plugins. OBVR then draws each eye by itself again, which is slower.
+Delete OBNG.dll, OBNG.ini and OBNG-LICENSE.txt from Data/OBSE/Plugins.
 
 [size=4][b]Settings[/b][/size]
 You do not have to touch anything. Every part of OBNG has its own line in OBNG.ini with a comment. Set a line to 0 to switch that part off, for example to find out which part a problem comes from.
 
 [size=4][b]Good to know[/b][/size]
 [list]
-[*]Made and measured for VR with OBVR. Without OBVR it is not tested yet.
+[*]In VR, right after you enter a new area, an object can blink for a moment. It comes from skipping hidden objects, and a fix is being worked on. OcclusionCull=0 in OBNG.ini turns that part off.
+[*]On a normal screen, the numbers are from Linux, where the game runs through DXVK. Windows without DXVK is not measured yet, and one part of drawing copies together works only with DXVK.
 [*]A loose file you add to the Data folder while the game runs is seen at the next start.
-[*]Tested on Windows 11 with SteamVR and on Linux with Proton. Mod Organizer 2's virtual folders are not tested yet.
-[*]The numbers are from scripted runs on Linux without SteamVR (a stand-in headset at the Dream Air's size). Your PC, headset and mods will give other numbers.
+[*]Mod Organizer 2's virtual folders are not tested yet.
+[*]The numbers are from scripted runs on Linux. Your PC, headset and mods will give other numbers.
 [/list]
 
 [size=4][b]Found a bug?[/b][/size]

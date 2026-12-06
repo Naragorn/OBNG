@@ -1,8 +1,9 @@
 # Nexus Mods page for OBNG
 
 Everything the upload form asks for, ready to paste (the layout of OBVR's `docs/nexusmods-page.md`). The description
-is BBCode in `docs/nexus-description.bbcode`. Written 2026-11-30 for the first release, 0.1.0; nothing is published
-yet - the checklist at the end says what is open.
+is BBCode in `docs/nexus-description.bbcode`. Written 2026-11-30 for the first release, 0.1.0, and rewritten
+2026-12-06 for players on a normal screen too (OBVR ships OBNG for VR players already); nothing is published yet - the
+checklist at the end says what is open.
 
 The numbers on the page come from `tools/release/` (below); when a build changes them, run the measurement again and
 change the description's list with it.
@@ -21,8 +22,8 @@ change the description's list with it.
 
 **Short description** (shown on the mod card; two sentences at most):
 
-> Makes the original Oblivion run about twice as fast in VR with OBVR: 90 fps in towns where it was 45.
-> An xOBSE plugin, nothing to set up, free and open source.
+> Makes the original Oblivion faster: 90 fps in VR towns where it was 45, and 38 - 63 % more frames on a normal
+> screen. An xOBSE plugin, nothing to set up, free and open source.
 
 ## Description (BBCode)
 
@@ -37,7 +38,7 @@ change the description's list with it.
 | File version | 0.1.0 |
 | Category | Main Files |
 | Main Vortex file | yes |
-| Description | Extracts into Oblivion's Data folder: OBSE/Plugins/OBNG.dll, OBNG.ini and the GPL license. Needs xOBSE and OBVR 0.3 or newer. |
+| Description | Extracts into Oblivion's Data folder: OBSE/Plugins/OBNG.dll, OBNG.ini and the GPL license. Needs xOBSE; for VR also OBVR 0.3 or newer. |
 | Archive | `dist/OBNG-0.1.0.zip`, built by `python3 tools/release/package.py` (after `tools/build-plugin.sh --no-deploy`) |
 
 The archive has the game-relative folders and no parent folder. `package.py` refuses a DLL older than its sources and
@@ -48,7 +49,7 @@ a player INI with a development switch on, and writes the linker map and the SHA
 | Requirement | URL | Note |
 | --- | --- | --- |
 | Oblivion Script Extender (xOBSE) | https://www.nexusmods.com/oblivion/mods/37952 | 22.13 or newer; pick it from the Nexus list so it links |
-| OBVR | https://github.com/Naragorn/OBVR | 0.3 (beta 9) or newer; link OBVR's Nexus page once 0.3 is on it |
+| OBVR | https://github.com/Naragorn/OBVR | for VR only: 0.3 (beta 9) or newer; link OBVR's Nexus page once 0.3 is on it |
 
 Official DLC requirements: none. **Mirror:** GitHub Releases, https://github.com/Naragorn/OBNG/releases.
 
@@ -73,8 +74,9 @@ All of it is made by `tools/release/` and lies in `artifacts/release/` (not in G
 | Chart: frames per second | `charts/fps.png` | `tools/release/charts.py` |
 | Chart: time for one frame | `charts/frame-time.png` | the same |
 | Chart: frames per second over a run, a place each | `charts/trace-<place>.png` | the same |
-| Videos: without and with OBNG side by side, real time, the frame rate under each picture | `video/<place>.mp4` | `tools/release/make-video.py` (upload to YouTube, link in the Videos tab) |
-| Screenshots, 1920 x 1080 | `pictures/*.jpg` | `tools/hand-scripts/obng-release-pictures.txt`, the eye pictures cut to 16:9 |
+| The same three for the normal screen | `charts/fps-flat.png`, `charts/frame-time-flat.png`, `charts/trace-flat-<place>.png` | the same (MangoHud's frame log) |
+| Videos: without and with OBNG side by side, real time, the frame rate under each picture | `video/<place>.mp4` (VR), `video/<place>-flat.mp4` (normal screen) | `tools/release/make-video.py` (upload to YouTube, link in the Videos tab) |
+| Screenshots, 1920 x 1080 | `pictures/*.jpg`: `day-*` from 2026-12-06 (`pictures-1206/`: docks-a, docks-b, docks-set, market-a, market-c, market-set; the road's pictures look into a rock, ready, done, end and the travel marks are loading screens), `harbour-*` the harbour at night from 2026-11-30 | `tools/hand-scripts/obng-release-pictures.txt`, the films' first pictures cut to 16:9 (`tools/release/pictures.py`) |
 
 Nexus shows the first picture as the thumbnail and the first five without scrolling: a screenshot first (the harbour or
 the Market District), then `fps.png`, `frame-time.png`, two more screenshots. Nexus discourages text on screenshots;
@@ -85,22 +87,35 @@ the charts are charts, the screenshots stay clean.
 - **ReadMe**: the description's Requirements, Installing, Uninstalling and Found-a-bug sections as plain text.
 - **Changelog**:
 
-  > 0.1.0: first release of OBNG by itself. The build that OBVR's betas have shipped since beta 9, with what came
-  > since: the culler also works where windows, bars or water are in view, wandering NPCs search for furniture once a
-  > frame instead of each of them every frame, and a millisecond of sleep the game took in crowds is left out.
+  > 0.1.0: first release of OBNG by itself, for VR and for a normal screen. The build that OBVR's betas have shipped
+  > since beta 9, with what came since: the culler also works where windows, bars or water are in view, and things
+  > at the edge of the view no longer flicker; wandering NPCs look for furniture once a frame instead of each of them
+  > every frame, and one that cannot reach its spot no longer holds up the others; copies of the same object are drawn
+  > together with the one-pass lighting too; a millisecond of sleep the game took in crowds is left out; a crash at
+  > about one game start in twelve on Windows is fixed.
 
 ## Videos
 
-One film a place, 1920 x 1080 at 60 frames a second, about 30 s, no sound. For YouTube:
+One film a place and screen, 1920 x 1080 at 60 frames a second, about 30 s, no sound. For YouTube:
 
-- Title: `Oblivion (2006) in VR: Anvil harbour with Better Cities, without and with OBNG` (and
+- VR titles: `Oblivion (2006) in VR: Anvil harbour with Better Cities, without and with OBNG` (and
   `... Imperial City Market District ...`).
-- Description:
+- VR description:
 
   > The original Oblivion in VR with OBVR, the same walk filmed twice: without OBNG on the left, with it on the right.
   > Played in real time - each picture stays as long as it stayed in the headset. Under each side: frames per second
   > and the time the game needed for a frame, measured in that run. Picture size of a Pimax Dream Air (4036 x 3376 an
-  > eye) at 90 Hz, 73 mods, view distances at the top, Ryzen 7 7800X3D and RTX 4090. The film shows the right eye.
+  > eye) at 90 Hz, a load order of 69 plugins, view distances at the top, Ryzen 7 7800X3D and RTX 4090. The film
+  > shows the right eye.
+  > OBNG: (the Nexus link)
+
+- Normal screen titles: `Oblivion (2006) on a normal screen: Anvil harbour with Better Cities, without and with OBNG`
+  (and `... Imperial City Market District ...`).
+- Normal screen description:
+
+  > The original Oblivion on a normal screen, the same walk recorded twice: without OBNG on the left, with it on the
+  > right. Played in real time, 2560 x 1440, no frame cap. The numbers in the corner are MangoHud's: frames per second
+  > and the time of a frame. A load order of 69 plugins, view distances at the top, Ryzen 7 7800X3D and RTX 4090.
   > OBNG: (the Nexus link)
 
 ## How the numbers are made
@@ -108,17 +123,42 @@ One film a place, 1920 x 1080 at 60 frames a second, about 30 s, no sound. For Y
 - `tools/release/measure.sh <round> [place ...]` runs each place twice through OBVR's harness: once with OBNG.dll
   moved out of the game (OBVR draws each eye by itself) and once with the deployed OBNG.dll and the player's settings.
   90 Hz, the Dream Air's picture size, the Windows mod list and the Windows game's view distances, no SteamVR (a
-  stand-in headset), each run alone on the machine.
+  stand-in headset), each run alone on the machine. As Nadi plays: without the Walkers DLL (the block runs inside
+  `tools/without-plugin-dll.sh OblivionWalkers.dll`; its ESP stays, as on Windows).
+- `FLAT=1` runs the normal screen: OBVR loaded (the harness lives in it) but drawing nothing, the game in its own
+  window at 2560 x 1440 without a frame cap, MangoHud logging every frame. The side without OBNG moves OBNG.dll out as
+  in VR.
+- `tools/release/no-obvr-start.sh` starts the game with OBVR.dll moved out, as a player on a normal screen has it, and
+  looks at it from outside (gamescope's screenshots, xdotool's clicks): whether OBNG loads and the game plays without
+  OBVR. The harness cannot drive that game, so it measures nothing.
+- The blocks of 2026-12-06 (OBNG.dll 55d6a486, main 13ff34e): `artifacts/release/block-20261206.sh` (VR, the
+  market and the ride, the VR films, the pictures), `block2-20261206.sh` (the flat runs and films of the market),
+  `block3b-20261206.sh` and `block4-20261206.sh` (the harbour again: the save's player was over-encumbered since the
+  mod list of 2026-12-02 and stood still; the scenarios now empty its inventory). The runs used are listed in
+  `artifacts/release/runs.txt`; the ones left out, with the reason, in `runs-superseded.txt` (the runs of 2026-11-30
+  with older builds, the flat runs without a MangoHud log, the harbour's runs without a walk, a film that crashed).
 - `tools/release/beats.py` counts a run's frames at OBVR's pose wait; `tools/release/charts.py` writes
   `artifacts/release/numbers.json` and the charts.
 - With `RECORD=36 RECORD_WIDTH=960` the same driver films `tools/hand-scripts/obng-release-film-<place>.txt`;
   `tools/release/make-video.py` puts the two films side by side, each picture shown for as long as its frame was on
   the headset, with that run's own frame rate under it.
+- The normal screen's films: `artifacts/release/block2-20261206.sh` (and block3b for the harbour) runs the flat game on the film scripts with
+  MangoHud's overlay drawn large, while `tools/release/flat-record.sh` records gamescope's stream beside it (the
+  harness's own recorder films only OBVR's eye); `tools/release/make-video.py --flat <rec without>,<rec with>` puts
+  both recordings side by side from the same hand script mark, each picture at its own time, with that run's numbers
+  from MangoHud's frame log under it (MangoHud's own overlay in the corner is too small to read in the film).
 
 ## Publishing checklist
 
-- [ ] Nadi has played the build in the headset on Windows (OBNG.dll f5714a8d with the culler's mode 2, DeferredSleep
-      and WanderSearch is untested there as of 2026-11-30).
+- [ ] Nadi has played the release build in the headset on Windows (OBNG.dll 55d6a486, in both games since
+      2026-12-06 12:02).
+- [ ] The normal screen on Windows without DXVK: not tested (Linux runs use DXVK under Proton); Nadi's call whether
+      the page goes out for normal screens before a short test there.
+- [ ] The normal screen without OBVR.dll in the game: started on Linux 2026-12-06 (`tools/release/no-obvr-start.sh`,
+      `artifacts/release/no-obvr-20261206`): main menu reached, four minutes without a crash, OBNG.log normal; a save
+      not loaded, because the headless game takes no mouse input from outside. The flat numbers above were measured
+      with OBVR.dll loaded and not drawing (the harness lives in it). One load of a save without OBVR, by hand, before
+      the page says "You do not need OBVR".
 - [ ] Decided: which OBVR the page points to. OBVR's Nexus page is at 0.2.2, which has no single pass; OBNG needs
       0.3 (beta 9) or newer.
 - [ ] `tools/build-plugin.sh --no-deploy`, then `python3 tools/release/package.py`; the archive's OBNG.dll is the one

@@ -4,7 +4,9 @@
 # open for some 690 units. The hour stays the save's: a jump in time lets Basic Primary Needs.esp take the strength to
 # walk.
 # The empty inventory: since the mod list of 2026-12-02 the save's player is over-encumbered and does not move (as in
-# tools/hand-scripts/obng-profile-anvil-harbour.txt); unburdened, the half stick walks.
+# tools/hand-scripts/obng-profile-anvil-harbour.txt). Unburdened, the full stick runs some 980 units in three
+# seconds (obng-harbour-walk-probe/20261206-135410), the half stick walks some 107 in four (as on 2026-11-30): two
+# seconds at full stick stay short of the grain sack.
 # Written by tools/release/make-film-scripts.py - change the timeline there.
 ini Render SinglePassStereo=1
 ini SelfCheck ShowPanel=0
@@ -552,8 +554,8 @@ head yaw 56.06
 wait 0.05
 head yaw 57.00
 wait 0.05
-left stick 0 0.5
-wait 4.0
+left stick 0 1.0
+wait 2.0
 left stick 0 0
 head yaw 59.25
 wait 0.05
@@ -715,8 +717,8 @@ head yaw 234.75
 wait 0.05
 head yaw 237.00
 wait 0.05
-left stick 0 0.5
-wait 3.5
+left stick 0 1.0
+wait 2.0
 left stick 0 0
 mark done
 # The capture's export line comes some seconds after its end; the script waits for it.

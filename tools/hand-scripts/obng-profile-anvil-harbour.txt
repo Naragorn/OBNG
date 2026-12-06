@@ -24,7 +24,8 @@
 # obng-harbour-walk-probe/20261206-135410: three seconds at full stick went 0 units after "player.modav strength
 # 2000" and after "player.setav encumbrance 0", 983 after "player.removeallitems"). So the player's things are taken
 # away at the start; what is drawn changes only in the player's own gear. Why the strength does not count (a mod's
-# own carry weight?) is not checked.
+# own carry weight?) is not checked. With it the walk is the one of 2026-11-30 again: 107, 95, 104, 91 units between
+# the walk's marks (20261206-135655), 108, 95, 107, 90 on 2026-11-30 14:17.
 # Run with the Windows mod list at 90 Hz, exclusive:
 #   artifacts/shadow/_measure/anvil-harbour.sh <name>      (the frame's stages timed), or
 #   HZ=90 SCENARIO=tools/hand-scripts/obng-profile-anvil-harbour.txt SAVE=OBNGAnvilHarbourNadi tools/measure-fight.sh <name> [keys]

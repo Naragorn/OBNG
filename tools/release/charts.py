@@ -10,7 +10,7 @@ and trace-flat-<place>.png (frames a second over the run, half a second a point)
 
 Usage: charts.py [--runs artifacts/release/runs.txt] [--out artifacts/release] [--hz 90]
 Needs matplotlib. Colours: the two series by tools' dataviz check (orange and blue on the dark surface)."""
-import collections, importlib.util, json, os, statistics, sys
+import collections, importlib.util, json, os, statistics, sys, textwrap
 
 import matplotlib
 matplotlib.use('Agg')
@@ -120,8 +120,12 @@ def style():
 
 
 def heading(fig, title, subtitle):
+    """The title and the subtitle (wrapped to the picture's width); returns where the legend goes."""
     fig.text(0.05, 0.93, title, fontsize=44, fontweight='bold', color=TEXT)
-    fig.text(0.05, 0.882, subtitle, fontsize=21, color=DIM)
+    lines = textwrap.wrap(subtitle, 115)
+    for k, line in enumerate(lines):
+        fig.text(0.05, 0.882 - 0.032 * k, line, fontsize=21, color=DIM)
+    return 0.83 - 0.032 * (len(lines) - 1)
 
 
 def legend(fig, y=0.83):
@@ -137,8 +141,7 @@ def bars(numbers, key, title, subtitle, limit, limit_label, unit, path):
     places = [(place, data) for place, data in numbers.items() if all(s in data['sides'] for s in SIDES)]
     fig = plt.figure(figsize=(19.2, 10.8), dpi=100)
     ax = fig.add_axes([0.20, 0.08, 0.75, 0.68])
-    heading(fig, title, subtitle)
-    legend(fig)
+    legend(fig, heading(fig, title, subtitle))
     height, gap, y, ticks = 0.36, 0.04, 0.0, []
     top = max([limit] + [data['sides'][side]['mean'][stretch][key] for _, data in places for stretch in data['stretches'] for side in SIDES])
     for place, data in places:
