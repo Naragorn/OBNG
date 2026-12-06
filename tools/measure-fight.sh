@@ -47,6 +47,13 @@ python3 tools/as-played-ini.py "$ini" Log.SummaryTimer=1 Log.SummaryEverySeconds
 if [[ "$(nvidia-smi 2>&1)" == *"Driver/library version mismatch"* ]]; then  # not a pipe into grep -q: with pipefail its early exit fails the pipeline
 	echo "measure: the NVIDIA driver and its libraries differ (an upgrade without a reboot) - no game can start; reboot first"; exit 4
 fi
+# The Steam GOTY Oblivion.exe carries Steam's DRM (its .bind section): without the Steam client running it stops in an
+# invisible message box before Direct3D, and the run times out after four minutes with "no world" (2026-12-06: Steam
+# logged off at 17:59, fourteen runs hung there - the main thread in .bind at 0x00BB117E, in user32, by winedbg).
+steam_pid="$(cat "$HOME/.steam/steam.pid" 2>/dev/null)"
+if [[ -z "$steam_pid" || "$(readlink "/proc/$steam_pid/exe" 2>/dev/null)" != *steam* ]]; then
+	echo "measure: the Steam client is not running - Oblivion.exe's Steam DRM would stop the game before its first frame; start Steam first"; exit 4
+fi
 quiet=0; waited=0
 while (( quiet < 30 )); do
 	if tools/machine-busy.py > /dev/null; then quiet=0; else quiet=$((quiet + 5)); fi
