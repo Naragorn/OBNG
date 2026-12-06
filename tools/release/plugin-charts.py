@@ -64,7 +64,7 @@ def table(rows):
     body = ''.join(f'<tr><th>{html.escape(what)} ({html.escape(unit)})</th><td>{fmt(mean(off))}</td><td>{fmt(mean(on))}</td>'
                    f'<td>{change(mean(off), mean(on))}</td><td class="rounds">{" / ".join(fmt(v) for v in off)}</td>'
                    f'<td class="rounds">{" / ".join(fmt(v) for v in on)}</td></tr>' for what, unit, off, on in rows)
-    return ('<table class="numbers"><tr><th></th><th>ohne</th><th>mit</th><th>Änderung</th><th>Läufe ohne</th><th>Läufe mit</th></tr>'
+    return ('<table class="numbers"><tr><th></th><th>without</th><th>with</th><th>change</th><th>runs without</th><th>runs with</th></tr>'
             f'{body}</table>')
 
 
