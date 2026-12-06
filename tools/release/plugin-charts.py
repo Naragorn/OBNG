@@ -7,6 +7,8 @@
   made): the first frame after the save's load, the scripts of the second house exit, the frames among the monks.
 - WaterAA, FoliageAA at 8x and at 2x: <wateraa|foliage8|foliage2>-cost-<off|on>-<round>, the beats from the mark film
   to the mark end (beats.py) and the GPU's load between the same two ticks (gpu/<name>.txt, gpu-load.py).
+- The same on a flat screen: <...>-flatcost-<off|on>-<round> (measure-fight.sh FLAT=1), the frames from MangoHud's log
+  between the same marks (mangohud.py), under the key <plugin>-flat.
 
 Writes <out>/<Plugin>/numbers.html (a table: the mean over the rounds without and with, the change, each round) and
 <out>/<Plugin>/charts/<name>.png (1920 x 1080, a panel a number, charts.py's look).
@@ -16,7 +18,7 @@ import collections, glob, html, importlib.util, os, re, statistics, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, '..', '..')
-NAME = re.compile(r'^(framefixes)-(off|release)-(\d+)$|^(wateraa|foliage8|foliage2)-cost-(off|on)-(\d+)$')
+NAME = re.compile(r'^(framefixes)-(off|release)-(\d+)$|^(wateraa|foliage8|foliage2)-(cost|flatcost)-(off|on)-(\d+)$')
 
 
 def load(name, path):
@@ -35,7 +37,11 @@ def group(text):
         match = NAME.match(parts[0]) if parts else None
         if not match or len(parts) < 2 or not parts[1].startswith('artifacts/'):
             continue
-        key, side, k = (match.group(1), match.group(2), match.group(3)) if match.group(1) else match.group(4, 5, 6)
+        if match.group(1):
+            key, side, k = match.group(1, 2, 3)
+        else:
+            key, kind, side, k = match.group(4, 5, 6, 7)
+            key += '-flat' if kind == 'flatcost' else ''
         found[key]['on' if side == 'release' else side][int(k)] = parts[1]
     return {key: {side: [rounds[k] for k in sorted(rounds)] for side, rounds in sides.items()} for key, sides in found.items()}
 
@@ -85,23 +91,43 @@ def frame_fixes_rows(sides):
             ('Frame interval among the monks, 95th percentile', 'ms', [r['monks interval95'] for r in got['off']], [r['monks interval95'] for r in got['on']])]
 
 
-def cost_rows(sides, hz, gpu_dir):
+def mark_ticks(text):
+    """OBVR.log's marks as {name: tick} (Proton's QueryPerformanceCounter, 100 ns)."""
+    return {m: int(t) for m, t in re.findall(r'HandScript: mark (\S+) .*?tick (\d+)\)', text)}
+
+
+def cost_table(got, flat):
+    """got: {'off'|'on': [a round's numbers]} -> the rows. VR: the frame's work and the headset's beats missed (beats.py);
+    flat: the frame time and the slowest 1 % (mangohud.py). A number a round lacks is None."""
+    pick = lambda side, key: [r.get(key) for r in got.get(side, [])]
+    if flat:
+        rest = [('Frame time, median', 'ms', 'work_median'), ('Frame time, 99th percentile', 'ms', 'work_p99'),
+                ('Slowest 1 % of frames', 'fps', 'low1_fps')]
+    else:
+        rest = [("A frame's work, median", 'ms', 'work_median'), ("A frame's work, 99th percentile", 'ms', 'work_p99'),
+                ('Late beats', '%', 'late_percent')]
+    return [(what, unit, pick('off', key), pick('on', key))
+            for what, unit, key in [('GPU busy', '%', 'gpu_load_mean'), ('Frames a second', 'fps', 'fps')] + rest]
+
+
+def cost_rows(sides, hz, gpu_dir, flat):
     beats, gpu = load('beats', os.path.join(HERE, 'beats.py')), load('gpu_load', os.path.join(HERE, 'gpu-load.py'))
+    mango = load('mangohud', os.path.join(HERE, 'mangohud.py'))
     names = {folder: name for name, folder in RUN_NAMES.items()}
 
     def measure(folder):
-        marks, all_beats = beats.read_run(os.path.join(ROOT, folder))
-        s = beats.summary(beats.between(all_beats, marks['film'], marks['end']), hz) or {}
-        samples = gpu.parse(open(os.path.join(gpu_dir, names[folder] + '.txt')).read())
-        g = gpu.window(samples, marks['film'], marks['end'])
+        path = os.path.join(ROOT, folder)
+        if flat:  # MangoHud's frames in wall time; the GPU log is stamped with the monotonic clock the marks count in
+            marks, frames, start, _ = mango.read_run(path)
+            s = mango.summary(mango.stretch(frames, start, marks['film'], marks['end'], list(marks.values())), 1000.0 / hz) or {}
+            ticks = mark_ticks(open(os.path.join(path, 'OBVR.log'), errors='ignore').read())
+        else:
+            ticks, all_beats = beats.read_run(path)
+            s = beats.summary(beats.between(all_beats, ticks['film'], ticks['end']), hz) or {}
+        gpu_file = os.path.join(gpu_dir, names[folder] + '.txt')
+        g = gpu.window(gpu.parse(open(gpu_file).read()), ticks['film'], ticks['end']) if os.path.exists(gpu_file) else {}
         return {**s, **{'gpu_' + k: v for k, v in g.items()}}
-    got = {side: [measure(f) for f in folders] for side, folders in sides.items()}
-    pick = lambda side, key: [r.get(key) for r in got.get(side, [])]
-    return [('GPU busy', '%', pick('off', 'gpu_load_mean'), pick('on', 'gpu_load_mean')),
-            ('Frames a second', 'fps', pick('off', 'fps'), pick('on', 'fps')),
-            ("A frame's work, median", 'ms', pick('off', 'work_median'), pick('on', 'work_median')),
-            ("A frame's work, 99th percentile", 'ms', pick('off', 'work_p99'), pick('on', 'work_p99')),
-            ('Late beats', '%', pick('off', 'late_percent'), pick('on', 'late_percent'))]
+    return cost_table({side: [measure(f) for f in folders] for side, folders in sides.items()}, flat)
 
 
 def chart(rows, title, subtitle, sides, path):
@@ -139,11 +165,15 @@ def chart(rows, title, subtitle, sides, path):
 
 
 PLUGINS = {'framefixes': ('OblivionFrameFixes', 'load', 'Frame Fixes: the first frame after a load', 'Without the fixes,With the fixes'),
-           'wateraa': ('WaterAA', 'cost', 'WaterAA: what it costs', 'Without WaterAA,With WaterAA'),
-           'foliage8': ('FoliageAA', 'cost-8x', 'FoliageAA at 8x antialiasing', 'Without FoliageAA,With FoliageAA (8 / 4 passes)'),
-           'foliage2': ('FoliageAA', 'cost-2x', 'FoliageAA at 2x antialiasing', 'Without FoliageAA,With FoliageAA (2 / 2 passes)')}
+           'wateraa': ('WaterAA', 'cost', 'WaterAA in VR: what it costs', 'Without WaterAA,With WaterAA'),
+           'foliage8': ('FoliageAA', 'cost-8x', 'FoliageAA in VR, 8x antialiasing', 'Without FoliageAA,With FoliageAA (8 / 4 passes)'),
+           'foliage2': ('FoliageAA', 'cost-2x', 'FoliageAA in VR, 2x antialiasing', 'Without FoliageAA,With FoliageAA (2 / 2 passes)'),
+           'wateraa-flat': ('WaterAA', 'cost-flat', 'WaterAA on a flat screen: what it costs', 'Without WaterAA,With WaterAA'),
+           'foliage8-flat': ('FoliageAA', 'cost-8x-flat', 'FoliageAA on a flat screen, 8x antialiasing', 'Without FoliageAA,With FoliageAA (8 / 4 passes)')}
 SUBTITLE = ('Linux, the Windows mod list (69 plugins), OBVR and OBNG as played, the headset stand-in at 4036 x 3376 an eye and '
             '90 Hz (no SteamVR). Bars: the mean of the rounds; dots: each round.')
+SUBTITLE_FLAT = ("Linux, the Windows mod list (69 plugins), OBNG as played, OBVR loaded but drawing nothing; the game's own window "
+                 'at 2560 x 1440 with no frame cap, counted with MangoHud. Bars: the mean of the rounds; dots: each round.')
 RUN_NAMES = {}
 
 
@@ -161,8 +191,10 @@ def main():
             print(f'{key}: only {sorted(sides)} - skipped')
             continue
         plugin, name, title, labels = PLUGINS[key]
-        rows = frame_fixes_rows(sides) if key == 'framefixes' else cost_rows(sides, hz, os.path.join(out, 'gpu'))
-        chart(rows[:1] if key == 'framefixes' else rows[:3], title, SUBTITLE, labels.split(','), os.path.join(out, plugin, 'charts', name + '.png'))
+        flat = key.endswith('-flat')
+        rows = frame_fixes_rows(sides) if key == 'framefixes' else cost_rows(sides, hz, os.path.join(out, 'gpu'), flat)
+        chart(rows[:1] if key == 'framefixes' else rows[:3], title, SUBTITLE_FLAT if flat else SUBTITLE, labels.split(','),
+              os.path.join(out, plugin, 'charts', name + '.png'))
         tables[plugin] += f'<h3>{html.escape(title)}</h3>' + table(rows)
         for what, unit, off, on in rows:
             print(f'{key:10} {what:50} {fmt(mean(off)):>8} {fmt(mean(on)):>8} {change(mean(off), mean(on)):>7}   {off} {on}')
