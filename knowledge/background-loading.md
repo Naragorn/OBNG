@@ -1285,3 +1285,61 @@ plugin/src/FarGridDefer.{h,cpp}; off as shipped.
   (7.8 / 9.1 and 6.9 / 11.3 ms against 9.7 / 6.8 and 9.9 / 9.7). Missed beats 7 and 17 (2 and 10 at the crossings)
   against 8 and 13 (2 and 4) without it. **Off.** It could only help where the move runs after the wait (OBVR's
   `LatePoseWait=0`, its default) - not measured.
+
+
+## The save's form id search and the loading bar's wait (2026-12-07, built, not run)
+
+Status: `[Route] SaveRefIdIndex` and `[Route] LoadingBarWait` built from the binary, never run in the game. Prior art:
+`remastered-perf-fix-prior-art.md` sections 4 and 5. Marks as above.
+
+### SaveRefIdIndex (class A)
+
+- **Read** (Oblivion.exe.Backup, tes4decomp `TESShared/TESSaveLoadGame.cpp`:3646): `AddNumericIDToArray` 0x0045E0D0 is
+  `__thiscall(this, id)`, RET 4. It calls 0x00446B80 first - `cmp [esp+4],0FF000000h; sbb eax,eax; add eax,1`, so a created id
+  (id >= 0xFF000000) is its own index, whatever `ecx` holds. Else it walks `*(this+0x74)` (an `NiTLargeArray<UInt32>`: base +4,
+  capacity +8, size +0xC, count of nonzero entries +0x10, grow step +0x14; tes4decomp `NiTLargeArray.h`:35-39) for the first
+  slot holding the id; on a miss it appends inline (0x0045E10E - 0x0045E177): grow to size + growBy through 0x00452910
+  (`NiTLargeArray<>::SetSize`, shared) when size >= capacity, size + 1, count + 1 for a nonzero id, store at the old size,
+  return it. Callers 0x0045F7A0 and 0x00460710 (rea-all grep); each saved record calls it once per form id.
+- **Read, who else touches the array:** in rea-all the functions with `this+0x74` of the save object are 0x00459950
+  (`GetNumericIDFromArray`, read), 0x0045BA00 (`LoadNumericID`, read), 0x0045E220 (`SaveNumericIDArrays`, read), 0x0045E3D0
+  (`LoadNumericIDArrays`: `RemoveAll`, then `SetAtGrow` per entry), 0x00462080 (`CleanupMaps`: `RemoveAll`, `SetAtGrow(0,0)`),
+  and 0x0045E0D0. Both writers are called only from the save (0x00464440) and the load (0x00465860) routines. The constructor
+  and destructor (which create and free the array) were not found by this pattern: **unverified**, covered by the index's
+  guard (another array object rebuilds it).
+- **The route:** an open-addressing hash from id to its first slot, kept by syncing only the entries appended since the last
+  call; both writers are hooked and invalidate it before and after; a guard rebuilds it when the array object changed, shrank,
+  or its first or last synced entry changed. A miss answers "append at size", and mode 2 performs the game's own append with
+  the game's own SetSize. `SaveRefIdIndexLogicTest` compares 20 000 random steps (appends, loads, new arrays) with the walk.
+- **Derived cost:** the walk reads on average half the array per id, so a save with n different ids reads about n^2/2 entries;
+  ORPF measured 22 - 28 million entries read and 11 - 12 ms of 30 - 36 ms in a fresh game (Remastered, not here). The summary
+  line gives the entries the walk reads (derived from its answer) and the time in the calls.
+- **Gate:** `SaveRefIdIndex=1` in one autosave and one manual save of a long game: the entries read and the ms in the function
+  (if under about 1 ms a save, drop the route). Then `=3` over several saves and a load between them: 0 different. Then `=2`
+  against `=1`, the same save.
+
+### LoadingBarWait (class B, visible)
+
+- **Read:** `LoadingMenu::WaitForBar` 0x005ADB40 (cdecl, no arguments): gets the loading menu by class 0x3EF (0x00589B70) and
+  its menu (0x005898F0), returns when there is none, or when `TES+0x51/+0x52` (the cell-test flags at 0x00B333A0) are set; runs
+  `CleanUpMemory(1)` (0x00404C60) once when the menu's `bBeforeFade` (+0x71) is set; sets `bWaiting` (+0x70), the real
+  percentage (+0x3C) to 100, and calls `ChaseBarUpdate` 0x005AD980 (the one call at 0x005ADBA4, `E8 D7 FD FF FF`) until the
+  shown percentage (+0x60) reaches 100. Callers (rea-all grep): `~LoadingMenu` 0x005ADBC0 (not while a film plays),
+  `TES::LoadInterior` 0x004455E0, `FaderManager::UpdateFaders` 0x00572F60.
+- **Read, a step:** `ChaseBarUpdate` raises the chased percentage (+0x64) by one when the time since the last move is over
+  `iMoveBarMaxMilliseconds`, or while it is below the real one and the time is over `iMoveBarChaseMilliseconds` - or
+  `iMoveBarWaitingMilliseconds` while `bWaiting`; when the chased and shown differ and shown < 100 it copies chased to shown,
+  sets the tile's bar value and, while the bar is under 99.9999, switches the slide if due, then pauses the IO manager
+  (0x00432860), runs PostIdleStuff, `Click`, `SwapBuffers` (0x00583F40, 0x00579260, 0x005792B0), resumes the IO manager
+  (0x00432890). At the end it calls 0x0060D0A0 (a bare `ret`) on the main thread. **Derived:** one drawn frame per percent, so
+  a load that ends with the bar at 20 costs up to 80 frames of at least 10 ms. **Unmeasured** until `=1` runs.
+- **The route** does not touch ChaseBarUpdate's entry (OBNG's `ShadowLoadingMenu.cpp` detours it for the Tick shadow, and
+  `BodyTexturePreload` patches the loader-pause call at 0x005ADADC inside it): it detours WaitForBar's entry and rewrites the
+  one call at 0x005ADBA4 to a wrapper, which counts and times the step and, in mode 2, sets the chased percentage to the real
+  one first. The step then shows 100 and its tile update runs; the CleanUpMemory call, the waiting flag and the loop stay
+  the game's. What is left out: the frames drawn on the way (their IO pause/resume pairs are balanced inside each step) and
+  the slide switches, which only matter while the bar is under 100.
+- **OBVR:** its sources (`D:\Modding\OBVR\src`) name 0x005ADBC0 only as one of the readers of the movie record's state
+  (`game/EngineMovie.h`) and contain no hook on 0x005AD980 or 0x005ADB40.
+- **Gate:** `LoadingBarWait=1` through a door and a fast travel: the line gives waits, steps, drawn frames, ms per wait and the
+  bar's percentage when the wait began. Nadi decides on `=2` by that number and a film of the jump.

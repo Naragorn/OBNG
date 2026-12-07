@@ -121,3 +121,39 @@ procedure compared; every folder listed again and compared).
 - **A modern engine:** a menu's fade-out is presentation only - the simulation's pause follows the menu's logical
   close, not the end of its animation; and a pointer's press and release are separate events a widget can cancel
   (pointer-cancel), so a touch UI can show the press at once and still turn it into a scroll.
+
+
+## Menu XML: read, stripped and scanned at every open - `[Route] MenuFileCache` (2026-12-07, built, not run)
+
+Status: built from the binary, never run in the game. Marks as above. Prior art: `remastered-perf-fix-prior-art.md` section 3.
+
+- **Read** (Oblivion.exe.Backup, md5 cdd2f0c5eff198d4f26b7b5b54ce4930; tes4decomp `Oblivion/Interface/Menu.cpp`:380,
+  `Tile.cpp`:410 and :2388): `Tile::ParseFile` 0x0058DBD0 -> `Menu::GetXML(name, abAdd)` 0x00585220 (cdecl, `push esi; push
+  edi; mov edi,[esp+0Ch]`) -> `CompressAndStoreXML` 0x00584F10 (opens the file through 0x00431130 = the file finder, reads
+  it whole, strips it). GetXML looks the name's last path part up in `Menu::XMLHash` (0x00B13948, `FUN_0055E000`) and fills it
+  through 0x00412D30 only when `abAdd` is set. **Read** (rea-all, a grep for the two call forms): the only callers of GetXML
+  are ParseFile and AddIncludeDirectives, both with `abAdd = 0`, so the hash is never filled.
+- **Read, ownership:** the result is a new `XMLStorage { UInt32 size; char* bytes }` - 8 bytes from the game's heap
+  (0x00401F00, `FUN_00401F00(8)`) and the bytes from the same heap (`FUN_00401F00(size)`); ParseFile deletes the storage and
+  its bytes at its end (tes4decomp `Tile.cpp`:2671 - 2674), AddIncludeDirectives deletes an included storage when its
+  `abDelete` is set (always, from ParseFile). So a cache must hand out a copy from the game's own heap.
+- **Read, the include scan** (0x00589110, cdecl(storage, abDelete), `sub esp,238h`): per byte a window of eight, a byte above
+  0x60 lowered by 0x20, `__stricmp(window, "<INCLUDE")`. **Derived:** a match is "<include" in any ASCII case (a byte above
+  0x60 that is no letter becomes no letter of the word); the function returns its input when nothing matched and a new storage
+  when something did, even if the tag was malformed. So a fast scan (memchr for `<`, then seven bytes) answers the same, and
+  on "none" the input can be returned without calling the function. Tested against a model of the window with 6000 random
+  inputs (`MenuFileCacheLogicTest`).
+- **Derived, can a file change in a session:** the path is read through the file finder at every open, so a loose file edited
+  (or added, or removed) under a running game is read anew at the next open; an archive entry cannot change. The route keeps
+  the loose file's size and write time (`GetFileAttributesEx` on the game's relative path, `Data\Menus\...`) with each
+  entry, takes both again at every open and drops the entry on any difference. **Unverified:** that a path given to the finder
+  is always relative to the game's folder (every path read in rea-all starts with `Data\Menus\`); a path outside it would
+  show "no loose file" and a loose edit would go unseen.
+- **Measured here (files, not the game):** the vanilla `Oblivion - Misc.bsa` holds 89 `menus\*.xml` files, 1 220 804 bytes
+  raw (stored sizes read from the archive's directory); Nadi's `Data\Menus` holds 22 loose ones, 377 948 bytes (a mod's
+  config pages up to 49 KB). The cache is bounded at 32 MB (4 MB a file); all of them together would be about 1.6 MB.
+- **Not built:** the Xbox's parsed-template cache (`Menu::XMLParsedHash`); the open of a menu still parses its text.
+- **Gate:** `MenuFileCache=1` at a dialogue open, a container open and the Alchemy make (`alchemy-menu.md`: 59 ms the first
+  time, 3.9 - 5.2 ms warm): the summary line gives ParseFile, read-and-strip and include-scan time per file. If read + scan
+  together are under about 0.3 ms an open, stop there. Then `=3` through a play session: it must show 0 different, then `=2`
+  and the same summary, and the open time against the `=1` run.
