@@ -1,0 +1,66 @@
+# The first in-game look at the fixes taken from OblivionPerfFix (knowledge/remastered-perf-fix-prior-art.md,
+# "Built in OBNG"), on Windows: the keys at 1 (observe: the game's own code, counted and timed) or 3 (check: both
+# run, the game's result kept) through OBNG-test.ini, so the game plays as without them. The scenario touches each
+# fix's place once: the save load and two console doors (loading screens: LoadingBarWait, the loading menu's XML for
+# MenuFileCache, a save load's topic sort), a flight from below Kvatch towards Anvil without collision (cells and
+# their actors and creatures arriving and evicted: CreatureAnimPreload, CellEvictSplit, TaskMapGuard, CancelWaits),
+# a console save (SaveRefIdIndex) and its load (EditorIdKeys' second look, TopicSort). The start-up keys act in the
+# data load before the main menu. Read OBNG.log's summary lines afterwards.
+# Run from an OBVR checkout with build\openvr_mock.dll (2026-12-07: D:\Modding\OBVR-wt-loadedge):
+#   powershell -NoProfile -ExecutionPolicy Bypass -File tools\hand-script-run.ps1 `
+#     -Script D:\Modding\OBNG\tools\hand-scripts\obng-orpf-observe-win.txt -Direct -NoSteamVR `
+#     -StandInDll build\openvr_mock.dll -RunTimeoutSec 480
+# with OBNG.dll of the build under test deployed and OBNG-test.ini beside it; the save OBNGOrpfObserve it writes is
+# deleted afterwards.
+ini Hands Enabled=1
+ini Hands ReachOpens=0
+ini SelfCheck ShowPanel=0
+console-at ready set gamehour to 12
+console-at ready CloseAllMenus
+console-at door1 coc AnvilCountsArms
+console-at out1 cow Tamriel -33 -4
+console-at placed CloseAllMenus
+console-at placed player.setangle z 258
+console-at placed tcl
+console-at placed player.setav speed 200
+console-at ride CloseAllMenus
+console-at ride-30 CloseAllMenus
+console-at ride-60 CloseAllMenus
+console-at ride-90 CloseAllMenus
+console-at saved CloseAllMenus
+console-at saved save OBNGOrpfObserve
+console-at reload load OBNGOrpfObserve
+expect HandScript: finished
+reject HandScript: WARNING
+
+wait 12
+mark ready
+wait 10
+mark door1
+wait 20
+mark out1
+wait 20
+mark placed
+wait 5
+head yaw 0
+mark ride
+left stick 0 1
+wait 30
+mark ride-30
+left stick 0 1
+wait 30
+mark ride-60
+left stick 0 1
+wait 30
+mark ride-90
+left stick 0 1
+wait 30
+left stick 0 0
+mark rode
+wait 12
+mark saved
+wait 12
+mark reload
+wait 25
+mark done
+wait 3

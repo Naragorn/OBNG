@@ -22,10 +22,46 @@ this file), **derived**, **guessed**, **ORPF measured** (the mod's own number, i
   (but for the idea of keeping pools, which OBNG's PoolPageRelease already covers), `physics/` (all Chaos, none
   Havok), most of `streaming/`, `npcs/` and `menus/`, and `saves/` but for `SaveRefIdIndex`.
 
+## Measured in the game (2026-12-07 evening, Windows)
+
+Five runs of `tools/hand-scripts/obng-orpf-observe-win.txt` (a save load, two console doors, a two-minute flight
+without collision from below Kvatch towards Anvil, a console save and its load) through OBVR's Windows runner with
+the stand-in runtime (`-NoSteamVR`, the Dream Air at 72 Hz), OBNG.dll of main 0ebbfbb built on Windows (clang-cl,
+md5 b7b81104...), Nadi's Windows mod list, settings through OBNG-test.ini. Every run PASS, no crash. The OBNG.logs
+are kept under `artifacts/orpf-runs/` (not in Git). Runs 1 and 1b wrote no summaries: the live INI has
+`[Log] SummaryEverySeconds=300` and nothing that calls the summary (no shadow, no probe, `SummaryTimer=0`); 1c, 2 and
+3 ran with `SummaryEverySeconds=10`, `SummaryTimer=1`.
+
+| Key | 1c: check (3) | 2: observe (1), the game's own | 3: on (2) |
+|---|---|---|---|
+| TopicSort | 41 sorts of 8324 topics, other orders 0 | 1511.9 ms in all, the longest 1510.2 ms (the start-up's) | 3.32 ms in all, the longest 3.06 ms |
+| FormCastCache | 103 112 compared, other slots 0; 52 vtables | 103 146 calls, 183.9 ms | 99.9 % from the cache, 3.64 ms |
+| OwnerScanHint | 1706 compared, other answers 0 | 2215 calls, 29.2 ms | 77.0 % by the hint, 14.0 ms |
+| LoadingBarWait (1 in all runs) | 1 wait, 1358.0 ms, 87 steps, the bar at 0 % | 1 wait, 1357.5 ms | 1 wait, 1356.2 ms (still observing) |
+| CreatureAnimPreload | 12 of 77 creature queues returning | 12 of 68 returning | 21 of 84 forced; no crash |
+| PowerAttackAnimKeep | 103 power-attack deletes, 14 files loaded again after the game deleted them | 125 deletes, 13 loaded again | 49 names kept; none found again in this run |
+| RiderBlend | 150 blend arrays freed, 23 with items pointing in (982 items) | 115 freed, 23 (982) | 982 items unbound; no crash |
+| TaskMapGuard | 2 removals, none with a reader | 6 removals, none with a reader | fixed: none waited; no crash |
+| TrapListener / HorseFade / InventoryScriptWalk | 0 cases (10 252 references destroyed, 104 000 item scripts) | 0 cases | 0 cases; no crash |
+| CancelWaits | no wait | no wait | no wait |
+| CellEvictSplit | the flight's evictions small (one cell 1.98 ms, 2 actors); none would split | - | - |
+| EditorIdKeys | 15 332 keys: 883 stale (the key is not the form's current editor ID), 0 unreadable | - | - |
+
+- **Not installed on Nadi's Windows list:** MenuFileCache (`Menu::GetXML` 0x00585220 starts with a jump of
+  AveSithisEngineFixes.dll) and SaveRefIdIndex (`AddNumericIDToArray` 0x0045E0D0 starts with a jump of
+  OblivionESL.dll, its `ESLHooks::SaveFormID_Hook` by the PDB's names). Both refused as built. SaveRefIdIndex would
+  have to sit behind ESL's remap to work with it (not built); what AveSithis does at GetXML was not read.
+- **On since 2026-12-07 in the Windows game and `OBNG-player.ini`:** TopicSort, FormCastCache and OwnerScanHint (class
+  A, the check run's 0 mismatches is their gate; about 1.7 s less at a start-up and some at each save load). The Linux
+  game: not deployed from Windows.
+- **Class B, one run each so far:** CreatureAnimPreload, PowerAttackAnimKeep, RiderBlend, TaskMapGuard and the three
+  log-only fixes ran on without a crash; their gates (scenarios, a long session, Nadi's look) are still open.
+- **Nadi's decision:** LoadingBarWait=2 would end the bar's 1.36 s chase at once (the bar jumps to full).
+
 ## Built in OBNG (2026-12-07, Windows, merge orpf-merge-1207)
 
-Every key is off (0) in `plugin/OBNG.ini` and absent from `OBNG-player.ini`; nothing below has run in the game (Nadi
-released no game runs). Unit tests on Windows clang: 17 new test executables green; the suite 65 / 72, the 7 red being
+Every key was built off (0) in `plugin/OBNG.ini` and absent from `OBNG-player.ini`; the game runs are in the section
+above. Unit tests on Windows clang: 17 new test executables green; the suite 65 / 72, the 7 red being
 the Windows baseline (5 that do not compile there, 2 Occlusion tests that segfault there) unchanged from main 6562090.
 Every patched address carries the original's bytes in the code and was read in two sources (tes4decomp or the rea-all
 decompile, and the bytes of Oblivion.exe.Backup, md5 cdd2f0c5...). Modes: 0 off, 1 observe (the game's own code,
