@@ -22,6 +22,48 @@ this file), **derived**, **guessed**, **ORPF measured** (the mod's own number, i
   (but for the idea of keeping pools, which OBNG's PoolPageRelease already covers), `physics/` (all Chaos, none
   Havok), most of `streaming/`, `npcs/` and `menus/`, and `saves/` but for `SaveRefIdIndex`.
 
+## Built in OBNG (2026-12-07, Windows, merge orpf-merge-1207)
+
+Every key is off (0) in `plugin/OBNG.ini` and absent from `OBNG-player.ini`; nothing below has run in the game (Nadi
+released no game runs). Unit tests on Windows clang: 17 new test executables green; the suite 65 / 72, the 7 red being
+the Windows baseline (5 that do not compile there, 2 Occlusion tests that segfault there) unchanged from main 6562090.
+Every patched address carries the original's bytes in the code and was read in two sources (tes4decomp or the rea-all
+decompile, and the bytes of Oblivion.exe.Backup, md5 cdd2f0c5...). Modes: 0 off, 1 observe (the game's own code,
+counted / timed), 2 on, 3 check where a class A result can be compared.
+
+| # | Key | State | The gate that would accept it |
+|---|---|---|---|
+| 1 | `[Fix] TaskMapGuard` | built 0/1/2: a task stays with its node while another thread's hazard cell holds the node; the game's DeleteNode otherwise; a full wait list keeps the task (a leak, never a release under a reader) | `=1` on the long ride and a crossing scenario: do removals happen under a reader at all; then `=2`, no crash, frame times equal |
+| 2 | `[Route] CreatureAnimPreload` | built 0/1/2: the call at 0x0043DDC0 forces the KF queue for a living creature whose skeleton is cached | the Anvil ride with SlowCalls: the second horse's foreground KF waits (64 - 67 -> 12 - 19 ms with AnimationPauseBatch) to about 0 |
+| 3 | `[Route] MenuFileCache` | built 0/1/2/3: stripped menu XML kept per path (loose files re-checked by size and time), the include scan by memchr | `=1` at a dialogue, a container and the alchemy make; drop it under ~0.3 ms an open, else `=3` then `=2` |
+| 4 | `[Route] SaveRefIdIndex` | built 0/1/2/3: a hash index beside the numeric id array, rebuilt at CleanupMaps / LoadNumericIDArrays and by a guard | `=1` on a long game's autosave; drop it under ~1 ms a save, else `=3` over several saves and loads |
+| 5 | `[Route] LoadingBarWait` | built 0/1/2: 2 sets the shown percentage to the real one before WaitForBar's loop (the bar jumps: Nadi's decision) | `=1` at a door and a fast travel: ms and steps a wait |
+| 6 | `[Probe] CancelWaits` | probe only: the main thread's Sleep(1) polls in CancelTask 0x00432130 by task type. The no-wait route is not built | a QueuedHead row of tens of ms in the arrivals scenario justifies the route; first read whether the main thread's own head build takes FaceGen's lock 0x00B39C80 |
+| 7 | `[Route] PowerAttackAnimKeep` | built 0/1/2: ReleaseKF 0x00438540 keeps groups 0x16 - 0x1A at count 0 | `=1`: are power-attack KFs freed and loaded again in play at all |
+| 8 | `[Route] CellEvictSplit` | observe only (mode 2 logs that the split is not built): the unload timed by part and per actor, the split planned from it, lookups of a would-be-split cell counted by caller | `=1` on the Anvil ride with TaskEndBudget=1 answers B1 (who looks the cell up by place in state 1); B2 (actors in the process lists while their cell is in state 1, across frames) needs the split itself |
+| 9 | `[Fix] TrapListener` | built 0/1/2: every live listener tracked (ctor 0x00536E10 / dtor 0x00537480); after ~TESObjectREFR 0x004E2920 a listed reference is taken out with the game's own removals | a summoned or placed creature on a trap, destroyed while touching it |
+| 10 | `[Fix] InventoryScriptWalk` | built 0/1/2: after Script::Run at 0x0048E89B the walk's own checks on the current lists; a lost pointer takes the walk's own restart | a test plugin's item script doing RemoveItem of itself plus AddItem in one frame |
+| 11 | `[Fix] HorseFade` | built 0/1/2: pHorseAlpha 0x00B3BB00 cleared when its reference is destroyed | dismount, first person, delete the horse, third person |
+| 12 | `[Fix] RiderBlend` | built 0/1/2: items 0x006C6910 rebinds into a rider controller's blend array set to null before 0x006CF940 / 0x006CFF00 free it | a mounted load, a death in the saddle, the inventory while mounted |
+| 12b | `[Probe] EditorIdKeys` | probe only: the editor-id map's keys against each form's current id | its line at the main menu and after a load |
+| 13 | `[Route] TopicSort`, `OwnerScanHint`, `FormCastCache` | built 0/1/2/3 each | `=3` shows 0 mismatches over a start-up, a save load and an AddTopic; whether the plugin is patched before the first data load (derived yes) shows in the first summary |
+
+**Corrections to the sections below, read by the build agents (2026-12-07):**
+- 0x0067A8C0 is `ProcessLists::RemoveTempEffectsForCell` (the cell's decals and hit shaders), not the removal of the
+  cell's actors from the process lists. `TESDataHandler::UnloadCell` 0x00447BA0 runs it, sets the cell's state to 1,
+  lets go of every reference's 3D (0x004CB4D0, the actors still in their process lists), and only then
+  `ChangeProcessLevel` 0x004CB010 (read, rechecked: tes4decomp `TESDataHandler.cpp`:2779 and the calls at 0x00447BC1 /
+  0x00447BCC / 0x00447BE4). Section 8's "run 0x0067A8C0 (actors out of the process lists) first" is wrong; see
+  `background-loading.md`, CellEvictSplit.
+- The task maps: no 64-bit-key caller uses SetAt 0x004331F0's replace path (AddTask passes false); the replace that
+  runs is the 32-bit map's, `ExteriorCellLoader::QueueCellLoad` 0x004BE090 -> 0x0043E430 -> SetAt 0x00643000. The
+  32-bit readers also include GetNext 0x00642BF0 and FindValue 0x0043C220, which copies the task before it checks
+  that the node is still linked. The hazard store and its check (0x00432A97, 0x00432AAE) have no fence between them -
+  a gap of the stock game for node memory, not closed by TaskMapGuard (`threading.md`).
+- Power attacks: the purge 0x0043BEB0 keeps groups 0x16 - 0x1A at count 0 for good, so with PowerAttackAnimKeep
+  nothing frees a kept entry until the game ends (one entry per power-attack file; the game holds them after any
+  loading screen already).
+
 ## What carries over, ranked
 
 | # | ORPF key | 1.2.416 place | Kind | In play? | Cost |
@@ -148,7 +190,7 @@ this file), **derived**, **guessed**, **ORPF measured** (the mod's own number, i
   eligible actors the stock unload. OBNG's `[Route] CellEvictionSpread` failed because it stripped ahead, while the
   cell was a live buffer entry, and the actors got their 3D back (`background-loading.md`). A port would run
   0x0067A8C0 (actors out of the process lists) first, then clear actors N a frame, then the rest of 0x00447BA0 - a
-  changed internal order whose safety is unverified. The remaining eviction hitch with `TaskEndBudget=1` is exactly
+  changed internal order whose safety is unverified (corrected 2026-12-07: 0x0067A8C0 removes the cell's temporary effects, not its actors - see "Corrections" above). The remaining eviction hitch with `TaskEndBudget=1` is exactly
   "cells whose unload alone is over the slack (many actors)".
 - **AnimTeardownParallel** (ORPF: 9.4 - 10.0 -> 4.9 ms at the worst crossing): the same teardown exists
   (`NiControllerSequence` dtor 0x006CA7C0, `~Animation` 0x00475B60), but every free takes the heap lock 0x00B32B80
