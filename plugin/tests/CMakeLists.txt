@@ -313,3 +313,8 @@ add_executable(CullWarmLogicTest CullWarmLogicTest.cpp)
 target_include_directories(CullWarmLogicTest PRIVATE ../src ../../tests)
 target_compile_options(CullWarmLogicTest PRIVATE -Wall -Wextra -Werror)
 add_test(NAME CullWarmLogicTest COMMAND CullWarmLogicTest)
+
+add_executable(TopicSortLogicTest TopicSortLogicTest.cpp)
+target_include_directories(TopicSortLogicTest PRIVATE ../src ../../tests)
+target_compile_options(TopicSortLogicTest PRIVATE -Wall -Wextra -Werror)
+add_test(NAME TopicSortLogicTest COMMAND TopicSortLogicTest)
