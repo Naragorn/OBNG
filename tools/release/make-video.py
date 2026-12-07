@@ -166,7 +166,7 @@ def main():
     caption = Image.new('RGB', (W, CAPTION), BACK)
     where = logic.where_text(FLAT, hz, float(opt('--cap', '0')))  # --cap: MangoHud's fps_limit of the flat runs
     note = opt('--note', '')  # e.g. "a crop of the eye, enlarged"
-    ImageDraw.Draw(caption).text((32, 8), f'{title}  ·  {where}{"  ·  " + note if note else ""}  ·  played in real time', font=FONTS['tiny'], fill=DIM)
+    ImageDraw.Draw(caption).text((32, 8), logic.caption_text(title, where, note, bool(TOP)), font=FONTS['tiny'], fill=DIM)
     caption = np.asarray(caption)
     if TOP:
         heading = Image.new('RGB', (W, TOP), BACK)

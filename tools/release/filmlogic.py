@@ -64,3 +64,8 @@ def where_text(flat, hz, cap):
         return f'Pimax Dream Air picture size (4036 x 3376 an eye) at {hz:.0f} Hz'
     limit = f'held at {cap:.0f} fps' if cap else 'no frame cap'
     return f"a normal screen, 2560 x 1440, {limit}  ·  the numbers from MangoHud's frame log"
+
+
+def caption_text(title, where, note, title_above):
+    """The line under the pictures: the title (unless it stands above the pictures), where, the note."""
+    return '  ·  '.join(([] if title_above else [title]) + [where] + ([note] if note else []) + ['played in real time'])
