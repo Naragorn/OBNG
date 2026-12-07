@@ -56,22 +56,43 @@ public:
 // game's function itself; both are only called as the mode and the situation need them.
 template <class Holds, class Walk>
 Handle Answer(State& state, startup_mode::Mode mode, bool loading, Handle info, Holds holds, Walk walk) {
-	(void)state;
-	(void)mode;
-	(void)loading;
-	(void)info;
-	(void)holds;
-	(void)walk;
-	return 0;
+	using startup_mode::Mode;
+	Counts& c = state.counts;
+	if (!loading) {
+		state.hint = 0;  // after the load a topic may be freed: no topic is held past it
+		++c.outside;
+		return walk(info);
+	}
+	++c.calls;
+	if (mode == Mode::On) {
+		if (state.hint != 0 && holds(state.hint, info)) {
+			++c.hits;
+			return state.hint;
+		}
+		++c.walks;
+		state.hint = walk(info);
+		return state.hint;
+	}
+	const Handle walked = walk(info);
+	++c.walks;
+	if (mode == Mode::Check && state.hint != 0 && holds(state.hint, info)) {
+		++c.compared;
+		c.mismatches += state.hint != walked ? 1 : 0;
+	}
+	state.hint = mode == Mode::Check ? walked : 0;
+	return walked;
 }
 
 inline int FormatSummary(const Counts& c, const char* mode, double ticksPerMs, char* out, std::size_t size) {
-	(void)c;
-	(void)mode;
-	(void)ticksPerMs;
-	(void)out;
-	(void)size;
-	return 0;
+	const double ms = ticksPerMs > 0.0 ? static_cast<double>(c.ticks) / ticksPerMs : 0.0;
+	const double longest = ticksPerMs > 0.0 ? static_cast<double>(c.longest) / ticksPerMs : 0.0;
+	const double rate = c.calls != 0 ? 100.0 * static_cast<double>(c.hits) / static_cast<double>(c.calls) : 0.0;
+	return std::snprintf(out, size,
+	                     "Route: owner scan hint (%s) - %llu calls in the load: %llu answered by the hint (%.1f %%), %llu by the game's walk, %llu "
+	                     "outside the load; compared %llu, other answers %llu; %.2f ms in all (the longest %.2f ms)",
+	                     mode, static_cast<unsigned long long>(c.calls), static_cast<unsigned long long>(c.hits), rate,
+	                     static_cast<unsigned long long>(c.walks), static_cast<unsigned long long>(c.outside),
+	                     static_cast<unsigned long long>(c.compared), static_cast<unsigned long long>(c.mismatches), ms, longest);
 }
 
 }  // namespace obng::plugin::owner_scan_hint
