@@ -335,3 +335,61 @@ and the interface - an own renderer in all but name, huge. The structural overla
   path's latency with and without the sleep (the builder has a processor of its own either way, derived), and
   the gain on Windows itself.
 
+
+## The lock-free task maps release a task under its readers (read 2026-12-07)
+
+Prior art: OblivionPerfFix's `TaskMapReadGuard` (`remastered-perf-fix-prior-art.md` 1). Read in the bytes of
+Oblivion.exe 1.2.416 (llvm-objdump over the original, md5 cdd2f0c5...) and in tes4decomp (TESShared/IOManager.cpp
+320 - 760, ModelLoader.cpp 6367 - 6935); every address below is in both.
+
+- **Two families of code.** The IO manager's queue is `LockFreeMap<__int64, NiPointer<BSTask<__int64>>>` (vtable
+  0x00A36514, named by the EXE's RTTI): node +0 key (8 bytes), +8 the task, +0xC next (bit 0 = the node's removal
+  mark), 0x10 bytes. The 32-bit-key maps with counted values (queued references, helmets, idles, exterior cells,
+  distant LOD) share one folded copy: +0 key, +4 the task, +8 next. A thread's interface (one per thread and map,
+  from TLS): +0 the map, +4/+8/+0xC the addresses of its three hazard cells, +0x10 prev, +0x14 Current, +0x18 Next,
+  +0x1C the retired list's head, +0x20 its count. The map: +4 the cells (max threads * 3), +0x10 the retire batch,
+  +0x14 the interface manager (its +0 the max thread count). A task's count is at +8, its vtable slot 0 deletes it.
+- **Functions (read).** 64-bit: Find 0x00432A60, FindValue 0x00432C30, DeleteNode 0x00432A00, scan 0x004328B0, GetAt
+  0x00433180, GetFirst 0x00431E10, GetNext 0x00432ED0, SetAt 0x004331F0, RemoveAt 0x00433380, Remove 0x004334B0,
+  destroy 0x00433110. 32-bit: Find 0x0043C070, FindValue 0x0043C220, DeleteNode 0x0043AB20, scan 0x0043A3F0, GetAt
+  0x0043C5D0, GetFirst 0x00435D50, GetNext 0x00642BF0, SetAt 0x00643000, RemoveAt 0x004BD780, Remove 0x0043C630,
+  destroy 0x0043C4C0. The scans are called only from DeleteNode, the DeleteNode inlined in Find and FindValue
+  (0x00432BDF, 0x00432DD1; 0x0043C1E2, 0x0043C3C1) and the destroy (0x00433147, 0x0043C4F7); the DeleteNodes only from
+  RemoveAt and Remove (0x00433457, 0x0043354A; 0x004BD852, 0x0043C6CA) - a byte scan of every `call rel32` in .text
+  and the rea-all decompiles agree. No other function masks a node pointer of these maps (rea-all, `& 0xfffffffe`).
+- **The hazard cells guard the node, not its task.** Every reader copies the task field with the NiPointer assignment
+  (load, then `lock inc [task+8]`, 0x004348B0 or inlined) and tests the mark after it or not at all: GetAt at
+  0x004331AE then 0x004331B9; GetFirst; GetNext tests before and after; FindValue copies Current's task at 0x00432CE2 /
+  0x0043C2D2 before it even checks that Current is still linked. The writers: RemoveAt releases the task right after
+  its mark CAS (0x004333FC - 0x00433423, 0x004BD7F7 - 0x004BD81E), while the node is still in the list; DeleteNode
+  releases it again if set and writes the retired list's head into the task field (0x00432A2C / 0x00432A36); a
+  replace releases the old task before it stores the new one (0x00433323, 0x00643121 -> 0x004348B0).
+- **The races (derived, modelled in plugin/tests/TaskMapGuardLogicTest.cpp):** (1) a reader between its load and its
+  AddRef while RemoveAt releases the last reference: the AddRef lands on a freed task; (2) a reader that loads the field
+  after DeleteNode: it takes the retired list's link for a task and AddRefs it - the next retired node's link at +8
+  bumped by one, a corrupt list for the next scan; its release later calls a key as a vtable; (3) a replace under a
+  reader, as (1); (4) another thread's Find unlinks and retires a node between RemoveAt's mark and its release: RemoveAt
+  then releases the link the helper wrote. The mod's fix (read the field, then the mark, skip when marked) narrows
+  (1) and (2) but closes none of them.
+- **Corrections to `remastered-perf-fix-prior-art.md` 1 (read):** no 64-bit caller uses SetAt 0x004331F0's replace
+  (AddTask 0x00431FF0 passes false; the map's SetAt is virtual, no other caller found); `ExteriorCellLoader::
+  QueueCellLoad` 0x004BE090 replaces in the 32-bit CellMap through 0x0043E430 -> 0x00643000. The 32-bit family's
+  reader list there lacks GetNext 0x00642BF0 (copies like the 64-bit one) and FindValue 0x0043C220.
+- **A weakness left alone (read, unverified in effect):** a reader's hazard store and its validating load are plain
+  `mov`s (0x00432A97 then 0x00432AAE; no fence, no locked op), so on x86 the load may pass the store; a scan could miss
+  a cell for a few dozen cycles. Node memory has the same window in the stock game; the fix below relies on the same
+  cells and does not widen it.
+- **`[Fix] TaskMapGuard`** (plugin/src/TaskMapGuard.cpp, TaskMapGuardLogic.h; class B; built 2026-12-07 on branch
+  orpf-taskmap-1207, default 0, not run in the game): a task stays with its node until no other thread's cell holds
+  the node. Both families patched as a whole: DeleteNode's entry; the two inlined DeleteNodes sent to it (a 10-byte
+  call at block + 6); RemoveAt's release replaced by a call; SetAt's replace call replaced. At a retirement with no
+  other cell on the node the game's DeleteNode runs (the same moment as before, a few instructions after the mark);
+  with one, the node waits with its task in a per-thread list (16 per interface) and goes to the game's DeleteNode
+  once the cells let it go; a replace exchanges the field in one locked step and lets the old task wait the same way.
+  The retired list, the scans and every reader stay the game's. 1 = observe: the game's order, counting the removals,
+  retirements and replaces that ran with another thread's cell on the node (an upper bound of the race: a cell is
+  also set by a thread only walking past).
+- **Gate (not run):** `TaskMapGuard=1` on the long ride and a cell-crossing scenario says how often the window opens
+  (the summary's "with a reader" counts; 0 over a long run would make the fix moot for play). Then `=2` on the same
+  runs: no crash, the "kept" count 0, "waited" > 0 if the window opened, the IO queue's frame times unchanged within
+  noise (`--exclusive`, the same headset and rate both sides), and the peer sessions' regression scenarios.
