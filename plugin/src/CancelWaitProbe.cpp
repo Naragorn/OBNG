@@ -52,7 +52,7 @@ void __stdcall TimedSleep(DWORD ms) {
 
 void __fastcall Cancel(void* manager, void*, void* task) {
 	cw::Frame frame;
-	cw::Enter(t_stack, frame, *reinterpret_cast<const UInt32*>(task));  // the type, read before the cancel lets go of it
+	cw::Enter(t_stack, frame, task != nullptr ? *reinterpret_cast<const UInt32*>(task) : 0);  // the type, read before the cancel lets go of it
 	reinterpret_cast<CancelFn>(g_cancel)(manager, task);
 	cw::Leave(t_stack, frame);
 	if (frame.wait.sleeps == 0) {
