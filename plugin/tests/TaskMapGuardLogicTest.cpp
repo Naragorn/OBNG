@@ -406,6 +406,35 @@ int main() {
 		Check(p.Add({1, 0}) && !p.Add({2, 0}), "a list of one takes one");
 	}
 
+	Section("The patches' bytes");
+	{
+		// The inlined DeleteNode in Find 0x00432A60: after `mov edi,[esi+14h]; and edi,-2` at 0x00432B95 the node is in
+		// EDI; push it, ECX = the interface, call DeleteNode 0x00432A00, jump to 0x00432BE4 where the block ends.
+		std::uint8_t redirect[tmg::kRedirectLength] = {};
+		Check(tmg::BuildRedirectPatch(redirect, 0x00432B9B, 0x00432A00, 0x00432BE4), "the redirect fits");
+		const std::uint8_t expectRedirect[] = {0x57, 0x8B, 0xCE, 0xE8, 0x5D, 0xFE, 0xFF, 0xFF, 0xEB, 0x3F};
+		Check(std::memcmp(redirect, expectRedirect, sizeof(expectRedirect)) == 0, "push edi; mov ecx,esi; call 0x00432A00; jmp short 0x00432BE4");
+		Check(!tmg::BuildRedirectPatch(redirect, 0x00432B9B, 0x00432A00, 0x00432B9B + 10 + 0x80), "an end out of a short jump's reach: refused");
+		Check(!tmg::BuildRedirectPatch(redirect, 0x00432B9B, 0x00432A00, 0x00432B9B), "an end before the patch's own end: refused");
+
+		// RemoveAt's release at 0x004333FC (EDI = the task field, ESI = the interface) up to 0x00433424.
+		std::uint8_t eager[tmg::kEagerLength] = {};
+		Check(tmg::BuildEagerPatch(eager, 0x004333FC, 0x10001000, 0x00433424), "the release's patch fits");
+		const std::uint32_t eagerRel = 0x10001000u - (0x004333FCu + 7);
+		const std::uint8_t expectEager[] = {0x57, 0x56, 0xE8, static_cast<std::uint8_t>(eagerRel), static_cast<std::uint8_t>(eagerRel >> 8),
+		                                    static_cast<std::uint8_t>(eagerRel >> 16), static_cast<std::uint8_t>(eagerRel >> 24), 0xEB, 0x1F};
+		Check(std::memcmp(eager, expectEager, sizeof(expectEager)) == 0, "push edi; push esi; call hook; jmp short 0x00433424");
+
+		// SetAt's replace at 0x00433323: the source already pushed; push the interface, call, nops to the next jump.
+		std::uint8_t replace[tmg::kReplaceLength] = {};
+		Check(tmg::BuildReplacePatch(replace, 0x00433323, 0x10002000), "the replace's patch fits");
+		const std::uint32_t replaceRel = 0x10002000u - (0x00433323u + 6);
+		const std::uint8_t expectReplace[] = {0x56, 0xE8, static_cast<std::uint8_t>(replaceRel), static_cast<std::uint8_t>(replaceRel >> 8),
+		                                      static_cast<std::uint8_t>(replaceRel >> 16), static_cast<std::uint8_t>(replaceRel >> 24),
+		                                      0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90};
+		Check(std::memcmp(replace, expectReplace, sizeof(expectReplace)) == 0, "push esi; call hook; eight nops");
+	}
+
 	Section("The summary line");
 	{
 		tmg::Counts now;

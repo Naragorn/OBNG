@@ -136,8 +136,65 @@ private:
 	std::uint32_t count_ = 0;
 };
 
+// The patches' bytes, for code that will run at `site`. A short jump reaches 127 bytes forward; the builders refuse an
+// end it cannot reach or one inside the patch.
+constexpr std::uint32_t kRedirectLength = 10;
+constexpr std::uint32_t kEagerLength = 9;
+constexpr std::uint32_t kReplaceLength = 14;
+
+namespace detail {
+inline void Rel32(std::uint8_t* out, std::uint32_t from, std::uint32_t to) {
+	const std::uint32_t rel = to - from;
+	out[0] = static_cast<std::uint8_t>(rel);
+	out[1] = static_cast<std::uint8_t>(rel >> 8);
+	out[2] = static_cast<std::uint8_t>(rel >> 16);
+	out[3] = static_cast<std::uint8_t>(rel >> 24);
+}
+inline bool ShortJump(std::uint8_t* out, std::uint32_t from, std::uint32_t to) {
+	if (to < from || to - from > 0x7F) {
+		return false;
+	}
+	out[0] = 0xEB;
+	out[1] = static_cast<std::uint8_t>(to - from);
+	return true;
+}
+}  // namespace detail
+
+// An inlined DeleteNode, its node in EDI and the interface in ESI: push edi; mov ecx,esi; call deleteNode (thiscall,
+// RET 4); jmp short end.
+inline bool BuildRedirectPatch(std::uint8_t (&out)[kRedirectLength], std::uint32_t site, std::uint32_t deleteNode, std::uint32_t end) {
+	out[0] = 0x57;
+	out[1] = 0x8B;
+	out[2] = 0xCE;
+	out[3] = 0xE8;
+	detail::Rel32(out + 4, site + 8, deleteNode);
+	return detail::ShortJump(out + 8, site + kRedirectLength, end);
+}
+
+// RemoveAt's release, the task field in EDI and the interface in ESI: push edi; push esi; call hook (stdcall, two
+// arguments); jmp short end.
+inline bool BuildEagerPatch(std::uint8_t (&out)[kEagerLength], std::uint32_t site, std::uint32_t hook, std::uint32_t end) {
+	out[0] = 0x57;
+	out[1] = 0x56;
+	out[2] = 0xE8;
+	detail::Rel32(out + 3, site + 7, hook);
+	return detail::ShortJump(out + 7, site + kEagerLength, end);
+}
+
+// SetAt's replace, the source already pushed and the interface in ESI: push esi; call hook (stdcall, two arguments);
+// nops up to the jump that follows.
+inline bool BuildReplacePatch(std::uint8_t (&out)[kReplaceLength], std::uint32_t site, std::uint32_t hook) {
+	out[0] = 0x56;
+	out[1] = 0xE8;
+	detail::Rel32(out + 2, site + 6, hook);
+	for (std::uint32_t i = 6; i < kReplaceLength; ++i) {
+		out[i] = 0x90;
+	}
+	return true;
+}
+
 struct Counts {
-	std::uint64_t removals = 0;        // RemoveAt's release point reached (the node just marked)
+	std::uint64_t removals = 0;      // RemoveAt's release point reached (the node just marked)
 	std::uint64_t removalsRead = 0;    // of them with another thread's cell on the node
 	std::uint64_t retirements = 0;     // DeleteNode and its inlined copies
 	std::uint64_t retirementsRead = 0; // of them with another thread's cell on the node
