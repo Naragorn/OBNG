@@ -170,7 +170,8 @@ PLUGINS = {'framefixes': ('OblivionFrameFixes', 'load', 'Frame Fixes: the first 
            'foliage8': ('FoliageAA', 'cost-8x', 'FoliageAA in VR, 8x antialiasing', 'Without FoliageAA,With FoliageAA (8 / 4 passes)'),
            'foliage2': ('FoliageAA', 'cost-2x', 'FoliageAA in VR, 2x antialiasing', 'Without FoliageAA,With FoliageAA (2 / 2 passes)'),
            'wateraa-flat': ('WaterAA', 'cost-flat', 'WaterAA on a flat screen: what it costs', 'Without WaterAA,With WaterAA'),
-           'foliage8-flat': ('FoliageAA', 'cost-8x-flat', 'FoliageAA on a flat screen, 8x antialiasing', 'Without FoliageAA,With FoliageAA (8 / 4 passes)')}
+           'foliage8-flat': ('FoliageAA', 'cost-8x-flat', 'FoliageAA on a flat screen, 8x antialiasing', 'Without FoliageAA,With FoliageAA (8 / 4 passes)'),
+           'foliage2-flat': ('FoliageAA', 'cost-2x-flat', 'FoliageAA on a flat screen, 2x antialiasing', 'Without FoliageAA,With FoliageAA (2 / 2 passes)')}
 SUBTITLE = ('Linux, the Windows mod list (69 plugins), OBVR and OBNG as played, the headset stand-in at 4036 x 3376 an eye and '
             '90 Hz (no SteamVR). Bars: the mean of the rounds; dots: each round.')
 SUBTITLE_FLAT = ("Linux, the Windows mod list (69 plugins), OBNG as played, OBVR loaded but drawing nothing; the game's own window "

@@ -55,7 +55,8 @@ check(flat[0][2:] == ([70.0], [None]), 'a round without a GPU log: None, left ou
 log = 'HandScript: mark film (t=41.02 s, line 61, scene call 1689, tick 214519710825)\nOther\nHandScript: mark end (t=62.01 s, line 68, scene call 2228, tick 214729592883)'
 check(m.mark_ticks(log) == {'film': 214519710825, 'end': 214729592883} and m.mark_ticks('') == {},
       "the marks' ticks from OBVR.log (a flat run has no capture to take them from)")
-check(m.PLUGINS['wateraa-flat'][0] == 'WaterAA' and m.PLUGINS['foliage8-flat'][0] == 'FoliageAA', 'the flat keys have their pages')
+check(m.PLUGINS['wateraa-flat'][0] == 'WaterAA' and m.PLUGINS['foliage8-flat'][0] == 'FoliageAA' and m.PLUGINS['foliage2-flat'][:2] == ('FoliageAA', 'cost-2x-flat'),
+      'the flat keys have their pages')
 
 check(m.mean([2.0, 4.0]) == 3.0 and m.mean([]) is None and m.mean([None, 5.0]) == 5.0, 'the mean of the rounds; a round without the number left out')
 check(m.change(2250.0, 1395.0) == '-38 %' and m.change(10.0, 10.04) == '+0 %' and m.change(0.0, 5.0) == '' and m.change(None, 1.0) == '',

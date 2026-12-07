@@ -55,3 +55,12 @@ def recording_times(pts, recording_start, mark_seconds):
     """Seconds after the mark of a recording's pictures: their presentation times from the recording's start, the
     start and the mark in the same clock. Sorted."""
     return sorted(recording_start + p - mark_seconds for p in pts)
+
+
+def where_text(flat, hz, cap):
+    """The caption's words for where the film was taken: the flat screen (held at <cap> fps by MangoHud, or uncapped)
+    or the headset at <hz>."""
+    if not flat:
+        return f'Pimax Dream Air picture size (4036 x 3376 an eye) at {hz:.0f} Hz'
+    limit = f'held at {cap:.0f} fps' if cap else 'no frame cap'
+    return f"a normal screen, 2560 x 1440, {limit}  ·  the numbers from MangoHud's frame log"

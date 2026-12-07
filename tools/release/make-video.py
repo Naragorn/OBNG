@@ -15,7 +15,7 @@ pictures, the title above them.
 
 Usage: make-video.py <run without OBNG> <run with OBNG> <out.mp4> --title "Anvil harbour, Better Cities"
            [--mark film] [--from 3] [--seconds 32] [--every-left 1] [--every-right 1] [--hz 90] [--fps 60]
-           [--flat <rec without>,<rec with>] [--sides "Without WaterAA,With WaterAA"] [--note "a crop of the eye"]
+           [--flat <rec without>,<rec with>] [--cap 60] [--sides "Without WaterAA,With WaterAA"] [--note "a crop of the eye"]
 Needs ffmpeg, Pillow and numpy. Arithmetic: filmlogic.py (checks filmlogic-test.py)."""
 import importlib.util, json, os, re, subprocess, sys, time
 
@@ -164,8 +164,7 @@ def main():
     canvas[:] = BACK
     shown = [None, None]
     caption = Image.new('RGB', (W, CAPTION), BACK)
-    where = ('a normal screen, 2560 x 1440, no frame cap  ·  the numbers from MangoHud\'s frame log' if FLAT
-             else f'Pimax Dream Air picture size (4036 x 3376 an eye) at {hz:.0f} Hz')
+    where = logic.where_text(FLAT, hz, float(opt('--cap', '0')))  # --cap: MangoHud's fps_limit of the flat runs
     note = opt('--note', '')  # e.g. "a crop of the eye, enlarged"
     ImageDraw.Draw(caption).text((32, 8), f'{title}  ·  {where}{"  ·  " + note if note else ""}  ·  played in real time', font=FONTS['tiny'], fill=DIM)
     caption = np.asarray(caption)
