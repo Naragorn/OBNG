@@ -61,7 +61,9 @@
 #include "TaskEndBudget.h"
 #include "TaskEndProbe.h"
 #include "SceneOrderCheck.h"
+#include "CreatureAnimPreload.h"
 #include "DeferredSleep.h"
+#include "PowerAttackAnimKeep.h"
 #include "DrawSize.h"
 #include "WanderGiveUp.h"
 #include "WanderNearDelay.h"
@@ -438,6 +440,8 @@ uint32_t InstallProbesSideEffect(const obng::plugin::ShadowSettings& settings) {
 		obng::plugin::InstallSkinnedCensus(path, &Log);
 		obng::plugin::InstallSoundCommit(path, &Log);  // two call sites inside the sound update, no entry
 		obng::plugin::InstallDeferredSleep(path, &Log);  // the update step's sleep for the path builder's thread
+		obng::plugin::InstallCreatureAnimPreload(path, &Log);  // the call of 0x0043D000 at 0x0043DDC0 in the creature's queue 0x0043DD80: a returning creature's animation files queued
+		obng::plugin::InstallPowerAttackAnimKeep(path, &Log);  // the KF release 0x00438540: a power attack's animation file kept at count 0
 		obng::plugin::InstallDrawKindCensus(path, &Log);  // the eye pass's draws by kind, a measurement
 		obng::plugin::InstallAlphaGeometryIndex(path, &Log);  // the blended geometry's particle passes by an index (0x007ACF40)
 		obng::plugin::InstallTextureUploadAhead(path, &Log);  // managed textures uploaded before their first draw (a step hook, two device slots)
