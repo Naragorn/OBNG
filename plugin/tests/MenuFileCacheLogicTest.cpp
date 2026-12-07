@@ -110,6 +110,17 @@ int main() {
 		Check(cache.Find("k", mfc::Stamp{}, &e) == mfc::Lookup::kHit && e->bytes == b, "the new bytes");
 	}
 
+	Section("Equals: the check mode's compare against the kept bytes, without counting");
+	{
+		mfc::Cache cache;
+		const std::string xml = "<menu/>";
+		cache.Store("a", xml.data(), static_cast<std::uint32_t>(xml.size()), Loose(1, 1));
+		Check(cache.Equals("a", xml.data(), static_cast<std::uint32_t>(xml.size())), "the same bytes");
+		Check(!cache.Equals("a", "<menu//", 7) && !cache.Equals("a", xml.data(), 6) && !cache.Equals("a", nullptr, 7), "other bytes, another size, none");
+		Check(!cache.Equals("b", xml.data(), static_cast<std::uint32_t>(xml.size())), "no such key");
+		Check(cache.Totals().hits == 0 && cache.Totals().misses == 0, "nothing counted");
+	}
+
 	Section("What the store refuses");
 	{
 		mfc::Cache cache;

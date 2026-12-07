@@ -99,6 +99,13 @@ struct Counts {
 	std::uint64_t bytes = 0;
 };
 
+inline bool SameBytes(const std::string& kept, const char* bytes, std::uint32_t size) {
+	if (kept.size() != size) {
+		return false;
+	}
+	return size == 0 || (bytes != nullptr && std::memcmp(kept.data(), bytes, size) == 0);
+}
+
 class Cache {
 public:
 	// The entry for `key` if it is there and its loose file is as it was; a changed one is dropped and reported stale.
@@ -150,6 +157,12 @@ public:
 		return StoreResult::kStored;
 	}
 
+	// Whether the kept bytes for `key` are these (no counting, no stamp: the check mode's compare).
+	bool Equals(const std::string& key, const char* bytes, std::uint32_t size) const {
+		const auto it = map_.find(key);
+		return it != map_.end() && SameBytes(it->second.bytes, bytes, size);
+	}
+
 	const Counts& Totals() const { return counts_; }
 	Counts& Mutable() { return counts_; }
 
@@ -166,13 +179,6 @@ constexpr ReadAction DecideRead(Mode mode, bool addRequested, Lookup lookup) {
 	       : mode == Mode::kObserve                                         ? ReadAction::kReadTimed
 	       : lookup == Lookup::kHit                                         ? (mode == Mode::kOn ? ReadAction::kServe : ReadAction::kReadAndCompare)
 	                                                                        : ReadAction::kReadAndStore;
-}
-
-inline bool SameBytes(const std::string& kept, const char* bytes, std::uint32_t size) {
-	if (kept.size() != size) {
-		return false;
-	}
-	return size == 0 || (bytes != nullptr && std::memcmp(kept.data(), bytes, size) == 0);
 }
 
 // Whether the text holds "<include" in any case: what the game's per-byte window finds (read: the window holds the last
