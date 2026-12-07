@@ -190,6 +190,33 @@ publish the defender's guard as data - the guard's collider and which attackers 
 each attacker's decision read its own line to the target, the same query the hit uses. That keeps the
 AI and the hit consistent, which the polled Block action cannot be once the block is decided per blow.
 
+## A held NPC's movement flags, written from outside its update (measured, Walkers 2026-12-07)
+
+Walkers roots a person a walker holds by clearing the step, walk and run bits of the movement flags (high
+process +0x1FC) once a frame in xOBSE's task queue, as it does for the player. Traced per tick in a town fight
+(Walkers' `[Grab] TraceHeld=1`, run `OblivionWalkers/artifacts/hand-script/grab-town/20261207-101144-slot1`,
+Linux harness, no SteamVR; Walkers' docs/walkers-spec.md 4.29):
+
+- **The combat AI writes the flags again before the actor moves.** In 170 of 524 traced ticks of held people
+  the flags read 0x0101 (walk forward) or 0x0201 (run forward) at the next tick, though the tick before had
+  cleared them; those ticks moved the person 1 to 13 units each. Derived: the AI's write (inside
+  `Actor::Update`'s package step, `actor-frame-map.md`) comes after the task queue and before the movement, so
+  a clear from outside the actor's update never reaches the movement. CombatController sets these modes at many
+  sites (tes4decomp `CombatController.cpp`, `SetMoveMode(0x101/0x201/2/0x200, ...)`; read).
+- **Without any step asked for the actor still moves.** With the flags at 0 a person kept the speed it had at
+  the grab and slowed over about 0.7 s (25 to 40 units); a stagger (`sAnimAction` 8, high process +0x1F4)
+  carried one about 70 units, up to 8.7 in a tick. So the flags are not the only input of NPC movement.
+- **Putting the actor back each tick fights the engine** (DirectSetPos to a fixed spot from the task queue):
+  a held bandit who attacked was found 6 to 7 units off the spot at every tick and put back every tick, where
+  without it he stood still; the film's frame-to-frame change rose (40 to 73 frames over 0.1 % per 2 s film
+  against 0 to 22). Derived: the controller is pushed back out (collision or the attack's own motion) inside
+  the actor's update, after the task queue.
+
+What a modern engine does instead (derived): a grab is a constraint in the physics step - the held body's
+velocity from its own locomotion is zeroed or blended out by the constraint, collision still resolves, and the
+animation's root motion is not applied while it holds. In Oblivion that place is the actor's movement step
+(not mapped: which call in `Actor::Update` moves the controller is still open, `actor-frame-map.md`).
+
 ## Not read
 
 - 0x0061E0F0 and 0x0061F8F0 (the attack pickers) beyond their arguments; whether either reads the
