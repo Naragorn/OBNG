@@ -313,3 +313,8 @@ add_executable(CullWarmLogicTest CullWarmLogicTest.cpp)
 target_include_directories(CullWarmLogicTest PRIVATE ../src ../../tests)
 target_compile_options(CullWarmLogicTest PRIVATE -Wall -Wextra -Werror)
 add_test(NAME CullWarmLogicTest COMMAND CullWarmLogicTest)
+
+add_executable(TaskMapGuardLogicTest TaskMapGuardLogicTest.cpp)
+target_include_directories(TaskMapGuardLogicTest PRIVATE ../src ../../tests)
+target_compile_options(TaskMapGuardLogicTest PRIVATE -Wall -Wextra -Werror)
+add_test(NAME TaskMapGuardLogicTest COMMAND TaskMapGuardLogicTest)
