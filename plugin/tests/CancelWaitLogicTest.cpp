@@ -9,7 +9,9 @@
 
 namespace cw = obng::plugin::cancel_wait;
 
-int main() {
+namespace {
+
+void KeyAndFrames() {
 	Section("The key");
 	Check(!cw::Enabled(0) && cw::Enabled(1) && !cw::Enabled(2) && !cw::Enabled(-1), "1 on, anything else off");
 
@@ -30,7 +32,9 @@ int main() {
 		Check(outer.type == 0xA36D00 && outer.wait.sleeps == 1 && outer.wait.ticks == 7, "the parent's own sleep is the parent's");
 		Check(stack.top == nullptr, "the stack empty again");
 	}
+}
 
+void TableAndRanks() {
 	Section("The table by type");
 	{
 		cw::Table<3> t;
@@ -64,7 +68,9 @@ int main() {
 		Check(cw::Ranked(rows, 4, order, 3) == 3 && order[0] == 1 && order[1] == 2 && order[2] == 0, "longest first, ties in table order, three at most");
 		Check(cw::Ranked(rows, 0, order, 3) == 0, "no rows");
 	}
+}
 
+void NamesAndSummary() {
 	Section("The type's name from RTTI");
 	{
 		char name[32];
@@ -111,6 +117,13 @@ int main() {
 		const int n = cw::FormatSummary(rows, 2, names, others, 1000.0, tiny, sizeof(tiny));
 		Check(n > 0 && std::strlen(tiny) == sizeof(tiny) - 1, "a short buffer: cut, still a string");
 	}
+}
 
+}  // namespace
+
+int main() {
+	KeyAndFrames();
+	TableAndRanks();
+	NamesAndSummary();
 	return Failures();
 }

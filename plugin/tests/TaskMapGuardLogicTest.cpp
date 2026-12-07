@@ -291,9 +291,8 @@ void NoReader(tmg::Mode mode) {
 	      mode == tmg::Mode::kObserve ? "game's order alone: released in RemoveAt" : "fixed alone: released in RemoveAt too, nothing waits");
 }
 
-}  // namespace
 
-int main() {
+void ModeAndCells() {
 	Section("The mode from the INI");
 	Check(tmg::ModeFromIni(0) == tmg::Mode::kOff && tmg::ModeFromIni(1) == tmg::Mode::kObserve && tmg::ModeFromIni(2) == tmg::Mode::kFixed, "0 .. 2");
 	Check(tmg::ModeFromIni(3) == tmg::Mode::kOff && tmg::ModeFromIni(-1) == tmg::Mode::kOff, "anything else is off");
@@ -314,7 +313,9 @@ int main() {
 		const std::uint32_t outside[3] = {tmg::kNotOwn, tmg::kNotOwn, tmg::kNotOwn};
 		Check(tmg::HeldByAnother(cells, 9, outside, 0x200), "own cells outside the array: every cell counts");
 	}
+}
 
+void Decisions() {
 	Section("The decisions");
 	Check(tmg::AtRetire(tmg::Mode::kOff, true) == tmg::Retire::kGame && tmg::AtRetire(tmg::Mode::kObserve, true) == tmg::Retire::kGame,
 	      "off and observe: the game's DeleteNode, reader or not");
@@ -326,7 +327,9 @@ int main() {
 	      "off and observe: the game's assignment");
 	Check(tmg::AtReplace(tmg::Mode::kFixed, false) == tmg::Replace::kExchangeNow, "fixed, no reader: exchange, the old released now");
 	Check(tmg::AtReplace(tmg::Mode::kFixed, true) == tmg::Replace::kExchangePark, "fixed, a reader: exchange, the old waits");
+}
 
+void WaitingList() {
 	Section("The waiting list");
 	{
 		tmg::Parking<3> p;
@@ -376,7 +379,9 @@ int main() {
 		lost = p.TakeLost();
 		Check(lost == 1 && p.Count() == 2, "a nested pass that fills the list: the held entry that finds no room is counted lost");
 	}
+}
 
+void ProtocolRaces() {
 	Section("The protocol: a release between the reader's load and its AddRef");
 	ReleaseBetweenLoadAndAddRef(tmg::Mode::kObserve);
 	ReleaseBetweenLoadAndAddRef(tmg::Mode::kFixed);
@@ -396,7 +401,9 @@ int main() {
 	Section("The protocol: no reader - the release in the same call as the game's");
 	NoReader(tmg::Mode::kObserve);
 	NoReader(tmg::Mode::kFixed);
+}
 
+void ProtocolWaiting() {
 	Section("The protocol: a node held across a second retirement waits, then goes");
 	{
 		Model m(tmg::Mode::kFixed);
@@ -439,7 +446,9 @@ int main() {
 		tmg::Parking<1> p;
 		Check(p.Add({1, 0}) && !p.Add({2, 0}), "a list of one takes one");
 	}
+}
 
+void PatchBytes() {
 	Section("The patches' bytes");
 	{
 		// The inlined DeleteNode in Find 0x00432A60: after `mov edi,[esi+14h]; and edi,-2` at 0x00432B95 the node is in
@@ -468,7 +477,9 @@ int main() {
 		                                      0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90};
 		Check(std::memcmp(replace, expectReplace, sizeof(expectReplace)) == 0, "push esi; call hook; eight nops");
 	}
+}
 
+void SummaryLine() {
 	Section("The summary line");
 	{
 		tmg::Counts now;
@@ -499,6 +510,17 @@ int main() {
 		const int n = tmg::FormatSummary("x", w, tmg::Mode::kFixed, tiny, sizeof(tiny));
 		Check(n > 0 && std::strlen(tiny) == sizeof(tiny) - 1, "a short buffer: cut, still a string");
 	}
+}
 
+}  // namespace
+
+int main() {
+	ModeAndCells();
+	Decisions();
+	WaitingList();
+	ProtocolRaces();
+	ProtocolWaiting();
+	PatchBytes();
+	SummaryLine();
 	return Failures();
 }
