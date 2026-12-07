@@ -63,6 +63,10 @@
 #include "LoadingBarWait.h"
 #include "MenuFileCache.h"
 #include "SaveRefIdIndex.h"
+#include "TrapListener.h"
+#include "HorseFade.h"
+#include "InventoryScriptWalk.h"
+#include "RiderBlend.h"
 #include "DrawSize.h"
 #include "WanderGiveUp.h"
 #include "AlphaGeometryIndex.h"
@@ -194,6 +198,10 @@ void SummaryIfDue(UInt32 tick, const shadow::PlannerSample* planner, bool resetP
 	LogMenuFileCacheSummary();
 	LogSaveRefIdIndexSummary();
 	LogLoadingBarWaitSummary();
+	LogTrapListenerSummary();
+	LogHorseFadeSummary();
+	LogInventoryScriptWalkSummary();
+	LogRiderBlendSummary();
 	LogDrawSizeSummary();
 	LogDrawKindCensusSummary();
 	LogDeviceCallCensusSummary();
