@@ -240,11 +240,11 @@ int main() {
 		obs.Note(mfc::Kind::kParse, "data\\menus\\a.xml", 5000, 0);
 		obs.Note(mfc::Kind::kRead, "data\\menus\\a.xml", 1000, 800);
 		obs.Note(mfc::Kind::kInclude, "data\\menus\\a.xml", 2500, 0);
-		obs.Note(mfc::Kind::kParse, "data\\menus\\a.xml", 4000, 0);
+		obs.Note(mfc::Kind::kParse, "data\\menus\\a.xml", 3000, 0);
 		obs.Note(mfc::Kind::kRead, "data\\menus\\a.xml", 900, 800);
 		obs.Note(mfc::Kind::kParse, "data\\menus\\b.xml", 9000, 0);
 		const mfc::Totals t = obs.Sum();
-		Check(t.parses == 3 && t.parseTicks == 18000 && t.reads == 2 && t.readTicks == 1900 && t.includes == 1 && t.includeTicks == 2500 && t.bytes == 1600, "the sums by kind");
+		Check(t.parses == 3 && t.parseTicks == 17000 && t.reads == 2 && t.readTicks == 1900 && t.includes == 1 && t.includeTicks == 2500 && t.bytes == 1600, "the sums by kind");
 		Check(obs.Files() == 2, "two files");
 		const mfc::FileStats* top = obs.Top(0);
 		Check(top != nullptr && std::string(top->key) == "data\\menus\\b.xml" && top->parseTicks == 9000, "the top file by parse time");
@@ -252,7 +252,7 @@ int main() {
 		char line[700];
 		mfc::FormatObserve(obs, 1000.0, line, sizeof(line));
 		const std::string s = line;
-		Check(s.find("(observe)") != std::string::npos && s.find("3 parses") != std::string::npos && s.find("18.0 ms") != std::string::npos &&
+		Check(s.find("(observe)") != std::string::npos && s.find("3 parses") != std::string::npos && s.find("17.0 ms") != std::string::npos &&
 		          s.find("data\\menus\\b.xml") != std::string::npos,
 		      "the line names the totals and the heaviest file");
 		obs.Reset();
