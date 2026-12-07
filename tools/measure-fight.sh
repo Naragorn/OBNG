@@ -158,5 +158,8 @@ if [[ -n "$perf" ]]; then
 	cat "$work/perf.log"
 	[[ -n "$folder" && -f "$work/perf/perf.data" ]] && rm -rf "${folder}perf" && mv "$work/perf" "${folder}perf"
 fi
+# The offset between the wall clock and the monotonic one the marks count in, as it held during the run (it changes
+# with every boot and suspend): tools/release/mangohud.py places MangoHud's wall-time frames with it.
+[[ -n "$folder" ]] && python3 -c 'import time; print(f"{time.time() - time.monotonic():.6f}")' > "${folder}clock.txt"
 [[ -n "${OBNG_DLL:-}" && -n "$folder" ]] && cp "$(dirname "$OBNG_DLL")/OBNG.map" "${folder}OBNG.map" 2>/dev/null
 [[ -n "$folder" ]] && echo "$folder"

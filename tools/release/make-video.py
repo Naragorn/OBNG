@@ -17,7 +17,7 @@ Usage: make-video.py <run without OBNG> <run with OBNG> <out.mp4> --title "Anvil
            [--mark film] [--from 3] [--seconds 32] [--every-left 1] [--every-right 1] [--hz 90] [--fps 60]
            [--flat <rec without>,<rec with>] [--cap 60] [--sides "Without WaterAA,With WaterAA"] [--note "a crop of the eye"]
 Needs ffmpeg, Pillow and numpy. Arithmetic: filmlogic.py (checks filmlogic-test.py)."""
-import importlib.util, json, os, re, subprocess, sys, time
+import importlib.util, json, os, re, subprocess, sys
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
@@ -91,8 +91,8 @@ class FlatFilm:
         self.path = rec + '.mkv'
         ticks = dict(re.findall(r'HandScript: mark (\S+) .*?tick (\d+)\)', open(os.path.join(run, 'OBVR.log'), errors='ignore').read()))
         self.mark = int(ticks[mark])
-        _, frames, start_wall, _ = mangohud_tool.read_run(run)
-        self.beats = logic.flat_beats(frames, start_wall - (time.time() - time.monotonic()))
+        _, frames, start_wall, _, offset = mangohud_tool.read_run(run)
+        self.beats = logic.flat_beats(frames, start_wall - offset)
         probe = subprocess.run(['ffprobe', '-v', 'error', '-select_streams', 'v:0', '-show_entries', 'packet=pts_time', '-of', 'csv=p=0',
                                 self.path], capture_output=True, text=True, check=True)
         pts = [float(line) for line in probe.stdout.split() if line and line != 'N/A']

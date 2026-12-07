@@ -118,7 +118,7 @@ def cost_rows(sides, hz, gpu_dir, flat):
     def measure(folder):
         path = os.path.join(ROOT, folder)
         if flat:  # MangoHud's frames in wall time; the GPU log is stamped with the monotonic clock the marks count in
-            marks, frames, start, _ = mango.read_run(path)
+            marks, frames, start, _, _ = mango.read_run(path)
             s = mango.summary(mango.stretch(frames, start, marks['film'], marks['end'], list(marks.values())), 1000.0 / hz) or {}
             ticks = mark_ticks(open(os.path.join(path, 'OBVR.log'), errors='ignore').read())
         else:

@@ -43,5 +43,16 @@ check(sm['late_percent'] == 2.0 and sm['low1_fps'] == 25.0, 'the share over the 
 check(m.summary([], 16.7) is None, 'no frames')
 
 check(m.start_of('Oblivion_2026-11-30_14-05-03.csv') is not None and m.start_of('x.csv') is None, 'the start from the name')
+
+# The clock offset (wall minus monotonic) that held during the run: the marks count in the monotonic clock, MangoHud's
+# log in wall time, and the offset changes with every boot (2026-12-07: after a reboot the runs of the evening before
+# read with the new boot's offset had no frames between their marks).
+journal = lambda wall: 1000.0 if wall < 500 else None
+check(m.clock_offset(7.5, 100.0, 400.0, 9.0, journal) == 7.5, 'the offset recorded beside the run wins')
+check(m.clock_offset(None, 100.0, 400.0, 9.0, journal) == 1000.0, 'none recorded: the journal\'s for the boot that ran then')
+check(m.clock_offset(None, 600.0, 400.0, 9.0, journal) == 9.0, 'no journal entry, a run of this boot: the live offset')
+check(m.clock_offset(None, 300.0, 400.0, 9.0, lambda wall: None) is None, 'a run of an earlier boot and no journal: none known')
+check(m.read_clock('1796554483.780776\n') == 1796554483.780776 and m.read_clock('') is None and m.read_clock('x') is None,
+      'clock.txt: one number')
 print('mangohud-test:', 'FAILED' if failures else 'ok')
 sys.exit(1 if failures else 0)
