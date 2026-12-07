@@ -138,7 +138,9 @@ UInt32 __fastcall AddReplacement(void* self, void* edx, UInt32 id) {
 		Timed(from);
 		return result;
 	}
-	const UInt32 result = answer.status == sri::Status::kHit ? answer.slot : Append(array, id);
+	// A miss for the id 0 takes the game's own function: its append of 0 lowers the +0x10 count when the slot held an
+	// entry (0x0045E177 - 0x0045E18B), which Append does not repeat. The game keeps 0 at slot 0, so this is rare.
+	const UInt32 result = answer.status == sri::Status::kHit ? answer.slot : id == 0 ? g_add(self, edx, id) : Append(array, id);
 	Timed(from);
 	return result;
 }
