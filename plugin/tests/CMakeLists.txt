@@ -318,3 +318,8 @@ add_executable(TopicSortLogicTest TopicSortLogicTest.cpp)
 target_include_directories(TopicSortLogicTest PRIVATE ../src ../../tests)
 target_compile_options(TopicSortLogicTest PRIVATE -Wall -Wextra -Werror)
 add_test(NAME TopicSortLogicTest COMMAND TopicSortLogicTest)
+
+add_executable(OwnerScanHintLogicTest OwnerScanHintLogicTest.cpp)
+target_include_directories(OwnerScanHintLogicTest PRIVATE ../src ../../tests)
+target_compile_options(OwnerScanHintLogicTest PRIVATE -Wall -Wextra -Werror)
+add_test(NAME OwnerScanHintLogicTest COMMAND OwnerScanHintLogicTest)
