@@ -48,3 +48,24 @@ actor's root at its death) must be let go before 0x00473120 runs, or rebound
 after it. Clones of NIFs are fine on their own: `NiObject::Clone` gives the copy
 its own blend interpolators (read: `NiSingleInterpController::CopyMembers`,
 `NiControllerSequence::ProcessClone`); the strip is what frees them.
+
+## A horse's items in its rider's blend array (read 2026-12-07; OblivionPerfFix's item 12)
+
+- `NiControllerSequence::StoreTargets` 0x006C9590 binds only items whose `m_pkBlendInterp` (+8) is null
+  (cmp at 0x006C96B3). On a model whose palette has "Bip01" and "Bip02" (a horse with its rider) it ends with
+  `RebindMultiTargetTransformInterpolators` 0x006C6910 (its one caller 0x006C9B8F) on Bip01's parent: an item whose
+  target is one of that node's `NiMultiTargetTransformController`'s targets gets item +8 = the controller's array
+  (+0x3C) + index * 0x30 (0x006C6A2A - 0x006C6A3F), and the controller's reference is released at 0x006C69F7 [read].
+  The item holds nothing of the controller [read].
+- The array is freed by the controller's destructor 0x006CF940 (delete[] at 0x006CF97D) and by
+  `ClearInterpolators` 0x006CFF00 (delete[] and a new array), whose one caller is
+  `Animation::ClearControllersInterpolators` 0x00473120 at 0x0047319A - the strip above, when it meets a
+  multi-target controller [read]. 0x00473120 is called from `Animation::Revert` (0x00473BCD, a load),
+  `TESObjectREFR::ClearInterpolators` (0x004DC590, a death) and `PlayerCharacter::CloneInventory3D` (0x00668E5E)
+  [read]. Neither free looks at the sequences pointing in, so a rider's skeleton stripped (a load, the rider's death
+  in the saddle) or torn down while the horse's sequences hold its blend interpolators leaves those items on freed
+  memory; `SetInterpsWeightAndTime` writes through them (0x006C6E0E) [derived]. Not seen in a run yet.
+- OBNG's `[Fix] RiderBlend` (default off; 1 logs, 2 unbinds) keeps every sequence 0x006C6910 rebinds until its
+  destructor 0x006CA7C0, and at the entry of 0x006CF940 and 0x006CFF00 sets the kept items still pointing into the
+  array to null - the state StoreTargets binds again. A clone of such a sequence (`ProcessClone` copies the pointer
+  when the clone map lacks its target) is not covered [unverified whether it occurs].
