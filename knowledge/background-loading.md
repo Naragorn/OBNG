@@ -1329,10 +1329,14 @@ From `remastered-perf-fix-prior-art.md` items 2 and 7. Both are built as routes,
   function would avoid it. Mode 1 counts the deletes asked for by kind, those that were the last reference (the game
   would have freed them), the distinct names, and a name met again at a later such release (reloaded since).
 - **Unverified**: how often 1.2.416 reloads a power attack file in play; the observe line answers it.
+
 ## The save's form id search and the loading bar's wait (2026-12-07, built, not run)
+
 Status: `[Route] SaveRefIdIndex` and `[Route] LoadingBarWait` built from the binary, never run in the game. Prior art:
 `remastered-perf-fix-prior-art.md` sections 4 and 5. Marks as above.
+
 ### SaveRefIdIndex (class A)
+
 - **Read** (Oblivion.exe.Backup, tes4decomp `TESShared/TESSaveLoadGame.cpp`:3646): `AddNumericIDToArray` 0x0045E0D0 is
   `__thiscall(this, id)`, RET 4. It calls 0x00446B80 first - `cmp [esp+4],0FF000000h; sbb eax,eax; add eax,1`, so a created id
   (id >= 0xFF000000) is its own index, whatever `ecx` holds. Else it walks `*(this+0x74)` (an `NiTLargeArray<UInt32>`: base +4,
@@ -1356,7 +1360,9 @@ Status: `[Route] SaveRefIdIndex` and `[Route] LoadingBarWait` built from the bin
 - **Gate:** `SaveRefIdIndex=1` in one autosave and one manual save of a long game: the entries read and the ms in the function
   (if under about 1 ms a save, drop the route). Then `=3` over several saves and a load between them: 0 different. Then `=2`
   against `=1`, the same save.
+
 ### LoadingBarWait (class B, visible)
+
 - **Read:** `LoadingMenu::WaitForBar` 0x005ADB40 (cdecl, no arguments): gets the loading menu by class 0x3EF (0x00589B70) and
   its menu (0x005898F0), returns when there is none, or when `TES+0x51/+0x52` (the cell-test flags at 0x00B333A0) are set; runs
   `CleanUpMemory(1)` (0x00404C60) once when the menu's `bBeforeFade` (+0x71) is set; sets `bWaiting` (+0x70), the real
