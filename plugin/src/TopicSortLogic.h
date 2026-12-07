@@ -26,39 +26,73 @@ using Handle = std::uint32_t;  // a topic as the engine holds it (an address)
 
 // The number of leading items before the first empty node (0 in the list): what the game's passes reach.
 inline std::size_t PrefixLength(const Handle* items, std::size_t count) {
-	(void)items;
-	(void)count;
-	return 0;
+	std::size_t m = 0;
+	while (m < count && items[m] != 0) {
+		++m;
+	}
+	return m;
 }
 
 // How many items the sort touches: the prefix when it has two or more, else none (the game's loops do nothing).
 inline std::size_t SortLength(const Handle* items, std::size_t count) {
-	return PrefixLength(items, count) >= 2 ? PrefixLength(items, count) : 0;
+	const std::size_t m = PrefixLength(items, count);
+	return m >= 2 ? m : 0;
 }
 
 // Stable merge sort of items[0..n) by cmp(a, b) > 0 meaning "a after b"; scratch holds n handles.
 template <class Cmp>
 void StableSort(Handle* items, Handle* scratch, std::size_t n, Cmp cmp) {
-	(void)items;
-	(void)scratch;
-	(void)n;
-	(void)cmp;
+	if (n < 2) {
+		return;
+	}
+	const std::size_t half = n / 2;
+	StableSort(items, scratch, half, cmp);
+	StableSort(items + half, scratch, n - half, cmp);
+	if (!(cmp(items[half - 1], items[half]) > 0)) {
+		return;  // the two halves already follow each other in order
+	}
+	std::size_t left = 0, right = half, out = 0;
+	while (left < half && right < n) {
+		// The right element goes first only when the game's own test would swap the pair: left above right.
+		scratch[out++] = cmp(items[left], items[right]) > 0 ? items[right++] : items[left++];
+	}
+	while (left < half) {
+		scratch[out++] = items[left++];
+	}
+	while (right < n) {
+		scratch[out++] = items[right++];
+	}
+	for (std::size_t i = 0; i < n; ++i) {
+		items[i] = scratch[i];
+	}
 }
 
 // The game's own algorithm as a model: items[0..count) with 0 for a node without an item. Used by the tests and
 // by nothing else.
 template <class Cmp>
 void BubbleAsTheGameDoes(Handle* items, std::size_t count, Cmp cmp) {
-	(void)items;
-	(void)count;
-	(void)cmp;
+	std::size_t n = 0;
+	for (std::size_t i = 0; i < count; ++i) {
+		n += items[i] != 0 ? 1 : 0;
+	}
+	for (std::size_t pass = 1; pass < n; ++pass) {
+		for (std::size_t i = 0; i < count && items[i] != 0; ++i) {
+			if (i + 1 < count && items[i + 1] != 0 && cmp(items[i], items[i + 1]) > 0) {
+				const Handle t = items[i];
+				items[i] = items[i + 1];
+				items[i + 1] = t;
+			}
+		}
+	}
 }
 
 // The first index at which two orders differ, or n when they are the same.
 inline std::size_t FirstDifference(const Handle* a, const Handle* b, std::size_t n) {
-	(void)a;
-	(void)b;
-	return 0 * n;
+	std::size_t i = 0;
+	while (i < n && a[i] == b[i]) {
+		++i;
+	}
+	return i;
 }
 
 struct Counts {
@@ -68,16 +102,18 @@ struct Counts {
 	std::uint64_t longest = 0;     // the longest single sort
 	std::uint64_t compared = 0;    // check mode: sorts compared
 	std::uint64_t mismatches = 0;  // of them with another order
-	std::uint64_t skipped = 0;     // sorts left to the game's code (too big a list, no memory)
+	std::uint64_t skipped = 0;     // sorts left to the game's code (no memory)
 };
 
 inline int FormatSummary(const Counts& c, const char* mode, double ticksPerMs, char* out, std::size_t size) {
-	(void)c;
-	(void)mode;
-	(void)ticksPerMs;
-	(void)out;
-	(void)size;
-	return 0;
+	const double ms = ticksPerMs > 0.0 ? static_cast<double>(c.ticks) / ticksPerMs : 0.0;
+	const double longest = ticksPerMs > 0.0 ? static_cast<double>(c.longest) / ticksPerMs : 0.0;
+	return std::snprintf(out, size,
+	                     "Route: topic sort (%s) - %llu sorts of %llu topics, %.2f ms in all (the longest %.2f ms); compared %llu, other orders %llu; "
+	                     "%llu left to the game",
+	                     mode, static_cast<unsigned long long>(c.calls), static_cast<unsigned long long>(c.items), ms, longest,
+	                     static_cast<unsigned long long>(c.compared), static_cast<unsigned long long>(c.mismatches),
+	                     static_cast<unsigned long long>(c.skipped));
 }
 
 }  // namespace obng::plugin::topic_sort
