@@ -313,3 +313,8 @@ add_executable(CullWarmLogicTest CullWarmLogicTest.cpp)
 target_include_directories(CullWarmLogicTest PRIVATE ../src ../../tests)
 target_compile_options(CullWarmLogicTest PRIVATE -Wall -Wextra -Werror)
 add_test(NAME CullWarmLogicTest COMMAND CullWarmLogicTest)
+
+add_executable(CellEvictSplitLogicTest CellEvictSplitLogicTest.cpp)
+target_include_directories(CellEvictSplitLogicTest PRIVATE ../src ../../tests)
+target_compile_options(CellEvictSplitLogicTest PRIVATE -Wall -Wextra -Werror)
+add_test(NAME CellEvictSplitLogicTest COMMAND CellEvictSplitLogicTest)
