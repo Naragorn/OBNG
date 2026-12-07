@@ -56,7 +56,11 @@ are kept under `artifacts/orpf-runs/` (not in Git). Runs 1 and 1b wrote no summa
   game: not deployed from Windows.
 - **Class B, one run each so far:** CreatureAnimPreload, PowerAttackAnimKeep, RiderBlend, TaskMapGuard and the three
   log-only fixes ran on without a crash; their gates (scenarios, a long session, Nadi's look) are still open.
-- **Nadi's decision:** LoadingBarWait=2 would end the bar's 1.36 s chase at once (the bar jumps to full).
+- **LoadingBarWait=2, on since 2026-12-07 on Nadi's word** ("ja mach LoadingBarWait=2 an"), run 4 (`1207-run4-bar`,
+  PASS, no crash). The summary lines count per 10 s window, so the table's "1 wait" rows are the last window only;
+  over the whole run (measured, summed over the windows): run 1c 34 waits, 5331.9 ms, 364 frames drawn while
+  waiting; run 2 (observe) 34 waits, 5343.2 ms, 311 frames; run 4 (on) 36 waits, 6.1 ms, 0 frames. About 157 ms a
+  wait with the game's chase, 0.2 ms with the bar set to full at once. In the Windows game and `OBNG-player.ini`.
 
 ## Built in OBNG (2026-12-07, Windows, merge orpf-merge-1207)
 
