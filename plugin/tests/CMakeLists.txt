@@ -313,3 +313,28 @@ add_executable(CullWarmLogicTest CullWarmLogicTest.cpp)
 target_include_directories(CullWarmLogicTest PRIVATE ../src ../../tests)
 target_compile_options(CullWarmLogicTest PRIVATE -Wall -Wextra -Werror)
 add_test(NAME CullWarmLogicTest COMMAND CullWarmLogicTest)
+
+add_executable(TrapListenerLogicTest TrapListenerLogicTest.cpp)
+target_include_directories(TrapListenerLogicTest PRIVATE ../src ../../tests)
+target_compile_options(TrapListenerLogicTest PRIVATE -Wall -Wextra -Werror)
+add_test(NAME TrapListenerLogicTest COMMAND TrapListenerLogicTest)
+
+add_executable(HorseFadeLogicTest HorseFadeLogicTest.cpp)
+target_include_directories(HorseFadeLogicTest PRIVATE ../src ../../tests)
+target_compile_options(HorseFadeLogicTest PRIVATE -Wall -Wextra -Werror)
+add_test(NAME HorseFadeLogicTest COMMAND HorseFadeLogicTest)
+
+add_executable(InventoryScriptWalkLogicTest InventoryScriptWalkLogicTest.cpp)
+target_include_directories(InventoryScriptWalkLogicTest PRIVATE ../src ../../tests)
+target_compile_options(InventoryScriptWalkLogicTest PRIVATE -Wall -Wextra -Werror)
+add_test(NAME InventoryScriptWalkLogicTest COMMAND InventoryScriptWalkLogicTest)
+
+add_executable(RiderBlendLogicTest RiderBlendLogicTest.cpp)
+target_include_directories(RiderBlendLogicTest PRIVATE ../src ../../tests)
+target_compile_options(RiderBlendLogicTest PRIVATE -Wall -Wextra -Werror)
+add_test(NAME RiderBlendLogicTest COMMAND RiderBlendLogicTest)
+
+add_executable(EditorIdKeysLogicTest EditorIdKeysLogicTest.cpp)
+target_include_directories(EditorIdKeysLogicTest PRIVATE ../src ../../tests)
+target_compile_options(EditorIdKeysLogicTest PRIVATE -Wall -Wextra -Werror)
+add_test(NAME EditorIdKeysLogicTest COMMAND EditorIdKeysLogicTest)
