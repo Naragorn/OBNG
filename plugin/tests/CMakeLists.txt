@@ -342,10 +342,12 @@ add_executable(MenuFileCacheLogicTest MenuFileCacheLogicTest.cpp)
 target_include_directories(MenuFileCacheLogicTest PRIVATE ../src ../../tests)
 target_compile_options(MenuFileCacheLogicTest PRIVATE -Wall -Wextra -Werror)
 add_test(NAME MenuFileCacheLogicTest COMMAND MenuFileCacheLogicTest)
+
 add_executable(SaveRefIdIndexLogicTest SaveRefIdIndexLogicTest.cpp)
 target_include_directories(SaveRefIdIndexLogicTest PRIVATE ../src ../../tests)
 target_compile_options(SaveRefIdIndexLogicTest PRIVATE -Wall -Wextra -Werror)
 add_test(NAME SaveRefIdIndexLogicTest COMMAND SaveRefIdIndexLogicTest)
+
 add_executable(LoadingBarWaitLogicTest LoadingBarWaitLogicTest.cpp)
 target_include_directories(LoadingBarWaitLogicTest PRIVATE ../src ../../tests)
 target_compile_options(LoadingBarWaitLogicTest PRIVATE -Wall -Wextra -Werror)
