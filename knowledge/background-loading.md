@@ -868,7 +868,10 @@ less contention would take off up to half; only spreading the unload over frames
   `Set3D(null)`, vtable +0x150; xOBSE's TESObjectREFR slot 0x54); 0x004CB010; the land 0x004E7690; an exterior's path
   grid 0x004C6280; the cell's node let go 0x004CE320 (state 0); then for an exterior 0x004F1840, which takes the cell
   out of the worldspace's map and **destroys the cell form** (vtable +0x10 with 1) unless 0x0046B680 / 0x0044FAA0
-  keep it.
+  keep it. **Corrected 2026-12-07** (read in the bytes and tes4decomp, the section "CellEvictSplit" below): 0x0067A8C0 is
+  ProcessLists::RemoveTempEffectsForCell; 0x004E7690 is the path grid's unload (TESPathGrid::UnLoadGrid, on what
+  0x004AF170 returns) and 0x004C6280 the land's (TESObjectLAND::UnLoadVertices, exterior only); 0x004F1840 keeps the
+  form when its last file is not a master.
 - **Who looks a cell up meanwhile:** by coordinate through the worldspace's map 0x004EFE80: the grid's attach
   0x004441A0 (0x004F1630 gets or loads the cell at once), 0x00447740, and the background load request 0x004BE090,
   which for a cell that exists and is in the buffer only refreshes it and otherwise queues a load task for it.
@@ -912,7 +915,10 @@ they fall (within 1.5 s of a half-cell line = the evictions, at a crossing, the 
 - **Why it got worse with the actors:** an actor in a buffered cell that loses its 3D gets it made again by the engine
   (98 actors stripped for 67 with 3D; five seconds of 27 - 44 ms frames at 35 - 40 s and 65 - 70 s with file reads on
   the main thread in run 123428). An actor's 3D can only go once the unload has taken the cell's actors out of the
-  process lists (0x0067A8C0, the unload's first step).
+  process lists (0x0067A8C0, the unload's first step). **Corrected 2026-12-07** (read, section "CellEvictSplit"
+  below): 0x0067A8C0 drops the cell's temporary effects; the actors leave their process lists in 0x004CB010, after
+  their 3D is gone. What protects the stock unload is the cell's state 1, set just before the loop, and that it all
+  happens in one call.
 - **Where a frame has slack** (OBVR's capture against the step's spike lines, runs 121723, 123100, 123756): inside an
   update step the order is the update's early part with the IO pump - OBVR's pose wait - the grid's move - the render -
   the present. In a normal frame the pose wait starts 0.9 ms after the present and lasts 8.8 ms (median; 8.0 at the
@@ -1285,3 +1291,123 @@ plugin/src/FarGridDefer.{h,cpp}; off as shipped.
   (7.8 / 9.1 and 6.9 / 11.3 ms against 9.7 / 6.8 and 9.9 / 9.7). Missed beats 7 and 17 (2 and 10 at the crossings)
   against 8 and 13 (2 and 4) without it. **Off.** It could only help where the move runs after the wait (OBVR's
   `LatePoseWait=0`, its default) - not measured.
+
+## 2026-12-07: CellEvictSplit - the eviction's unload read for a split over frames; observe mode built, the split not
+
+The prior art: OblivionPerfFix's `CellEvictSplit` (`remastered-perf-fix-prior-art.md` item 8; in Remastered one 20.7 ms
+step became 5 - 6 steps of 3.1 - 5.0 ms, ORPF measured). Read in the bytes of the original Oblivion.exe 1.2.416
+(`Oblivion.exe.Backup`, md5 cdd2f0c5..., file offsets through the PE section table, llvm-objdump) and in tes4decomp
+(names); nothing here was run in the game.
+
+### The unload, in its order (read)
+
+TES::AddToExteriorBuffer 0x0043FED0 calls TESDataHandler::UnloadCell 0x00447BA0 at 0x0043FF68 (`E8 33 7C 00 00`,
+`__thiscall(*0x00B33A98, cell)`, RET 4) for the cell shifted out of the last slot, then sets TES +0x69. UnloadCell
+(entry `56 8B 74 24 08`; returns at once for no cell or form flag bit 5):
+
+1. 0x00447BC1: ProcessLists::RemoveTempEffectsForCell 0x0067A8C0 (ecx g_processManager 0x00B3BD00, RET 4): the
+   temporary effects (decals, hit shaders) of the two lists at +0x40 / +0x44 whose cell (+0xC) is this cell, dropped
+   (tes4decomp ProcessLists.cpp:3344, rea-all 0x67a8c0.c). **It does not take actors out of the process lists**.
+2. 0x00447BC8: `mov byte [esi+26h], 1` - the cell's state CS_UNLOADING.
+3. 0x00447BCC: TESObjectCELL::ClearReference3D 0x004CB4D0 (ecx the cell): ObjectThreadLock::LockEnter 0x00496EA0 on
+   TESObjectCELL::CellRefObjectThreadLock 0x00B35C80 with the cell; every reference of +0x48 but `*0x00B333C4` gets
+   vtable +0x150 with 0 (Set3D(null)); LockLeave 0x00496F50.
+4. 0x00447BE4, unless DataHandler +0xCD4 (clearing data) is set: TESObjectCELL::ChangeProcessLevel 0x004CB010 (push 1)
+   -> ProcessLists::ChangeProcessLevel 0x006786A0 over the reference list -> Actor::ChangeProcessLevel 0x005F23E0 for
+   each actor with a process: **this is where the actors leave their process lists** - to MIDDLE_LOW or LOW, or
+   deleted (`delete this` for a non-persistent actor whose level would be LOW; tes4decomp Actor.cpp:1713).
+5. The path grid (0x004AF170, TESPathGrid::UnLoadGrid 0x004E7690), for an exterior the land (GetLand 0x004CE3C0,
+   TESObjectLAND::UnLoadVertices 0x004C6280), the cell's 3D TESObjectCELL::Clear3D 0x004CE320, then for an exterior
+   TESWorldSpace::UnLoadCell 0x004F1840: UnLoadAllTempData 0x004D1570; when the cell's last file (0x0046B680 with -1)
+   is not a master (0x0044FAA0) it returns there - **the form stays in the worldspace's map, unloaded** - otherwise
+   TESSaveLoadGame::UnloadForm 0x00463A90, ReleaseCell 0x004EFFC0 (out of the map) and the form deleted (vtable +0x10).
+
+Set3D 0x004E0F80, at 0x004E12F2: the parent cell at reference +0x40; `cmp byte [eax+26h], 1; je` - for a cell not in
+state 1 it calls ProcessLists::FinishMagicHitEffect 0x00678D90 and, while ArrowProjectile::iArrowCount 0x00B3B7D0 > 0,
+ArrowProjectile::DeleteAttachedArrows 0x00607B90(ref, 1). The stock unload sets state 1 just before its loop, so
+neither runs there; a strip ahead in a buffered cell (state 3/4, CellEvictionSpread's and ORPF's way) runs both (ORPF
+gates them: no step while an arrow exists, hit-effect targets left out). In tes4decomp's source no other code compares
+the state with 1 (a grep; the binary not scanned).
+
+TES::IsCellLoaded 0x0043F8C0: states 2 - 4 count as loaded unless the caller asks for attached cells only, 5 - 6 always,
+0 and 1 never. MobileObject::GetDesiredProcessLevel 0x0065AD00: an actor with 3D (or queued) in an attached cell is
+HIGH, in a loaded one MIDDLE_HIGH; otherwise MIDDLE_LOW in a loaded cell, else LOW (read, tes4decomp). So a buffered
+cell's actors with 3D are MIDDLE_HIGH (derived), and in the stock unload an actor's 3D goes while it is still in its
+process list - in the same call, with its cell in state 1.
+
+Every path read that makes a reference's 3D again asks first for a loaded or attached cell: TESObjectCELL::
+QueueReferences 0x004CD090, AddReference, TESObjectREFR::UpdateReference3D 0x004DC100 (called by 0x004CB790 when a
+buffered cell is attached again: MovetoHigh and QueueReference for every reference without 3D), Revert, ProcessLists::
+Update3DAfterResting 0x00679A70, Resurrect (read in tes4decomp; the binary not checked for each). So in state 1 none of
+them fires (derived). Which one made CellEvictionSpread's stripped actors' 3D again (their cell in state 3/4) was not
+found; a stripped buffered cell attached again through 0x004CB790 would fit the file reads seen then (unverified).
+
+### What reaches an evicted cell between frames (read)
+
+- **By its place**: TESWorldSpace::GetCellFromCellCoord 0x004EFE80 (`__thiscall(world, x, y)`, RET 8; entry
+  `8B 44 24 04 3D FF 7F 00 00`), 32 functions in rea-all call it (more through TESDataHandler::GetCellFromCellCoord
+  0x00447740): the grid's ExteriorCellLoader::QueueCellLoad 0x004BE090
+  (finds the cell; a cell not in the buffer gets a background load queued) and TESWorldSpace::LoadCell 0x004F1630 (the
+  grid's slots 0x004441A0, the door teleport 0x004B7B40, MoveTo 0x00512540, PositionCell / PositionWorld 0x005084A0 /
+  0x00508C30, PositionPlayer / CenterOnCell 0x0066F370 / 0x0066FD90, PayFine 0x00670CA0, the save's load
+  0x00462B20, and the loader thread's ExteriorCellLoader::LoadCellData 0x004BDF20 for a task of that place); an actor's
+  move into another cell TESObjectREFR::MoveRefToNewSpace 0x004DD4B0; TESWorldSpace::EnumReferencesCloseToPoint
+  0x004F0750 (walks every cell the map holds in rings, no state check); path grids 0x004E6DF0, roads 0x004E94C0,
+  AStarGrid 0x0067D820; CreateReferenceAtLocation 0x0044A7D0; the save and load (0x004535A0, 0x0045A380, 0x0045C020,
+  0x00460BC0, 0x00464440, 0x00465860); the local map 0x005B7550 / 0x0050EF90; the cell's seen data 0x004D2D00 /
+  0x004D5370.
+- In stock no one finds a master file's cell after the eviction's frame (released and deleted); a plugin's cell stays
+  in the map in state 0 with its temporary references gone - so callers by place already meet a not-loaded cell form
+  (derived from step 5). They never meet a cell in state 1 with references and actors still in it.
+- **By pointer**: its actors' parent cell (+0x40), so every AI update of them.
+- **Other unloads** (callers of 0x00447BA0): TES::AddToInteriorBuffer 0x0043FD70, FreeInteriorBuffer 0x0043FE30, the
+  eviction, FreeExteriorBuffer 0x0043FFF0 (skips a cell whose reference list is locked), RemoveCellFromExteriorBuffer
+  0x004400A0, RemoveCellFromInteriorBuffer 0x00440120, ClearAllCells 0x00442630, LeaveInterior 0x00445A10, ~TES
+  0x004466F0.
+
+### The split as designed, and what blocks it (derived)
+
+The brief's port ("0x0067A8C0 takes the actors out of the process lists first, then the actors' 3D N a frame, then the
+rest") rests on a reading that is wrong (step 1 above). The nearest sound order is the stock one spread: at the
+eviction the unload's head (0x0067A8C0, state 1), then the actors' Set3D(null) in the list's order under the cell lock,
+a few a frame, then the game's whole 0x00447BA0 (its head again finds nothing new to do; its loop finds the actors
+without 3D). In state 1 the hit-effect and arrow calls stay skipped as in stock, and no make-again path fires. Two
+things stock never has across a frame stay open, and they block the split:
+
+- **B1 - the cell is findable by place for several frames**, in state 1 with references and actors. QueueCellLoad and
+  LoadCell would queue or start a load into a half-unloaded cell (a race with the loader thread), so the split must
+  finish before them - both are the grid's own cell work, where stock unloads too. The other callers meet it inside AI
+  updates, reference walks and pathing, where the game never unloads: finishing the split there means an unload (and
+  `delete` of actors) inside an AI update; not finishing it hands them a cell that is half unloaded. Readers of a
+  not-loaded cell already exist in stock (a plugin's cell, state 0), so readers probably cope - unverified. Measured
+  by the observe mode below: which callers look a split cell's place up within its frames, on which thread.
+- **B2 - the actors stay in their process lists** (MIDDLE_HIGH) while the AI updates them with their cell in state 1,
+  some with 3D and some without. Nothing read says what the middle-high update does for an actor whose cell is not
+  loaded; the temp change list (ProcessLists::ChangeProcessLevelTempList 0x00674A20) may move or delete them a frame
+  before the unload would. Only the split running settles this.
+
+**The per-step budget**: a step takes the next actor only while it has used less than 3 ms (`kStepBudgetUs`; ORPF's
+too). The room before OBVR's late pose wait is about 8.7 ms at 75 Hz beyond a normal frame's update (measured
+2026-11-20, above), about 6.5 at 90 Hz (derived); with `TaskEndBudget=1` the pump still ends one costly task a frame (a
+character's end 4 - 5 ms), so 3 - 3.7 ms a step leaves it its room at 90 Hz. An actor's Set3D(null) cannot be cut: one
+started just under the budget can take a step to 8.3 ms (5.3 measured for one creature). Under two actors with 3D: the
+stock unload (ORPF's gate); at most 12 steps a cell, the rest then in the last.
+
+### `[Route] CellEvictSplit=1`: the observe mode (built 2026-12-07, commit ac52cfd, class A, not run)
+
+plugin/src/CellEvictSplit.cpp, plugin/src/CellEvictSplitLogic.h (tested: CellEvictSplitLogicTest). Patches the call at
+0x0043FF68 (the eviction, timed whole), the unload's calls at 0x00447BC1 / 0x00447BCC / 0x00447BE4 (the temp effects,
+the reference loop - OBNG's walk with the same calls in the same order, the eligible actors timed one by one - and
+the process change), and the entry of 0x004EFE80 (counts lookups of a would-be split cell's place within its planned
+frames, by return address on the main thread and in all on other threads); a step hook ticks the watch. The game does
+what it does without OBNG. Its summary: the evictions' unload by part, how many would split and their planned steps
+and longest step, the lookups by caller, and each would-split eviction (cell, ms, actors, plan). `2` asks for the
+split, which is not built: it observes and says so. Not with a `[Timed]` line on 0x004EFE80; with `[Probe] UnloadRefs`
+on, the unload's loop calls go to this walk instead of that probe's.
+
+**Its gate in the game** (both sides `--exclusive`, the same Anvil ride, `TaskEndBudget=1`): mode 1 against 0 shows no
+change in the long frames and the ride's unloads; its lines give what the split would gain (the would-split evictions'
+unload now against their longest planned step) and B1's callers. If only QueueCellLoad's and LoadCell's lookups (and
+none on another thread) fall inside the split cells' frames, the split can finish at those two and be built; its own
+gate then: the ride's update steps over 20 ms that hold an unload fewer, no actor of a split cell made again (a count
+of Set3D with a node for them), a long session without a crash, the scenarios and Nadi's look (class B).
