@@ -132,15 +132,20 @@ void ReleaseTask(UInt32 task) {
 }
 
 // One thread's waiting entries, per interface (a thread has one interface per map; the 32-bit-key family has five maps).
+// The map is kept beside the interface: a map's RemoveAll (0x00433D70 / 0x00642E50) frees its interfaces, and a waiting
+// node goes back only to an interface of its own map. A slot whose list empties in its outermost drain is free again.
 struct ThreadParking {
 	UInt32 iface = 0;
+	UInt32 map = 0;
+	UInt32 depth = 0;
 	tmg::Parking<16> list;
 };
 thread_local ThreadParking t_parking[2][8];
 
 ThreadParking* ParkingOf(int family, UInt32 iface, bool claim) {
+	const UInt32 map = At<UInt32>(iface + kIfaceMap);
 	for (ThreadParking& p : t_parking[family]) {
-		if (p.iface == iface) {
+		if (p.iface == iface && p.map == map) {
 			return &p;
 		}
 	}
@@ -150,6 +155,7 @@ ThreadParking* ParkingOf(int family, UInt32 iface, bool claim) {
 	for (ThreadParking& p : t_parking[family]) {
 		if (p.iface == 0) {
 			p.iface = iface;
+			p.map = map;
 			return &p;
 		}
 	}
@@ -172,6 +178,7 @@ void Drain(int family, UInt32 iface) {
 	}
 	const DeleteNodeFn deleteNode = reinterpret_cast<DeleteNodeFn>(g_deleteNode[family]);
 	void* const self = reinterpret_cast<void*>(static_cast<std::uintptr_t>(iface));
+	++p->depth;
 	const UInt32 gone = p->list.Drain([&](std::uint32_t node) { return HeldByAnother(iface, node); },
 	                                  [&](tmg::Parked e) {
 		                                  if (e.task != 0) {
@@ -180,7 +187,13 @@ void Drain(int family, UInt32 iface) {
 			                                  deleteNode(self, e.node);
 		                                  }
 	                                  });
+	--p->depth;
 	g_counts[family].released.fetch_add(gone, std::memory_order_relaxed);
+	g_counts[family].kept.fetch_add(p->list.TakeLost(), std::memory_order_relaxed);
+	if (p->depth == 0 && p->list.Count() == 0) {
+		p->iface = 0;
+		p->map = 0;
+	}
 }
 
 // DeleteNode's replacement (the inlined copies are sent here too).

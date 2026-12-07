@@ -112,21 +112,35 @@ public:
 	}
 
 	// Hands every entry whose node no other cell holds to `done`, in the order they came, and keeps the rest in order.
+	// The entries are taken out first: `done` releases a task, whose destructor may come back here (a nested retirement
+	// adds or drains) without disturbing this pass.
 	template <class Held, class Done>
 	std::uint32_t Drain(Held held, Done done) {
-		std::uint32_t kept = 0;
+		Parked taken[N];
+		const std::uint32_t n = count_;
+		for (std::uint32_t i = 0; i < n; ++i) {
+			taken[i] = entries_[i];
+		}
+		count_ = 0;
 		std::uint32_t gone = 0;
-		for (std::uint32_t i = 0; i < count_; ++i) {
-			const Parked entry = entries_[i];
-			if (held(entry.node)) {
-				entries_[kept++] = entry;
+		for (std::uint32_t i = 0; i < n; ++i) {
+			if (held(taken[i].node)) {
+				if (!Add(taken[i])) {
+					++lost_;
+				}
 				continue;
 			}
-			done(entry);
+			done(taken[i]);
 			++gone;
 		}
-		count_ = kept;
 		return gone;
+	}
+
+	// Held entries a nested pass left no room for (kept for good by the caller's count; never seen in a test but this one).
+	std::uint32_t TakeLost() {
+		const std::uint32_t lost = lost_;
+		lost_ = 0;
+		return lost;
 	}
 
 	std::uint32_t Count() const { return count_; }
@@ -134,6 +148,7 @@ public:
 private:
 	Parked entries_[N] = {};
 	std::uint32_t count_ = 0;
+	std::uint32_t lost_ = 0;
 };
 
 // The patches' bytes, for code that will run at `site`. A short jump reaches 127 bytes forward; the builders refuse an

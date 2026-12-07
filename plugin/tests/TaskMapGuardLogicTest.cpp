@@ -342,6 +342,40 @@ int main() {
 		      "and goes once free, with its task");
 		Check(p.Drain([](std::uint32_t) { return false; }, [](tmg::Parked) {}) == 0, "an empty list drains nothing");
 	}
+	{
+		// A released task's destructor comes back: a nested retirement adds an entry and drains the list again.
+		tmg::Parking<4> p;
+		p.Add({1, 0});
+		p.Add({2, 0});
+		p.Add({3, 0});
+		int nested = 0;
+		std::uint32_t order[8] = {};
+		std::uint32_t n = 0;
+		const auto held = [](std::uint32_t node) { return node == 2 || node == 9; };
+		const std::uint32_t gone = p.Drain(held, [&](tmg::Parked e) {
+			order[n++] = e.node;
+			if (e.node == 1 && nested++ == 0) {
+				Check(p.Add({9, 0}), "the nested retirement parks a held node");
+				Check(p.Drain(held, [&](tmg::Parked inner) { order[n++] = inner.node; }) == 0, "the nested pass finds nothing free");
+			}
+		});
+		Check(gone == 2 && n == 2 && order[0] == 1 && order[1] == 3, "the outer pass releases 1 and 3 once each");
+		Check(p.Count() == 2 && p.TakeLost() == 0, "the held 2 and the nested 9 wait, nothing lost");
+	}
+	{
+		tmg::Parking<2> p;
+		p.Add({1, 0});
+		p.Add({2, 0});
+		p.Drain([](std::uint32_t) { return true; }, [](tmg::Parked) {});
+		Check(p.Count() == 2 && p.TakeLost() == 0, "all held: all back in their places");
+		std::uint32_t lost = 0;
+		p.Drain([](std::uint32_t node) { return node == 2; }, [&](tmg::Parked) {
+			p.Add({7, 0});
+			p.Add({8, 0});
+		});
+		lost = p.TakeLost();
+		Check(lost == 1 && p.Count() == 2, "a nested pass that fills the list: the held entry that finds no room is counted lost");
+	}
 
 	Section("The protocol: a release between the reader's load and its AddRef");
 	ReleaseBetweenLoadAndAddRef(tmg::Mode::kObserve);
