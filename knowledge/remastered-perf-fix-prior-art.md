@@ -1,0 +1,202 @@
+# OblivionPerfFix (Oblivion Remastered) as prior art for 1.2.416
+
+Status: knowledge, written 2026-12-07 from reading the mod's source and docs and the 1.2.416 decompiles. Nothing here
+was measured in 1.2.416. Marks: **read** (file or address), **read, rechecked** (read again by the session that wrote
+this file), **derived**, **guessed**, **ORPF measured** (the mod's own number, in the Remastered game).
+
+## The source
+
+- OblivionPerfFix 2.0.0 by LTSharpe, MIT licence, https://github.com/LTSharpe/OblivionRemasteredPerformanceFix, read at
+  commit 61b6dbd (2026-12-06). Built with Claude Code, like OBNG. One DLL with about 110 fixes for the Remastered
+  Steam build 19115871; each finds its code by byte pattern, checks it and patches it in memory.
+- The mod's catalogue: `docs/fix-index.md` (one row per ini key), evidence in `docs/research.md`, plain words in
+  `docs/how-it-works.md`, one source file per fix under `src/OblivionPerfFix/src/<area>/` with the game's behaviour in
+  its top comment.
+- Oblivion Remastered runs the 2006 engine (recompiled x64, plus the "Altar" bridge) for the world and Unreal Engine
+  5.3 for drawing. **Its large gains are all on the UE5 side** (read, `docs/research.md` "The bottleneck chain in
+  Cheydinhal"): bone matrix upload stores, the atmosphere rebuilt every frame, RDG command translation on one RHI
+  thread, Lumen scans, water captures, D3D12 pool and upload memory churn, Chaos physics tree rebuilds and body
+  creation. None of that exists in 1.2.416. The mod left the old engine's own thread ("OblivionThread") mostly alone
+  for frame time ("the rest is real game work").
+- Of its folders, these touch only UE5, Altar or D3D12 and carry nothing to OBNG: `render/`, `framegen/`, `memory/`
+  (but for the idea of keeping pools, which OBNG's PoolPageRelease already covers), `physics/` (all Chaos, none
+  Havok), most of `streaming/`, `npcs/` and `menus/`, and `saves/` but for `SaveRefIdIndex`.
+
+## What carries over, ranked
+
+| # | ORPF key | 1.2.416 place | Kind | In play? | Cost |
+|---|---|---|---|---|---|
+| 1 | `TaskMapReadGuard` | LockFreeMap readers 0x00433180, 0x00431E10, 0x00432ED0, 0x00435D50, 0x0043C5D0; replace in 0x004331F0 | crash (race) | yes, rare | small (the mod's way) / medium (root fix) |
+| 2 | `CreatureAnimPreload` | `QueuedCreature::QueueModels` 0x0043DD80 -> `ModelLoader::QueueAnimations` 0x0043D000 | stutter | yes, a creature or horse coming back | cheap |
+| 3 | `MenuFileCache` | `Tile::ReadFile` 0x00590420, `Tile::ParseFile` 0x0058DBD0, `Menu::GetXML` 0x00585220, `CompressAndStoreXML` 0x00584F10, `AddIncludeDirectives` 0x00589110 | menu open time | yes, every non-Tab menu open | small (bytes) / medium (parsed) |
+| 4 | `SaveRefIdIndex` | `TESSaveLoadGame::AddNumericIDToArray` 0x0045E0D0 | save freeze | yes, every save, grows with the game | small |
+| 5 | `StartupBarFinish` | `LoadingMenu::WaitForBar` 0x005ADB40 | loading screen length | yes, every load | small, but visible |
+| 6 | `HeadCancelNoWait` | `CancelTask` 0x00432130 polling `Sleep(1)` | stutter | unknown how often | probe cheap, route medium |
+| 7 | `PowerAttackAnimKeep` | `ReleaseKF` 0x00438540 | stutter | unknown how often | small |
+| 8 | `CellEvictSplit` (design) | the eviction 0x00447BA0, 0x004CB4D0 | stutter | yes | medium |
+| 9 | `TrapCrashGuard` | `TESTrapListener::Update` 0x00537630, `~MobileObject` 0x00659F90 | crash | rare | small |
+| 10 | `InventoryScriptWalkFix` | `InventoryChanges::RunScripts` 0x0048E740 | crash / wrong script | rare | small |
+| 11 | `HorseFadeCrashGuard` | `pHorseAlpha` 0x00B3BB00 in `UpdateChaseCamera` 0x0065F080 | crash | narrow | cheap |
+| 12 | `RiderBindGuard` | `NiControllerSequence::StoreTargets` 0x006C9590 -> 0x006C6910 | heap corruption | rare | medium |
+| 13 | `TopicSort`, `OwnerScanHint`, `FormCastCache` | 0x0052F6D0, 0x0052F690, 0x00466E80 | start-up time | mostly no | small each |
+
+## 1. The task maps read the task before the removal mark
+
+- **ORPF** (`guards/task_map_guard.cpp`): a crash on the old engine's BSTaskManagerThread, seen once. The engine's
+  lock-free maps (Michael's list with hazard pointers) release a removed node's task at once and reuse the task's
+  field as the retired-list link; readers copy the task field before they test the node's "being removed" bit.
+- **1.2.416, read, rechecked**: `GetAt` 0x00433180 calls the NiPointer assignment 0x004348B0 on node+8 and tests the
+  mark at node+0xC only after it. `DeleteNode` 0x00432A00 releases node+8, then writes the retired-list head into
+  node+8. **Read** (not rechecked): `RemoveAt` 0x00433380 sets the mark by CAS, releases the task, then unlinks and
+  calls `DeleteNode`; `GetFirst` 0x00431E10 and the interface's `GetNext` 0x00432ED0 copy before the mark test;
+  `SetAt` 0x004331F0 replaces a found node's task without a mark test, and `ExteriorCellLoader::QueueCellLoad`
+  0x004BE090 uses that replace path (tes4decomp `ExteriorCellLoader.cpp`:553). The 32-bit-key maps (QueuedReference,
+  exterior cells, distant LOD, helmets, lips) do the same at +4 / +8: `DeleteNode` 0x0043AB20, `GetFirst` 0x00435D50,
+  `GetAt` 0x0043C5D0.
+- **Derived**: the IO thread walks and finishes tasks while the main thread cancels (0x00432130), requeues (0x00432220)
+  and re-prioritises (0x00433A40 at every loading wait). A reader that copies a node being removed AddRefs the
+  retired-list link as if it were a task; releasing it later calls the next node's key as a vtable.
+- **The fix**: the mod reads the task, then the mark, and skips the copy when marked (about 8 sites here). That narrows
+  the window but does not close it (derived: a remover can mark and release between the mark read and the AddRef).
+  The root fix is to defer the task's release from `RemoveAt` / `DeleteNode` to the hazard scan (`ScanForDeletedNodes`
+  0x004328B0 / 0x0043A3F0) and keep the retired link out of the task field; the 64-bit-key node is 0x10 bytes with no
+  spare field (derived from the allocation in `SetAt`), so the link needs another place.
+- **Why now**: more IO workers (`knowledge/background-loading.md`, the IO thread count) make this race more likely; fix
+  it before that experiment. No crash at these addresses is known from OBVR's run logs (searched
+  `D:\Modding\OBVR-run-logs`). A two-thread stress test on the real functions, mapped from the EXE as
+  `CellScriptsOracleTest` does, would show it red and green.
+
+## 2. A returning creature's animations are not queued
+
+- **ORPF** (`npcs/creature_anim_preload.cpp`, `docs/how-it-works.md`): each return of a horse cost 23 - 87 ms, a frame
+  up to 64 ms, from foreground KF loads (ORPF measured). The fix is one byte: the creature path passes "load the
+  folder's KFs anyway", as summoned creatures already do.
+- **1.2.416, read, rechecked**: 0x0043DD80 calls 0x0043D000 with abCreature = 1, abForceAnimationLoad = 0
+  (`re/export/rea-all/functions/0x43dd80.c`). `QueueAnimations` queues the KF list only when the skeleton is not in
+  the model map yet, or when forced (tes4decomp `ModelLoader.cpp`:3605ff). So a creature whose skeleton is cached
+  (any second horse, any creature of a kind already seen) gets its KFs loaded on the main thread at its animation
+  set-up.
+- OBNG's horse at 119.9 s of the Anvil ride is this case: `[Route] AnimationPauseBatch` cut its four KF waits
+  (64 - 67 ms) to one of 12 - 19 ms (`docs/performance-backlog.md` row 7). Forcing the queue should take the last
+  wait away, since the IO thread reads the files before the creature's 3D completes (derived).
+- Side cost (derived): every queued creature builds its KF name list (0x00435830, 149 - 214 us, `npc-arrival.md`);
+  point AnimationNameArena at that call too. Not read: the byte offset of the `push 0` in 0x0043DD80.
+- Gate: SlowCalls on 0x00439FF0 before and after, the Anvil ride.
+
+## 3. Menu files read and parsed at every open; the Xbox cache was compiled out
+
+- **ORPF** (`menus/menu_file_cache.cpp`): reading and stripping a menu's XML was about a third of a dialogue open's
+  menu-file time (about 0.9 of 6 ms) and about 40 % across menus (ORPF measured).
+- **1.2.416, read**: `ParseFile` 0x0058DBD0 calls `GetXML(name, false)`; on this path the `XMLHash` lookup runs but is
+  never filled, so `CompressAndStoreXML` 0x00584F10 opens, reads and strips the file at every open.
+  `AddIncludeDirectives` 0x00589110 compares `"<INCLUDE"` with `__stricmp` at every byte of the text.
+- **The Xbox 360 build cached parsed templates** (read, rechecked: tes4decomp `Oblivion/Interface/Tile.cpp`:1968, the
+  `Menu::XMLParsedHash` lookup; Menu.cpp:512-535 fills it in `LoadMasterXML` for 15 menus: container, dialog, pause,
+  lockpick, message, quest_added, loading and others). The PC `ReadFile` (Tile.cpp:2007, 0x00590420) parses
+  unconditionally and deletes the result.
+- OBNG knows the four Tab menus are built once a session (`menu-open.md`), and that Alchemy.xml is read at every make
+  (`alchemy-menu.md`: 59 ms the first time, 3.9 - 5.2 ms warm). The menu XML lever is named in `alchemy-menu.md`:61,
+  not built.
+- Two builds: a bytes cache at `GetXML` with a fast include scan (small, class A), or the Xbox's parsed-template cache
+  (medium; the risk is who owns the templates). First step: time 0x0058DBD0 and 0x00584F10 at a dialogue and a
+  container open.
+
+## 4. A save looks up every form id linearly
+
+- **ORPF** (`saves/save_refid.cpp`, `docs/research.md` "SaveRefIdIndex"): 22 - 28 million entries read a save in a fresh
+  game; the save 30 - 36 -> 19 - 31 ms (ORPF measured). Grows quadratically with the number of forms in the save.
+- **1.2.416, read, rechecked**: `AddNumericIDToArray` 0x0045E0D0 (tes4decomp `TESShared/TESSaveLoadGame.cpp`:3646)
+  walks the whole `m_pNumericIDArray` for every form id written, then appends. A real function with two callers
+  (0x0045F7A0, 0x00460710), so one entry hook covers it, simpler than in the Remastered build where it is inlined.
+- OBNG measured save frames of 486 - 651 ms with 60 - 75 % in an ntdll wait; the CPU part is not split
+  (`background-loading.md`). The door autosave runs at fade frame 10 in 0x0040D4D0 (read), after the loading menu.
+- Fix: a hash index beside the array, same indices (class A). First step: time 0x0045E0D0 in one autosave of a long
+  game.
+
+## 5. Every loading screen spins until the bar shows 100
+
+- **ORPF** (`loading/startup_bar_finish.cpp`): every loading screen about 1.5 s shorter with key 2 (a user decision
+  there: it changes what is seen).
+- **1.2.416, read, rechecked**: `LoadingMenu::WaitForBar` 0x005ADB40 (tes4decomp `LoadingMenu.cpp`:585) sets the real
+  percentage to 100 and loops `ChaseBarUpdate` 0x005AD980 until the shown one reaches 100. **Read**: each step waits
+  more than `iMoveBarWaitingMilliseconds` (10 ms) on `GetTickCount`, and every percent below 100 does the IO manager's
+  pause, `PostIdleStuff`, `SwapBuffers` and resume; callers `~LoadingMenu` 0x005ADBC0, `TES::LoadInterior` 0x004455E0,
+  `FaderManager::UpdateFaders` 0x00572F60.
+- **Derived**: during a load the bar moves 1 % per 100 ms (`iMoveBarChaseMilliseconds`), so a 2 s load leaves about 80
+  steps, roughly 1.25 s spent after the load is done. That fits OBNG's 67 735 LoadingMenu updates in 10 s
+  (`frame-clock.md`) and the 1.7 s of a 2.8 s house exit put to "progress draw and SteamVR resync"
+  (`background-loading.md`). Unmeasured. Skipping it makes the bar jump to 100: Nadi's call. First step: time 0x005ADB40
+  at one door.
+
+## 6 - 8. Animation and arrival stutters
+
+- **HeadCancelNoWait** (ORPF `streaming/head_cancel_nowait.cpp`: a 64 - 68 ms frame, the game thread waiting 57 - 60 ms
+  in a cancel for a 62 ms head build, ORPF measured). **1.2.416, read**: `Set3D` 0x004E0F80 -> `CancelReference`
+  0x00439DC0 -> `CancelTask` 0x00432130 -> `QueuedReference::Cancel` 0x00439B90 -> `QueuedFile::Cancel` 0x004392E0 ->
+  `CancelTask(child)`, which does `Sleep(1)` while the child is in state 3 or 4 (rea-all 0x432130.c:35-45). At the
+  default timer resolution `Sleep(1)` is about 15.6 ms (derived). How often it fires here: unknown; a `[Probe]` of the
+  main thread's time in 0x00432130 with the state at 3 or 4 settles it.
+- **PowerAttackAnimKeep** (ORPF: one 86 ms frame, 72 ms of loader waits). **1.2.416, read**: `ReleaseKF` 0x00438540
+  deletes at count 0; `~AnimSequenceSingle` 0x00471760 calls it with delete; `FreePowerAttacks` 0x00471990 only
+  decrements; the loading purge `ClearUnusedModels` 0x0043BEB0 already keeps groups 0x16 - 0x1A at count 0
+  (tes4decomp `ModelLoader.cpp`:697-703). The fix keeps those entries at count 0 in `ReleaseKF` too (at most about 6
+  MB of KF, ORPF counted). Whether it fires in 1.2.416 play: unknown; SlowCalls on 0x00439FF0 filtered to
+  power-attack names.
+- **CellEvictSplit** (ORPF `npcs/cell_evict_split.cpp`: one 20.7 ms step -> 5 - 6 steps of 3.1 - 5.0 ms, ORPF
+  measured). Its gates: the cell already chosen for teardown; actors cleared 2 a frame under the game's lock; a step
+  stops after 3 ms; at most ceil(N0/N)+1 steps; none while an arrow exists; MagicHitEffect targets skipped; under 2
+  eligible actors the stock unload. OBNG's `[Route] CellEvictionSpread` failed because it stripped ahead, while the
+  cell was a live buffer entry, and the actors got their 3D back (`background-loading.md`). A port would run
+  0x0067A8C0 (actors out of the process lists) first, then clear actors N a frame, then the rest of 0x00447BA0 - a
+  changed internal order whose safety is unverified. The remaining eviction hitch with `TaskEndBudget=1` is exactly
+  "cells whose unload alone is over the slack (many actors)".
+- **AnimTeardownParallel** (ORPF: 9.4 - 10.0 -> 4.9 ms at the worst crossing): the same teardown exists
+  (`NiControllerSequence` dtor 0x006CA7C0, `~Animation` 0x00475B60), but every free takes the heap lock 0x00B32B80
+  (backlog row 4), so helper threads would queue on it (derived). Only after a per-thread allocator.
+
+## 9 - 12. Crashes 1.2.416 shares (read)
+
+- **Trap listener**: `TESTrapListener::Update` 0x00537630 calls DoTrap (vtable +0x110) through raw actor pointers.
+  `~MobileObject` 0x00659F90 calls `CleanUpTraps` only for non-temporary references and not while clearing data
+  (read, rechecked: tes4decomp `MobileObject.cpp`:126), and `CleanUpTraps` 0x004E1F80 finds listeners only through the
+  parent cell. A PlaceAtMe or summoned actor destroyed while listed leaves a dangling pointer (derived). Root fix:
+  remove the actor from every live listener at destruction, without those gates.
+- **Inventory script walk**: `InventoryChanges::RunScripts` 0x0048E740 recounts the lists after `Script::Run`
+  0x004FBE00 but then follows kept node pointers; a script that removes one stack and adds another keeps the counts
+  while the head removal (`BSSimpleList::Remove` 0x0065C620) frees a node the walk follows. On the game's pool heap more
+  likely a reused node than a fault (guessed). EngineBugFixes.dll has a string "Dangling pointer (%08X) for inventory
+  stack." - what it guards is not verified.
+- **Horse fade pointer**: `pHorseAlpha` 0x00B3BB00 is set in `UpdateChaseCamera` 0x0065F080 and used on foot each
+  frame through `Actor::UpdateAlpha` 0x005EE1B0; it is cleared only there and in 0x0066B710, not when the horse is
+  freed. OBVR reaches 0x0065F080 in third person. Fix: clear it in the reference destructor.
+- **Rider blend pointers**: `StoreTargets` 0x006C9590's "Bip01"/"Bip02" step calls 0x006C6910, which stores a raw
+  pointer into the rider controller's blend-interpolator array without a reference. Same class as OBVR's orb crash at
+  0x006C6E0E; EngineCrashFixes' StaleBlendInterpolator probe (branch `probe-blendinterp-1203`) would name such a case.
+- **Name table** (ORPF `NameLookupCrashGuard`): `TESForm::allFormsByEditorID` 0x00B06164 is built without copying keys
+  (tes4decomp `TESForm.cpp`:1842); whether a key can dangle in 1.2.416 is unverified (a probe comparing each key
+  pointer with the form's current editor ID would settle it).
+- Not shared: the Havok-pick warning box (0x00494650 sets the message box hook to a stub returning 0, so no box in
+  1.2.416); OBVR's sound-loop crash at 0x006AE93E (a NiTMap, not a LockFreeMap) has no counterpart in the mod.
+- Natural home for 9 - 12: Nadi's EngineCrashFixes plugin, or OBNG; Nadi's call.
+
+## 13. Start-up only
+
+- `TopicSort`: `TESTopic::SortTopics` 0x0052F6D0 is a bubble sort without early exit, comparing with `__mbsicmp`
+  (heavier than the Remastered build's `_stricmp`). ORPF measured 0.4 s for 4 182 topics at start-up. It also runs in
+  play from `AddTopics` 0x0066C6A0 on the player's known topics (dialogue, the `AddTopic` command); a long game's list
+  length is unknown. ORPF's proof that a stable merge sort gives the same order carries over.
+- `OwnerScanHint`: `TESTopic::GetOwnerTopic` 0x0052F690 walks every topic and every info for each overridden INFO
+  (`ConstructObject` 0x0044DCF0 runs `ClearData` then `InitializeData` on every override). Grows with mods'
+  INFO overrides.
+- `FormCastCache`: `InitFormComponentArray` 0x00466E80 does a memset and 25 `__RTDynamicCast` calls per form, twice for
+  each overridden non-reference form - so it is old engine code, not Altar's.
+- `PluginPrefetch`: OS file-cache warming; nothing engine-specific.
+
+## Methods both projects share
+
+- ORPF's lab "2 = compare" mode (run both, keep the game's answer, count mismatches) is OBNG's shadow mode / class A
+  verification; its split into identical, equivalent and timing-only is close to OBNG's classes A, B, C.
+- Its byte-pattern search and offline self-test exist because Remastered updates move code; OBNG's single 1.2.416
+  build does not need them.
+- Its benchmark kit runs the same flight stock vs fix on the player's own PC; OBNG's `tools/release/measure.sh` does
+  the same on Nadi's machines only.
