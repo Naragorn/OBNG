@@ -350,7 +350,7 @@ Remastered game). Read in the bytes of 1.2.416 and tes4decomp (IOManager.cpp:176
   tail-jumped); running (3) or finishing (4): `push 1; call ebx` at 0x004321B0 / 0x004321C0 until the state moves,
   EBX = [0x00A280DC] (Sleep) loaded at 0x00432147. Fourteen callers (a byte scan of .text), among them
   `CancelReference` 0x00439DC0 (twice: the queued reference, the queued helmet) and `QueuedFile::Cancel` 0x004392E0
-  (each child, at 0x0043930A). `QueuedReference::Cancel` 0x00439B90 cancels its distant-attach task, then
+  (each child, at 0x0043930A). `QueuedReference::Cancel` 0x00439B90 marks its distant-attach task cancelled, then runs
   `QueuedFile::Cancel`, then takes the reference out of the map. The parent is in state 6 before its children are
   cancelled (the compare-exchange comes before the Cancel call).
 - **What a running head does (read).** `QueuedHead::Run` 0x00435300 holds FaceGen's data lock 0x00B39C80 for all of

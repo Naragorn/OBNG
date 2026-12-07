@@ -1,6 +1,6 @@
 #pragma once
-// [Fix] TaskMapGuard: the lock-free task maps' read-before-mark race (knowledge/background-loading.md, "The task maps'
-// read-before-mark race"; prior art: OblivionPerfFix's TaskMapReadGuard, knowledge/remastered-perf-fix-prior-art.md 1).
+// [Fix] TaskMapGuard: the lock-free task maps' read-before-mark race (knowledge/threading.md, "The lock-free task maps
+// release a task under its readers"; prior art: OblivionPerfFix's TaskMapReadGuard, remastered-perf-fix-prior-art.md 1).
 //
 // Read 2026-12-07 in the bytes of Oblivion.exe 1.2.416 and in tes4decomp (TESShared/IOManager.cpp, ModelLoader.cpp):
 // the IO manager's queue (LockFreeMap<__int64, NiPointer<BSTask>>, vtable 0x00A36514 by RTTI) and the 32-bit-key maps
