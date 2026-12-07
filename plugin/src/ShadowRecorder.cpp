@@ -59,6 +59,9 @@
 #include "FormCastCache.h"
 #include "OwnerScanHint.h"
 #include "TopicSort.h"
+#include "LoadingBarWait.h"
+#include "MenuFileCache.h"
+#include "SaveRefIdIndex.h"
 #include "DrawSize.h"
 #include "WanderGiveUp.h"
 #include "AlphaGeometryIndex.h"
@@ -187,6 +190,9 @@ void SummaryIfDue(UInt32 tick, const shadow::PlannerSample* planner, bool resetP
 	LogTopicSortSummary();
 	LogOwnerScanHintSummary();
 	LogFormCastCacheSummary();
+	LogMenuFileCacheSummary();
+	LogSaveRefIdIndexSummary();
+	LogLoadingBarWaitSummary();
 	LogDrawSizeSummary();
 	LogDrawKindCensusSummary();
 	LogDeviceCallCensusSummary();
