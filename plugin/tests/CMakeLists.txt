@@ -385,3 +385,12 @@ add_executable(InventoryScriptWalkStubTest InventoryScriptWalkStubTest.cpp ../sr
 target_include_directories(InventoryScriptWalkStubTest PRIVATE ../src ../../tests)
 target_compile_options(InventoryScriptWalkStubTest PRIVATE -Wall -Wextra -Werror)
 add_test(NAME InventoryScriptWalkStubTest COMMAND InventoryScriptWalkStubTest)
+add_executable(TaskMapGuardLogicTest TaskMapGuardLogicTest.cpp)
+target_include_directories(TaskMapGuardLogicTest PRIVATE ../src ../../tests)
+target_compile_options(TaskMapGuardLogicTest PRIVATE -Wall -Wextra -Werror)
+add_test(NAME TaskMapGuardLogicTest COMMAND TaskMapGuardLogicTest)
+
+add_executable(CancelWaitLogicTest CancelWaitLogicTest.cpp)
+target_include_directories(CancelWaitLogicTest PRIVATE ../src ../../tests)
+target_compile_options(CancelWaitLogicTest PRIVATE -Wall -Wextra -Werror)
+add_test(NAME CancelWaitLogicTest COMMAND CancelWaitLogicTest)

@@ -338,3 +338,41 @@ this is the only one with 0x004740B2. `[Route] AnimationLazyAppend` writes this 
 pop runs inside a set up (0x00475D80's callees do not reach 0x00476D10; read), and its check compared 9 740 appends
 with the game's walk without a mismatch, but it is the one route that touches the list - if the crash returns, the
 first arm to run is that route off. A fix on the engine's side would hold a reference while an item is queued.
+
+## The cancel's Sleep(1) poll while a head is being made (read 2026-12-07; `[Probe] CancelWaits` built)
+
+Prior art: OblivionPerfFix's `HeadCancelNoWait` (`remastered-perf-fix-prior-art.md` 6: a 64 - 68 ms frame in the
+Remastered game). Read in the bytes of 1.2.416 and tes4decomp (IOManager.cpp:176, ModelLoader.cpp:2309, 2707, 3279,
+4129; TESNPC.cpp:1860).
+
+- **The poll (read).** `BSTaskManager::CancelTask` 0x00432130, `__thiscall(manager, task)`, RET 4: by the task's state
+  at +0xC - pending, queued or completed: compare-exchange to 6 (canceled) and the task's own Cancel (vtable +0xC,
+  tail-jumped); running (3) or finishing (4): `push 1; call ebx` at 0x004321B0 / 0x004321C0 until the state moves,
+  EBX = [0x00A280DC] (Sleep) loaded at 0x00432147. Fourteen callers (a byte scan of .text), among them
+  `CancelReference` 0x00439DC0 (twice: the queued reference, the queued helmet) and `QueuedFile::Cancel` 0x004392E0
+  (each child, at 0x0043930A). `QueuedReference::Cancel` 0x00439B90 marks its distant-attach task cancelled, then runs
+  `QueuedFile::Cancel`, then takes the reference out of the map. The parent is in state 6 before its children are
+  cancelled (the compare-exchange comes before the Cancel call).
+- **What a running head does (read).** `QueuedHead::Run` 0x00435300 holds FaceGen's data lock 0x00B39C80 for all of
+  itself ("QueuedHead::Run()") around `TESNPC::InitHead` 0x00523220, which **releases the NPC's two cached head
+  nodes** (TESNPC spHeadBiped / spHeadSkinned set to 0), builds new ones through the race's CreateHead into the task's
+  own fields, and writes the global sLastRaceFaceNum. Its finish (`QueuedFile::Finish` 0x00435260 ->
+  `CheckFinished` 0x00436F30) tells the parent through slot 9 (`NotifyChildFinished`) and drops the parent link.
+  Sleep(1) is a timer tick, about 15.6 ms at the default resolution (derived); a head's synthesis alone is 5 - 51 ms
+  here (measured above).
+- **`[Probe] CancelWaits`** (plugin/src/CancelWaitProbe.cpp, CancelWaitLogic.h; built 2026-12-07 on branch
+  orpf-taskmap-1207, default 0, not run): CancelTask's entry keeps a frame per call (the task's vtable), the load at
+  0x00432147 reads OBNG's cell instead of the import, so each sleep of the poll is timed and given to the innermost
+  cancel. A line a summary: the main thread's cancels that slept, by task type (named from RTTI: QueuedHead's vtable
+  0x00A36CE4 reads ".?AVQueuedHead@@"), with sleeps, time and the longest; the other threads' as one count. Gate:
+  `CancelWaits=1` on the arrivals scenario and the long ride; a QueuedHead row with tens of ms on the main thread makes
+  the route worth building, an empty line ends the item.
+- **The route (not built; what decides it).** Not waiting means a running child finishes after its parent was
+  cancelled. Unsafe until these are read: (1) `NotifyChildFinished` (QueuedFile slot 9) and the parent's poll on a
+  parent in state 6 - that nothing is posted, attached or requeued; (2) every reader and writer of TESNPC's
+  spHeadBiped / spHeadSkinned and of sLastRaceFaceNum, and whether each holds 0x00B39C80 - the running build releases
+  and rewrites them, and the main thread may build the same NPC's head right after the cancel (Set3D 0x004E0F80 goes
+  on to make the reference's 3D); the Remastered mod found its counterparts unlocked and held a child only while the
+  NPC's face cache was empty; (3) whether the main thread's own head build after the cancel takes 0x00B39C80 - if it
+  does, not waiting in the poll only moves the wait to that lock, and the route gains nothing. The probe's numbers
+  come first; (3) is cheap to read and decides whether (1) and (2) are worth it.

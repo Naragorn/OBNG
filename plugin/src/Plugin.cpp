@@ -76,6 +76,8 @@
 #include "InventoryScriptWalk.h"
 #include "RiderBlend.h"
 #include "EditorIdKeys.h"
+#include "TaskMapGuard.h"
+#include "CancelWaitProbe.h"
 #include "DrawSize.h"
 #include "WanderGiveUp.h"
 #include "WanderNearDelay.h"
@@ -423,6 +425,7 @@ uint32_t InstallProbesSideEffect(const obng::plugin::ShadowSettings& settings) {
 		obng::plugin::InstallLooseFileList(path, &Log);  // FileFinder's search slot's entry 0x00431800
 		obng::plugin::InstallTextureLockSkip(path, &Log);  // a patch inside the texture prepare 0x0077AC90 (its entry stays free)
 		obng::plugin::InstallLoaderWaitProbe(path, &Log);  // the loader pause 0x004322B0, its IO wait 0x00431F50, CreateTextureImage 0x00442890 (not with [Timed] lines on them)
+		obng::plugin::InstallCancelWaitProbe(path, &Log);  // [Probe] the IO manager cancel's entry 0x00432130 and its load of Sleep at 0x00432147
 		obng::plugin::InstallBodyTexturePreload(path, &Log);  // the loading screen's call of the loader pause at 0x005ADADC (no entry)
 		obng::plugin::InstallSlowCallProbe(path, &Log);  // the script line 0x005169A0 and the source texture 0x00701E00 (not with [Timed] lines on them)
 		obng::plugin::InstallAnimationPauseBatch(path, &Log);  // the animation setup's entry 0x00475D80 and the resume's call at 0x0043A088
@@ -461,6 +464,7 @@ uint32_t InstallProbesSideEffect(const obng::plugin::ShadowSettings& settings) {
 		obng::plugin::InstallMenuFileCache(path, &Log);  // the menu XML's read at 0x00585220 and include scan at 0x00589110 (entries; observe also 0x0058DBD0)
 		obng::plugin::InstallSaveRefIdIndex(path, &Log);  // the save's form id search 0x0045E0D0 (entry), kept in step through 0x00462080 and 0x0045E3D0 (entries)
 		obng::plugin::InstallLoadingBarWait(path, &Log);  // LoadingMenu::WaitForBar 0x005ADB40 (entry) and its loop's call at 0x005ADBA4
+		obng::plugin::InstallTaskMapGuard(path, &Log);  // [Fix] the task maps' DeleteNode entries, their inlined copies, RemoveAt's release and SetAt's replace
 		obng::plugin::InstallDrawKindCensus(path, &Log);  // the eye pass's draws by kind, a measurement
 		obng::plugin::InstallAlphaGeometryIndex(path, &Log);  // the blended geometry's particle passes by an index (0x007ACF40)
 		obng::plugin::InstallTextureUploadAhead(path, &Log);  // managed textures uploaded before their first draw (a step hook, two device slots)

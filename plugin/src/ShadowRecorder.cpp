@@ -67,6 +67,8 @@
 #include "HorseFade.h"
 #include "InventoryScriptWalk.h"
 #include "RiderBlend.h"
+#include "TaskMapGuard.h"
+#include "CancelWaitProbe.h"
 #include "DrawSize.h"
 #include "WanderGiveUp.h"
 #include "AlphaGeometryIndex.h"
@@ -202,6 +204,7 @@ void SummaryIfDue(UInt32 tick, const shadow::PlannerSample* planner, bool resetP
 	LogHorseFadeSummary();
 	LogInventoryScriptWalkSummary();
 	LogRiderBlendSummary();
+	LogTaskMapGuardSummary();
 	LogDrawSizeSummary();
 	LogDrawKindCensusSummary();
 	LogDeviceCallCensusSummary();
@@ -231,6 +234,7 @@ void SummaryIfDue(UInt32 tick, const shadow::PlannerSample* planner, bool resetP
 	LogArchiveLooseCheckSummary();
 	LogTextureLockSkipSummary();
 	LogLoaderWaitSummary();
+	LogCancelWaitSummary();
 	LogBodyTexturePreloadSummary();
 	LogSlowCallSummary();
 	LogAnimationPauseBatchSummary();
