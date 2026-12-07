@@ -5,7 +5,8 @@
 - Oblivion Frame Fixes: framefixes-<off|release>-<round>, OBVR's frame-fixes-ab.txt, read with OBVR's
   tools/frame-fixes-ab.py (its measure(); it wants the capture as OBVR-performance-1, a link to the dated folder is
   made): the first frame after the save's load, the scripts of the second house exit, the frames among the monks.
-- WaterAA, FoliageAA at 8x and at 2x: <wateraa|foliage8|foliage2>-cost-<off|on>-<round>, the beats from the mark film
+- WaterAA, FoliageAA at 8x and at 2x: <wateraa|foliage8|foliage2>-cost-<off|on>-<round> (foliage8d: 8x with the
+  default passes 2 / 2, since 2026-12-07), the beats from the mark film
   to the mark end (beats.py) and the GPU's load between the same two ticks (gpu/<name>.txt, gpu-load.py).
 - The same on a flat screen: <...>-flatcost-<off|on>-<round> (measure-fight.sh FLAT=1), the frames from MangoHud's log
   between the same marks (mangohud.py), under the key <plugin>-flat.
@@ -18,7 +19,7 @@ import collections, glob, html, importlib.util, os, re, statistics, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, '..', '..')
-NAME = re.compile(r'^(framefixes)-(off|release)-(\d+)$|^(wateraa|foliage8|foliage2)-(cost|flatcost)-(off|on)-(\d+)$')
+NAME = re.compile(r'^(framefixes)-(off|release)-(\d+)$|^(wateraa|foliage8d|foliage8|foliage2)-(cost|flatcost)-(off|on)-(\d+)$')
 
 
 def load(name, path):
@@ -169,9 +170,12 @@ PLUGINS = {'framefixes': ('OblivionFrameFixes', 'load', 'Frame Fixes: the first 
            'wateraa': ('WaterAA', 'cost', 'WaterAA in VR: what it costs', 'Without WaterAA,With WaterAA'),
            'foliage8': ('FoliageAA', 'cost-8x', 'FoliageAA in VR, 8x antialiasing', 'Without FoliageAA,With FoliageAA (8 / 4 passes)'),
            'foliage2': ('FoliageAA', 'cost-2x', 'FoliageAA in VR, 2x antialiasing', 'Without FoliageAA,With FoliageAA (2 / 2 passes)'),
+           'foliage8d': ('FoliageAA', 'cost-8x-default', 'FoliageAA in VR, 8x antialiasing, default passes', 'Without FoliageAA,With FoliageAA (2 / 2 passes)'),
            'wateraa-flat': ('WaterAA', 'cost-flat', 'WaterAA on a flat screen: what it costs', 'Without WaterAA,With WaterAA'),
            'foliage8-flat': ('FoliageAA', 'cost-8x-flat', 'FoliageAA on a flat screen, 8x antialiasing', 'Without FoliageAA,With FoliageAA (8 / 4 passes)'),
-           'foliage2-flat': ('FoliageAA', 'cost-2x-flat', 'FoliageAA on a flat screen, 2x antialiasing', 'Without FoliageAA,With FoliageAA (2 / 2 passes)')}
+           'foliage2-flat': ('FoliageAA', 'cost-2x-flat', 'FoliageAA on a flat screen, 2x antialiasing', 'Without FoliageAA,With FoliageAA (2 / 2 passes)'),
+           'foliage8d-flat': ('FoliageAA', 'cost-8x-default-flat', 'FoliageAA on a flat screen, 8x antialiasing, default passes',
+                              'Without FoliageAA,With FoliageAA (2 / 2 passes)')}
 SUBTITLE = ('Linux, the Windows mod list (69 plugins), OBVR and OBNG as played, the headset stand-in at 4036 x 3376 an eye and '
             '90 Hz (no SteamVR). Bars: the mean of the rounds; dots: each round.')
 SUBTITLE_FLAT = ("Linux, the Windows mod list (69 plugins), OBNG as played, OBVR loaded but drawing nothing; the game's own window "

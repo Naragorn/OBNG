@@ -41,6 +41,14 @@ check('scout' not in str(g) and 'film-off' not in str(g), 'scouts and film runs 
 check(g['wateraa-flat'] == {'off': ['artifacts/shadow/wateraa-release-film-flat/7/'], 'on': ['artifacts/shadow/wateraa-release-film-flat/8/']},
       "the flat game's cost rounds under their own key")
 check('/9/' not in str(g), 'a run marked after its round (-nosteam) is not a round')
+g8d = m.group('foliage8d-cost-off-1 artifacts/shadow/foliage-release-film/10/\n'
+              'foliage8d-flatcost-on-1 artifacts/shadow/foliage-release-film-flat/11/\n')
+check(g8d == {'foliage8d': {'off': ['artifacts/shadow/foliage-release-film/10/']},
+              'foliage8d-flat': {'on': ['artifacts/shadow/foliage-release-film-flat/11/']}},
+      "FoliageAA at 8x with the default passes (2 / 2) under keys of their own, VR and flat")
+check(m.PLUGINS['foliage8d'][:2] == ('FoliageAA', 'cost-8x-default') and m.PLUGINS['foliage8d-flat'][:2] == ('FoliageAA', 'cost-8x-default-flat')
+      and '2 / 2' in m.PLUGINS['foliage8d'][3] and '2 / 2' in m.PLUGINS['foliage8d-flat'][3],
+      'the 8x runs with the default passes have their charts, named for the passes')
 
 vr = m.cost_table({'off': [{'fps': 85.0, 'work_median': 9.2, 'work_p99': 12.0, 'late_percent': 5.0, 'gpu_load_mean': 60.0}],
                    'on': [{'fps': 26.0, 'work_median': 33.0, 'work_p99': 41.0, 'late_percent': 100.0, 'gpu_load_mean': 99.0}]}, flat=False)
