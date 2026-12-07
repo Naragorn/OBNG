@@ -62,6 +62,9 @@
 #include "TaskEndProbe.h"
 #include "SceneOrderCheck.h"
 #include "DeferredSleep.h"
+#include "FormCastCache.h"
+#include "OwnerScanHint.h"
+#include "TopicSort.h"
 #include "DrawSize.h"
 #include "WanderGiveUp.h"
 #include "WanderNearDelay.h"
@@ -438,6 +441,9 @@ uint32_t InstallProbesSideEffect(const obng::plugin::ShadowSettings& settings) {
 		obng::plugin::InstallSkinnedCensus(path, &Log);
 		obng::plugin::InstallSoundCommit(path, &Log);  // two call sites inside the sound update, no entry
 		obng::plugin::InstallDeferredSleep(path, &Log);  // the update step's sleep for the path builder's thread
+		obng::plugin::InstallTopicSort(path, &Log);  // TESTopic::SortTopics's entry 0x0052F6D0: the start-up data load, the save load and AddTopics sort the topic list
+		obng::plugin::InstallOwnerScanHint(path, &Log);  // the call of GetOwnerTopic at 0x00530DEC in TESTopicInfo::ClearData (no entry): the topic of an overridden INFO, asked of the last topic first during the data load
+		obng::plugin::InstallFormCastCache(path, &Log);  // FormComponentCollection::InitFormComponentArray's entry 0x00466E80: a form's 25 dynamic casts kept per vtable
 		obng::plugin::InstallDrawKindCensus(path, &Log);  // the eye pass's draws by kind, a measurement
 		obng::plugin::InstallAlphaGeometryIndex(path, &Log);  // the blended geometry's particle passes by an index (0x007ACF40)
 		obng::plugin::InstallTextureUploadAhead(path, &Log);  // managed textures uploaded before their first draw (a step hook, two device slots)
