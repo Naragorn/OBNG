@@ -13,11 +13,12 @@
 //   (0x006C69F7); the item keeps no reference to it (its +4 m_spInterpCtlr stays what it was).
 // - That array is freed in two places: the controller's destructor 0x006CF940 (delete[] of +0x3C at 0x006CF97D) and
 //   ClearInterpolators 0x006CFF00 (delete[] then a new array, 0x006CFF31 - 0x006CFF7B), whose only caller is
-//   Animation::ClearControllersInterpolators 0x00473120 (at 0x0047319A) - the strip a load's Revert runs on an
-//   actor's skeleton. Neither looks at the sequences that point into the array. So a rider's skeleton torn down
-//   or stripped while the horse's sequences still hold its blend interpolators leaves those items pointing into
-//   freed memory; the horse's next SetInterpsWeightAndTime 0x006C6DC0, or its Deactivate, writes through them
-//   (derived). The same class as OBVR's orb crash at 0x006C6E0E (docs/controls-spec.md), there through a
+//   Animation::ClearControllersInterpolators 0x00473120 (at 0x0047319A) - the strip run by Animation::Revert at a
+//   load (0x00473BCD), by TESObjectREFR::ClearInterpolators at a death (0x004DC590) and by
+//   PlayerCharacter::CloneInventory3D (0x00668E5E). Neither looks at the sequences that point into the array. So a
+//   rider's skeleton torn down or stripped (a load, the rider's death in the saddle) while the horse's sequences
+//   still hold its blend interpolators leaves those items pointing into freed memory; the horse's next
+//   SetInterpsWeightAndTime 0x006C6DC0, or its Deactivate, writes through them (derived). The same class as OBVR's orb crash at 0x006C6E0E (docs/controls-spec.md), there through a
 //   NiSingleInterpController's interpolator.
 // - Null is a state every reader handles: StoreTargets leaves items without a target null and binds only null
 //   items (cmp dword [item+8],0 at 0x006C96B3), SetInterpsWeightAndTime skips a null item (test at 0x006C6DF0;

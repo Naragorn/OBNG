@@ -338,3 +338,8 @@ add_executable(EditorIdKeysLogicTest EditorIdKeysLogicTest.cpp)
 target_include_directories(EditorIdKeysLogicTest PRIVATE ../src ../../tests)
 target_compile_options(EditorIdKeysLogicTest PRIVATE -Wall -Wextra -Werror)
 add_test(NAME EditorIdKeysLogicTest COMMAND EditorIdKeysLogicTest)
+
+add_executable(InventoryScriptWalkStubTest InventoryScriptWalkStubTest.cpp ../src/CodeWriter.cpp)
+target_include_directories(InventoryScriptWalkStubTest PRIVATE ../src ../../tests)
+target_compile_options(InventoryScriptWalkStubTest PRIVATE -Wall -Wextra -Werror)
+add_test(NAME InventoryScriptWalkStubTest COMMAND InventoryScriptWalkStubTest)
