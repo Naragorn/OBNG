@@ -34,14 +34,39 @@ def short_description(page_md):
 
 
 def media(folder, out, name):
-    """The plugin's media copied to <out>/<name>/..., as (videos, images, numbers table)."""
-    videos = review.copy(os.path.join(folder, 'video', '*-preview.mp4'), os.path.join(out, name, 'video'))
+    """The plugin's media copied to <out>/<name>/..., as (videos, images, numbers table); the paths are the page's."""
+    videos = [f'{name}/video/{n}' for n in review.copy(os.path.join(folder, 'video', '*-preview.mp4'), os.path.join(out, name, 'video'))]
     images = []
     for kind in ('pictures', 'charts'):
         for pattern in ('*.png', '*.jpg'):
-            images += [f'{kind}/{n}' for n in review.copy(os.path.join(folder, kind, pattern), os.path.join(out, name, kind))]
+            images += [f'{name}/{kind}/{n}' for n in review.copy(os.path.join(folder, kind, pattern), os.path.join(out, name, kind))]
     table = os.path.join(folder, 'numbers.html')
     return videos, images, open(table).read() if os.path.exists(table) else ''
+
+
+def is_flat(path):
+    """A film or chart of the flat screen: "-flat" in its name (foliageaa-8x-flat-preview.mp4, cost-2x-flat.png)."""
+    return '-flat' in os.path.basename(path)
+
+
+def split_tables(tables):
+    """numbers.html's tables (each under its <h3>) as (VR, flat screen): a table is the flat screen's when its heading
+    names one."""
+    parts = re.split(r'(?=<h3>)', tables)
+    flat = [p for p in parts if 'flat screen' in p.split('</h3>')[0]]
+    return ''.join(p for p in parts if p not in flat), ''.join(flat)
+
+
+def group(title, videos, images, tables, name):
+    """One group of a plugin's section (VR or the flat screen): its heading, films, charts and tables; '' when empty."""
+    if not (videos or images or tables):
+        return ''
+    films = ''.join(f'<figure><video controls muted loop playsinline preload="metadata" src="{v}"></video>'
+                    f'<figcaption>Left without {name}, right with it. Full quality: <code>artifacts/release/plugins/'
+                    f'{v.replace("-preview", "")}</code></figcaption></figure>' for v in videos)
+    pictures = ''.join(f'<img src="{i}" alt="{html.escape(os.path.basename(i))}" loading="lazy">' for i in images)
+    return ((f'<h3 class="group">{html.escape(title)}</h3>' if title else '') + films +
+            (f'<div class="pictures">{pictures}</div>' if pictures else '') + tables)
 
 
 def section(plugin, media_root, out):
@@ -50,12 +75,10 @@ def section(plugin, media_root, out):
     page_md = open(os.path.join(folder, 'docs', 'nexus.md')).read()
     description = open(os.path.join(folder, 'docs', 'nexus-description.bbcode')).read()
     videos, images, table = media(os.path.join(media_root, name), out, name)
-    video_html = ''.join(f'<figure><video controls muted loop playsinline preload="metadata" src="{name}/video/{v}"></video>'
-                         f'<figcaption>Left without {name}, right with it. Full quality: <code>artifacts/release/plugins/{name}/video/'
-                         f'{v.replace("-preview", "")}</code></figcaption></figure>' for v in videos)
-    image_html = ''.join(f'<img src="{name}/{i}" alt="{html.escape(i)}" loading="lazy">' for i in images)
-    shown = (video_html + (f'<div class="pictures">{image_html}</div>' if image_html else '') + table) or \
-        '<p class="note">No films, pictures or numbers yet.</p>'
+    vr_tables, flat_tables = split_tables(table)
+    flat = group('On a flat screen', [v for v in videos if is_flat(v)], [i for i in images if is_flat(i)], flat_tables, name)
+    vr = group('In VR' if flat else '', [v for v in videos if not is_flat(v)], [i for i in images if not is_flat(i)], vr_tables, name)
+    shown = (vr + flat) or '<p class="note">No films, pictures or numbers yet.</p>'
     return (f'<section id="{name.lower()}"><p class="note">{html.escape(repo)} {version}</p><h2>{html.escape(line)}</h2>{shown}'
             f'<p class="note">Short description for the mod card:</p><p>{html.escape(short_description(page_md))}</p>'
             f'<details><summary>The description as Nexus shows it</summary><div class="text">{review.bbcode(description)}</div></details>'
@@ -87,7 +110,8 @@ def main():
 EXTRA = '''.chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px }
 .chips a { border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px; text-decoration: none; font-size: 0.92rem }
 details summary { cursor: pointer; color: var(--with); margin-bottom: 10px }
-h3 { font-size: 1.1rem }'''
+h3 { font-size: 1.1rem }
+h3.group { font-size: 1.35rem; margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--line) }'''
 
 if __name__ == '__main__':
     main()

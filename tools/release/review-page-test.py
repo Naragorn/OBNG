@@ -34,5 +34,20 @@ for name in ('review-page.py', 'plugins-review-page.py', 'plugin-charts.py'):
     found = sorted({hit.group(0) for lit in literals for hit in GERMAN.finditer(lit)})
     check(not found, f'{name}: German in the page text: {found}')
 
+# The plugins' page: each plugin's films, charts and tables in two groups, VR and the flat screen (Nadi 2026-12-07).
+spec = importlib.util.spec_from_file_location('plugins_page', os.path.join(HERE, 'plugins-review-page.py'))
+pp = importlib.util.module_from_spec(spec); spec.loader.exec_module(pp)
+check(pp.is_flat('video/foliageaa-8x-flat-preview.mp4') and pp.is_flat('charts/cost-2x-flat.png') and not pp.is_flat('charts/cost-8x.png'),
+      'a file is the flat screen\'s by "-flat" in its name')
+tables = '<h3>FoliageAA in VR, 8x antialiasing</h3><table>a</table><h3>FoliageAA on a flat screen, 8x antialiasing</h3><table>b</table>'
+check(pp.split_tables(tables) == ('<h3>FoliageAA in VR, 8x antialiasing</h3><table>a</table>',
+                                  '<h3>FoliageAA on a flat screen, 8x antialiasing</h3><table>b</table>'), 'the tables split into VR and flat')
+check(pp.split_tables('<h3>Frame Fixes: the first frame after a load</h3><table>c</table>') == ('<h3>Frame Fixes: the first frame after a load</h3><table>c</table>', ''),
+      'a table that names no flat screen stays in the first group')
+check(pp.split_tables('') == ('', ''), 'no tables')
+html_vr = pp.group('In VR', ['WaterAA/video/a-preview.mp4'], ['WaterAA/charts/cost.png'], '<h3>t</h3>', 'WaterAA')
+check('<h3 class="group">In VR</h3>' in html_vr and 'a-preview.mp4' in html_vr and 'cost.png' in html_vr and '<h3>t</h3>' in html_vr, 'a group: its heading, films, charts, tables')
+check(pp.group('On a flat screen', [], [], '', 'WaterAA') == '', 'an empty group is left out')
+
 print('review-page-test:', 'FAIL' if failures else 'ok', f'({failures} failures)' if failures else '')
 raise SystemExit(1 if failures else 0)
