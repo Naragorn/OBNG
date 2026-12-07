@@ -1285,3 +1285,47 @@ plugin/src/FarGridDefer.{h,cpp}; off as shipped.
   (7.8 / 9.1 and 6.9 / 11.3 ms against 9.7 / 6.8 and 9.9 / 9.7). Missed beats 7 and 17 (2 and 10 at the crossings)
   against 8 and 13 (2 and 4) without it. **Off.** It could only help where the move runs after the wait (OBVR's
   `LatePoseWait=0`, its default) - not measured.
+
+## 2026-12-07: a returning creature's animation files are not queued; a power attack's file is freed and read again (read, built off by default)
+
+From `remastered-perf-fix-prior-art.md` items 2 and 7. Both are built as routes, off by default, nothing run in the game.
+
+**`[Route] CreatureAnimPreload` (class B).**
+- **Read** (bytes of `Oblivion.exe.Backup`, md5 cdd2f0c5, and tes4decomp `ModelLoader.cpp`:3605 / :4195):
+  `QueuedCreature::QueueModels` 0x0043DD80 calls `QueueAnimations` 0x0043D000 at 0x0043DDC0 (`E8 3B F2 FF FF`, six stack
+  arguments, `RET 0x18`) with abCreature = 1 and abForceAnimationLoad = 0 (`6A 00` at 0x0043DDA5, `6A 01` after it).
+  For a live reference the files are queued when `(the model map does not hold the path && the leaf starts with
+  "Skeleton") || force`. A dead reference (vtable +0x198 with 0) takes the Idle / Death branch and ignores the flag.
+- **Read**: a KF already in the map costs a map look up and a task object, no read: `QueueKF` 0x0043B840 asks the KF map
+  first and `QueuedKF::Run` 0x00439940 does again (tes4decomp). The KF name list `BuildKFFileList` 0x00435830 is built per
+  queued creature (149 - 214 us, `npc-arrival.md`).
+- **Built**: the call site is patched to a replacement that passes force = 1 for exactly the call the game leaves out
+  (alive, leaf "Skeleton...", skeleton in the model map); everything else, including a model that is no skeleton by its
+  leaf, as before. The player's horse is such a creature call; not tried. Mode 1 counts the calls by kind (first sight,
+  returning, dead, no skeleton leaf, forced by the caller).
+- **Not done, on purpose**: `AnimationNameArena` is not extended to this call. Its block is scoped to an animation set
+  up and freed through the three frees of 0x00475D80; the names here are freed by `QueueKFList` 0x0043BDA0 and the head
+  by 0x00401F20 inside 0x0043D000, which would need their own sites. The cost (derived): 0.15 - 0.2 ms per returning
+  creature queue, once, against 23 - 87 ms of main-thread waits the prior art measured on a horse's return.
+- **Unverified**: that the queued files arrive before the creature's 3D (derived only); the foreground KF loads that
+  follow a returning creature are not tied in the observe mode (a second detour on 0x00439FF0 would clash with
+  `[Probe] SlowCalls`); use `[Probe] SlowCalls=1` on the same ride with the route at 1 and at 2.
+
+**`[Route] PowerAttackAnimKeep` (class B).**
+- **Read**: `ReleaseKF` 0x00438540 (`__thiscall(loader, name, abDelete)`, `RET 8`; bytes `51 56 57 8B 7C 24 10`) looks the
+  name up in the KF map (loader +4, vtable +4), decrements the entry's count (+0x0C) and, with abDelete set and the
+  count 0, removes and frees it. The entry is a `KFModel`: +8 its `TESAnimGroup` (tes4decomp `Animation.h`:579), whose
+  type is the byte at +8 (getter 0x0051AC70 is `0F B6 41 08 C3`). Callers with abDelete = 1: 0x00471760
+  (`~AnimSequenceSingle`), 0x00471840, 0x004729F0, 0x00474070.
+- **Read**: the loading purge `ClearUnusedModels` 0x0043BEB0 frees count-0 KF entries unless the group's type is 0x16 -
+  0x1A (rea-all 0x43beb0.c; tes4decomp :697). **So the purge never frees a kept power attack entry**: they stay until the
+  process ends. The fix makes `ReleaseKF` do the same, so the earlier reading "the purge later frees kept entries as it
+  does today" is wrong; the entries are freed by nothing after this.
+- **Derived**: the memory is one entry per power attack file on disk (the prior art counted about 6 MB at most); after a
+  loading screen the game holds them already. Not measured here (an entry's size, the count in a play session).
+- **Built**: a detour on 0x00438540. A delete asked for, entry found, group a power attack -> abDelete passed as 0
+  whatever the count (another thread's release between the look and the decrement cannot then make the game delete it).
+  Cost: a second map look up per delete asked for (NPC teardown, hundreds of KFs), unmeasured; a code cave inside the
+  function would avoid it. Mode 1 counts the deletes asked for by kind, those that were the last reference (the game
+  would have freed them), the distinct names, and a name met again at a later such release (reloaded since).
+- **Unverified**: how often 1.2.416 reloads a power attack file in play; the observe line answers it.

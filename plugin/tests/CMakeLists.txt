@@ -127,6 +127,16 @@ target_include_directories(DeferredSleepLogicTest PRIVATE ../src ../../tests)
 target_compile_options(DeferredSleepLogicTest PRIVATE -Wall -Wextra -Werror)
 add_test(NAME DeferredSleepLogicTest COMMAND DeferredSleepLogicTest)
 
+add_executable(CreatureAnimPreloadLogicTest CreatureAnimPreloadLogicTest.cpp)
+target_include_directories(CreatureAnimPreloadLogicTest PRIVATE ../src ../../tests)
+target_compile_options(CreatureAnimPreloadLogicTest PRIVATE -Wall -Wextra -Werror)
+add_test(NAME CreatureAnimPreloadLogicTest COMMAND CreatureAnimPreloadLogicTest)
+
+add_executable(PowerAttackAnimKeepLogicTest PowerAttackAnimKeepLogicTest.cpp)
+target_include_directories(PowerAttackAnimKeepLogicTest PRIVATE ../src ../../tests)
+target_compile_options(PowerAttackAnimKeepLogicTest PRIVATE -Wall -Wextra -Werror)
+add_test(NAME PowerAttackAnimKeepLogicTest COMMAND PowerAttackAnimKeepLogicTest)
+
 add_executable(DrawSizeLogicTest DrawSizeLogicTest.cpp)
 target_include_directories(DrawSizeLogicTest PRIVATE ../src ../../tests)
 target_compile_options(DrawSizeLogicTest PRIVATE -Wall -Wextra -Werror)
