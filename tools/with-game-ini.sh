@@ -20,7 +20,7 @@ shift
 backup="$ini.obng-backup"
 [[ -e "$backup" ]] && { echo "$backup exists - an earlier run did not finish; restore it by hand first" >&2; exit 2; }
 cp -p "$ini" "$backup" || exit 2
-trap 'cp -p "$backup" "$ini" && rm -f "$backup"; echo "Oblivion.ini restored"' EXIT
+trap 'if cp -p "$backup" "$ini" && rm -f "$backup"; then echo "Oblivion.ini restored"; else echo "RESTORE FAILED: $backup" >&2; fi' EXIT
 python3 - "$ini" "${keys[@]}" <<'PY' || exit 2
 import re, sys
 path, pairs = sys.argv[1], sys.argv[2:]

@@ -127,6 +127,8 @@ read -r -a more <<< "${GAME_INI:-}"
 played=(Display:fSpecularLOD1=500.0000 Display:fSpecularLOD2=800.0000 Display:iActorShadowCountInt=4)
 [[ "${PLAYED_INI:-1}" == 1 ]] && read -r -a played <<< "$(python3 tools/as-played-game-ini.py)"
 echo "measure: Oblivion.ini for the run: ${played[*]} ${GAME_INI:-}"
+runs_dir="artifacts/shadow/$(basename "$scenario" .txt)"
+newest_before="$(ls -d "$runs_dir"/*/ 2>/dev/null | tail -1)"
 tools/with-game-ini.sh "${played[@]}" "Display:bDoSpecularPass=${SPECULAR:-1}" "${more[@]}" -- \
 	"${run[@]}" > "$work/run.log" 2>&1
 status=$?
@@ -140,8 +142,13 @@ if [[ -n "$perf" ]]; then
 	grep -q "^perf: recording" "$work/perf.log" 2>/dev/null || { pkill -P "$perf" 2>/dev/null; kill "$perf" 2>/dev/null; echo "measure: no perf recording (the run ended before its mark)"; }
 	wait "$perf" 2>/dev/null
 fi
-folder="$(ls -d "artifacts/shadow/$(basename "$scenario" .txt)"/*/ | tail -1)"
-if [[ -n "$mango" ]]; then
+# The run's folder is the scenario's newest one - unless the run made none (refused before the game started: a file an
+# earlier run left behind, the game running). Then the newest is an earlier run's, and nothing of this run goes into it
+# (2026-12-07: a refused flat run moved its empty MangoHud folder over the earlier run's, and the block script took
+# that run's folder for this one's).
+folder="$(ls -d "$runs_dir"/*/ 2>/dev/null | tail -1)"
+[[ "$folder" == "$newest_before" ]] && { echo "measure: $name made no run folder"; folder=""; }
+if [[ -n "$mango" && -n "$folder" ]]; then
 	rm -rf "${folder}mangohud" && mv "$mango" "${folder}mangohud"
 	echo "measure: MangoHud: $(ls "${folder}mangohud" | tr '\n' ' ')"
 fi
@@ -149,7 +156,7 @@ echo "measure: $name exit $status, $(grep -E 'PASS|FAIL' "$work/run.log" | head 
 [[ -s "$work/beside.txt" ]] && echo "measure: OTHER GAMES RAN BESIDE IT: $(awk '{print $2}' "$work/beside.txt" | sort | uniq -c | tr '\n' ' ')"
 if [[ -n "$perf" ]]; then
 	cat "$work/perf.log"
-	[[ -f "$work/perf/perf.data" ]] && rm -rf "${folder}perf" && mv "$work/perf" "${folder}perf"
+	[[ -n "$folder" && -f "$work/perf/perf.data" ]] && rm -rf "${folder}perf" && mv "$work/perf" "${folder}perf"
 fi
-[[ -n "${OBNG_DLL:-}" ]] && cp "$(dirname "$OBNG_DLL")/OBNG.map" "${folder}OBNG.map" 2>/dev/null
-echo "$folder"
+[[ -n "${OBNG_DLL:-}" && -n "$folder" ]] && cp "$(dirname "$OBNG_DLL")/OBNG.map" "${folder}OBNG.map" 2>/dev/null
+[[ -n "$folder" ]] && echo "$folder"
