@@ -56,6 +56,9 @@
 #include "CreatureAnimPreload.h"
 #include "DeferredSleep.h"
 #include "PowerAttackAnimKeep.h"
+#include "FormCastCache.h"
+#include "OwnerScanHint.h"
+#include "TopicSort.h"
 #include "DrawSize.h"
 #include "WanderGiveUp.h"
 #include "AlphaGeometryIndex.h"
@@ -181,6 +184,9 @@ void SummaryIfDue(UInt32 tick, const shadow::PlannerSample* planner, bool resetP
 	LogDeferredSleepSummary();
 	LogCreatureAnimPreloadSummary();
 	LogPowerAttackAnimKeepSummary();
+	LogTopicSortSummary();
+	LogOwnerScanHintSummary();
+	LogFormCastCacheSummary();
 	LogDrawSizeSummary();
 	LogDrawKindCensusSummary();
 	LogDeviceCallCensusSummary();

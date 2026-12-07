@@ -323,3 +323,18 @@ add_executable(CullWarmLogicTest CullWarmLogicTest.cpp)
 target_include_directories(CullWarmLogicTest PRIVATE ../src ../../tests)
 target_compile_options(CullWarmLogicTest PRIVATE -Wall -Wextra -Werror)
 add_test(NAME CullWarmLogicTest COMMAND CullWarmLogicTest)
+
+add_executable(TopicSortLogicTest TopicSortLogicTest.cpp)
+target_include_directories(TopicSortLogicTest PRIVATE ../src ../../tests)
+target_compile_options(TopicSortLogicTest PRIVATE -Wall -Wextra -Werror)
+add_test(NAME TopicSortLogicTest COMMAND TopicSortLogicTest)
+
+add_executable(OwnerScanHintLogicTest OwnerScanHintLogicTest.cpp)
+target_include_directories(OwnerScanHintLogicTest PRIVATE ../src ../../tests)
+target_compile_options(OwnerScanHintLogicTest PRIVATE -Wall -Wextra -Werror)
+add_test(NAME OwnerScanHintLogicTest COMMAND OwnerScanHintLogicTest)
+
+add_executable(FormCastCacheLogicTest FormCastCacheLogicTest.cpp)
+target_include_directories(FormCastCacheLogicTest PRIVATE ../src ../../tests)
+target_compile_options(FormCastCacheLogicTest PRIVATE -Wall -Wextra -Werror)
+add_test(NAME FormCastCacheLogicTest COMMAND FormCastCacheLogicTest)
