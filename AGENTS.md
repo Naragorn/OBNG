@@ -3,8 +3,8 @@
 ## Quality and scope rules
 
 - Prefer root-cause fixes over workarounds.
-- Require hard, reproducible proof and state assumptions explicitly.
-- Exercise every meaningful logic flow in tests, including relevant branch combinations, refusal paths, and fallback paths. Extract decision logic into testable units when needed.
+- Require proof where a mistake is expensive (the global CLAUDE.md, "Tests and proof: by risk", Nadi 2026-12-08); state assumptions explicitly.
+- Test logic that is easy to get wrong: branch combinations, refusal paths, fallback paths. Extract it into a testable unit when that is cheap. No coverage target.
 - Preserve existing behavior unless a change is explicitly intended.
 - Keep changes focused and minimal.
 - Do not hide unexpected failures or claim coverage that was not run.
@@ -15,7 +15,7 @@
 
 - Build everything extremely performant, and make what already exists faster too - whatever can be optimized is optimized, new code and old (Nadi, 2026-11-13). The game runs in VR: a frame has about 11 ms for everything, and a single long frame is a stutter in the headset.
 - Cost first: before writing a feature, decide what must run every frame, what once a second and what only on an event. Per frame only what has to be: no allocation, no file I/O, no console line, no lookup that can be kept, no loop over n x m.
-- Measure, never guess: every optimization carries a number from before and one from after, taken under the same load; the mean and the worst frame both count. An instrument's own cost is measured too.
+- Measure what is claimed: an optimization that goes into a text or a release carries a number from before and one from after, under the same load; the mean and the worst frame both count. One run each is enough unless the difference is within the noise.
 - Here: this is the project's purpose - profile runs under the harness with the original against the rebuilt path, the same scene and settings for both.
 - Write each measured result where the project keeps its findings (the spec or the knowledge files), with the commit, so the next change can be compared against it.
 
@@ -74,25 +74,21 @@ main source of measured engine facts; it stays a separate project.
   run side by side, outputs compared) has run clean. The ledger keeps the two
   apart.
 - The goal is a modernised engine, not a bit-identical one (decided
-  2026-11-10). Bit identity is the gate where it is free and a tool
-  everywhere else. Every rebuild is one of three classes, named in its
-  ledger row, and each class has its own gate:
-  - **A - the same computation, faster** (the skeleton update, the square
-    root, the volatile pack): bit-identical in the shadow run -> **verified**,
-    as above. Not given up: it is the only automatic finder of errors.
-  - **B - another order, or several threads** (the actors' batch): not
-    comparable with the original as a whole. Bit-identical per unit in a test
-    (one unit, the same inputs, the same result), then in the game: the
-    scenarios pass, a long run without a crash, Nadi's look in the headset,
-    the peer sessions' regression tests -> **accepted**.
-  - **C - a different computation on purpose** (SSE in a free order, a new
-    algorithm): an exact version first as the reference (class A or the
-    original), the fast one compared against it within a stated tolerance,
-    then the game gates of class B -> **accepted**. The tolerance and what it
-    was measured on go into the ledger row.
-  Say which class a rebuild is before building it; a B or C needs no further
-  announcement than that. "Looks the same in the game" alone is never a gate:
-  it is not measurable and does not find rare errors.
+  2026-11-10). Every rebuild is one of three classes, named in its ledger
+  row (the gates shortened 2026-12-08, Nadi: proof by risk, not by default):
+  - **A - the same computation, faster:** one shadow run with 0 mismatches
+    -> **verified**, and on for players.
+  - **B - another order, or several threads:** bit-identical per unit in a
+    test, then one scenario run without a crash -> **accepted**, and on for
+    players.
+  - **C - a different computation on purpose:** compared against an exact
+    version within a stated tolerance (in the ledger row), then one scenario
+    run -> **accepted**, and on for players.
+  A fix for a crash whose case cannot be made to happen in a run goes on
+  after one run without a crash; the ledger row says the case was not seen.
+  Every route keeps its INI switch. Nadi reports what breaks in play: no
+  waiting for a long session, the peer sessions' regression tests or a look
+  in the headset. Say which class a rebuild is before building it.
 - Every rebuild is written 64-bit clean from the first line (decided
   2026-10-30, so that each block becomes a part of a later 64-bit host without
   a rewrite): no assumption that a pointer is four bytes, engine addresses and
