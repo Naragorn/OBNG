@@ -77,6 +77,14 @@ are kept under `artifacts/orpf-runs/` (not in Git). Runs 1 and 1b wrote no summa
   observed without it; every held cell ended with no actor left, none by a lookup or another unload) and the prison
   fight (no eviction). Not checked: what the AI did with a held cell's actors between the steps (B2) beyond "no
   crash, none left with 3D", a save while a cell is held, and the look in the headset.
+- **All fifteen on against all off at three places, 2026-12-08** (Linux, 90 Hz, OBNG.dll e026e7f6, `artifacts/orpf/
+  places.sh`, runs in `artifacts/orpf/runs.txt`; every run PASS, no crash; fps / late beats / the work's 99th
+  percentile between the marks placed and done):
+  - the ride to Anvil: 87.9 fps, 1.4 %, 22.4 ms off -> 89.8 fps, 0.2 %, 6.5 ms on (one run a side);
+  - Anvil's harbour: 88.0 fps, 2.2 %, 12.0 ms -> 88.6 fps, 1.5 %, 11.6 ms (one run a side);
+  - the Imperial City's market, three runs a side: off 88.9 / 83.1 / 72.7 fps (late 1.1 / 7.9 / 23.2 %), on 82.9 /
+    88.1 / 85.7 fps (late 7.9 / 2.0 / 4.8 %) - the market's runs differ more from one another than the sides do;
+    no difference shown there.
 - **Not installed on Nadi's Windows list (until 2026-12-08, see above):** MenuFileCache (`Menu::GetXML` 0x00585220 starts with a jump of
   AveSithisEngineFixes.dll) and SaveRefIdIndex (`AddNumericIDToArray` 0x0045E0D0 starts with a jump of
   OblivionESL.dll, its `ESLHooks::SaveFormID_Hook` by the PDB's names). Both refused as built. SaveRefIdIndex would
