@@ -215,7 +215,44 @@ Linux harness, no SteamVR; Walkers' docs/walkers-spec.md 4.29):
 What a modern engine does instead (derived): a grab is a constraint in the physics step - the held body's
 velocity from its own locomotion is zeroed or blended out by the constraint, collision still resolves, and the
 animation's root motion is not applied while it holds. In Oblivion that place is the actor's movement step
-(not mapped: which call in `Actor::Update` moves the controller is still open, `actor-frame-map.md`).
+(read since, below).
+
+**The movement step (read in tes4decomp 2026-12-07, not yet in the shipped bytes).** `HighProcess::Move`
+(0x0063C730) takes the animation's root motion for the frame (`Animation::GetDelta`), zeroes it while the
+controller is stuck to someone, bends it for strafing by the move mode (+0x1FC), and hands it to the actor's
+virtual `Move` (slot 0x6D): `Actor::Move` (0x005EFAE0) -> `MobileObject::Move` (0x0065AF30), which builds the
+controller's MoveData (time, angle, displacement, move direction) and calls `bhkCharacterController::Move`. A
+knocked-out or dead actor gets no root motion there (the bip transform instead). So an actor's self-propelled
+step is one displacement in one call per frame; a hold that zeroes it there leaves collision and gravity to the
+controller.
+
+**Measured since (Walkers 4.31, 2026-12-08, `grab-town/20261208-122250-slot1` and `-122624-slot1`).**
+Walkers wraps Character's vtable slot of `Actor::Move` (0x00A6FE50) and zeroes a held person's step there.
+That alone did not hold it: with the step at zero and the move flags clear the person still moved 25 to 197
+units a hold, all of it inside `Actor::Move` - the controller gives way to the actors pressing on it. So the
+section above overstates the AI's part: most of a held person's drift in a crowd is that push. Taking the
+position back right after the engine's Move (SetPos to the hold's spot, inside the actor's own update) holds
+it within half a unit. The call of `Actor::PickAnimations` at 0x0063AD74 (`HighProcess::Update`'s last) rarely
+sees step flags once the task queue clears them each frame: the combat controller writes them after it.
+
+## An attack's root motion and how the engine cuts an attack (read and measured, Walkers 2026-12-07)
+
+- **Only some attacks move the actor (measured in the KFs).** The zombie's (`meshes\creatures\zombie\`, read
+  with pyffi from Oblivion - Meshes.bsa): HandToHandAttackForwardPower.kf carries Bip01 123 units forward by
+  its "hit" key at 0.83 s and 139 by its end; HandToHandAttackBackPower.kf 59 back by its first hit, 166 by its
+  end. Every other zombie attack (the special anims Left/Right, A/B/C, the power swings in place) has no Bip01
+  translation at all; its NonAccum leans 3 to 13 units forward at the hit and comes back. A melee hit is
+  decided at the "hit" key by reach and angle, not by contact, so an actor that lands a hit can stand well
+  off its target (Walkers measured 31 to 91 units from the walker's shoulder to the point it grabbed).
+- **Every attack plays in the right arm's section** (tes4decomp `TESAnimGroup.cpp`: AttackLeft, AttackRight,
+  AttackPower, AttackForwardPower ... all `AGS_RIGHT_ARM`, 3), the creatures' whole-body KFs too.
+- **`Actor::StopAttack` (0x005F8460; read in tes4decomp and the shipped decompile)** cuts an attack in action
+  2..5 (attack, follow-through, bow drawn, arrow): `Animation::ClearGroup` (0x00470FC0, thiscall section, ease
+  out in seconds) on sections 3 and 1 with an ease of 0, then the process's `SetAnimAction(-1, 0)` (virtual
+  +0x2D8). ClearGroup deactivates the section's sequence (and its partner) over the ease and resets the
+  section's group, next group and action (Animation +0x3C, +0x70, +0x48; the sequence at +0xA0; read in the
+  shipped bytes). Walkers 4.30 does the same with an ease of 0.2 s to end a walker's swing where its hit
+  grabbed; the measured effect is in Walkers' spec 4.30.
 
 ## Not read
 
