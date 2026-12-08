@@ -53,7 +53,9 @@ are kept under `artifacts/orpf-runs/` (not in Git). Runs 1 and 1b wrote no summa
   have to sit behind ESL's remap to work with it (not built); what AveSithis does at GetXML was not read.
 - **On since 2026-12-07 in the Windows game and `OBNG-player.ini`:** TopicSort, FormCastCache and OwnerScanHint (class
   A, the check run's 0 mismatches is their gate; about 1.7 s less at a start-up and some at each save load). The Linux
-  game: not deployed from Windows.
+  game has the same OBNG.dll (md5 b7b81104) since 2026-12-08: Linux unit tests of main c32b5fc green (78 engine, 72
+  plugin), one prison-fight run with it and the Windows INI's routes PASS (`artifacts/shadow/obng-profile-prison-fight-hold/20261208-091953/`:
+  topic sort 1 sort of 6665 topics in 2.78 ms, form cast cache 99.9 % of 99 622 calls in 8.21 ms).
 - **Class B, one run each so far:** CreatureAnimPreload, PowerAttackAnimKeep, RiderBlend, TaskMapGuard and the three
   log-only fixes ran on without a crash; their gates (scenarios, a long session, Nadi's look) are still open.
 - **LoadingBarWait=2, on since 2026-12-07 on Nadi's word** ("ja mach LoadingBarWait=2 an"), run 4 (`1207-run4-bar`,
