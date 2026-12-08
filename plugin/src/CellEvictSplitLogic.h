@@ -18,24 +18,30 @@
 // kStepBudgetUs - then the game's whole unload, which finds the actors without 3D. In state 1 Set3D(null) skips the
 // hit effects and the arrows (0x004E12F9) and nothing sees the cell as loaded, so no actor's 3D is made again.
 //
-// Built: the observe mode only. The split itself is not, because between frames the cell would be out of the buffer
-// but still in the worldspace's map, and two things stock never has across a frame are not settled by reading:
+// Built 2026-12-08 (mode 2). Between frames the cell is out of the buffer but still in the worldspace's map, and two
+// things stock never has across a frame are not settled by reading:
 //   B1 - about 30 functions find a cell by its place (TESWorldSpace::GetCellFromCellCoord 0x004EFE80), some of them
 //        where the game never unloads (an actor's move 0x004DD4B0, the reference walk 0x004F0750, path grids); finishing
 //        the split there is an unload inside an AI update, not finishing it hands them a half-unloaded cell;
 //   B2 - the cell's actors stay in their process lists (left only by 0x004CB010, after the loop) while the AI updates
 //        them with their cell in state 1.
 // The observe mode measures B1 (which callers look a split cell's place up within its frames, on which thread) and
-// what the split would gain (the game's unload by part and by actor, and the split's planned steps). B2 needs the split
-// running.
+// what the split would gain (the game's unload by part and by actor, and the split's planned steps): measured
+// 2026-12-08 on the flight from Kvatch to Anvil, no lookup at all in about 100 evictions, the longest unload 14.6 ms.
+// The split answers B1 by finishing a held cell at once - the game's whole unload - when the main thread looks its
+// place up, and before any unload that is not an eviction (a load, a door, the buffers freed). B2 it leaves to the
+// game: an actor the AI lowers or deletes meanwhile is simply gone from the cell's list at the next step, which walks
+// the list anew each time and keeps no pointer to a reference across frames.
 //
 //   0 off: nothing patched.
 //   1 observe: the eviction's unload timed by part and by actor, the split planned and the lookups watched; the game
 //     does exactly what it does without OBNG.
-//   2 split: not built; observes as 1 and the log says so.
+//   2 split: an eviction on the main thread of an exterior cell with kMinActors or more actors with 3D runs the
+//     unload's head, lets go of actors while the frame's budget lasts, and holds the cell; each later update step lets
+//     go of more, and the step that finds none left (or the kMaxSteps'th) runs the game's whole unload.
 //
-// Class B once the split is built (another order of the same calls over frames); the observe mode is class A (the same
-// calls in the same order). 64-bit clean: plain values only.
+// Class B (another order of the same calls over frames); the observe mode is class A (the same calls in the same
+// order). 64-bit clean: plain values only.
 
 #include <cstddef>
 #include <cstdint>
@@ -43,19 +49,14 @@
 
 namespace obng::plugin::cell_evict_split {
 
-enum class Mode : std::uint8_t { kOff, kObserve };
+enum class Mode : std::uint8_t { kOff, kObserve, kSplit };
 
 constexpr Mode ModeOf(int value) {
-	return value == 1 || value == 2 ? Mode::kObserve : Mode::kOff;
-}
-
-// 2 asks for the split, which is not built yet: the plugin observes and says so.
-constexpr bool SplitAsked(int value) {
-	return value == 2;
+	return value == 1 ? Mode::kObserve : value == 2 ? Mode::kSplit : Mode::kOff;
 }
 
 constexpr const char* ModeName(Mode mode) {
-	return mode == Mode::kObserve ? "observe" : "off";
+	return mode == Mode::kObserve ? "observe" : mode == Mode::kSplit ? "split" : "off";
 }
 
 // TESForm's type byte (+4) of characters and creatures (measured 2026-11-20, [Probe] UnloadRefs: 0x32 51 a ride at
@@ -78,6 +79,59 @@ constexpr std::uint32_t kMaxSteps = 12;
 
 // Actors kept per eviction for the plan; more go with the rest (planned as not split).
 constexpr std::uint32_t kMaxActors = 64;
+
+// Cells held at once; an eviction beyond that is the game's own.
+constexpr std::uint32_t kMaxHeld = 8;
+
+// No update step for this long: a loading screen or a pause - the eviction is the game's own, nothing is held.
+constexpr std::uint32_t kStepGapMs = 100;
+
+// What an eviction looks like when the split decides about it.
+struct Arrival {
+	bool mainThread = false;
+	bool exterior = false;
+	std::uint32_t msSinceStep = 0;
+	std::uint32_t eligibleActors = 0;
+	std::uint32_t held = 0;
+};
+
+constexpr bool TakeOver(const Arrival& a) {
+	return a.mainThread && a.exterior && a.msSinceStep < kStepGapMs && a.eligibleActors >= kMinActors && a.held < kMaxHeld;
+}
+
+// Whether a step may start the next actor: only while the frame has used less than its budget on the split.
+constexpr bool MayStartActor(std::uint32_t frameUsedUs) {
+	return frameUsedUs < kStepBudgetUs;
+}
+
+// Whether a held cell gets the game's whole unload now: no actor with 3D is left, or it has had its frames.
+constexpr bool FinishNow(std::uint32_t eligibleLeft, std::uint32_t stepsTaken) {
+	return eligibleLeft == 0 || stepsTaken + 1 >= kMaxSteps;
+}
+
+// Why a held cell was finished.
+enum class End : std::uint8_t { kDone, kMaxSteps, kLookup, kOtherUnload, kCount };
+
+struct SplitCounts {
+	std::uint32_t evictions = 0;      // seen by the split (main thread or not)
+	std::uint32_t taken = 0;          // held over frames
+	std::uint32_t atOnce = 0;         // every actor let go of in the eviction's own frame: the game's unload right away
+	std::uint32_t steps = 0;          // later steps that let go of actors
+	std::uint32_t actorsAhead = 0;    // actors let go of by the split
+	std::uint32_t longestStepUs = 0;  // a step's actors, or the eviction's own frame's part
+	std::uint32_t longestFinalUs = 0; // the game's whole unload of a held cell
+	std::uint32_t ends[static_cast<int>(End::kCount)] = {};
+	std::uint32_t otherThreadLookups = 0;
+};
+
+inline int FormatSplitRun(const SplitCounts& c, std::uint32_t holding, char* out, std::size_t size) {
+	return std::snprintf(out, size,
+	                     "Route: cell evict split (split) - %u evictions: %u held over frames, %u let go of at once, the rest the game's own; %u later "
+	                     "steps, %u actors let go of ahead, the longest step %.2f ms, the longest final unload %.2f ms; ended: %u done, %u at the step "
+	                     "limit, %u by a lookup of the place, %u before another unload; %u lookups on other threads; %u held now",
+	                     c.evictions, c.taken, c.atOnce, c.steps, c.actorsAhead, static_cast<double>(c.longestStepUs) / 1000.0,
+	                     static_cast<double>(c.longestFinalUs) / 1000.0, c.ends[0], c.ends[1], c.ends[2], c.ends[3], c.otherThreadLookups, holding);
+}
 
 constexpr bool IsActor(std::uint32_t formType) {
 	return formType == kCharacter || formType == kCreature;

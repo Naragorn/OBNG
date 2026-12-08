@@ -67,6 +67,16 @@ are kept under `artifacts/orpf-runs/` (not in Git). Runs 1 and 1b wrote no summa
   - CellEvictSplit observed in the check run (the flight from Kvatch to Anvil): the longest eviction 14.63 ms (cell
     -36,-7: 8 actors with 3D, 10.64 ms of it), 5.88 and 5.28 ms next; 12 of about 100 evictions would split, the
     planned steps at most 4.56 ms; no lookup of a would-be split cell's place inside its frames (B1). B2 stays open.
+- **CellEvictSplit=2 built and on for players 2026-12-08** (CellEvictSplit.cpp, the logic and its gates in
+  CellEvictSplitLogic.h; class B): an evicted exterior cell with two or more actors with 3D gets the unload's head,
+  then its actors' Set3D(null) within 3 ms a frame over at most 12 frames, then the game's whole unload; a main-thread
+  lookup of its place (0x004EFE80) or any unload that is not an eviction (the entry of 0x00447BA0) finishes every held
+  cell first. Three Linux runs, all PASS, no crash: the flight twice (`artifacts/shadow/obng-orpf-observe-win/
+  20261208-115606/` and `.../20261208-120129/`: 89 evictions each, 2 held over frames and 12 / 10 let go of at once,
+  the longest step 4.11 / 3.94 ms, the longest final unload 5.05 / 3.74 ms, against a longest whole unload of 14.63 ms
+  observed without it; every held cell ended with no actor left, none by a lookup or another unload) and the prison
+  fight (no eviction). Not checked: what the AI did with a held cell's actors between the steps (B2) beyond "no
+  crash, none left with 3D", a save while a cell is held, and the look in the headset.
 - **Not installed on Nadi's Windows list (until 2026-12-08, see above):** MenuFileCache (`Menu::GetXML` 0x00585220 starts with a jump of
   AveSithisEngineFixes.dll) and SaveRefIdIndex (`AddNumericIDToArray` 0x0045E0D0 starts with a jump of
   OblivionESL.dll, its `ESLHooks::SaveFormID_Hook` by the PDB's names). Both refused as built. SaveRefIdIndex would

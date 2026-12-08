@@ -36,9 +36,49 @@ void Modes() {
 	Section("The modes from the INI");
 	Check(ces::ModeOf(0) == ces::Mode::kOff && ces::ModeOf(-1) == ces::Mode::kOff && ces::ModeOf(3) == ces::Mode::kOff, "0, -1, 3: off");
 	Check(ces::ModeOf(1) == ces::Mode::kObserve, "1: observe");
-	Check(ces::ModeOf(2) == ces::Mode::kObserve && ces::SplitAsked(2), "2: the split asked for, not built: observe");
-	Check(!ces::SplitAsked(0) && !ces::SplitAsked(1) && !ces::SplitAsked(3), "only 2 asks for the split");
-	Check(std::string(ces::ModeName(ces::Mode::kOff)) == "off" && std::string(ces::ModeName(ces::Mode::kObserve)) == "observe", "the names");
+	Check(ces::ModeOf(2) == ces::Mode::kSplit, "2: the split");
+	Check(std::string(ces::ModeName(ces::Mode::kOff)) == "off" && std::string(ces::ModeName(ces::Mode::kObserve)) == "observe" &&
+	          std::string(ces::ModeName(ces::Mode::kSplit)) == "split",
+	      "the names");
+
+	Section("Which eviction the split takes over");
+	ces::Arrival a{true, true, 11, 2, 0};
+	Check(ces::TakeOver(a), "the main thread's, an exterior cell, a step just before, two actors with 3D, room");
+	a.eligibleActors = 1;
+	Check(!ces::TakeOver(a), "one actor: the game's own");
+	a = ces::Arrival{false, true, 11, 5, 0};
+	Check(!ces::TakeOver(a), "another thread's");
+	a = ces::Arrival{true, false, 11, 5, 0};
+	Check(!ces::TakeOver(a), "an interior");
+	a = ces::Arrival{true, true, ces::kStepGapMs, 5, 0};
+	Check(!ces::TakeOver(a), "no update step for a while (a loading screen)");
+	a = ces::Arrival{true, true, 11, 5, ces::kMaxHeld};
+	Check(!ces::TakeOver(a), "the list is full");
+	a.held = ces::kMaxHeld - 1;
+	Check(ces::TakeOver(a), "the last place");
+
+	Section("A step's budget and a held cell's end");
+	Check(ces::MayStartActor(0) && ces::MayStartActor(ces::kStepBudgetUs - 1) && !ces::MayStartActor(ces::kStepBudgetUs), "an actor starts only under the budget");
+	Check(ces::FinishNow(0, 1), "no actor with 3D left: the game's unload");
+	Check(!ces::FinishNow(3, 1) && !ces::FinishNow(1, ces::kMaxSteps - 2), "actors left and frames left: hold");
+	Check(ces::FinishNow(3, ces::kMaxSteps - 1), "the last frame takes what is left");
+
+	Section("The split's summary line");
+	ces::SplitCounts counts;
+	counts.evictions = 100;
+	counts.taken = 9;
+	counts.atOnce = 3;
+	counts.steps = 14;
+	counts.actorsAhead = 41;
+	counts.longestStepUs = 4560;
+	counts.longestFinalUs = 2130;
+	counts.ends[static_cast<int>(ces::End::kDone)] = 8;
+	counts.ends[static_cast<int>(ces::End::kLookup)] = 1;
+	char text[600];
+	ces::FormatSplitRun(counts, 0, text, sizeof(text));
+	Check(std::strstr(text, "100 evictions: 9 held over frames, 3 let go of at once") != nullptr, "the evictions");
+	Check(std::strstr(text, "14 later steps, 41 actors let go of ahead, the longest step 4.56 ms, the longest final unload 2.13 ms") != nullptr, "the steps");
+	Check(std::strstr(text, "ended: 8 done, 0 at the step limit, 1 by a lookup of the place, 0 before another unload") != nullptr, "the ends");
 	Check(ces::kMinActors == 2 && ces::kStepBudgetUs == 3000 && ces::kMaxSteps == 12 && ces::kMaxActors == 64, "two actors, 3 ms a step, 12 steps, 64 actors kept");
 }
 
