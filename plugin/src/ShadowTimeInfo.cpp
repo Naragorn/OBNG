@@ -241,6 +241,50 @@ bool InstallEntryDetour(const char* name, UInt32 address, const UInt8* bytes, UI
 	return true;
 }
 
+bool InstallEntryDetourBehind(const char* name, UInt32 address, const UInt8* bytes, UInt32 length, const BehindEntry& behind,
+                              const void* replacement, void** original, LogFn log, DetourRole role) {
+	if (Verify(address, bytes, length)) {
+		return InstallEntryDetour(name, address, bytes, length, replacement, original, log, role);
+	}
+	const char* who = role == DetourRole::Route ? "Route" : "Shadow";
+	const UInt8 jump = 0xE9;
+	const UInt32 site = address + length;
+	constexpr UInt32 capacity = 48;
+	UInt8 whole[24];
+	if (!Verify(address, &jump, 1) || !Verify(site, behind.nextBytes, behind.nextLength) || length + behind.nextLength > sizeof(whole)) {
+		char have[32];
+		DescribeBytes(address, have, sizeof(have));
+		log("%s %s: the entry at %08X reads %s - neither the game's own bytes nor another plugin's jump with the game's bytes behind it; left alone",
+		    who, name, address, have);
+		return false;
+	}
+	std::memcpy(whole, bytes, length);
+	std::memcpy(whole + length, behind.nextBytes, behind.nextLength);
+	auto* memory = static_cast<UInt8*>(AllocExecutable(capacity));
+	if (memory == nullptr) {
+		log("%s %s: no executable memory; left alone", who, name);
+		return false;
+	}
+	// The original first (the entry's instructions, the displaced ones, a jump past both), the thunk behind it.
+	const UInt32 made = BuildEntryTrampoline(memory, capacity, reinterpret_cast<UInt32>(memory), address, whole, length + behind.nextLength);
+	UInt8* const thunk = memory + made;
+	UInt8 patch[16];
+	if (made == 0 || BuildBehindThunk(thunk, capacity - made, reinterpret_cast<UInt32>(thunk), behind.undoBytes, behind.undoLength,
+	                                 reinterpret_cast<UInt32>(replacement)) == 0 ||
+	    BuildEntryPatch(patch, sizeof(patch), site, reinterpret_cast<UInt32>(thunk), behind.nextLength) == 0) {
+		log("%s %s: the code behind another plugin's detour did not fit; left alone", who, name);
+		return false;
+	}
+	*original = memory;
+	if (!SafeWrite(site, patch, behind.nextLength)) {
+		*original = nullptr;
+		log("%s %s: could not write the patch; left alone", who, name);
+		return false;
+	}
+	log("%s %s: on at %08X, behind another plugin's detour of the entry %08X - that plugin's hook runs first, then OBNG", who, name, site, address);
+	return true;
+}
+
 UInt32 InstallShadowTimeInfo(const ShadowSettings& settings, LogFn log) {
 	static bool s_done = false;
 	if (s_done) {

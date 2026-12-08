@@ -47,7 +47,27 @@ are kept under `artifacts/orpf-runs/` (not in Git). Runs 1 and 1b wrote no summa
 | CellEvictSplit | the flight's evictions small (one cell 1.98 ms, 2 actors); none would split | - | - |
 | EditorIdKeys | 15 332 keys: 883 stale (the key is not the form's current editor ID), 0 unreadable | - | - |
 
-- **Not installed on Nadi's Windows list:** MenuFileCache (`Menu::GetXML` 0x00585220 starts with a jump of
+- **2026-12-08, Linux (main, OBNG.dll md5 32876dba, in both games):** MenuFileCache, SaveRefIdIndex and the new
+  `[Route] HeadCancelNoWait` on for players (2, 2, 1).
+  - The two refused entries are taken behind the other plugin's detour (`InstallEntryDetourBehind`, ShadowTimeInfo.h):
+    read in the DLLs, AveSithisEngineFixes 1.3.0's `sub_585220Hook` only turns '/' into '\\' in the name and calls on
+    (Detours, six bytes displaced), OblivionESL's `SaveFormID_Hook` turns an ESL form id and calls on (its trampoline
+    returns to 0x0045E0D5). OBNG's patch sits at 0x00585226 / 0x0045E0D5, a thunk takes the entry's pushes back and
+    enters the replacement as the function was; with the game's own bytes at the entry it is the plain entry detour.
+  - Check run (`artifacts/shadow/obng-orpf-observe-win/20261208-105723/`, both at 3): menu files 32 compared, 0
+    different; the save's index 136 113 calls compared, 0 different (the walk would have read 211 million entries;
+    57.4 ms in the calls with both run). On (`.../20261208-110633/`): 30 menu reads served from the cache, the save's
+    calls 12.0 ms.
+  - CancelWaits measured in the same check run, where the Windows runs had none: 19 cancels waited 667 ms on the main
+    thread in two windows, 12 of them QueuedHead with 650 ms (the longest 99.1 ms). HeadCancelNoWait (the call at
+    0x0043930A in QueuedFile::Cancel; HeadCancelNoWaitLogic.h has the gates, after OblivionPerfFix's) in the on run: 2
+    head builds cancelled while busy, both not waited for and finished later, the probe's waits 2.1 ms in all (one
+    QueuedModel), PASS, no crash. One run each; where in the scenario the waits fall (a loading screen or play) was
+    not split.
+  - CellEvictSplit observed in the check run (the flight from Kvatch to Anvil): the longest eviction 14.63 ms (cell
+    -36,-7: 8 actors with 3D, 10.64 ms of it), 5.88 and 5.28 ms next; 12 of about 100 evictions would split, the
+    planned steps at most 4.56 ms; no lookup of a would-be split cell's place inside its frames (B1). B2 stays open.
+- **Not installed on Nadi's Windows list (until 2026-12-08, see above):** MenuFileCache (`Menu::GetXML` 0x00585220 starts with a jump of
   AveSithisEngineFixes.dll) and SaveRefIdIndex (`AddNumericIDToArray` 0x0045E0D0 starts with a jump of
   OblivionESL.dll, its `ESLHooks::SaveFormID_Hook` by the PDB's names). Both refused as built. SaveRefIdIndex would
   have to sit behind ESL's remap to work with it (not built); what AveSithis does at GetXML was not read.

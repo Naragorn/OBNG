@@ -69,6 +69,7 @@
 #include "RiderBlend.h"
 #include "TaskMapGuard.h"
 #include "CancelWaitProbe.h"
+#include "HeadCancelNoWait.h"
 #include "DrawSize.h"
 #include "WanderGiveUp.h"
 #include "AlphaGeometryIndex.h"
@@ -235,6 +236,7 @@ void SummaryIfDue(UInt32 tick, const shadow::PlannerSample* planner, bool resetP
 	LogTextureLockSkipSummary();
 	LogLoaderWaitSummary();
 	LogCancelWaitSummary();
+	LogHeadCancelNoWaitSummary();
 	LogBodyTexturePreloadSummary();
 	LogSlowCallSummary();
 	LogAnimationPauseBatchSummary();

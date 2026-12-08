@@ -57,4 +57,20 @@ UInt32 BuildCallPatch(UInt8* buffer, UInt32 capacity, UInt32 siteAddress, UInt32
 	return code.Size();
 }
 
+UInt32 BuildBehindThunk(UInt8* buffer, UInt32 capacity, UInt32 thunkAddress, const UInt8* undoBytes, UInt32 undoLength,
+                        UInt32 replacementAddress) {
+	if (undoBytes == nullptr || undoLength == 0) {
+		return 0;
+	}
+
+	CodeWriter code(buffer, capacity, thunkAddress);
+	code.Bytes(undoBytes, undoLength);
+	code.JumpRelative(replacementAddress);
+
+	if (code.Overflowed()) {
+		return 0;
+	}
+	return code.Size();
+}
+
 }  // namespace obng::plugin

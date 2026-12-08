@@ -8,6 +8,7 @@
 // below carries that arithmetic in a comment.
 
 #include <cstdio>
+#include <cstring>
 
 #include "EntryDetour.h"
 
@@ -184,9 +185,34 @@ void TestCallPatch() {
 	Check(obng::plugin::BuildCallPatch(buffer, 7, 0x007667F6u, kReplacementAddress, 8) == 0, "refuses a buffer one byte short");
 }
 
+// Menu::GetXML 0x00585220 behind another plugin's detour: the thunk at the first byte that detour left (0x00585226)
+// pops what the entry pushed and jumps to the replacement; the original is the entry and the next instruction, then
+// a jump past both.
+void TestBehindThunk() {
+	const UInt8 undo[] = {0x5F, 0x5E};  // pop edi; pop esi
+	UInt8 buffer[16] = {};
+	const UInt32 size = obng::plugin::BuildBehindThunk(buffer, sizeof(buffer), 0x30000000u, undo, sizeof(undo), 0x30001000u);
+	Check(size == 7, "the undo bytes and one jump");
+	const UInt8 expected[7] = {0x5F, 0x5E, 0xE9, 0xF9, 0x0F, 0x00, 0x00};  // 0x30001000 - (0x30000002 + 5)
+	CheckBytes(buffer, expected, sizeof(expected), "pops, then the jump to the replacement");
+	Check(obng::plugin::BuildBehindThunk(buffer, 6, 0x30000000u, undo, sizeof(undo), 0x30001000u) == 0, "refuses a buffer one byte short");
+	Check(obng::plugin::BuildBehindThunk(buffer, sizeof(buffer), 0x30000000u, undo, 0, 0x30001000u) == 0, "refuses nothing to undo");
+	Check(obng::plugin::BuildBehindThunk(buffer, sizeof(buffer), 0x30000000u, nullptr, 2, 0x30001000u) == 0, "refuses no undo bytes");
+
+	// The original for that case: the six entry bytes and the push after them, then a jump to 0x0058522B.
+	const UInt8 whole[] = {0x56, 0x57, 0x8B, 0x7C, 0x24, 0x0C, 0x68, 0x7C, 0x20, 0xA3, 0x00};
+	UInt8 trampoline[32] = {};
+	const UInt32 made = obng::plugin::BuildEntryTrampoline(trampoline, sizeof(trampoline), 0x30002000u, 0x00585220u, whole, sizeof(whole));
+	Check(made == 16 && trampoline[11] == 0xE9, "the original: eleven bytes of the game's and a jump");
+	UInt32 rel = 0;
+	std::memcpy(&rel, trampoline + 12, 4);
+	Check(0x30002000u + 16 + rel == 0x0058522Bu, "the jump lands on the first byte the patch behind did not touch");
+}
+
 }  // namespace
 
 int main() {
+	TestBehindThunk();
 	TestCallPatch();
 	TestTrampoline();
 	TestPatch();

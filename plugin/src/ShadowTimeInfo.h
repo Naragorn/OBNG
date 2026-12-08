@@ -128,4 +128,24 @@ enum class DetourRole : UInt8 { Shadow, Route };
 bool InstallEntryDetour(const char* name, UInt32 address, const UInt8* bytes, UInt32 length, const void* replacement,
                         void** original, LogFn log, DetourRole role = DetourRole::Shadow);
 
+// What the game's code holds right behind an entry, for a function whose entry another plugin's detour may hold:
+// nextBytes are the game's whole instructions from address + length on (five bytes or more, nothing relative in
+// them), undoBytes the instructions that take the entry's own instructions back (their pops).
+struct BehindEntry {
+	const UInt8* nextBytes;
+	UInt32 nextLength;
+	const UInt8* undoBytes;
+	UInt32 undoLength;
+};
+
+// InstallEntryDetour for a function other plugins detour too (AveSithisEngineFixes at Menu::GetXML, OblivionESL at
+// AddNumericIDToArray). With the game's own bytes at the entry it is InstallEntryDetour. With another plugin's jump
+// there (E9) and the game's bytes behind it, OBNG goes in behind that detour: the patch sits at address + length,
+// where the other plugin's trampoline comes back to after the entry instructions it displaced - which must be
+// exactly `length` bytes, as for a detour that copies whole instructions up to five bytes. The replacement is entered
+// as the function was, after the other plugin's hook and with the arguments that hook passed on; *original runs
+// the game's function from its entry.
+bool InstallEntryDetourBehind(const char* name, UInt32 address, const UInt8* bytes, UInt32 length, const BehindEntry& behind,
+                              const void* replacement, void** original, LogFn log, DetourRole role = DetourRole::Shadow);
+
 }  // namespace obng::plugin

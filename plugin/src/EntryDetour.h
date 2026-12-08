@@ -48,4 +48,12 @@ UInt32 BuildEntryPatch(UInt8* buffer, UInt32 capacity, UInt32 entryAddress,
 // too small or siteLength is shorter than five bytes.
 UInt32 BuildCallPatch(UInt8* buffer, UInt32 capacity, UInt32 siteAddress, UInt32 replacementAddress, UInt32 siteLength);
 
+// For a function whose entry another plugin's detour holds (InstallEntryDetourBehind): the thunk the game's code
+// reaches right after the entry instructions that detour displaced. It writes undoBytes - instructions that take
+// those entry instructions' effect back (their pops), so the stack and registers are as at the function's entry -
+// followed by a jump to the replacement, which is then entered exactly as the function was. Returns the bytes
+// written, or 0 when the capacity is too small or there is nothing to undo.
+UInt32 BuildBehindThunk(UInt8* buffer, UInt32 capacity, UInt32 thunkAddress, const UInt8* undoBytes, UInt32 undoLength,
+                        UInt32 replacementAddress);
+
 }  // namespace obng::plugin

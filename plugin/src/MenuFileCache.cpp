@@ -19,6 +19,12 @@ namespace mfc = obng::plugin::menu_file_cache;
 // (8 bytes from the game's heap 0x00401F00, the bytes too); every caller deletes both with 0x00401F20.
 constexpr UInt32 kGetXml = 0x00585220;
 constexpr UInt8 kGetXmlBytes[] = {0x56, 0x57, 0x8B, 0x7C, 0x24, 0x0C};
+// Behind them, for an entry another plugin holds (AveSithisEngineFixes 1.3.0's sub_585220Hook turns '/' into '\\' in the
+// name and calls on, a Detours hook that displaces these six bytes; read 2026-12-08): 0x00585226 push 0x00A3207C, and
+// what takes the entry back: pop edi; pop esi.
+constexpr UInt8 kGetXmlNext[] = {0x68, 0x7C, 0x20, 0xA3, 0x00};
+constexpr UInt8 kGetXmlUndo[] = {0x5F, 0x5E};
+constexpr BehindEntry kGetXmlBehind = {kGetXmlNext, sizeof(kGetXmlNext), kGetXmlUndo, sizeof(kGetXmlUndo)};
 // 0x00589110 Tile::AddIncludeDirectives(storage, abDelete): __cdecl, RET: sub esp,238h.
 constexpr UInt32 kAddIncludes = 0x00589110;
 constexpr UInt8 kAddIncludesBytes[] = {0x81, 0xEC, 0x38, 0x02, 0x00, 0x00};
@@ -203,8 +209,8 @@ void InstallMenuFileCache(const char* iniPath, LogFn log) {
 	g_ticksPerMs = static_cast<double>(frequency.QuadPart) / 1000.0;
 	g_mode = mode;
 	g_log = log;
-	const bool read = InstallEntryDetour("Menu::GetXML 0x00585220", kGetXml, kGetXmlBytes, sizeof(kGetXmlBytes), reinterpret_cast<const void*>(&GetXmlReplacement),
-	                                     reinterpret_cast<void**>(&g_getXml), log, DetourRole::Route);
+	const bool read = InstallEntryDetourBehind("Menu::GetXML 0x00585220", kGetXml, kGetXmlBytes, sizeof(kGetXmlBytes), kGetXmlBehind,
+	                                           reinterpret_cast<const void*>(&GetXmlReplacement), reinterpret_cast<void**>(&g_getXml), log, DetourRole::Route);
 	if (!read) {
 		return;
 	}

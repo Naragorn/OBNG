@@ -78,6 +78,7 @@
 #include "EditorIdKeys.h"
 #include "TaskMapGuard.h"
 #include "CancelWaitProbe.h"
+#include "HeadCancelNoWait.h"
 #include "DrawSize.h"
 #include "WanderGiveUp.h"
 #include "WanderNearDelay.h"
@@ -425,6 +426,7 @@ uint32_t InstallProbesSideEffect(const obng::plugin::ShadowSettings& settings) {
 		obng::plugin::InstallLooseFileList(path, &Log);  // FileFinder's search slot's entry 0x00431800
 		obng::plugin::InstallTextureLockSkip(path, &Log);  // a patch inside the texture prepare 0x0077AC90 (its entry stays free)
 		obng::plugin::InstallLoaderWaitProbe(path, &Log);  // the loader pause 0x004322B0, its IO wait 0x00431F50, CreateTextureImage 0x00442890 (not with [Timed] lines on them)
+		obng::plugin::InstallHeadCancelNoWait(path, &Log);  // [Route] the child loop's cancel call at 0x0043930A
 		obng::plugin::InstallCancelWaitProbe(path, &Log);  // [Probe] the IO manager cancel's entry 0x00432130 and its load of Sleep at 0x00432147
 		obng::plugin::InstallBodyTexturePreload(path, &Log);  // the loading screen's call of the loader pause at 0x005ADADC (no entry)
 		obng::plugin::InstallSlowCallProbe(path, &Log);  // the script line 0x005169A0 and the source texture 0x00701E00 (not with [Timed] lines on them)

@@ -19,6 +19,12 @@ namespace sri = obng::plugin::save_ref_id_index;
 // count of nonzero entries at +0x10, grow step at +0x14 - and the inlined Add that ends at 0x0045E177.
 constexpr UInt32 kAddNumericId = 0x0045E0D0;
 constexpr UInt8 kAddNumericIdBytes[] = {0x53, 0x8B, 0x5C, 0x24, 0x08};  // push ebx; mov ebx,[esp+8]
+// Behind them, for an entry another plugin holds (OblivionESL's ESLHooks::SaveFormID_Hook turns an ESL form id into
+// its saved form and calls on; its trampoline comes back to 0x0045E0D5, the constant in its DLL, read 2026-12-08):
+// push esi; mov esi,ecx; mov ecx,[0x00B33A98] - ecx is still `this` there - and what takes the entry back: pop ebx.
+constexpr UInt8 kAddNumericIdNext[] = {0x56, 0x8B, 0xF1, 0x8B, 0x0D, 0x98, 0x3A, 0xB3, 0x00};
+constexpr UInt8 kAddNumericIdUndo[] = {0x5B};
+constexpr BehindEntry kAddNumericIdBehind = {kAddNumericIdNext, sizeof(kAddNumericIdNext), kAddNumericIdUndo, sizeof(kAddNumericIdUndo)};
 // 0x00462080: __thiscall(this), plain RET: push -1; push 0x009C2A91 (the SEH handler).
 constexpr UInt32 kCleanupMaps = 0x00462080;
 constexpr UInt8 kCleanupMapsBytes[] = {0x6A, 0xFF, 0x68, 0x91, 0x2A, 0x9C, 0x00};
@@ -180,8 +186,9 @@ void InstallSaveRefIdIndex(const char* iniPath, LogFn log) {
 		log("Route: save ref id index - a writer of the array could not be watched; not routed");
 		return;
 	}
-	g_installed = InstallEntryDetour("TESSaveLoadGame::AddNumericIDToArray 0x0045E0D0", kAddNumericId, kAddNumericIdBytes, sizeof(kAddNumericIdBytes),
-	                                 reinterpret_cast<const void*>(&AddReplacement), reinterpret_cast<void**>(&g_add), log, DetourRole::Route);
+	g_installed = InstallEntryDetourBehind("TESSaveLoadGame::AddNumericIDToArray 0x0045E0D0", kAddNumericId, kAddNumericIdBytes, sizeof(kAddNumericIdBytes),
+	                                       kAddNumericIdBehind, reinterpret_cast<const void*>(&AddReplacement), reinterpret_cast<void**>(&g_add), log,
+	                                       DetourRole::Route);
 	if (g_installed) {
 		log("Route: save ref id index (%s) - the form id array's search at 0x0045E0D0%s", sri::ModeName(mode),
 		    mode == sri::Mode::kOn ? " answered by an index" : mode == sri::Mode::kCheck ? " answered by an index and compared with the game's walk" : ", the game's walk timed");

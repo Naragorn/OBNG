@@ -390,6 +390,11 @@ target_include_directories(TaskMapGuardLogicTest PRIVATE ../src ../../tests)
 target_compile_options(TaskMapGuardLogicTest PRIVATE -Wall -Wextra -Werror)
 add_test(NAME TaskMapGuardLogicTest COMMAND TaskMapGuardLogicTest)
 
+add_executable(HeadCancelNoWaitLogicTest HeadCancelNoWaitLogicTest.cpp)
+target_include_directories(HeadCancelNoWaitLogicTest PRIVATE ../src ../../tests)
+target_compile_options(HeadCancelNoWaitLogicTest PRIVATE -Wall -Wextra -Werror)
+add_test(NAME HeadCancelNoWaitLogicTest COMMAND HeadCancelNoWaitLogicTest)
+
 add_executable(CancelWaitLogicTest CancelWaitLogicTest.cpp)
 target_include_directories(CancelWaitLogicTest PRIVATE ../src ../../tests)
 target_compile_options(CancelWaitLogicTest PRIVATE -Wall -Wextra -Werror)
