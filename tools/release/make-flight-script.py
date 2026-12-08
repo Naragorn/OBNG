@@ -14,7 +14,15 @@ harness's picture of the window and a beat or two - where the console puts the p
 the flight cannot drift far. Differences to the original: one constant speed (the mean of its 1800-2475 units/s), the
 height in steps at the marks instead of a glide, no camera easing, and the final climb only to the last mark's height.
 
-Usage: make-flight-script.py <showcase.json> [--speed 2220] [--run-mult 22.4] [--yaw-sign -1] [--fix-xy 0]
+--film writes tools/hand-scripts/obng-release-film-flight.txt instead, for the comparison film (measure.sh's place
+"film-flight"): one mark "film" at the start and none on the way (the recorder starts a new film at every mark), the
+height followed by the head's pitch.
+
+The pitch's scale differs by screen (measured 2026-12-08 with scale 1: the VR flight climbed 2.0 times the route's
+height, the flat one 1.17 times), so there are two films' scripts: --name flight --pitch-sign 0.5 for VR and
+--name flightflat --pitch-sign 0.85 for the flat game.
+
+Usage: make-flight-script.py <showcase.json> [--film] [--name flight] [--pitch-sign 1] [--speed 2220] [--run-mult 22.4] [--yaw-sign -1] [--fix-xy 0]
 --speed is what the game flies with --run-mult (measured in a run: the way between two marks over their time)."""
 import json, math, os, sys
 
@@ -61,7 +69,7 @@ console-at placed player.setpos y {y:.0f}
 console-at placed player.setpos z {z:.0f}
 console-at placed player.setangle x 0
 console-at placed player.setangle z {h:.1f}
-console-at flight CloseAllMenus
+console-at {start} CloseAllMenus
 """
 
 
@@ -84,6 +92,8 @@ def main():
     def opt(name, default):
         return sys.argv[sys.argv.index(name) + 1] if name in sys.argv else default
     speed, mult, sign, fix = float(opt('--speed', '2220')), opt('--run-mult', '22.4'), float(opt('--yaw-sign', '-1')), opt('--fix-xy', '0') == '1'
+    film, pitch_sign = '--film' in sys.argv, float(opt('--pitch-sign', '1'))
+    start = 'film' if film else 'flight'
     scene = json.load(open(sys.argv[1]))['scenes'][0]
     points = [p[:3] for p in scene['path']]
     lengths = [0.0]
@@ -92,25 +102,28 @@ def main():
     total = lengths[-1] / speed
     h0 = heading(points[0], at(points, lengths, AHEAD))
     out = [HEADER.format(capture=int(total) + 8, cx=int(points[0][0] // 4096), cy=int(points[0][1] // 4096), mult=mult,
-                         x=points[0][0], y=points[0][1], z=points[0][2], h=h0)]
-    legs = [i * LEG for i in range(1, int(total / LEG) + 1) if total - i * LEG > LEG / 2]
+                         x=points[0][0], y=points[0][1], z=points[0][2], h=h0, start=start)]
+    legs = [] if film else [i * LEG for i in range(1, int(total / LEG) + 1) if total - i * LEG > LEG / 2]
     for n, t in enumerate(legs, 1):
         p = at(points, lengths, t * speed)
         if fix:
             out.append(f'console-at leg-{n} player.setpos x {p[0]:.0f}\nconsole-at leg-{n} player.setpos y {p[1]:.0f}\n')
         out.append(f'console-at leg-{n} player.setpos z {p[2]:.0f}\n')
-    out.append('\nwait 12\nmark ready\nwait 16\nmark placed\nwait 12\nhead yaw 0\nmark flight\nleft stick 0 1\n')
+    out.append('\nwait 12\nmark ready\nwait 16\nmark placed\nwait 12\nhead yaw 0\nmark {start}\nleft stick 0 1\n'.replace('{start}', start))
     t, n = 0.0, 0
     while t < total:
         t = round(t + STEP, 3)
         here, ahead = at(points, lengths, t * speed), at(points, lengths, t * speed + AHEAD)
         yaw = (sign * (heading(here, ahead) - h0) + 180.0) % 360.0 - 180.0
         out.append(f'wait {STEP}\nhead yaw {yaw:.2f}\n')
+        if film:  # no mark on the way to set the height at: the head's pitch climbs and sinks along the route
+            climb = math.degrees(math.atan2(ahead[2] - here[2], max(1.0, math.dist(here[:2], ahead[:2]))))
+            out.append(f'head pitch {pitch_sign * climb:.2f}\n')
         if n < len(legs) and t >= legs[n]:
             n += 1
             out.append(f'mark leg-{n}\nleft stick 0 1\n')
-    out.append('mark flight-end\nleft stick 0 0\nwait 10\nmark done\n')
-    path = os.path.join(ROOT, 'tools/hand-scripts/obng-profile-ic-flight.txt')
+    out.append('left stick 0 0\nwait 10\nmark done\n' if film else 'mark flight-end\nleft stick 0 0\nwait 10\nmark done\n')
+    path = os.path.join(ROOT, f"tools/hand-scripts/obng-release-film-{opt('--name', 'flight')}.txt" if film else 'tools/hand-scripts/obng-profile-ic-flight.txt')
     open(path, 'w').write(''.join(out))
     print(f'{path}: {lengths[-1]:.0f} units in {total:.1f} s at {speed:.0f} units/s, start heading {h0:.1f}, {len(legs)} marks on the way')
 

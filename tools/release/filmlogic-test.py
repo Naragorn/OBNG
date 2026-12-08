@@ -33,6 +33,10 @@ check(f.numbers_at([], 0, 1.0) == (0.0, 0.0), 'no beats')
 check(f.numbers_at(beats, 0, -5.0) == (10.0, 90.0), 'before the first beat: the first')
 
 pts = f.graph_points(beats, 0, 2.0, 1.0, 100, 50, 200.0)
+hitchy = [{'tick': k * SEC, 'beat': ms, 'render': ms, 'update': 0.0} for k, ms in enumerate((10.0, 40.0, 10.0, 33.4, 900.0, 10.0))]
+check(f.stutters_until(hitchy, 0, 3.5) == (2, 40.0), 'two frames of 33.3 ms or more up to now, the longest of them')
+check(f.stutters_until(hitchy, 0, 9.0) == (3, 900.0) and f.stutters_until(hitchy, 2 * SEC, 9.0) == (2, 900.0), 'counted from the mark only')
+check(f.stutters_until(hitchy, 0, -1.0) == (0, 0.0) and f.stutters_until([], 0, 5.0) == (0, 0.0), 'nothing before the mark, no beats')
 check(len(pts) == 11 and pts[-1] == (100, 25) and pts[0] == (0, 25), 'a second of beats across the box, 100 of 200 ms half way up')
 check(f.graph_points(long, 0, 1.0, 0.05, 100, 50, 200.0) == [(100, 0)], 'a beat longer than the top stays at the top')
 check(f.graph_points([], 0, 1.0, 1.0, 100, 50, 200.0) == [], 'no beats')

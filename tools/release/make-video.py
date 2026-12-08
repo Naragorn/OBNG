@@ -3,7 +3,8 @@
 the left, with it on the right), each played in real time - every filmed picture is shown from the moment its frame
 was on the headset to the next one's (OBVR's capture of the same run gives the beats), so a game that misses beats
 stutters in the film as it does in the headset. Under each picture the run's own numbers at that moment: frames a
-second, the work of a frame in ms, and the beats of the last seconds as a graph against the headset's period.
+second, the work of a frame in ms, the stutters counted since the film began (frames of 33.3 ms or more) with the
+longest frame so far, and the beats of the last seconds as a graph against the headset's period.
 
 The numbers are the film runs' own (the camera runs on both sides alike); the release's tables come from the runs
 without the camera (tools/release/charts.py).
@@ -39,7 +40,7 @@ FLAT = '--flat' in sys.argv
 PANE_H = 540 if FLAT else H - CAPTION - BAND  # the normal screen's 16:9, the eye's 960 x 804
 TOP = H - PANE_H - CAPTION - BAND  # the title above the pictures (the normal screen only)
 FLAT_LIMIT_MS = 1000.0 / 60.0
-GRAPH = (400, 46, 520, 172)  # x, y in the band, width, height
+GRAPH = (560, 46, 368, 172)  # x, y in the band, width, height
 GRAPH_SECONDS, GRAPH_TOP_MS = 6.0, 50.0
 BACK, RULE, TEXT, DIM = (13, 15, 18), (44, 49, 56), (236, 238, 240), (139, 146, 155)
 SIDE_COLOURS = ((231, 102, 36), (51, 140, 237))
@@ -53,7 +54,7 @@ def font(weight, size):
     return ImageFont.load_default()
 
 
-FONTS = {'label': font('SemiBold', 28), 'big': font('Bold', 96), 'unit': font('Medium', 30), 'small': font('Regular', 22), 'tiny': font('Regular', 18)}
+FONTS = {'label': font('SemiBold', 28), 'big': font('Bold', 96), 'unit': font('Medium', 30), 'small': font('Regular', 22), 'tiny': font('Regular', 18), 'mid': font('Bold', 64)}
 
 
 def opt(name, default):
@@ -123,7 +124,7 @@ def band(film, side, t, shown, period):
     name, colour = SIDES[side], SIDE_COLOURS[side]
     image = Image.new('RGB', (PANE_W, BAND), BACK)
     draw = ImageDraw.Draw(image)
-    fps, work = shown
+    fps, work, stutters, longest = shown
     draw.rectangle((32, 20, 46, 34), fill=colour)
     draw.text((56, 8), name, font=FONTS['label'], fill=TEXT)
     number = f'{fps if FLAT else min(fps, 1000.0 / period):.0f}'
@@ -131,6 +132,11 @@ def band(film, side, t, shown, period):
     draw.text((38 + draw.textlength(number, font=FONTS['big']), 100), 'fps', font=FONTS['unit'], fill=DIM)
     draw.text((32, 152), f'{work:.1f} ms a frame', font=FONTS['unit'], fill=TEXT)
     draw.text((32, 194), f'{period:.1f} ms is 60 fps' if FLAT else f'{period:.1f} ms is the headset\'s limit', font=FONTS['tiny'], fill=DIM)
+    sx = 318  # the stutters' column, between the frame rate and the graph
+    draw.text((sx, 46), f'{stutters}', font=FONTS['mid'], fill=LATE if stutters else TEXT)
+    draw.text((sx + 12 + draw.textlength(f'{stutters}', font=FONTS['mid']), 78), 'stutters', font=FONTS['unit'], fill=DIM)
+    draw.text((sx, 152), f'longest {longest:.0f} ms', font=FONTS['unit'], fill=TEXT)
+    draw.text((sx, 194), 'frames of 33 ms or more', font=FONTS['tiny'], fill=DIM)
     gx, gy, gw, gh = GRAPH
     draw.text((gx, 12), f'frame times, last {GRAPH_SECONDS:.0f} s', font=FONTS['small'], fill=DIM)
     draw.rectangle((gx, gy, gx + gw, gy + gh), outline=RULE)
@@ -176,7 +182,7 @@ def main():
         t = start + n / fps
         for side, film in enumerate(films):
             if n % max(1, fps // 4) == 0:
-                shown[side] = logic.numbers_at(film.beats, film.mark, t)
+                shown[side] = logic.numbers_at(film.beats, film.mark, t) + logic.stutters_until(film.beats, film.mark + start * 1e7, t - start)
             x = side * PANE_W
             canvas[TOP:TOP + PANE_H, x:x + PANE_W] = film.at(t)
             canvas[TOP + PANE_H + CAPTION:, x:x + PANE_W] = band(film, side, t, shown[side], period)

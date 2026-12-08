@@ -31,6 +31,15 @@ def numbers_at(beats, mark_tick, t, window=1.0):
     return round(len(inside) * 1000.0 / total, 1), round(statistics.median(b['render'] + b['update'] for b in inside), 1)
 
 
+def stutters_until(beats, mark_tick, t, limit_ms=1000.0 / 30.0):
+    """(how many frames from the mark to `t` took `limit_ms` or longer, the longest frame of that stretch in ms). A
+    frame counts once it has ended. 33.3 ms: a frame as long as two at 60 a second, three of a 90 Hz headset -
+    OblivionPerfFix's benchmark counts the same."""
+    ticks = [b['tick'] for b in beats]
+    inside = beats[bisect.bisect_left(ticks, mark_tick):bisect.bisect_right(ticks, mark_tick + t * 1e7)]
+    return sum(b['beat'] >= limit_ms for b in inside), round(max((b['beat'] for b in inside), default=0.0), 1)
+
+
 def graph_points(beats, mark_tick, t, seconds, width, height, top_ms):
     """The beat lengths of the last `seconds` before `t` as (x, y) pixels in a box `width` by `height`: now at the right
     edge, 0 ms at the bottom, `top_ms` (and anything longer) at the top."""
