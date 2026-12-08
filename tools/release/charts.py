@@ -63,7 +63,7 @@ def read_vr(run, hz):
 def read_flat(run, hz):
     """The same of a flat run: MangoHud's frames as beats of their own length (wall time in 100 ns), the picture
     windows after the marks left out."""
-    marks, frames, start, _ = mangohud.read_run(run)
+    marks, frames, start, _, _ = mangohud.read_run(run)
     walls = list(marks.values())
     kept = [{'tick': (start + t) * 1e7, 'beat': ms, 'render': ms, 'update': 0.0} for t, ms in frames
             if not any(mangohud.PICTURE_AFTER[0] <= start + t - m <= mangohud.PICTURE_AFTER[1] for m in walls)]
@@ -213,7 +213,7 @@ def main():
     json.dump({'vr': numbers, 'flat': flat}, open(os.path.join(out, 'numbers.json'), 'w'), indent=1)
     style()
     if flat:
-        flat_conditions = 'Oblivion (2006) on a monitor at 2560 x 1440, no frame cap, 69 plugins in the load order, view distances at the top, Ryzen 7 7800X3D, RTX 4090'
+        flat_conditions = 'Oblivion (2006) on a monitor at 2560 x 1440, no frame cap, 101 plugins in the load order, view distances at the top, Ryzen 7 7800X3D, RTX 4090'
         bars(flat, 'fps', 'Frames per second on a monitor', flat_conditions, 60.0, '60 fps', 'fps', os.path.join(out, 'charts', 'fps-flat.png'))
         bars(flat, 'work_median', 'Time for one frame on a monitor (shorter is better)', flat_conditions, FLAT_LIMIT_MS, '16.7 ms: 60 fps',
              'milliseconds', os.path.join(out, 'charts', 'frame-time-flat.png'))
@@ -223,7 +223,7 @@ def main():
                 cells = [(lambda m: f"{m['fps']:6.1f} fps, {m['work_median']:5.2f} ms (p99 {m['work_p99']:5.1f}), 1 % low {m['low1_fps']:6.1f} fps"
                           if m else 'no run')(data['sides'].get(side, {}).get('mean', {}).get(stretch)) for side in SIDES]
                 print(f'flat {place:8} {stretch:22} | ' + ' | '.join(cells))
-    conditions = 'Oblivion (2006) with OBVR at a Pimax Dream Air\'s picture size (4036 x 3376 an eye) and 90 Hz, 69 plugins in the load order, view distances at the top'
+    conditions = 'Oblivion (2006) with OBVR at a Pimax Dream Air\'s picture size (4036 x 3376 an eye) and 90 Hz, 101 plugins in the load order, view distances at the top'
     bars(numbers, 'fps', 'Frames per second in VR', conditions, hz, f'the headset\'s {hz:.0f}', 'fps', os.path.join(out, 'charts', 'fps.png'))
     bars(numbers, 'work_median', 'Time the game needs for one frame (shorter is better)', conditions, 1000.0 / hz,
          f'{1000.0 / hz:.1f} ms: one frame at {hz:.0f} Hz', 'milliseconds', os.path.join(out, 'charts', 'frame-time.png'))

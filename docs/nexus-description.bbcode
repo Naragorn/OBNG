@@ -2,26 +2,26 @@
 
 OBNG makes the original Oblivion (2006) run faster, on a normal screen and in VR with [url=https://github.com/Naragorn/OBVR]OBVR[/url].
 
-In VR, busy towns go from about 45 fps to the headset's full 90. On a normal screen, the same towns get 38 to 63 % more frames.
+In VR, busy towns go from about 45 fps to 84 - 90, where the headset's limit is 90. On a normal screen, the same towns get 37 to 57 % more frames.
 
 Nothing to set up: copy it in and play.
 
 [size=4][b]What you get[/b][/size]
 [list]
-[*]In VR: Anvil's harbour and the Imperial City market at about 90 fps instead of 45.
-[*]On a normal screen: 38 to 63 % more frames in busy towns.
+[*]In VR: Anvil's harbour and the Imperial City market at 84 - 90 fps instead of about 45.
+[*]On a normal screen: 37 to 57 % more frames in busy towns.
 [*]Fewer hitches when you walk or ride across the land.
 [*]No graphics setting is lowered for it.
 [*]Oblivion.exe and your saves stay untouched. Delete three files and it is gone.
 [/list]
 
 [size=4][b]Numbers in VR[/b][/size]
-Measured at the picture size of a Pimax Dream Air (4036 x 3376 for each eye) at 90 Hz, with a load order of 69 plugins (Better Cities, Unique Landscapes, Maskar's Oblivion Overhaul and more) and the view distances at the top. PC: Ryzen 7 7800X3D, RTX 4090.
+Measured at the picture size of a Pimax Dream Air (4036 x 3376 for each eye) at 90 Hz, with a load order of 101 plugins (Better Cities, Unique Landscapes, Maskar's Oblivion Overhaul and more) and the view distances at the top. PC: Ryzen 7 7800X3D, RTX 4090.
 
 [list]
-[*][b]Anvil harbour at night (Better Cities):[/b] 42 - 45 fps without OBNG, 87 - 90 fps with it. A frame takes 16 - 19 ms without, 7 - 9 ms with.
-[*][b]Imperial City, Market District:[/b] 44 - 53 fps without, 88 - 90 fps with. 13 - 17 ms a frame without, 6 - 7 ms with.
-[*][b]Riding the Gold Road towards Anvil:[/b] 89 fps without, 90 with. Both keep up here; with OBNG the longest hitch drops from 78 ms to 33 ms.
+[*][b]Anvil harbour at night (Better Cities):[/b] 42 - 44 fps without OBNG, 84 - 89 fps with it. A frame takes 17 - 19 ms without, 7 - 9 ms with.
+[*][b]Imperial City, Market District:[/b] 38 - 46 fps without, 83 - 90 fps with. 16 - 20 ms a frame without, 7 - 8 ms with. The longest hitch drops from about 160 ms to under 40 ms.
+[*][b]Riding the Gold Road towards Anvil:[/b] 86 fps without, 90 with. Both nearly keep up here; with OBNG the longest hitch drops from 90 ms to 33 ms.
 [/list]
 
 A headset at 90 Hz shows a new picture every 11.1 ms. A game that needs longer falls to half the rate, 45 fps, and the headset fills in the missing pictures. That is what "without OBNG" is in the towns above.
@@ -30,9 +30,9 @@ A headset at 90 Hz shows a new picture every 11.1 ms. A game that needs longer f
 The same PC, mods and places, 2560 x 1440, no frame cap.
 
 [list]
-[*][b]Anvil harbour at night:[/b] 110 - 128 fps without OBNG, 168 - 193 fps with it.
-[*][b]Imperial City, Market District:[/b] 162 - 175 fps without, 241 fps with.
-[*]The slowest 1 % of frames: in the market 67 - 90 fps without, 126 - 156 fps with. In the harbour 72 - 92 without, 99 - 131 with while standing and looking round; while walking the pier both sides stay at 80.
+[*][b]Anvil harbour at night:[/b] 108 - 120 fps without OBNG, 168 - 187 fps with it.
+[*][b]Imperial City, Market District:[/b] 162 - 176 fps without, 221 - 259 fps with.
+[*]The slowest 1 % of frames: in the market 68 - 90 fps without, 110 - 172 fps with. In the harbour 55 - 85 without, 83 - 129 with.
 [/list]
 
 The videos show both side by side, played in real time, with the frame rate under each picture.
@@ -43,6 +43,7 @@ The videos show both side by side, played in real time, with the frame rate unde
 [*]Lights on an object are drawn in one go instead of one pass a light.
 [*]Many copies of the same object are drawn together.
 [*]Loading while you travel is cut into small steps. Files, skins, faces, voices and music are made ready before they are needed, so the picture does not wait for them.
+[*]Short waits the game took when people come into view, when you leave an area or when a menu opens are spread over several frames or left out.
 [*]In VR also: the world is drawn once for both eyes, not once for each, and things hidden behind walls are not drawn.
 [/list]
 
