@@ -137,6 +137,14 @@ One film a place and screen, 1920 x 1080 at 60 frames a second, about 30 s, no s
   flat, harbour, market and ride twice each, the four films, the pictures. The flat ride is left out: the flat
   camera's pitch is not level, the collision-free flight leaves the ground (`runs-superseded.txt`). The flat runs
   report FAIL for the stand-in headset's check only, which a flat run cannot pass.
+- The flight (2026-12-08, the same build): `tools/release/make-flight-script.py` writes
+  `tools/hand-scripts/obng-profile-ic-flight.txt` from the route of OblivionPerfFix's benchmark (LTSharpe, MIT,
+  `bench/scenarios/showcase.json`: up the Niben, once round the Imperial City island over Lake Rumare, 246,000 units
+  in 111 s, 18:15, clear); `tools/release/measure.sh <round> flight`, twice for VR and flat. Flown without collision at
+  one speed, steered by the scripted head, the run speed made independent of the character (a mod of the list resets
+  the attributes after the load); all eight runs passed the route's five check points within 2,400 units. The
+  stretch is the first 90 s (OBVR's capture ends there). Without OBNG every run has one frame of 830 - 880 ms, with
+  it the longest is 54 - 56 ms. Runs with `OBNG_WITHOUT_PLUGINS="Basic Primary Needs.esp"` (the hour is set).
 - The blocks of 2026-12-06 (OBNG.dll 55d6a486, main 13ff34e), superseded: `artifacts/release/block-20261206.sh` (VR, the
   market and the ride, the VR films, the pictures), `block2-20261206.sh` (the flat runs and films of the market),
   `block3b-20261206.sh` and `block4-20261206.sh` (the harbour again: the save's player was over-encumbered since the

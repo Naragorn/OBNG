@@ -37,6 +37,7 @@ PLACES = collections.OrderedDict([
     ('harbour', ("Anvil harbour, Better Cities", [('standing', 'stand', 'stood'), ('looking round', 's1-y0', 'walk-1-out'), ('walking the pier', 'walk-1-out', 'walk-2-out')])),
     ('market', ("Imperial City, Market District", [('looking round', 's1-y0', 'still'), ('standing', 'still', 'done')])),
     ('ride', ("Gold Road towards Anvil", [('a minute of riding', 'ride-30', 'ride-90')])),
+    ('flight', ("Flight round the Imperial City", [('90 s of the flight', 'flight', 'leg-5')])),
     ('gold', ("Gold Road, three stops", [('looking round and walking', 's1', 'done')])),
     ('fight', ("Tutorial dungeon, a fight", [('the fight', 'arrived', 'done')])),
 ])
