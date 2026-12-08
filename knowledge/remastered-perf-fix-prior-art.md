@@ -56,8 +56,12 @@ are kept under `artifacts/orpf-runs/` (not in Git). Runs 1 and 1b wrote no summa
   game has the same OBNG.dll (md5 b7b81104) since 2026-12-08: Linux unit tests of main c32b5fc green (78 engine, 72
   plugin), one prison-fight run with it and the Windows INI's routes PASS (`artifacts/shadow/obng-profile-prison-fight-hold/20261208-091953/`:
   topic sort 1 sort of 6665 topics in 2.78 ms, form cast cache 99.9 % of 99 622 calls in 8.21 ms).
-- **Class B, one run each so far:** CreatureAnimPreload, PowerAttackAnimKeep, RiderBlend, TaskMapGuard and the three
-  log-only fixes ran on without a crash; their gates (scenarios, a long session, Nadi's look) are still open.
+- **On since 2026-12-08 in the Windows game and `OBNG-player.ini`** (AGENTS.md since that day: one clean run, then on
+  behind the INI switch): CreatureAnimPreload, PowerAttackAnimKeep, RiderBlend, TaskMapGuard, TrapListener, HorseFade and
+  InventoryScriptWalk, all at 2. One run each on Windows 2026-12-07 without a crash, and one Linux prison-fight run with
+  all seven on (`artifacts/shadow/obng-profile-prison-fight-hold/20261208-102542/`, PASS; 283 755 item scripts, 6005
+  references destroyed). The cases of TrapListener, HorseFade and InventoryScriptWalk were not seen in any run; in the
+  Linux run nothing exercised CreatureAnimPreload, PowerAttackAnimKeep, RiderBlend or TaskMapGuard either (0 calls).
 - **LoadingBarWait=2, on since 2026-12-07 on Nadi's word** ("ja mach LoadingBarWait=2 an"), run 4 (`1207-run4-bar`,
   PASS, no crash). The summary lines count per 10 s window, so the table's "1 wait" rows are the last window only;
   over the whole run (measured, summed over the windows): run 1c 34 waits, 5331.9 ms, 364 frames drawn while
