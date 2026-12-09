@@ -123,7 +123,7 @@ if dry or not command:
 original = open(PLUGINS, 'rb').read()
 # The run's load order: the Windows list, then what only Linux has; masters first.
 windows_order = [p for p in plugin_names(WINDOWS_PLUGINS) if p.lower() not in without]
-linux_only = [p for p in plugin_names(PLUGINS) if p.lower() not in {w.lower() for w in windows_order}]
+linux_only = [p for p in plugin_names(PLUGINS) if p.lower() not in {w.lower() for w in windows_order} and p.lower() not in without]  # left out of both (until 2026-12-09 a plugin the Linux list had too came back in here)
 order = windows_order + linux_only
 order = [p for p in order if p.lower().endswith('.esm')] + [p for p in order if not p.lower().endswith('.esm')]
 top = {e.lower(): e for e in os.listdir(LINUX)}

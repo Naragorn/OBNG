@@ -51,6 +51,9 @@ void* g_manager = nullptr;  // the IO manager the helper pauses
 
 // The main thread's alone.
 float g_before[3] = {};  // the last position from before a crossing
+float g_last[2] = {};    // the last update's position
+bool g_haveLast = false;
+volatile LONG g_near = 0;
 bool g_haveBefore = false;
 UInt32 g_framesHeld = 0;
 LARGE_INTEGER g_requestedAt = {};
@@ -173,7 +176,14 @@ SInt32 __fastcall UpdateGrid(UInt8* tes, void* /*edx*/, const float* position, U
 	std::memcpy(&gridX, tes + kGridX, sizeof(gridX));
 	std::memcpy(&gridY, tes + kGridY, sizeof(gridY));
 	gmp::Facts facts;
-	facts.crossed = gmp::Crossed(static_cast<SInt32>(std::lrintf(position[0])), static_cast<SInt32>(std::lrintf(position[1])), gridX, gridY, At(kGridsToLoad));
+	const SInt32 x = static_cast<SInt32>(std::lrintf(position[0])), y = static_cast<SInt32>(std::lrintf(position[1]));
+	const float movedX = g_haveLast ? position[0] - g_last[0] : 0.0f, movedY = g_haveLast ? position[1] - g_last[1] : 0.0f;
+	const SInt32 moved = static_cast<SInt32>(std::lrintf(std::fabs(movedX) > std::fabs(movedY) ? std::fabs(movedX) : std::fabs(movedY)));
+	g_last[0] = position[0];
+	g_last[1] = position[1];
+	g_haveLast = true;
+	g_near = gmp::Near(gmp::RoomLeft(x, y, gridX, gridY, At(kGridsToLoad)), moved < 2048 ? moved : 0) ? 1 : 0;  // a jump is not a speed
+	facts.crossed = gmp::Crossed(x, y, gridX, gridY, At(kGridsToLoad));
 	facts.havePosition = g_haveBefore;
 	facts.framesHeld = g_framesHeld;
 	LONG pauseCount;
@@ -248,6 +258,8 @@ void InstallGridMovePauseAhead(const char* iniPath, LogFn log) {
 	g_on = InstallEntryDetour("TES::UpdateCurrentGridCell 0x00444FB0 (grid move pause ahead)", kUpdateGrid, kUpdateGridBytes, sizeof(kUpdateGridBytes),
 	                          reinterpret_cast<const void*>(&UpdateGrid), &g_originalUpdateGrid, log, DetourRole::Route);
 }
+
+bool GridMoveIsNear() { return g_on && g_near != 0; }
 
 void LogGridMovePauseAheadSummary() {
 	if (!g_on || g_log == nullptr) {

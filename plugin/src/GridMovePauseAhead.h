@@ -11,4 +11,7 @@ namespace obng::plugin {
 void InstallGridMovePauseAhead(const char* iniPath, LogFn log);
 void LogGridMovePauseAheadSummary();
 
+// Whether the grid's move is this frame's or a few frames away (the last update's position; false while the route is off).
+bool GridMoveIsNear();
+
 }  // namespace obng::plugin

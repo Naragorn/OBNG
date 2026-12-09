@@ -26,6 +26,9 @@ namespace obng::engine::sound::attach_spread {
 
 constexpr double kBudgetMs = 1.0;        // of a frame, for the attaches run at once and for the kept ones each
 constexpr std::size_t kMostKept = 4096;  // a grid's move calls it for some thousand references
+// Frames in a row the kept ones may stand still because a grid's move is near (their run would fall into the move's
+// frame: measured 2026-12-09, 10 spawns and 2.6 - 3.8 ms of the harbour's move were the kept ones of the move before).
+constexpr std::uint32_t kMostFramesWaitingForMove = 45;
 
 // A kept attach. `reference` is the row's key: the reference's handle for an AttachSound, the same with its lowest
 // bit set (kModelSpawn; references are aligned) for the sound a sound reference gets when its model is attached -
@@ -48,6 +51,7 @@ struct Kept {
 struct Counts {
 	std::uint64_t atOnce = 0, kept = 0, later = 0, gone = 0, detached = 0, noRoom = 0, again = 0;
 	std::uint64_t longestQueue = 0;
+	std::uint64_t framesStoodForMove = 0;
 };
 
 enum class Attach : std::uint8_t { Now, Keep, Already };

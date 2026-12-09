@@ -48,6 +48,27 @@ constexpr bool Crossed(std::int32_t x, std::int32_t y, std::int32_t gridX, std::
 	return !(distance - awayX > 0 && distance - awayY > 0);
 }
 
+// How far the position still is from the crossing, in units, on the nearer axis (0 or less: crossed). And whether a
+// move is near: within kNearUnits or four frames of the last frame's way. The frame of a move is the long one, so
+// work that can wait a frame keeps out of it ([Route] SoundAttachSpread does not run its kept attaches then).
+constexpr std::int64_t kNearUnits = 96;
+
+constexpr std::int64_t RoomLeft(std::int32_t x, std::int32_t y, std::int32_t gridX, std::int32_t gridY, std::uint32_t gridsToLoad) {
+	if (gridX == kNoGrid || gridY == kNoGrid) {
+		return 1 << 20;
+	}
+	const std::int64_t distance = gridsToLoad == 3 ? 3072 : 4096;
+	const std::int64_t offsetX = static_cast<std::int64_t>(x) - 4096 * static_cast<std::int64_t>(gridX) - 2048;
+	const std::int64_t offsetY = static_cast<std::int64_t>(y) - 4096 * static_cast<std::int64_t>(gridY) - 2048;
+	const std::int64_t awayX = offsetX < 0 ? -offsetX : offsetX, awayY = offsetY < 0 ? -offsetY : offsetY;
+	return distance - (awayX > awayY ? awayX : awayY);
+}
+
+constexpr bool Near(std::int64_t roomLeft, std::int64_t movedLastFrame) {
+	const std::int64_t ahead = 4 * (movedLastFrame < 0 ? -movedLastFrame : movedLastFrame);
+	return roomLeft < (ahead > kNearUnits ? ahead : kNearUnits);
+}
+
 enum class State : std::uint8_t { Idle, Requested, Acquired };
 enum class Update : std::uint8_t { Real, RequestAndHold, Hold };
 

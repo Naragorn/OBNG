@@ -15,6 +15,14 @@ int main() {
 	Check(!Crossed(999999, 999999, kNoGrid, 0, 5) && !Crossed(999999, 999999, 0, kNoGrid, 5), "no grid yet: the first placement is not a move");
 	Check(Crossed(2147483647, 0, -500000, 0, 5), "far values do not wrap");
 
+	Section("Near a move");
+	Check(RoomLeft(14336, -6144, 3, -2, 5) == 4096 && RoomLeft(14336 + 4000, -6144 + 100, 3, -2, 5) == 96, "the room left on the nearer axis");
+	Check(RoomLeft(14336 + 4096, -6144, 3, -2, 5) == 0 && Crossed(14336 + 4096, -6144, 3, -2, 5), "no room left is the crossing");
+	Check(RoomLeft(0, 0, kNoGrid, 0, 5) > 100000, "no grid: far");
+	Check(Near(95, 0) && !Near(96, 0) && !Near(4000, 3), "within the fixed margin when slow");
+	Check(Near(99, 25) && !Near(100, 25) && Near(99, -25), "within four frames' way when fast");
+	Check(Near(0, 0) && Near(-500, 0), "crossed is near");
+
 	Section("What a frame's update gets");
 	Facts f{true, true, State::Idle, true, true, true, 0};
 	Check(Decide(f) == Update::RequestAndHold, "crossed, nothing asked, the pause free, the loader in a task: asked, the old position");
