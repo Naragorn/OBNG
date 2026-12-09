@@ -34,6 +34,15 @@ constexpr UInt32 kEnterSlot = 0x00A2806C;
 constexpr UInt32 kSection = 0x00B3FC00, kSectionOwner = 0x00B3FC78, kSectionCount = 0x00B3FC7C;
 constexpr UInt32 kTopObjects = 0x204, kArrayPointers = 0x04, kArraySize = 0x0C, kArrayEffective = 0x10;
 constexpr UInt32 kRefCount = 0x04;
+//   NiStream::LoadStream 0x00714390, its end (FreeLoadData 0x007135C0 written out): 0x00714618 push 0x00B3FC00;
+//     0x0071461D call [0x00A2806C]; the holder's note; lea ecx,[esi+0x1EC]; call 0x008BCC50 (RemoveAll of the list
+//     of all objects read, the same array type); [esi+0x22C], [esi+0x23C], [esi+0x230], [esi+0x240] = EBP (zero: the
+//     same register clears the lock's holder at 0x00714664); leave at 0x0071466F; 0x00714675 pop edi; pop ebp;
+//     pop ebx; mov al,1; pop esi; ret.
+constexpr UInt32 kLoadEndEnter = 0x0071461D;
+constexpr UInt32 kLoadEndAfterLock = 0x00714675;
+constexpr UInt32 kAllObjects = 0x1EC;
+constexpr UInt32 kLoadEndZeroed[] = {0x22C, 0x23C, 0x230, 0x240};
 //   NiSourceTexture::PostLinkObject 0x007203F0, __thiscall(texture, NiStream&), RET 4: cmp byte ptr [0x00B256CC],0
 //     (ms_bPreload); with it set: enter 0x00B3FC00, the virtual CreateRendererData (vtable +0x5C), leave.
 //   NiSourceTexture::CreateRendererData 0x00701C00: with the renderer [0x00B3F928] there and the texture's renderer
@@ -75,13 +84,13 @@ void Count(std::uint64_t sc::Counts::* field, std::uint64_t by = 1) {
 
 // A stream's top objects on the main thread while another thread holds the lock: true when the locked part can be
 // passed over - the objects are kept for a later frame, or there were none.
-bool PassLock(UInt8* stream, std::uint64_t sc::Counts::* seen) {
+bool PassLock(UInt8* stream, std::uint64_t sc::Counts::* seen, UInt32 arrayOffset = kTopObjects) {
 	Count(seen);
 	const bool free = TryEnterCriticalSection(Section()) != 0;
 	if (free) {
 		LeaveCriticalSection(Section());
 	}
-	UInt8* array = stream + kTopObjects;
+	UInt8* array = stream + arrayOffset;
 	const UInt32 size = Read32(array + kArraySize);
 	void** pointers = reinterpret_cast<void**>(static_cast<std::uintptr_t>(Read32(array + kArrayPointers)));
 	std::size_t objects = 0;
@@ -128,6 +137,19 @@ void __fastcall RemoveAllObjects(UInt8* stream, void* /*edx*/) {
 // The destructor's enter, asked first: 0 - enter as the game does; 1 - the locked part is passed over.
 UInt32 __stdcall DestructorEnter(UInt8* stream) {
 	return OnMainThread() && PassLock(stream, &sc::Counts::destructors) ? 1u : 0u;
+}
+
+// The load's end, asked first: 0 - enter as the game does; 1 - the locked part is passed over (the list emptied
+// into the kept ones, the four fields cleared as the locked part clears them).
+UInt32 __stdcall LoadEndEnter(UInt8* stream) {
+	if (!OnMainThread() || !PassLock(stream, &sc::Counts::loadEnds, kAllObjects)) {
+		return 0;
+	}
+	const UInt32 zero = 0;
+	for (const UInt32 offset : kLoadEndZeroed) {
+		std::memcpy(stream + offset, &zero, sizeof(zero));
+	}
+	return 1;
 }
 
 // A texture that has its renderer data already: CreateRendererData would do nothing under the lock (its own
@@ -223,6 +245,30 @@ void Rel32(UInt8* code, UInt32& at, UInt32 base, UInt32 target) {
 // Called in place of the destructor's enter (the section is on the stack, the return address above it):
 //   push esi; call DestructorEnter; test eax,eax; jnz skip; jmp [0x00A2806C]
 //   skip: add esp,8; lea ebp,[esi+0x204]; jmp 0x00713D08
+// The load's end the same way, without the lea: skip: add esp,8; jmp 0x00714675.
+bool BuildLoadEndThunk(UInt32* thunkAddress) {
+	UInt8* code = static_cast<UInt8*>(AllocExecutable(48));
+	if (code == nullptr) {
+		return false;
+	}
+	const UInt32 base = static_cast<UInt32>(reinterpret_cast<std::uintptr_t>(code));
+	UInt32 at = 0;
+	code[at++] = 0x56;
+	code[at++] = 0xE8;
+	Rel32(code, at, base, static_cast<UInt32>(reinterpret_cast<std::uintptr_t>(&LoadEndEnter)));
+	const UInt8 decide[] = {0x85, 0xC0, 0x75, 0x06, 0xFF, 0x25};  // test eax,eax; jnz +6; jmp [slot]
+	std::memcpy(code + at, decide, sizeof(decide));
+	at += sizeof(decide);
+	std::memcpy(code + at, &kEnterSlot, 4);
+	at += 4;
+	const UInt8 skip[] = {0x83, 0xC4, 0x08, 0xE9};  // add esp,8; jmp
+	std::memcpy(code + at, skip, sizeof(skip));
+	at += sizeof(skip);
+	Rel32(code, at, base, kLoadEndAfterLock);
+	*thunkAddress = base;
+	return true;
+}
+
 bool BuildThunk(UInt32* thunkAddress) {
 	UInt8* code = static_cast<UInt8*>(AllocExecutable(48));
 	if (code == nullptr) {
@@ -281,6 +327,16 @@ void InstallStreamCleanupNoWait(const char* iniPath, LogFn log) {
 	if (!SafeWrite(kDestructorEnter, patch, sizeof(patch))) {
 		log("Route: stream cleanup no wait - the destructor's call at 0x%08X not written; only the empty streams pass the lock", kDestructorEnter);
 	}
+	UInt32 loadEndThunk = 0;
+	if (Verify(kLoadEndEnter, kDestructorEnterBytes, sizeof(kDestructorEnterBytes)) && BuildLoadEndThunk(&loadEndThunk)) {
+		const UInt32 loadEndRelative = loadEndThunk - (kLoadEndEnter + 5);
+		std::memcpy(patch + 1, &loadEndRelative, 4);
+		if (!SafeWrite(kLoadEndEnter, patch, sizeof(patch))) {
+			log("Route: stream cleanup no wait - the load end's call at 0x%08X not written; a load's end waits as in the game", kLoadEndEnter);
+		}
+	} else {
+		log("Route: stream cleanup no wait - 0x%08X is not the load end's enter call; a load's end waits as in the game", kLoadEndEnter);
+	}
 	g_on = true;
 	log("Route: stream cleanup no wait - on: a stream without top objects does not take the cleanup lock 0x%08X, a destructor on the main thread does "
 	    "not wait for it (thunk at 0x%08X)", kSection, thunk);
@@ -294,10 +350,10 @@ void LogStreamCleanupNoWaitSummary() {
 	const sc::Counts c = g_counts;
 	ReleaseSRWLockExclusive(&g_lock);
 	g_log("Route: stream cleanup no wait (on) - since the start: RemoveAllObjects %llu with nothing to remove (the lock not taken), %llu the game's way; "
-	      "on the main thread %llu removes with objects and %llu destructors: %llu found the lock free, %llu kept their objects for later, %llu had none, "
+	      "on the main thread %llu removes with objects, %llu destructors and %llu load ends: %llu found the lock free, %llu kept their objects for later, %llu had none, "
 	      "%llu waited for want of room; %llu objects let go of later, %llu frames found the lock held then; textures linked: %llu had their "
 	      "renderer data (the lock not taken), %llu made under the lock on the main thread, %llu on others, %llu kept for a later frame (%llu linked then)",
-	      c.emptySkips, c.ownWay, c.removes, c.destructors, c.free, c.deferred, c.nothing, c.noRoom, c.released, c.busyFrames, c.texturesMade,
+	      c.emptySkips, c.ownWay, c.removes, c.destructors, c.loadEnds, c.free, c.deferred, c.nothing, c.noRoom, c.released, c.busyFrames, c.texturesMade,
 	      c.texturesOnMain, c.texturesOther, c.texturesLater, c.texturesLinkedLater);
 }
 

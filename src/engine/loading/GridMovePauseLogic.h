@@ -1,0 +1,80 @@
+#pragma once
+// [Route] GridMovePauseAhead: the grid's move asks for the loader's pause a frame or more before it runs, so that
+// the main thread does not stand waiting for the loader's running task (the plugin's GridMovePauseAhead.cpp).
+//
+// Read 2026-12-09 (tes4decomp TES.cpp:2046, IOManager.cpp:882 / :995; Oblivion.exe 1.2.416):
+// TES::UpdateCurrentGridCell 0x00444FB0, __thiscall(tes, const NiPoint3* position, bool), RET 8, runs once a frame.
+// With the position still inside the load distance of the grid's centre cell - |x - 4096 * gridX - 2048| under 4096
+// (3072 with uGridsToLoad 3) on both axes, the position's parts rounded to integers first - it queues the next row
+// and returns. Past it, it pauses the IO manager (IOManager::Pause 0x00432860 -> BSTaskManager::Pause 0x004322B0),
+// shifts both grids, attaches the new cells and resumes: cells are unloaded and tasks cancelled in between, so the
+// loader must stand. The pause waits, without a timeout, until every IO thread has ended its running task.
+// Measured ([Probe] HitchWatch and [Timed], the flight round the Imperial City, runs
+// obng-profile-ic-flight/20261209-125846 and -130432): the move at 19.0 s 20.6 and 35.2 ms with its attach 5.9 and
+// 8.5 - the main thread standing in the pause from 18 to 27 ms of the step -, at 27.8 s 20.3 - 26.7 ms with an
+// attach of 3.1 - 3.4.
+//
+// What changes (class B: the same pause and the same move, the wait moved off the main thread): when the position
+// has crossed, a helper thread makes the game's own pause call and the frame's update gets the last position from
+// before the crossing - for the game the player has not arrived yet. When the helper's pause stands (or after
+// kMostFramesHeld frames, then waiting as the game does) the update gets the real position; its own pause call
+// takes the helper's over and returns at once, and the game's resume ends it as always. Any other pause call that
+// comes in between takes the helper's over the same way. A pause nobody takes over within kOrphanMs is resumed by
+// the helper; after kMostOrphans of those in a row the route stops asking for the session.
+// Only a move that would wait is held: the route first looks whether every IO thread stands between two tasks (its
+// pause semaphore is free), and then the move runs at once as in the game. Measured 2026-12-09, three flights each:
+// with every move held a frame (55 a flight, all taken over after one frame, none waited) the flight had 9 / 5 / 4
+// frames of 33 ms or more against 3 / 3 / 2 without the route - why is not known -, so the common case stays the
+// game's.
+// 64-bit clean: plain values.
+#include <cstdint>
+
+namespace obng::engine::loading::grid_move_pause {
+
+constexpr std::int32_t kNoGrid = 0x7FFFFFFF;
+constexpr std::uint32_t kMostFramesHeld = 6;   // 67 ms at 90 Hz: a loader task is 20 - 35 ms at the worst measured
+constexpr std::uint32_t kOrphanMs = 150;       // the next frame's update takes the pause over; a long frame is 45 ms
+constexpr std::uint32_t kMostOrphans = 3;
+
+// The game's own test, the position already rounded as it rounds it.
+constexpr bool Crossed(std::int32_t x, std::int32_t y, std::int32_t gridX, std::int32_t gridY, std::uint32_t gridsToLoad) {
+	if (gridX == kNoGrid || gridY == kNoGrid) {
+		return false;  // the first placement: not a move
+	}
+	const std::int64_t distance = gridsToLoad == 3 ? 3072 : 4096;
+	const std::int64_t offsetX = static_cast<std::int64_t>(x) - 4096 * static_cast<std::int64_t>(gridX) - 2048;
+	const std::int64_t offsetY = static_cast<std::int64_t>(y) - 4096 * static_cast<std::int64_t>(gridY) - 2048;
+	const std::int64_t awayX = offsetX < 0 ? -offsetX : offsetX, awayY = offsetY < 0 ? -offsetY : offsetY;
+	return !(distance - awayX > 0 && distance - awayY > 0);
+}
+
+enum class State : std::uint8_t { Idle, Requested, Acquired };
+enum class Update : std::uint8_t { Real, RequestAndHold, Hold };
+
+struct Facts {
+	bool on = false;            // the route asks (not stopped after orphans)
+	bool crossed = false;
+	State state = State::Idle;
+	bool pauseFree = false;     // nobody holds the loader's pause
+	bool loaderBusy = false;    // an IO thread is in a task: the game's pause would wait
+	bool havePosition = false;  // a position from before the crossing is kept
+	std::uint32_t framesHeld = 0;
+};
+
+// What this frame's update gets.
+constexpr Update Decide(const Facts& f) {
+	if (!f.on || !f.crossed || !f.havePosition) {
+		return Update::Real;
+	}
+	switch (f.state) {
+	case State::Idle: return f.pauseFree && f.loaderBusy ? Update::RequestAndHold : Update::Real;
+	case State::Requested: return f.framesHeld < kMostFramesHeld ? Update::Hold : Update::Real;
+	case State::Acquired: return Update::Real;
+	}
+	return Update::Real;
+}
+
+// Whether the route keeps asking after a pause nobody took over (`orphansInARow` with this one).
+constexpr bool StaysOn(std::uint32_t orphansInARow) { return orphansInARow < kMostOrphans; }
+
+}  // namespace obng::engine::loading::grid_move_pause

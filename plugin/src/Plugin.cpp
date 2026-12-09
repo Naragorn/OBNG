@@ -82,6 +82,10 @@
 #include "WavFill.h"
 #include "SoundBufferShare.h"
 #include "StreamCleanupNoWait.h"
+#include "EquipModelKeep.h"
+#include "SoundAttachSpread.h"
+#include "MenuTextureKeep.h"
+#include "GridMovePauseAhead.h"
 #include "DrawSize.h"
 #include "WanderGiveUp.h"
 #include "WanderNearDelay.h"
@@ -467,7 +471,11 @@ uint32_t InstallProbesSideEffect(const obng::plugin::ShadowSettings& settings) {
 		obng::plugin::InstallFileFindCache(path, &Log);  // FindFile's entry (not with a [Timed] line on 0x00431020)
 		obng::plugin::InstallLooseFileList(path, &Log);  // FileFinder's search slot's entry 0x00431800
 		obng::plugin::InstallTextureLockSkip(path, &Log);  // a patch inside the texture prepare 0x0077AC90 (its entry stays free)
+		obng::plugin::InstallGridMovePauseAhead(path, &Log);  // [Route] BSTaskManager::Pause 0x004322B0 and TES::UpdateCurrentGridCell 0x00444FB0 (before the probes on them)
 		obng::plugin::InstallLoaderWaitProbe(path, &Log);  // the loader pause 0x004322B0, its IO wait 0x00431F50, CreateTextureImage 0x00442890 (not with [Timed] lines on them)
+		obng::plugin::InstallSoundAttachSpread(path, &Log);  // [Route] TESObjectREFR::AttachSound's entry 0x004D9310 (not with a [Timed] line on it)
+		obng::plugin::InstallMenuTextureKeep(path, &Log);  // [Route] the tile's call of NiSourceTexture::Create at 0x0059147C
+		obng::plugin::InstallEquipModelKeep(path, &Log);  // [Route] ModelLoader::LoadFile's entry 0x00439EB0 (before [Probe] SlowCalls, which then leaves its model line out)
 		obng::plugin::InstallStreamCleanupNoWait(path, &Log);  // [Route] NiStream::RemoveAllObjects' entry 0x00712930 and the destructor's enter call 0x00713CC2
 		obng::plugin::InstallSoundBufferShare(path, &Log);  // [Route] the WAV reader's entry 0x006AABD0 (not with a [Timed] line on it)
 		obng::plugin::InstallWavFill(path, &Log);  // [Route] the WAV reader's copy loop at 0x006AAFB2

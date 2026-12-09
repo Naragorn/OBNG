@@ -14,7 +14,7 @@ namespace {
 constexpr UInt32 kStepSite = 0x0040F270;                        // call 0x0040D800 in the main loop (read)
 constexpr UInt8 kStepBytes[] = {0xE8, 0x8B, 0xE5, 0xFF, 0xFF};  // call rel32 -> 0x0040D800
 constexpr UInt32 kUpdateStep = 0x0040D800;                      // __thiscall(main), ECX = *0x00B33398 at 0x0040F26A (read)
-constexpr unsigned kMaxHooks = 8;
+constexpr unsigned kMaxHooks = 24;  // 8 until 2026-12-09: the ninth hook (the hitch watch beside two new routes and a probe) found no place
 
 using StepFn = void(__thiscall*)(void* main);
 

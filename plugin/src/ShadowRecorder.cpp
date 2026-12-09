@@ -73,6 +73,10 @@
 #include "WavFill.h"
 #include "SoundBufferShare.h"
 #include "StreamCleanupNoWait.h"
+#include "EquipModelKeep.h"
+#include "SoundAttachSpread.h"
+#include "MenuTextureKeep.h"
+#include "GridMovePauseAhead.h"
 #include "DrawSize.h"
 #include "WanderGiveUp.h"
 #include "AlphaGeometryIndex.h"
@@ -243,6 +247,10 @@ void SummaryIfDue(UInt32 tick, const shadow::PlannerSample* planner, bool resetP
 	LogWavFillSummary();
 	LogSoundBufferShareSummary();
 	LogStreamCleanupNoWaitSummary();
+	LogEquipModelKeepSummary();
+	LogSoundAttachSpreadSummary();
+	LogMenuTextureKeepSummary();
+	LogGridMovePauseAheadSummary();
 	LogBodyTexturePreloadSummary();
 	LogSlowCallSummary();
 	LogAnimationPauseBatchSummary();

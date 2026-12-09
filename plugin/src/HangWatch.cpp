@@ -173,6 +173,8 @@ void Dump(unsigned long long steps) {
 // A thread of its own looks every millisecond how long ago the last update step began; past the threshold it reads
 // the main thread's place (held still for the read, as the hang watch does) until the next step begins, and writes
 // the step's samples then. Only long steps are touched, so the watch does not lengthen the others.
+// [Probe] HitchWatchFrom=<ms> (under the threshold) reads every step from that age on and still writes the long
+// ones only: what a long step did in its first milliseconds, at the price of every step being read.
 struct HitchSample {
 	UInt32 tenthMs;  // since the step began
 	UInt32 eip;
@@ -185,6 +187,7 @@ HitchSample g_hitch[hw::kHitchSamples];  // the hitch thread's only
 Captured g_hitchCapture;
 double g_ticksPerMs = 10000.0;
 UInt32 g_hitchMs = 0;
+UInt32 g_hitchFromMs = 0;  // [Probe] HitchWatchFrom: samples are taken from this age of a step on (the threshold when not set)
 
 // A cheap first look, then the module check: the words kept are code addresses (stale ones among them).
 void KeepCodeWords(const Captured& thread, HitchSample& sample) {
@@ -239,7 +242,7 @@ DWORD WINAPI WatchHitches(void*) {
 		const unsigned long long steps = g_steps.load(std::memory_order_relaxed);
 		const long long tick = g_stepTick.load(std::memory_order_relaxed);
 		if (count != 0 && steps != hitchStep) {
-			if (written < hw::kMaxHitches) {
+			if (written < hw::kMaxHitches && static_cast<double>(tick - hitchTick) / g_ticksPerMs >= static_cast<double>(g_hitchMs)) {
 				WriteHitch(hitchStep, hitchTick, tick, count);
 				++written;
 			}
@@ -249,7 +252,7 @@ DWORD WINAPI WatchHitches(void*) {
 		QueryPerformanceCounter(&now);
 		const double sinceMs = static_cast<double>(now.QuadPart - tick) / g_ticksPerMs;
 		const DWORD main = g_mainThread.load(std::memory_order_relaxed);
-		if (!hw::SampleNow(steps, sinceMs, g_hitchMs, count) || main == 0 || !Capture(main, g_hitchCapture)) {
+		if (!hw::SampleNow(steps, sinceMs, g_hitchFromMs, count) || main == 0 || !Capture(main, g_hitchCapture)) {
 			continue;
 		}
 		if (count == 0) {
@@ -296,6 +299,8 @@ void InstallHangWatch(const char* iniPath, LogFn log) {
 	}
 	s_done = true;
 	g_hitchMs = GetPrivateProfileIntA("Probe", "HitchWatch", 0, iniPath);
+	g_hitchFromMs = GetPrivateProfileIntA("Probe", "HitchWatchFrom", static_cast<int>(g_hitchMs), iniPath);
+	g_hitchFromMs = g_hitchMs != 0 && g_hitchFromMs == 0 ? 1 : g_hitchFromMs;
 	if (GetPrivateProfileIntA("Probe", "HangWatch", 0, iniPath) != 1 && g_hitchMs == 0) {
 		return;
 	}

@@ -1,0 +1,269 @@
+#include "GridMovePauseAhead.h"
+
+#include <windows.h>
+
+#include <cmath>
+#include <cstdint>
+#include <cstring>
+
+#include "engine/loading/GridMovePauseLogic.h"
+
+namespace obng::plugin {
+
+namespace {
+
+namespace gmp = obng::engine::loading::grid_move_pause;
+
+// Read 2026-12-09 in Oblivion.exe 1.2.416 (objdump; tes4decomp TES.cpp:2046, IOManager.cpp:882):
+//   TES::UpdateCurrentGridCell 0x00444FB0: sub esp,0x10; push ebx; push ebp (five bytes); ESI = the TES; the data
+//     handler [0x00B33A98]; iCurrentGridX [esi+0x20], iCurrentGridY [esi+0x24] against 0x7FFFFFFF; the position's
+//     x and y through fistp; uGridsToLoad [0x00B06A2C] against 3; RET 8 (0x004451F9); its pause call at 0x0044522E
+//     with ECX = [0x00B33A10].
+//   BSTaskManager::Pause 0x004322B0, __thiscall(manager) -> bool: push ebp; mov ebp,ecx; lea eax,[ebp+0x20] (six
+//     bytes); InterlockedIncrement of [manager+0x20] (the pause count), at 1 it waits for every thread.
+//   BSTaskManager::Resume 0x00432350, __thiscall(manager) -> bool.
+constexpr UInt32 kUpdateGrid = 0x00444FB0;
+constexpr UInt8 kUpdateGridBytes[] = {0x83, 0xEC, 0x10, 0x53, 0x55};
+constexpr UInt32 kPause = 0x004322B0;
+constexpr UInt8 kPauseBytes[] = {0x55, 0x8B, 0xE9, 0x8D, 0x45, 0x20};
+constexpr UInt32 kResume = 0x00432350;
+constexpr UInt32 kIoManager = 0x00B33A10, kDataHandler = 0x00B33A98, kGridsToLoad = 0x00B06A2C;
+constexpr UInt32 kGridX = 0x20, kGridY = 0x24, kPauseCount = 0x20;
+//   The manager's threads: their number [manager+0x24], their pointers [manager+0x28] (0x004322DE, 0x004322E4); a
+//     thread's pause semaphore: its handle [thread+0x20], waited on without a timeout at 0x00432314 - the thread
+//     holds it while it runs a task (BSTaskManagerThread::ThreadUpdate, tes4decomp IOManager.cpp:57).
+constexpr UInt32 kThreadCount = 0x24, kThreads = 0x28, kThreadPauseHandle = 0x20;
+
+using UpdateGridFn = SInt32(__thiscall*)(void* tes, const float* position, UInt32 allowPartial);
+using PauseFn = bool(__thiscall*)(void* manager);
+
+LogFn g_log = nullptr;
+bool g_on = false;
+void* g_originalUpdateGrid = nullptr;
+void* g_originalPause = nullptr;
+volatile DWORD g_mainThread = 0;
+
+CRITICAL_SECTION g_cs;  // the state, and the helper's resume of a pause nobody took
+gmp::State g_state = gmp::State::Idle;
+bool g_helperPaused = false;  // what the game's pause answered the helper
+HANDLE g_request = nullptr, g_acquired = nullptr, g_consumed = nullptr;
+void* g_manager = nullptr;  // the IO manager the helper pauses
+
+// The main thread's alone.
+float g_before[3] = {};  // the last position from before a crossing
+bool g_haveBefore = false;
+UInt32 g_framesHeld = 0;
+LARGE_INTEGER g_requestedAt = {};
+
+// Counts, under the lock.
+bool g_asking = true;
+UInt32 g_orphansInARow = 0;
+unsigned long long g_requests = 0, g_takenByMove = 0, g_takenByOther = 0, g_orphans = 0, g_waited = 0, g_framesHeldSum = 0, g_ownWay = 0;
+double g_waitedMs = 0.0, g_longestWaitMs = 0.0, g_aheadMs = 0.0, g_ticksPerMs = 1.0;
+
+// Whether an IO thread is in a task now: its pause semaphore is not to be had at once. One that is had is given
+// straight back (the thread, should it ask in between, waits for it as it waits for a pause).
+bool LoaderBusy(const UInt8* manager) {
+	UInt32 count, threads;
+	std::memcpy(&count, manager + kThreadCount, sizeof(count));
+	std::memcpy(&threads, manager + kThreads, sizeof(threads));
+	for (UInt32 i = 0; threads != 0 && i < count && i < 16; ++i) {
+		const UInt8* thread = *reinterpret_cast<const UInt8* const*>(static_cast<std::uintptr_t>(threads + 4 * i));
+		const HANDLE pause = thread != nullptr ? *reinterpret_cast<const HANDLE*>(thread + kThreadPauseHandle) : nullptr;
+		if (pause == nullptr) {
+			continue;
+		}
+		if (WaitForSingleObject(pause, 0) != WAIT_OBJECT_0) {
+			return true;
+		}
+		ReleaseSemaphore(pause, 1, nullptr);
+	}
+	return false;
+}
+
+UInt32 At(UInt32 address) { return *reinterpret_cast<const UInt32*>(static_cast<std::uintptr_t>(address)); }
+double Ms(const LARGE_INTEGER& from, const LARGE_INTEGER& to) { return static_cast<double>(to.QuadPart - from.QuadPart) / g_ticksPerMs; }
+
+// The helper: the game's own pause on request; a pause nobody takes over is resumed.
+DWORD WINAPI Helper(LPVOID) {
+	for (;;) {
+		WaitForSingleObject(g_request, INFINITE);
+		const bool paused = reinterpret_cast<PauseFn>(g_originalPause)(g_manager);
+		EnterCriticalSection(&g_cs);
+		g_helperPaused = paused;
+		g_state = gmp::State::Acquired;
+		SetEvent(g_acquired);
+		LeaveCriticalSection(&g_cs);
+		WaitForSingleObject(g_consumed, gmp::kOrphanMs);
+		EnterCriticalSection(&g_cs);
+		if (g_state == gmp::State::Acquired) {  // nobody took it: the game's resume, before anyone can ask again
+			reinterpret_cast<PauseFn>(static_cast<std::uintptr_t>(kResume))(g_manager);
+			ResetEvent(g_acquired);
+			g_state = gmp::State::Idle;
+			++g_orphans;
+			++g_orphansInARow;
+			if (g_asking && !gmp::StaysOn(g_orphansInARow)) {
+				g_asking = false;
+				if (g_log != nullptr) {
+					g_log("Route: grid move pause ahead - %u pauses in a row were not taken over by the move; not asking any more this session",
+					      static_cast<unsigned>(g_orphansInARow));
+				}
+			}
+		}
+		LeaveCriticalSection(&g_cs);
+	}
+}
+
+// In place of BSTaskManager::Pause: a pause the helper was asked for is waited for and taken over.
+bool __fastcall Pause(void* manager, void* /*edx*/) {
+	const PauseFn original = reinterpret_cast<PauseFn>(g_originalPause);
+	if (manager != g_manager) {
+		return original(manager);
+	}
+	EnterCriticalSection(&g_cs);
+	if (g_state == gmp::State::Idle) {
+		LeaveCriticalSection(&g_cs);
+		return original(manager);
+	}
+	const bool waits = g_state == gmp::State::Requested;
+	LeaveCriticalSection(&g_cs);
+	LARGE_INTEGER t0, t1;
+	QueryPerformanceCounter(&t0);
+	if (waits) {
+		WaitForSingleObject(g_acquired, INFINITE);
+	}
+	QueryPerformanceCounter(&t1);
+	EnterCriticalSection(&g_cs);
+	if (g_state != gmp::State::Acquired) {  // the helper gave it back in between
+		LeaveCriticalSection(&g_cs);
+		return original(manager);
+	}
+	g_state = gmp::State::Idle;
+	ResetEvent(g_acquired);
+	SetEvent(g_consumed);
+	const bool paused = g_helperPaused;
+	g_orphansInARow = 0;
+	const bool main = GetCurrentThreadId() == g_mainThread;
+	main ? ++g_takenByMove : ++g_takenByOther;
+	if (waits) {
+		const double ms = Ms(t0, t1);
+		++g_waited;
+		g_waitedMs += ms;
+		g_longestWaitMs = ms > g_longestWaitMs ? ms : g_longestWaitMs;
+	}
+	if (main) {
+		g_aheadMs += Ms(g_requestedAt, t0);
+		g_framesHeldSum += g_framesHeld;
+	}
+	LeaveCriticalSection(&g_cs);
+	return paused;
+}
+
+SInt32 __fastcall UpdateGrid(UInt8* tes, void* /*edx*/, const float* position, UInt32 allowPartial) {
+	const UpdateGridFn original = reinterpret_cast<UpdateGridFn>(g_originalUpdateGrid);
+	if (g_mainThread == 0) {
+		g_mainThread = GetCurrentThreadId();
+	}
+	void* manager = reinterpret_cast<void*>(static_cast<std::uintptr_t>(At(kIoManager)));
+	if (position == nullptr || GetCurrentThreadId() != g_mainThread || manager == nullptr || At(kDataHandler) == 0) {
+		return original(tes, position, allowPartial);
+	}
+	g_manager = manager;
+	SInt32 gridX, gridY;
+	std::memcpy(&gridX, tes + kGridX, sizeof(gridX));
+	std::memcpy(&gridY, tes + kGridY, sizeof(gridY));
+	gmp::Facts facts;
+	facts.crossed = gmp::Crossed(static_cast<SInt32>(std::lrintf(position[0])), static_cast<SInt32>(std::lrintf(position[1])), gridX, gridY, At(kGridsToLoad));
+	facts.havePosition = g_haveBefore;
+	facts.framesHeld = g_framesHeld;
+	LONG pauseCount;
+	std::memcpy(&pauseCount, static_cast<const UInt8*>(manager) + kPauseCount, sizeof(pauseCount));
+	facts.pauseFree = pauseCount == 0;
+	facts.loaderBusy = facts.crossed && facts.pauseFree && g_haveBefore && LoaderBusy(static_cast<const UInt8*>(manager));
+	EnterCriticalSection(&g_cs);
+	facts.state = g_state;
+	facts.on = g_asking;
+	const gmp::Update update = gmp::Decide(facts);
+	if (update == gmp::Update::RequestAndHold) {
+		g_state = gmp::State::Requested;
+		ResetEvent(g_consumed);
+		++g_requests;
+	} else if (facts.crossed && facts.state == gmp::State::Idle) {
+		++g_ownWay;
+	}
+	LeaveCriticalSection(&g_cs);
+	switch (update) {
+	case gmp::Update::RequestAndHold:
+		g_framesHeld = 1;
+		QueryPerformanceCounter(&g_requestedAt);
+		SetEvent(g_request);
+		return original(tes, g_before, allowPartial);
+	case gmp::Update::Hold:
+		++g_framesHeld;
+		return original(tes, g_before, allowPartial);
+	case gmp::Update::Real:
+		break;
+	}
+	if (!facts.crossed) {
+		std::memcpy(g_before, position, sizeof(g_before));
+		g_haveBefore = true;
+	}
+	return original(tes, position, allowPartial);
+}
+
+}  // namespace
+
+void InstallGridMovePauseAhead(const char* iniPath, LogFn log) {
+	static bool s_done = false;
+	if (s_done || iniPath == nullptr) {
+		return;
+	}
+	s_done = true;
+	g_log = log;
+	if (GetPrivateProfileIntA("Route", "GridMovePauseAhead", 0, iniPath) != 2) {
+		return;
+	}
+	LARGE_INTEGER frequency;
+	QueryPerformanceFrequency(&frequency);
+	g_ticksPerMs = static_cast<double>(frequency.QuadPart) / 1000.0;
+	InitializeCriticalSection(&g_cs);
+	g_request = CreateEventA(nullptr, FALSE, FALSE, nullptr);
+	g_acquired = CreateEventA(nullptr, TRUE, FALSE, nullptr);
+	g_consumed = CreateEventA(nullptr, FALSE, FALSE, nullptr);
+	if (g_request == nullptr || g_acquired == nullptr || g_consumed == nullptr) {
+		log("Route: grid move pause ahead - not installed: no events");
+		return;
+	}
+	// The pause first: without it a pause the helper holds would never be taken over.
+	if (!InstallEntryDetour("BSTaskManager::Pause 0x004322B0 (grid move pause ahead)", kPause, kPauseBytes, sizeof(kPauseBytes),
+	                        reinterpret_cast<const void*>(&Pause), &g_originalPause, log, DetourRole::Route)) {
+		return;
+	}
+	const HANDLE thread = CreateThread(nullptr, 0, &Helper, nullptr, 0, nullptr);
+	if (thread == nullptr) {
+		log("Route: grid move pause ahead - no helper thread; the pause stays the game's (the detour passes every call on)");
+		return;
+	}
+	CloseHandle(thread);
+	g_on = InstallEntryDetour("TES::UpdateCurrentGridCell 0x00444FB0 (grid move pause ahead)", kUpdateGrid, kUpdateGridBytes, sizeof(kUpdateGridBytes),
+	                          reinterpret_cast<const void*>(&UpdateGrid), &g_originalUpdateGrid, log, DetourRole::Route);
+}
+
+void LogGridMovePauseAheadSummary() {
+	if (!g_on || g_log == nullptr) {
+		return;
+	}
+	EnterCriticalSection(&g_cs);
+	const unsigned long long requests = g_requests, byMove = g_takenByMove, byOther = g_takenByOther, orphans = g_orphans, waited = g_waited,
+	                         held = g_framesHeldSum, ownWay = g_ownWay;
+	const double waitedMs = g_waitedMs, longest = g_longestWaitMs, ahead = g_aheadMs;
+	const bool asking = g_asking;
+	LeaveCriticalSection(&g_cs);
+	g_log("Route: grid move pause ahead (%s) - since the start %llu pauses asked for ahead of a move: %llu taken over on the main thread (%.1f frames held and "
+	      "%.1f ms ahead a move), %llu by another thread, %llu given back untaken; %llu of the take-overs still waited (%.1f ms in all, the longest %.1f); "
+	      "%llu moves the game's own way",
+	      asking ? "on" : "stopped", requests, byMove, byMove != 0 ? static_cast<double>(held) / static_cast<double>(byMove) : 0.0,
+	      byMove != 0 ? ahead / static_cast<double>(byMove) : 0.0, byOther, orphans, waited, waitedMs, longest, ownWay);
+}
+
+}  // namespace obng::plugin

@@ -28,19 +28,29 @@
 //   still holds the object it was saved from), the lock held by another thread: the top objects are taken out of
 //   the stream and let go of on a later frame, under the lock, when it is free (the same release, later). With no
 //   room to keep them the game's wait stays.
+// - The end of a load on the main thread (NiStream::LoadStream's last step, FreeLoadData written out in it: the
+//   stream's list of all the objects it read is emptied under the lock), the lock held by another thread: the same
+//   - the objects are taken out of the list and let go of on a later frame. Measured 2026-12-09 on the flight round
+//   the Imperial City ([Probe] HitchWatch, run obng-profile-ic-flight/20261209-130432 at 20.5 s; [Timed]
+//   NiStream::LoadStream 21.6 - 33.7 ms in three flights at 20.6 s, 14.9 - 26.4 ms at 3.5 s and 48.1 s): a model's
+//   copy on the main thread stood 18 ms and more in that enter (the return address 0x00714623), the loader holding
+//   the lock around a texture's read.
 // 64-bit clean: objects are handles of the plugin's.
 #include <cstddef>
 #include <cstdint>
 
 namespace obng::engine::streaming::cleanup {
 
-constexpr std::size_t kMostKept = 512;  // top objects kept for a later release (a stream has one, rarely a few)
+// Objects kept for a later release: a stream has one top object, rarely a few, but a load's end lets go of every
+// object of the file (a model's blocks: some hundred, a large one a few thousand).
+constexpr std::size_t kMostKept = 8192;
 
 struct Counts {
 	std::uint64_t emptySkips = 0;     // RemoveAllObjects with nothing to remove: the lock not taken
 	std::uint64_t ownWay = 0;         // RemoveAllObjects with objects: the game's own way
 	std::uint64_t removes = 0;        // RemoveAllObjects with objects on the main thread
 	std::uint64_t destructors = 0;    // destructors seen on the main thread
+	std::uint64_t loadEnds = 0;       // ends of a load with objects seen on the main thread
 	std::uint64_t free = 0;           // of them: the lock was free, the game's own way
 	std::uint64_t deferred = 0;       // the lock was held: the objects kept for later
 	std::uint64_t nothing = 0;        // the lock was held and the stream had no top object

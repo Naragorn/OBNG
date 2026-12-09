@@ -1,0 +1,188 @@
+#include "MenuTextureKeep.h"
+
+#include <windows.h>
+
+#include <cstdint>
+#include <cstring>
+
+#include "Memory.h"
+#include "StepHooks.h"
+#include "engine/interface/MenuTextureKeepLogic.h"
+#include "engine/loading/PlayGateLogic.h"
+
+namespace obng::plugin {
+
+namespace {
+
+namespace mtk = obng::engine::interface::menu_texture_keep;
+
+// Read 2026-12-09 in Oblivion.exe 1.2.416 (objdump): inside TileImage::AddToTesTextures 0x00591360 the pushes of
+// 1, 0x00B256D0 and the path, then `E8 7F 09 17 00` at 0x0059147C - call NiSourceTexture::Create 0x00701E00 - and
+// `add esp, 0xC`: __cdecl(path, prefs, bool) -> NiSourceTexture*, not yet counted (the tile's smart pointer counts
+// it at 0x00591489). A counted object's count is at +4 (BodyTexturePremake.cpp's Release). The texture palette
+// [0x00B35300] and TES::CreateTextureImage 0x00442890, (out, path, no file ok, archive only), RET 0x10, as
+// BodyTexturePreload.cpp calls it.
+constexpr UInt32 kCreateCall = 0x0059147C;
+constexpr UInt32 kSourceTextureCreate = 0x00701E00;
+constexpr UInt32 kCreateImage = 0x00442890;
+constexpr UInt32 kTexturePalette = 0x00B35300;
+constexpr UInt32 kRefCount = 0x4;
+constexpr char kListFile[] = "OBNG-menu-textures.txt";
+
+using SourceCreateFn = void*(__cdecl*)(const char* path, void* prefs, UInt32 loadDirect);
+using CreateImageFn = void*(__stdcall*)(void** out, const char* path, UInt32 noFileOk, UInt32 archiveOnly);
+
+LogFn g_log = nullptr;
+bool g_on = false;
+volatile DWORD g_mainThread = 0;
+bool g_startDone = false;
+obng::engine::loading::play_gate::Gate g_play;  // the main thread's alone
+mtk::list::List g_list;                       // the main thread's alone, after the install
+void* g_held[mtk::list::kMostKept] = {};      // the start's references, never given back
+SRWLOCK g_lock = SRWLOCK_INIT;
+unsigned long long g_kept = 0, g_atStart = 0, g_atStartMissing = 0, g_seen = 0;
+double g_keptMs = 0.0, g_startMs = 0.0, g_ticksPerMs = 1.0;
+
+double Ms(const LARGE_INTEGER& from, const LARGE_INTEGER& to) { return static_cast<double>(to.QuadPart - from.QuadPart) / g_ticksPerMs; }
+double NowMs(const LARGE_INTEGER& at) { return static_cast<double>(at.QuadPart) / g_ticksPerMs; }
+
+void WriteList() {
+	const HANDLE file = CreateFileA(kListFile, GENERIC_WRITE, FILE_SHARE_READ, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+	if (file == INVALID_HANDLE_VALUE) {
+		return;
+	}
+	for (std::size_t i = 0; i < g_list.Size(); ++i) {
+		char line[mtk::list::kPathSize + 32];
+		const int length = mtk::list::FormatLine(g_list.At(i), line, sizeof(line));
+		DWORD written = 0;
+		if (length > 0) {
+			WriteFile(file, line, static_cast<DWORD>(length), &written, nullptr);
+		}
+	}
+	CloseHandle(file);
+}
+
+void ReadList() {
+	const HANDLE file = CreateFileA(kListFile, GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+	if (file == INVALID_HANDLE_VALUE) {
+		return;
+	}
+	char text[16384];
+	DWORD read = 0;
+	if (ReadFile(file, text, sizeof(text) - 1, &read, nullptr)) {
+		text[read] = '\0';
+		mtk::list::Parse(text, g_list);
+	}
+	CloseHandle(file);
+}
+
+// In place of the tile's call of NiSourceTexture::Create.
+void* __cdecl Create(const char* path, void* prefs, UInt32 loadDirect) {
+	const SourceCreateFn original = reinterpret_cast<SourceCreateFn>(static_cast<std::uintptr_t>(kSourceTextureCreate));
+	const bool mainThread = g_mainThread != 0 && GetCurrentThreadId() == g_mainThread;
+	if (!mainThread) {
+		return original(path, prefs, loadDirect);
+	}
+	LARGE_INTEGER t0, t1;
+	QueryPerformanceCounter(&t0);
+	void* texture = original(path, prefs, loadDirect);
+	QueryPerformanceCounter(&t1);
+	const double ms = Ms(t0, t1);
+	++g_seen;
+	if (texture != nullptr && g_play.InPlay(NowMs(t0)) && mtk::Keeps(g_list, mainThread, ms, path) && g_list.Add(path, false, 0, false)) {
+		InterlockedIncrement(reinterpret_cast<LONG*>(static_cast<UInt8*>(texture) + kRefCount));  // held for the session
+		WriteList();
+		AcquireSRWLockExclusive(&g_lock);
+		++g_kept;
+		g_keptMs += ms;
+		ReleaseSRWLockExclusive(&g_lock);
+		if (g_log != nullptr) {
+			g_log("Route: menu texture keep - \"%s\" made on the main thread in %.1f ms; held from now on, %zu in the list", path, ms, g_list.Size());
+		}
+	}
+	return texture;
+}
+
+// The first update step with the texture palette there: the list's textures made and held.
+void Step() {
+	if (g_mainThread == 0) {
+		g_mainThread = GetCurrentThreadId();
+	}
+	LARGE_INTEGER now;
+	QueryPerformanceCounter(&now);
+	g_play.Step(NowMs(now));
+	if (g_startDone || *reinterpret_cast<const UInt32*>(static_cast<std::uintptr_t>(kTexturePalette)) == 0) {
+		return;
+	}
+	g_startDone = true;
+	LARGE_INTEGER t0, t1;
+	QueryPerformanceCounter(&t0);
+	unsigned made = 0, missing = 0;
+	for (std::size_t i = 0; i < g_list.Size(); ++i) {
+		reinterpret_cast<CreateImageFn>(static_cast<std::uintptr_t>(kCreateImage))(&g_held[i], g_list.At(i).path, 1, 0);
+		g_held[i] != nullptr ? ++made : ++missing;
+	}
+	QueryPerformanceCounter(&t1);
+	AcquireSRWLockExclusive(&g_lock);
+	g_atStart = made;
+	g_atStartMissing = missing;
+	g_startMs = Ms(t0, t1);
+	ReleaseSRWLockExclusive(&g_lock);
+	if (g_log != nullptr && g_list.Size() != 0) {
+		g_log("Route: menu texture keep - %u of the list's %zu textures made and held at the session's start (%.1f ms), %u not found", made, g_list.Size(),
+		      Ms(t0, t1), missing);
+	}
+}
+
+}  // namespace
+
+void InstallMenuTextureKeep(const char* iniPath, LogFn log) {
+	static bool s_done = false;
+	if (s_done || iniPath == nullptr) {
+		return;
+	}
+	s_done = true;
+	g_log = log;
+	if (GetPrivateProfileIntA("Route", "MenuTextureKeep", 0, iniPath) != 2) {
+		return;
+	}
+	LARGE_INTEGER frequency;
+	QueryPerformanceFrequency(&frequency);
+	g_ticksPerMs = static_cast<double>(frequency.QuadPart) / 1000.0;
+	UInt8 call[5] = {0xE8}, mine[5] = {0xE8};
+	const UInt32 toOriginal = kSourceTextureCreate - (kCreateCall + 5);
+	const UInt32 toMine = static_cast<UInt32>(reinterpret_cast<std::uintptr_t>(&Create)) - (kCreateCall + 5);
+	std::memcpy(call + 1, &toOriginal, 4);
+	std::memcpy(mine + 1, &toMine, 4);
+	if (std::memcmp(reinterpret_cast<const void*>(static_cast<std::uintptr_t>(kCreateCall)), call, sizeof(call)) != 0) {
+		log("Route: menu texture keep - the tile's call at %08X is not the game's own; not routed", kCreateCall);
+		return;
+	}
+	ReadList();
+	if (!AddStepHook(&Step, "the menu textures made at the start", log)) {
+		log("Route: menu texture keep - not installed: no step hook");
+		return;
+	}
+	if (!SafeWrite(kCreateCall, mine, sizeof(mine))) {
+		log("Route: menu texture keep - the call at %08X could not be written; not routed", kCreateCall);
+		return;
+	}
+	g_on = true;
+	log("Route: menu texture keep - on: %zu textures in %s; a tile's texture the main thread makes in %.0f ms or more is held, at most %zu", g_list.Size(),
+	    kListFile, mtk::kSlowMs, mtk::list::kMostKept);
+}
+
+void LogMenuTextureKeepSummary() {
+	if (!g_on || g_log == nullptr) {
+		return;
+	}
+	AcquireSRWLockExclusive(&g_lock);
+	const unsigned long long kept = g_kept, atStart = g_atStart, missing = g_atStartMissing;
+	const double keptMs = g_keptMs, startMs = g_startMs;
+	ReleaseSRWLockExclusive(&g_lock);
+	g_log("Route: menu texture keep (on) - since the start %llu textures made at the start (%.1f ms, %llu not found), %llu made on the main thread in play "
+	      "and held (%.1f ms in all); %llu tile textures made on the main thread",
+	      atStart, startMs, missing, kept, keptMs, g_seen);
+}
+
+}  // namespace obng::plugin
