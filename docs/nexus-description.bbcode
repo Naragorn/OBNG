@@ -4,26 +4,30 @@ OBNG makes the original Oblivion (2006) run faster, on a normal screen and in VR
 
 In VR, busy towns go from about 45 fps to 84 - 90, where the headset's limit is 90. On a normal screen, the same towns get 37 to 57 % more frames.
 
+Travelling gets smooth too: on a fast flight round the Imperial City the picture hangs 108 times in 90 seconds without OBNG, and 0 to 4 times with it.
+
 Nothing to set up: copy it in and play.
 
 [size=4][b]What you get[/b][/size]
 [list]
 [*]In VR: Anvil's harbour and the Imperial City market at 84 - 90 fps instead of about 45.
 [*]On a normal screen: 37 to 57 % more frames in busy towns.
-[*]Fewer hitches when you walk or ride across the land.
+[*]Smooth travel: the stutters when you walk, ride or fly across the land are nearly gone.
 [*]No graphics setting is lowered for it.
 [*]Oblivion.exe and your saves stay untouched. Delete three files and it is gone.
 [/list]
 
 [size=4][b]Numbers in VR[/b][/size]
-Measured at the picture size of a Pimax Dream Air (4036 x 3376 for each eye) at 90 Hz, with a load order of 101 plugins (Better Cities, Unique Landscapes, Maskar's Oblivion Overhaul and more) and the view distances at the top. PC: Ryzen 7 7800X3D, RTX 4090.
+Measured at the picture size of a Pimax Dream Air (4036 x 3376 for each eye) at 90 Hz, with a load order of 109 plugins (Better Cities, Unique Landscapes, Maskar's Oblivion Overhaul and more) and the view distances at the top. PC: Ryzen 7 7800X3D, RTX 4090.
 
 [list]
 [*][b]Anvil harbour at night (Better Cities):[/b] 42 - 44 fps without OBNG, 84 - 89 fps with it. A frame takes 17 - 19 ms without, 7 - 9 ms with.
 [*][b]Imperial City, Market District:[/b] 38 - 46 fps without, 83 - 90 fps with. 16 - 20 ms a frame without, 7 - 8 ms with. The longest hitch drops from about 160 ms to under 40 ms.
 [*][b]Riding the Gold Road towards Anvil:[/b] 86 fps without, 90 with. Both nearly keep up here; with OBNG the longest hitch drops from 90 ms to 33 ms.
-[*][b]Flying round the Imperial City[/b] (fast and low over Lake Rumare, the route of OblivionPerfFix's benchmark for Oblivion Remastered): 79 fps without, 88 with. Stutters (frames of 33 ms or more) in 90 seconds: 108 without, 6 with. The longest hitch drops from 870 ms to 56 ms.
+[*][b]Flying round the Imperial City[/b] (fast and low over Lake Rumare, the route of OblivionPerfFix's benchmark for Oblivion Remastered): 79 fps without, 88 with. Stutters (frames of 33 ms or more) in 90 seconds: 108 without, 0 to 4 with. The longest hitch drops from 870 ms to 33 ms.
 [/list]
+
+What is left on the flight comes from one mod of this load order, Maskar's Oblivion Overhaul: now and then one of its scripts works for 13 ms or more in a single frame, and OBNG leaves the scripts of mods alone. Without that mod the same flight has 0 to 2 stutters, and most flights have none.
 
 A headset at 90 Hz shows a new picture every 11.1 ms. A game that needs longer falls to half the rate, 45 fps, and the headset fills in the missing pictures. That is what "without OBNG" is in the towns above.
 
@@ -46,6 +50,8 @@ The videos show both side by side, played in real time, with the frame rate, the
 [*]Many copies of the same object are drawn together.
 [*]Loading while you travel is cut into small steps. Files, skins, faces, voices and music are made ready before they are needed, so the picture does not wait for them.
 [*]Short waits the game took when people come into view, when you leave an area or when a menu opens are spread over several frames or left out.
+[*]What made the picture wait once is ready the next time: the torch a guard draws, the first message box, the sounds of a harbour (they start a few at a time).
+[*]The game no longer waits for the disk while you play: the file lists of its archives stay in memory, and the log lines other plugins write no longer hold it up.
 [*]In VR also: the world is drawn once for both eyes, not once for each, and things hidden behind walls are not drawn.
 [/list]
 
@@ -71,7 +77,7 @@ The videos show both side by side, played in real time, with the frame rate, the
 Updating: let the new OBNG.dll and OBNG.ini replace the old ones.
 
 [size=4][b]Uninstalling[/b][/size]
-Delete OBNG.dll, OBNG.ini and OBNG-LICENSE.txt from Data/OBSE/Plugins.
+Delete OBNG.dll, OBNG.ini and OBNG-LICENSE.txt from Data/OBSE/Plugins. OBNG also leaves three small text files in the Oblivion folder, which you can delete too: OBNG.log, OBNG-models.txt and OBNG-menu-textures.txt.
 
 [size=4][b]Settings[/b][/size]
 You do not have to touch anything. Every part of OBNG has its own line in OBNG.ini with a comment. Set a line to 0 to switch that part off, for example to find out which part a problem comes from.
@@ -80,6 +86,9 @@ You do not have to touch anything. Every part of OBNG has its own line in OBNG.i
 [list]
 [*]In VR, right after you enter a new area, an object can blink for a moment. It comes from skipping hidden objects, and a fix is being worked on. OcclusionCull=0 in OBNG.ini turns that part off.
 [*]On a normal screen, the numbers are from Linux, where the game runs through DXVK. Windows without DXVK is not measured yet, and one part of drawing copies together works only with DXVK.
+[*]OBNG learns while you play. The first time a guard draws a torch or a message box opens, the picture can still wait for a moment. OBNG notes it (OBNG-models.txt, OBNG-menu-textures.txt) and has it ready from the next start on.
+[*]When you enter an area with many sounds, some of them start a fraction of a second later than before. SoundAttachSpread=0 in OBNG.ini turns that off.
+[*]Other plugins' logs: OBNG stops Windows from writing each of their log lines to the disk at once. The lines are in the file all the same. Only a power cut can lose the last ones. PluginFlushSkip=0 turns that off.
 [*]A loose file you add to the Data folder while the game runs is seen at the next start.
 [*]Mod Organizer 2's virtual folders are not tested yet.
 [*]The numbers are from scripted runs on Linux. Your PC, headset and mods will give other numbers.

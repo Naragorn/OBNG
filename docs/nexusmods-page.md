@@ -3,8 +3,10 @@
 Everything the upload form asks for, ready to paste (the layout of OBVR's `docs/nexusmods-page.md`). The description
 is BBCode in `docs/nexus-description.bbcode`. Written 2026-11-30 for the first release, 0.1.0, and rewritten
 2026-12-06 for players on a normal screen too (OBVR ships OBNG for VR players already) and measured again 2026-12-08
-(the build with OblivionPerfFix's fifteen routes, the mod list at 101 plugins); nothing is published yet - the
-checklist at the end says what is open.
+(the build with OblivionPerfFix's fifteen routes, the mod list at 101 plugins); the texts were brought up to the
+flight's work of 2026-12-09 that evening (the stutters, the new parts, the files OBNG leaves, 109 plugins - the
+Linux runs load the Windows list's 101 and 8 more). Nothing is published yet - the checklist at the end says what
+is open, and which numbers of the text still wait for the last measurement.
 
 The numbers on the page come from `tools/release/` (below); when a build changes them, run the measurement again and
 change the description's list with it.
@@ -23,8 +25,8 @@ change the description's list with it.
 
 **Short description** (shown on the mod card; two sentences at most):
 
-> Makes the original Oblivion faster: 84 - 90 fps in VR towns where it was 45, and 37 - 57 % more frames on a normal
-> screen. An xOBSE plugin, nothing to set up, free and open source.
+> Makes the original Oblivion faster and takes the stutter out of travelling: 84 - 90 fps in VR towns where it was
+> 45, and 37 - 57 % more frames on a normal screen. An xOBSE plugin, nothing to set up, free and open source.
 
 ## Description (BBCode)
 
@@ -94,7 +96,11 @@ the charts are charts, the screenshots stay clean.
   > every frame, and one that cannot reach its spot no longer holds up the others; copies of the same object are drawn
   > together with the one-pass lighting too; short waits when people come into view, when an area is left, when a
   > menu opens and when the game saves are spread over frames or left out; a millisecond of sleep the game took in crowds is left out; a crash at
-  > about one game start in twelve on Windows is fixed.
+  > about one game start in twelve on Windows is fixed. Against stutter while travelling: the sounds of a new area
+  > start a few a frame; a torch or weapon an NPC draws and the first message box are kept ready from the second
+  > session on; a pause the game took before it moved its cells is asked for ahead; the archives' file lists stay in
+  > memory; a search through all distant trees at every cell border is left out; other plugins' log lines no longer
+  > make the game wait for the disk; less memory held for body textures.
 
 ## Videos
 
@@ -107,7 +113,7 @@ One film a place and screen, 1920 x 1080 at 60 frames a second, 21 to 92 s, no s
   > The original Oblivion in VR with OBVR, the same walk filmed twice: without OBNG on the left, with it on the right.
   > Played in real time - each picture stays as long as it stayed in the headset. Under each side: frames per second
   > and the time the game needed for a frame, measured in that run. Picture size of a Pimax Dream Air (4036 x 3376 an
-  > eye) at 90 Hz, a load order of 101 plugins, view distances at the top, Ryzen 7 7800X3D and RTX 4090. The film
+  > eye) at 90 Hz, a load order of 109 plugins, view distances at the top, Ryzen 7 7800X3D and RTX 4090. The film
   > shows the right eye.
   > OBNG: (the Nexus link)
 
@@ -117,7 +123,7 @@ One film a place and screen, 1920 x 1080 at 60 frames a second, 21 to 92 s, no s
 
   > The original Oblivion on a normal screen, the same walk recorded twice: without OBNG on the left, with it on the
   > right. Played in real time, 2560 x 1440, no frame cap. The numbers in the corner are MangoHud's: frames per second
-  > and the time of a frame. A load order of 101 plugins, view distances at the top, Ryzen 7 7800X3D and RTX 4090.
+  > and the time of a frame. A load order of 109 plugins, view distances at the top, Ryzen 7 7800X3D and RTX 4090.
   > OBNG: (the Nexus link)
 
 ## How the numbers are made
@@ -145,6 +151,14 @@ One film a place and screen, 1920 x 1080 at 60 frames a second, 21 to 92 s, no s
   the attributes after the load); all eight runs passed the route's five check points within 2,400 units. The
   stretch is the first 90 s (OBVR's capture ends there). Without OBNG every run has one frame of 830 - 880 ms, with
   it the longest is 54 - 56 ms. Runs with `OBNG_WITHOUT_PLUGINS="Basic Primary Needs.esp"` (the hour is set).
+- The flight on 2026-12-09 (knowledge/cell-change-hitches.md, the three sections of that day): a stutter is a
+  frame of 33.3 ms or more between the marks `flight` and `leg-5` (`artifacts/release/flight-profile/count.py`); a
+  flight beside a foreign process of 15 % of a core or more is not counted (`tools/foreign-load.py`). The text's "0
+  to 4 with OBNG" are the quiet flights with the whole load order (0, 2, 2, 2, 3, 4), "0 to 2 without Maskar's
+  Oblivion Overhaul" the eight quiet ones with that plugin left out (three of the last five with none) - flown with
+  test builds and probes of that day, not with the release build. `tools/hand-scripts/obng-profile-ic-flight-quiet.txt`
+  is the flight without the marks' eye pictures inside the stretch (the stutter at 18.5 s is the harness's picture
+  at the mark leg-1); the last measurement uses it.
 - The blocks of 2026-12-06 (OBNG.dll 55d6a486, main 13ff34e), superseded: `artifacts/release/block-20261206.sh` (VR, the
   market and the ride, the VR films, the pictures), `block2-20261206.sh` (the flat runs and films of the market),
   `block3b-20261206.sh` and `block4-20261206.sh` (the harbour again: the save's player was over-encumbered since the
@@ -164,8 +178,14 @@ One film a place and screen, 1920 x 1080 at 60 frames a second, 21 to 92 s, no s
 
 ## Publishing checklist
 
-- [ ] Nadi has played the release build in the headset on Windows (OBNG.dll e026e7f6, in both games since
-      2026-12-08).
+- [ ] The flight measured again with the release build and the quiet script, VR and the normal screen, without and
+      with OBNG, on a machine with nothing beside it: the description's flight lines (VR "0 to 4", "33 ms", the
+      line about Maskar's Oblivion Overhaul; the normal screen's 351 - 360 fps, "2" stutters, 55 ms are still the
+      build of 2026-12-08), `charts/trace-flight*.png` and both flight films.
+- [ ] Nadi's call: the flight's film with the whole load order or without Maskar's Oblivion Overhaul, and whether
+      the description names that mod.
+- [ ] Somebody has listened to an area with many sounds with SoundAttachSpread on (they start up to 0.2 s late).
+- [ ] Nadi has played the release build in the headset on Windows (the build of the last measurement, in both games).
 - [ ] The normal screen on Windows without DXVK: not tested (Linux runs use DXVK under Proton); Nadi's call whether
       the page goes out for normal screens before a short test there.
 - [ ] The normal screen without OBVR.dll in the game: started on Linux 2026-12-06 (`tools/release/no-obvr-start.sh`,
