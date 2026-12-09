@@ -304,3 +304,36 @@ those flights were disturbed - not a finding either way.
 One flight of about 45 ended in an access violation in TESObjectLAND::GetNormal (0x004C1ED7, a garbage normals
 pointer right after a cell change; run `-122047`, the flight that learned the first models) - not seen again, not
 attributed.
+
+### Later the same afternoon (2026-12-09, measured)
+
+- **The update part of a step** is `frame:UpdateStep` less `frame:RenderFrame` in the [Timed] spike lines (the wait
+  is in RenderFrame); `artifacts/release/flight-profile/update-spikes.py` lists the steps by it. [Timed] counts what
+  runs between two steps (a step hook's work) into the next step's line.
+- **The harbour's move at 22.1 s**: update 15.3 - 16.1 ms - TES::GridArrayLoad 11.6 - 12.2 (the cells' AttachToWorld
+  6.6 - 7.6 for nine cells, AttachModels 2.4 - 2.7, UpdateRefs3D 1.7 - 1.9), UpdateDistant3DForWorld 1.5, and 10 - 11
+  sound spawns of 2.6 - 3.8 ms that were SoundAttachSpread's own kept attaches of the move before, run at the step's
+  start. Since then the kept ones stand still while a move is near (GridMovePauseLogic.h, Near; at most 45 frames):
+  the frame at 22.1 s is a stutter in 3 of 6 flights instead of 6 of 6, and one quiet flight had none at all (run
+  `-160041`, the longest frame 22.2 ms). TES::AttachModel's three loop sound spawns (activator, door, light) are
+  kept as an AttachSound too. The longest time from the first kept attach to an empty row: 127 - 182 ms.
+- **`[Route] TreeLodKeyIndex`**: check mode 20 027 removals, 0 mismatches, 17 585 of them (88 %) of a cell without
+  distant trees; 11 582 keys added. On: the walk left out for those.
+- **`[Route] ArchiveNamesKeep`**: 39 of 39 archives keep their names; the 12 ms listings at 50 s and 70 s gone.
+- **The scripts** ([Timed] ScriptRunner::Run 0x00517330, [Probe] ScriptRuns): TES::RunScripts 11.4 - 12.1 ms at
+  26.8 s in every flight, 18.6 - 20.8 ms at 19.0 s, 42.1 s or 62.2 s in some - Maskar's Oblivion Overhaul's MOOScript
+  and what it calls. 197 samples inside scripts: xOBSE 40 %, the game's interpreter 27 %, the C runtime 18 % (one
+  place, obse_1_2_416.dll+6487B, calls a string function at ucrtbase.dll+4C9B0 that goes on into kernel32), the
+  heap the rest. xOBSE's VirtualProtect calls are not it (Oblivion Frame Fixes answers them; 1.5 us each when asked).
+- **A plugin was never left out of a run**: `tools/run-with-windows-mods.py` took an `OBNG_WITHOUT_PLUGINS` name out
+  of the order only; a plugin the Linux game's own Plugins.txt has too (Basic Primary Needs, Maskar's Oblivion
+  Overhaul) stayed in the list and was loaded. Fixed in two steps the same day (be7cc31 and the commit after). Every
+  flight before 15:25 had Basic Primary Needs loaded at the order's end. The runs "as played" load the Windows
+  list's 101 plugins and the 8 that only the Linux list has - 109, not 101.
+- **A crash, twice at the same place** (runs `-150443`, `-153004`; both after the mark leg-5): access violation in
+  TESObjectCELL::RunScripts 0x004CB8C0 at the call of Get3D (return address 0x004CB90C) on a reference of the cell
+  00006051 (Wilderness, Oblivion.esm) whose memory was freed - its first word a heap address near itself. The
+  function reads the next list node before it runs the current reference's script (0x004CB8F7), so a script that
+  takes the next reference out of the cell's list leaves the walk on a freed node (read; that this is what
+  happened is not shown). Twelve further flights, six of them with SoundAttachSpread off, had no crash. A fix
+  belongs in the Engine Crash Fixes plugin (Nadi, 2026-12-09), with a probe first as that project does it.
