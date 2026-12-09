@@ -2895,3 +2895,42 @@ lights), a pass per further pair of lights, a texture pass, a specular pass per 
   The next large lever, if Windows needs one, is the submission on its own thread (row 24).
 - **The harbour on Linux keeps 90 Hz now** (row 18): 7.2 ms of work a beat. Windows unmeasured since 2026-11-29.
 
+
+## 2026-12-09: the flight round the Imperial City - what is built, what is left, and a way that is closed for now
+
+knowledge/cell-change-hitches.md "The flight round the Imperial City" has the measurements; BodyTexturePreloadLogic.h
+(HoldsOf) and StreamCleanupLogic.h the readings. OBNG.dll 7beca58f in both games.
+
+- **Built and on**: the log's file kept open; `[Route] WavFill=2`; `[Route] StreamCleanupNoWait=2`;
+  `[Route] BodyTexturePreload=3` (lean: the normal maps of the hands, feet and tails only - 56 textures against 216,
+  the address space at the flight's start 3 340 MB against 3 591, without OBNG 2 943). Built and off:
+  `[Route] SoundBufferShare` (no shorter frame, nobody listened). `[Probe] HitchWatch=<ms>` for measuring.
+- **The stutters did not move** (frames of 33.3 ms or more in 90 s, VR: 5 - 8 with every change, 6 / 5 before):
+  each long frame holds several causes at once.
+- **Open, the body's normal maps without holding them** (the clean way; Nadi 2026-12-09: note it, for later). The
+  lean preload still holds 56 textures for good - about 390 MB of the address space with high-resolution body
+  textures - only so that the main thread does not load `Foot*_n.dds` / `Hand*_n.dds` itself when an NPC gets its
+  3D (5 to 35 ms a load with the loader's pause inside; one file 800 ms). The clean way is to make them on the
+  loader's thread for the NPC that is coming and to keep none.
+  **Tried 2026-12-09 and taken out again**: after a queued head's run (BodyTexturePremake's hook, QueuedHead's
+  vtable slot 1) the loader's thread asked the shader's texture cache 0x007B8200 (`__cdecl(out, path, 1, 0)`, the
+  function the main thread's load goes through at 0x007B82C3) for the normal maps of the NPC's race and sex, parts
+  2, 3, 4, and kept the last 24. The game ended at the save's load, twice of two runs
+  (`artifacts/shadow/obng-profile-ic-flight/20261209-115401`, `-115507`): access violation reading 0x6361727D at
+  Blockhead.dll+28D73 on the loader's thread, before the first frame; the registers hold text as a pointer
+  (ESI = EAX = 0x6361727D, "}rac"), EBX = EDI = 0x7FFFFFFF as a string function's count.
+  What is not known: what Blockhead hooks on that path and what it expects there (a guess: it hooks the normal
+  map's lookup for its per-NPC overrides and reads the NPC from a place its own hook on the body's build fills -
+  not filled, or stale, on the loader's thread right after a head). The preload calls the same function on the
+  main thread at a loading screen and does not crash.
+  Before trying again: read Blockhead's hooks around 0x007B8200 / 0x007B82C3 and the body build 0x0052D2C0 /
+  0x0047AC20 (its source is public: shadeMe/Blockhead on GitHub), then either call what Blockhead expects first, or
+  load the file below its hook (the texture's own creation 0x00701E00 on the loader's thread and an entry in the
+  shader's cache), or run the game's own request under the lock BodyTexturePremake already shares with the main
+  thread's body call. A test must load the save with Blockhead.dll in place - the crash is in the first seconds.
+- **Next for the stutters**, by the measured share: the vertex buffer manager's lock (the wait site 0x00763572 in
+  NiDX9Renderer::ReservePrepackedBufferSpace: 9 waits a flight, 55 - 58 ms in all, the longest 24 - 27 ms - the
+  long RenderFrame at a crossing that TextureLockSkip did not take); the sounds spawned at a cell's attach
+  (TESObjectREFR::AttachSound 0x004D9310 -> AudioManager::SpawnSoundReference 0x006AE4B0: 114 at the harbour,
+  10 - 16 ms) spread over frames; the models loaded on the main thread at an equip (`Lights\Torch02.NIF` through
+  BipedAnim::AttachBipedTorch, caller 0x0047A41A: 12 - 33 ms, most of it the loader's pause).
