@@ -154,8 +154,8 @@ One film a place and screen, 1920 x 1080 at 60 frames a second, 21 to 92 s, no s
 - The flight on 2026-12-09 (knowledge/cell-change-hitches.md, the three sections of that day): a stutter is a
   frame of 33.3 ms or more between the marks `flight` and `leg-5` (`artifacts/release/flight-profile/count.py`); a
   flight beside a foreign process of 15 % of a core or more is not counted (`tools/foreign-load.py`). The text's "0
-  to 4 with OBNG" are the quiet flights with the whole load order (0, 2, 2, 2, 3, 4), "0 to 2 without Maskar's
-  Oblivion Overhaul" the eight quiet ones with that plugin left out (three of the last five with none) - flown with
+  to 4 with OBNG" are the seven quiet flights with the whole load order (0, 2, 2, 2, 3, 4, 4), "0 to 2 without
+  Maskar's Oblivion Overhaul" the eleven quiet ones with that plugin left out (three of the last five with none) - flown with
   test builds and probes of that day, not with the release build. `tools/hand-scripts/obng-profile-ic-flight-quiet.txt`
   is the flight without the marks' eye pictures inside the stretch (the stutter at 18.5 s is the harness's picture
   at the mark leg-1); the last measurement uses it.
