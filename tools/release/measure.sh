@@ -19,7 +19,9 @@ for place in "${places[@]}"; do
 	harbour) export SCENARIO=tools/hand-scripts/obng-profile-anvil-harbour.txt SAVE=OBNGAnvilHarbourNadi ;;
 	market) export SCENARIO=tools/hand-scripts/obng-profile-market.txt SAVE=OBVRHarnessMOO ;;
 	ride) export SCENARIO=tools/hand-scripts/obng-profile-ride-anvil.txt SAVE=OBVRHarnessMOO ;;
-	flight) export SCENARIO=tools/hand-scripts/obng-profile-ic-flight.txt SAVE=OBVRHarnessMOO ;;
+	flight)  # the flight without a mark inside its 90 s (make-flight-script.py --quiet); the flat game's pitch scale is its own
+		export SCENARIO=tools/hand-scripts/obng-profile-ic-flight-quiet.txt SAVE=OBVRHarnessMOO
+		[[ -n "${FLAT:-}" ]] && export SCENARIO=tools/hand-scripts/obng-profile-ic-flightflat-quiet.txt ;;
 	gold) export SCENARIO=tools/hand-scripts/obng-profile-gold-road-single-dreamair.txt SAVE=OBVRHarnessMOO ;;
 	fight) export SCENARIO=tools/hand-scripts/obng-profile-prison-fight-hold.txt SAVE=OBNGPrisonFight ;;
 	film-*) export SCENARIO="tools/hand-scripts/obng-release-$place.txt" SAVE="${FILM_SAVE:-OBVRHarnessMOO}" ;;

@@ -24,7 +24,8 @@ height, the flat one 1.17 times), so there are two films' scripts: --name flight
 --name flightflat --pitch-sign 0.85 for the flat game.
 
 Usage: make-flight-script.py <showcase.json> [--film] [--name flight] [--pitch-sign 1] [--speed 2220] [--run-mult 22.4] [--yaw-sign -1] [--fix-xy 0]
---quiet writes obng-profile-ic-flight-quiet.txt: the measuring flight with the marks "flight" and "leg-5" (at 90 s) only
+--quiet writes obng-profile-ic-<name>-quiet.txt (--name flight --pitch-sign 0.5 for VR, --name flightflat --pitch-sign 0.85 for
+the flat game, as the films'): the measuring flight with the marks "flight" and "leg-5" (at 90 s) only
 and the film's height by the head's pitch - the harness makes a picture at every mark (gamescope's screenshot, then
 ImageMagick at up to 250 % of a core), and the four leg marks put that into the measured 90 s (2026-12-09: a stutter
 half a second after the first leg mark in five flights). The picture of "flight" itself falls into the first second.
@@ -139,7 +140,7 @@ def main():
             out.append('mark leg-5\nleft stick 0 1\n')
     out.append('left stick 0 0\nwait 10\nmark done\n' if film else 'mark flight-end\nleft stick 0 0\nwait 10\nmark done\n')
     path = os.path.join(ROOT, f"tools/hand-scripts/obng-release-film-{opt('--name', 'flight')}.txt" if film
-                        else 'tools/hand-scripts/obng-profile-ic-flight-quiet.txt' if quiet else 'tools/hand-scripts/obng-profile-ic-flight.txt')
+                        else f"tools/hand-scripts/obng-profile-ic-{opt('--name', 'flight')}-quiet.txt" if quiet else 'tools/hand-scripts/obng-profile-ic-flight.txt')
     open(path, 'w').write(''.join(out))
     print(f'{path}: {lengths[-1]:.0f} units in {total:.1f} s at {speed:.0f} units/s, start heading {h0:.1f}, {len(legs)} marks on the way')
 
