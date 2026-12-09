@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Whether other work on the machine ran beside a measuring run: reads the run folder's machine-load.txt (the ten
-second samples measure-fight.sh keeps) and names every process of 40 % of a core or more that is not the game's or
-the harness's own. A build, an encode or another program's renderer beside a flight adds long frames to it
+second samples measure-fight.sh keeps) and names every process of 15 % of a core or more that is not the game's or
+the harness's own (15 % or more). A build, an encode or another program's renderer beside a flight adds long frames to it
 (2026-12-09, the flight round the Imperial City: 22 against 6 with ffmpeg and a compiler, 15 against 3 with a
 compiler, 51 against 3 with Godot and ImageMagick).
 Usage: foreign-load.py <run folder> [...]   exit 0 = disturbed (as machine-busy.py: 0 says yes), 1 = quiet"""
@@ -9,9 +9,9 @@ import os, re, sys
 
 OWN = {'Main', 'warp', 'python3', 'gamescope-wl', 'gnome-shell', 'claude', 'ps', 'Xwayland', 'wineserver', 'steam', 'steamwebhelper',
        'pipewire', 'pipewire-pulse', 'wireplumber', 'winedevice.exe', 'services.exe', 'explorer.exe', 'pressure-vessel', 'srt-bwrap',
-       'proton', 'magick', 'sh', 'bash', 'zsh', 'top', 'sleep', 'awk', 'grep', 'sed', 'cat', 'Oblivion.exe', 'obse_loader.exe'}
+       'proton', 'magick', 'xalia.exe', 'jq', 'sh', 'bash', 'zsh', 'top', 'sleep', 'awk', 'grep', 'sed', 'cat', 'Oblivion.exe', 'obse_loader.exe'}
 # magick is the harness's own: hand-script-run.py makes a picture at every mark with it.
-LEAST = 40.0
+LEAST = 15.0  # 40 until 2026-12-09: a browser's video stream at 21 % of a core beside the one flight of five with 7 stutters instead of 2
 
 
 def foreign(run):
