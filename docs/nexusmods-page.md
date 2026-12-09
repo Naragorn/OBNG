@@ -97,7 +97,7 @@ the charts are charts, the screenshots stay clean.
   > together with the one-pass lighting too; short waits when people come into view, when an area is left, when a
   > menu opens and when the game saves are spread over frames or left out; a millisecond of sleep the game took in crowds is left out; a crash at
   > about one game start in twelve on Windows is fixed. Against stutter while travelling: the sounds of a new area
-  > start a few a frame; a torch or weapon an NPC draws and the first message box are kept ready from the second
+  > start a few a frame and its lights come on a few frames later; a torch or weapon an NPC draws and the first message box are kept ready from the second
   > session on; a pause the game took before it moved its cells is asked for ahead; the archives' file lists stay in
   > memory; a search through all distant trees at every cell border is left out; other plugins' log lines no longer
   > make the game wait for the disk; less memory held for body textures.

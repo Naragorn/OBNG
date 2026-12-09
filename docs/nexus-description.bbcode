@@ -50,7 +50,7 @@ The videos show both side by side, played in real time, with the frame rate, the
 [*]Many copies of the same object are drawn together.
 [*]Loading while you travel is cut into small steps. Files, skins, faces, voices and music are made ready before they are needed, so the picture does not wait for them.
 [*]Short waits the game took when people come into view, when you leave an area or when a menu opens are spread over several frames or left out.
-[*]What made the picture wait once is ready the next time: the torch a guard draws, the first message box, the sounds of a harbour (they start a few at a time).
+[*]What made the picture wait once is ready the next time: the torch a guard draws, the first message box, the sounds and lanterns of a harbour (they come on a few at a time).
 [*]The game no longer waits for the disk while you play: the file lists of its archives stay in memory, and the log lines other plugins write no longer hold it up.
 [*]In VR also: the world is drawn once for both eyes, not once for each, and things hidden behind walls are not drawn.
 [/list]
@@ -87,7 +87,7 @@ You do not have to touch anything. Every part of OBNG has its own line in OBNG.i
 [*]In VR, right after you enter a new area, an object can blink for a moment. It comes from skipping hidden objects, and a fix is being worked on. OcclusionCull=0 in OBNG.ini turns that part off.
 [*]On a normal screen, the numbers are from Linux, where the game runs through DXVK. Windows without DXVK is not measured yet, and one part of drawing copies together works only with DXVK.
 [*]OBNG learns while you play. The first time a guard draws a torch or a message box opens, the picture can still wait for a moment. OBNG notes it (OBNG-models.txt, OBNG-menu-textures.txt) and has it ready from the next start on.
-[*]When you enter an area with many sounds, some of them start a fraction of a second later than before. SoundAttachSpread=0 in OBNG.ini turns that off.
+[*]When you enter an area with many sounds and lights, some of them come on a fraction of a second later than before. SoundAttachSpread=0 and LightAttachSpread=0 in OBNG.ini turn that off.
 [*]Other plugins' logs: OBNG stops Windows from writing each of their log lines to the disk at once. The lines are in the file all the same. Only a power cut can lose the last ones. PluginFlushSkip=0 turns that off.
 [*]A loose file you add to the Data folder while the game runs is seen at the next start.
 [*]Mod Organizer 2's virtual folders are not tested yet.
