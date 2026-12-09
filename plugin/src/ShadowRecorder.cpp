@@ -53,6 +53,7 @@
 #include "TaskEndProbe.h"
 #include "UnloadRefProbe.h"
 #include "CellEvictSplit.h"
+#include "PluginFlushSkip.h"
 #include "SceneOrderCheck.h"
 #include "CreatureAnimPreload.h"
 #include "DeferredSleep.h"
@@ -265,6 +266,7 @@ void SummaryIfDue(UInt32 tick, const shadow::PlannerSample* planner, bool resetP
 	LogCellEvictionSpreadSummary();
 	LogUnloadRefSummary();
 	LogCellEvictSplitSummary();
+	LogPluginFlushSkipSummary();
 	LogTaskEndSummary();
 	LogFaceGenCacheSummary();
 	LogFaceGenLoadSummary();

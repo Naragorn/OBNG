@@ -181,27 +181,49 @@ struct HitchSample {
 	UInt32 code[hw::kHitchCodeWords];
 	unsigned codeCount;
 	DWORD holders[kLocks];
+	// The first known lock another thread holds, and that thread's place at the same moment.
+	DWORD holder;
+	UInt32 holderEip;
+	UInt32 holderCode[hw::kHitchCodeWords];
+	unsigned holderCount;
 };
 
 HitchSample g_hitch[hw::kHitchSamples];  // the hitch thread's only
 Captured g_hitchCapture;
+Captured g_holderCapture;
 double g_ticksPerMs = 10000.0;
 UInt32 g_hitchMs = 0;
 UInt32 g_hitchFromMs = 0;  // [Probe] HitchWatchFrom: samples are taken from this age of a step on (the threshold when not set)
 
 // A cheap first look, then the module check: the words kept are code addresses (stale ones among them).
-void KeepCodeWords(const Captured& thread, HitchSample& sample) {
+unsigned KeepCodeWords(const Captured& thread, UInt32* code) {
 	char one[80];
 	UInt32 last = 0;
-	sample.codeCount = 0;
-	for (unsigned i = 0; i < thread.count && sample.codeCount < hw::kHitchCodeWords; ++i) {
+	unsigned count = 0;
+	for (unsigned i = 0; i < thread.count && count < hw::kHitchCodeWords; ++i) {
 		const UInt32 word = thread.words[i];
 		if (word == last || !hw::MayBeCode(word, thread.esp) || (!hw::InExeCode(word) && !Describe(word, one, sizeof(one)))) {
 			continue;
 		}
 		last = word;
-		sample.code[sample.codeCount++] = word;
+		code[count++] = word;
 	}
+	return count;
+}
+
+// A sample's place as text: the instruction pointer, then the code addresses of the stack.
+int WritePlace(char* line, std::size_t size, int at, UInt32 eip, const UInt32* code, unsigned count) {
+	char one[80];
+	if (!Describe(eip, one, sizeof(one))) {
+		std::snprintf(one, sizeof(one), "%08X", eip);
+	}
+	at += std::snprintf(line + at, size - at, " at %s <-", one);
+	for (unsigned i = 0; i < count && static_cast<std::size_t>(at) < size - 200; ++i) {
+		if (Describe(code[i], one, sizeof(one))) {
+			at += std::snprintf(line + at, size - at, " %s", one);
+		}
+	}
+	return at;
 }
 
 void WriteHitch(unsigned long long step, long long beganTick, long long nextTick, unsigned count) {
@@ -210,22 +232,20 @@ void WriteHitch(unsigned long long step, long long beganTick, long long nextTick
 	const unsigned locks = g_lockCount.load(std::memory_order_acquire);
 	for (unsigned s = 0; s < count; ++s) {
 		const HitchSample& sample = g_hitch[s];
-		char line[1200], one[80];
-		if (!Describe(sample.eip, one, sizeof(one))) {
-			std::snprintf(one, sizeof(one), "%08X", sample.eip);
-		}
-		int at = std::snprintf(line, sizeof(line), "Probe: hitch watch -   +%.1f ms at %s <-", sample.tenthMs / 10.0, one);
-		for (unsigned i = 0; i < sample.codeCount && static_cast<std::size_t>(at) < sizeof(line) - 200; ++i) {
-			if (Describe(sample.code[i], one, sizeof(one))) {
-				at += std::snprintf(line + at, sizeof(line) - at, " %s", one);
-			}
-		}
+		char line[1200];
+		int at = std::snprintf(line, sizeof(line), "Probe: hitch watch -   +%.1f ms", sample.tenthMs / 10.0);
+		at = WritePlace(line, sizeof(line), at, sample.eip, sample.code, sample.codeCount);
 		for (unsigned i = 0; i < locks && static_cast<std::size_t>(at) < sizeof(line) - 120; ++i) {
 			if (sample.holders[i] != 0) {
 				at += std::snprintf(line + at, sizeof(line) - at, " | %s held by thread %lu", g_locks[i].name, static_cast<unsigned long>(sample.holders[i]));
 			}
 		}
 		g_log("%s", line);
+		if (sample.holder != 0) {
+			at = std::snprintf(line, sizeof(line), "Probe: hitch watch -     the holder, thread %lu,", static_cast<unsigned long>(sample.holder));
+			WritePlace(line, sizeof(line), at, sample.holderEip, sample.holderCode, sample.holderCount);
+			g_log("%s", line);
+		}
 	}
 }
 
@@ -262,10 +282,21 @@ DWORD WINAPI WatchHitches(void*) {
 		HitchSample& sample = g_hitch[count++];
 		sample.tenthMs = static_cast<UInt32>(sinceMs * 10.0);
 		sample.eip = g_hitchCapture.eip;
-		KeepCodeWords(g_hitchCapture, sample);
+		sample.codeCount = KeepCodeWords(g_hitchCapture, sample.code);
 		const unsigned locks = g_lockCount.load(std::memory_order_acquire);
+		sample.holder = 0;
 		for (unsigned i = 0; i < locks; ++i) {
 			sample.holders[i] = static_cast<DWORD>(reinterpret_cast<std::uintptr_t>(g_locks[i].section->OwningThread));
+			if (sample.holder == 0 && sample.holders[i] != 0 && sample.holders[i] != main) {
+				sample.holder = sample.holders[i];
+			}
+		}
+		// What the thread that holds a known lock does meanwhile (a moment after the main thread's read).
+		if (sample.holder != 0 && Capture(sample.holder, g_holderCapture)) {
+			sample.holderEip = g_holderCapture.eip;
+			sample.holderCount = KeepCodeWords(g_holderCapture, sample.holderCode);
+		} else {
+			sample.holder = 0;
 		}
 	}
 }
@@ -309,6 +340,8 @@ void InstallHangWatch(const char* iniPath, LogFn log) {
 	HangWatchLock("FaceGen's data 0x00B39C80", reinterpret_cast<const void*>(static_cast<std::uintptr_t>(0x00B39C80)));
 	HangWatchLock("the texture map 0x00B35380", reinterpret_cast<const void*>(static_cast<std::uintptr_t>(0x00B35380)));
 	HangWatchLock("the heap 0x00B32B80", reinterpret_cast<const void*>(static_cast<std::uintptr_t>(0x00B32B80)));
+	// TESSaveLoadGame::SaveGameCriticalSection: a changed form's load from its buffer and its unload into it.
+	HangWatchLock("the save game lock 0x00B33B80", reinterpret_cast<const void*>(static_cast<std::uintptr_t>(0x00B33B80)));
 	if (!AddStepHook(&Step, "the hang watch's step count", log)) {
 		log("Probe: hang watch - no step hook; not watching");
 		return;

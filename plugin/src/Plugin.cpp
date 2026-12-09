@@ -87,6 +87,7 @@
 #include "MenuTextureKeep.h"
 #include "GridMovePauseAhead.h"
 #include "ArchiveNamesKeep.h"
+#include "PluginFlushSkip.h"
 #include "TreeLodKeyIndex.h"
 #include "ScriptRunProbe.h"
 #include "DrawSize.h"
@@ -476,6 +477,7 @@ uint32_t InstallProbesSideEffect(const obng::plugin::ShadowSettings& settings) {
 		obng::plugin::InstallTextureLockSkip(path, &Log);  // a patch inside the texture prepare 0x0077AC90 (its entry stays free)
 		obng::plugin::InstallTreeLodKeyIndex(path, &Log);  // [Route] 0x007B3A40 and DistantLODShaderProperty::AddDistantLOD 0x007B4010
 		obng::plugin::InstallArchiveNamesKeep(path, &Log);  // [Route] ArchiveManager::CleanupArchiveStringsAfterStartup 0x0042C970
+		obng::plugin::InstallPluginFlushSkip(path, &Log);  // [Route] the OBSE plugins' imports of FlushFileBuffers, at the first update step
 		obng::plugin::InstallScriptRunProbe(path, &Log);  // [Probe] ScriptRunner::Run 0x00517330
 		obng::plugin::InstallGridMovePauseAhead(path, &Log);  // [Route] BSTaskManager::Pause 0x004322B0 and TES::UpdateCurrentGridCell 0x00444FB0 (before the probes on them)
 		obng::plugin::InstallLoaderWaitProbe(path, &Log);  // the loader pause 0x004322B0, its IO wait 0x00431F50, CreateTextureImage 0x00442890 (not with [Timed] lines on them)

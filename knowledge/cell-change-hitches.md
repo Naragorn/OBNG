@@ -337,3 +337,58 @@ attributed.
   takes the next reference out of the cell's list leaves the walk on a freed node (read; that this is what
   happened is not shown). Twelve further flights, six of them with SoundAttachSpread off, had no crash. A fix
   belongs in the Engine Crash Fixes plugin (Nadi, 2026-12-09), with a probe first as that project does it.
+
+### The evening of 2026-12-09: the flight without Maskar's Oblivion Overhaul, the save game lock, the scripts' list (measured)
+
+Build `artifacts/release/flight-profile/OBNG-near.dll` and later `-holder` / `-flush`, `Route.ArchiveNamesKeep=2
+Route.TreeLodKeyIndex=2`, the save `OBVRHarnessMOO`, VR 90 Hz; "without MOO" is
+`OBNG_WITHOUT_PLUGINS="Maskar's Oblivion Overhaul.esp"` after the tool's fix (no MOO script runs in those flights:
+`[Probe] ScriptRuns=8` writes none between the marks).
+
+- **With and without MOO** (runs `-164137` `-164528` `-164919` with, `-165310` `-165659` `-170049` without, all
+  quiet): 2, 3 and 4 stutters with (22.1 s in 3 of 3, 26.8 s in 3 of 3 - MOOScript 64000ED4 and what it calls, 13 -
+  14 ms in one frame -, 46.2 s a MOO script on a dynamic reference, 16.6 ms); 1, 2 and 1 without (18.5 s twice,
+  46.5 s, 88.9 s). No frame of 50 ms or more in the six.
+- **18.5 s is the harness's**: the frame half a second after the mark leg-1 has a render part of 20 - 22 ms
+  (the update 1.3 - 2.4) - the mark's eye picture. The script without the leg marks
+  (`tools/hand-scripts/obng-profile-ic-flight-quiet.txt`, runs `obng-profile-ic-flight-quiet/20261209-170927`
+  `-171707` `-172448`) has no stutter there in 3 of 3; two of them have none at all (the longest frame 22.2 ms; Steam's
+  fossilize_replay ran beside those two for four samples at the run's start).
+- **The harbour at 22.1 s is two frames**: the move's own (update 11.5 - 12.3 ms, then the first draw of the nine
+  cells, render 12.2 - 13.7 ms instead of 6) and the one after it (update 7.2 - 11.6 ms). It is a stutter when the
+  second frame's update is long too (run `-172057`: 12.2 + 11.6); without MOO in 4 of 17 flights.
+- **88.9 s is a wait for the save game lock** (runs `-172957` `-173348`, `[Probe] HitchWatch=24 HitchWatchFrom=1`; then
+  `-174214` `-174605` `-174957` with the holder's place written, HangWatch.cpp): the main thread unloads a cell
+  (TESDataHandler::UnloadCell 0x00447BA0 from the buffer's eviction; TESObjectCELL::ChangeProcessLevel 0x004CB010
+  and TESObjectCELL::UnLoadAllTempData 0x004D1570) and stands 15 - 20 ms in RtlpWaitForCriticalSection, entered from
+  TESSaveLoadGame::UnloadForm 0x00463A90 at 0x00463B66 - `TESSaveLoadGame::SaveGameCriticalSection` 0x00B33B80
+  (read: `mov ecx,0xB33B80; call 0x401020`, BSCriticalSection::Enter, which is EnterCriticalSection on the object
+  itself; tes4decomp names the lock). In 12 of 12 samples of that wait the lock's holder, another thread, stood in
+  NtFlushBuffersFile under kernelbase's FlushFileBuffers called from `Modern Engine Fixes.dll`+0x121D: that plugin
+  (version 29) writes "leaving ... save count unclamped because no tracked range exists" lines to its log from the
+  game's save paths and has the file written through each time. Measured with `[Route] PluginFlushSkip=1` (runs
+  `-180130` `-180910`): 17 flushes a flight, 90.8 and 93.5 ms in all, the longest 6.4 and 6.7 ms - several in a row
+  under one hold of the lock. OBVR's own log flushes on the main thread too (two samples, OBVR.dll+0x20987A; for
+  OBVR to pick up - not changed from here).
+- **`[Route] PluginFlushSkip=2`** (src/engine/io/ImportSlotLogic.h, plugin/src/PluginFlushSkip.cpp): at the first
+  update step the import of kernel32's FlushFileBuffers of every module in `...\obse\plugins\` is pointed at a
+  function that returns success - 21 of the 31 plugins here import it. Runs `-175740` `-180520` `-181300`: 17
+  flushes answered a flight, one of them on the main thread; no stutter at 88.9 s in 3 of 3 (without the route in
+  6 of 14 flights without MOO). Two of the three flights and one of the two measuring ones have no stutter at all
+  with the leg marks' script.
+- **Other frames of the cell buffer's eviction** (runs `-173348` at 23.0 s, `-173739` at 81.5 s): actors' Set3D(null)
+  from CellEvictSplit's step and the game's unload - animations and controller sequences freed block by block
+  (NiControllerSequence's interp array, NiTransformInterpolator), the shadow lights' geometry lists.
+- **Frames of 56 and 78 ms** (an update of 46 - 70 ms, the render 3 - 5) in 9 of 34 flights since 15:33, none in the
+  35 before: at 88.9, 45.2, 46.2, 62.1, 62.1, 8.7, 88.9, 62.2 and 67.4 s. The one caught by the hitch watch (run
+  `-174214`, 62.2 s, with MOO): 33 ms of MOO's script, then PlaceAtMe 0x005152AE -> TESDataHandler::
+  CreateReferenceAtLocation -> TESObjectCELL::AddReference 0x004D3685 -> ObjectThreadLock::LockEnter 0x00496EA0
+  asleep in SleepManager::RequestSleep for 9 ms and more - the cell's object lock held by another thread. The one
+  without MOO (run `-175740`, 67.4 s, update 64.7 ms) is not caught yet.
+- **The crash in the cell's script walk**: fixed in Engine Crash Fixes (`[Fixes] CellScriptWalk`, that repository's
+  src/fixes/CellScriptWalkLogic.h). OBNG's own walk (`[Route] CellScripts`, off) reads the next node before the
+  visit as the game does and has the same hazard - to be given the same check before it is turned on. In three
+  flights with MOO the fix saw 4 - 10 changes of a cell's list under the walk a flight, all of the harmless kind (a
+  reference put in at the head while the walk stands on it; once in the cell 00006051 of the two crashes), and in
+  one flight without MOO a reference whose script took it out of its own cell (cell 00006511, FF000F46). No crash
+  in 13 flights with the fix. That a script's removal caused the two crashes stays derived.
