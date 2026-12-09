@@ -70,6 +70,7 @@
 #include "TaskMapGuard.h"
 #include "CancelWaitProbe.h"
 #include "HeadCancelNoWait.h"
+#include "WavFill.h"
 #include "DrawSize.h"
 #include "WanderGiveUp.h"
 #include "AlphaGeometryIndex.h"
@@ -237,6 +238,7 @@ void SummaryIfDue(UInt32 tick, const shadow::PlannerSample* planner, bool resetP
 	LogLoaderWaitSummary();
 	LogCancelWaitSummary();
 	LogHeadCancelNoWaitSummary();
+	LogWavFillSummary();
 	LogBodyTexturePreloadSummary();
 	LogSlowCallSummary();
 	LogAnimationPauseBatchSummary();

@@ -3,6 +3,7 @@
 #include <windows.h>
 
 #include <tlhelp32.h>
+#include <mmsystem.h>
 
 #include <atomic>
 #include <cstdint>
@@ -11,6 +12,8 @@
 
 #include "StepHooks.h"
 #include "engine/diagnostics/HangWatchLogic.h"
+
+#pragma comment(lib, "winmm.lib")  // timeBeginPeriod: the hitch watch wakes every millisecond
 
 namespace obng::plugin {
 
@@ -38,7 +41,17 @@ std::atomic<unsigned> g_lockCount{0};
 std::atomic<unsigned long long> g_steps{0};
 Captured g_capture;  // the watch thread's only
 
+// The hitch watch's ([Probe] HitchWatch=<ms>): when the last step began (QueryPerformanceCounter) and on which thread.
+std::atomic<long long> g_stepTick{0};
+std::atomic<DWORD> g_mainThread{0};
+
 void Step() {
+	LARGE_INTEGER now;
+	QueryPerformanceCounter(&now);
+	g_stepTick.store(now.QuadPart, std::memory_order_relaxed);
+	if (g_mainThread.load(std::memory_order_relaxed) == 0) {
+		g_mainThread.store(GetCurrentThreadId(), std::memory_order_relaxed);
+	}
 	g_steps.fetch_add(1, std::memory_order_relaxed);
 }
 
@@ -156,6 +169,104 @@ void Dump(unsigned long long steps) {
 	g_log("Probe: hang watch - %u threads written", count);
 }
 
+// ---- [Probe] HitchWatch=<ms>: where the main thread stands in a step that takes longer than that ----
+// A thread of its own looks every millisecond how long ago the last update step began; past the threshold it reads
+// the main thread's place (held still for the read, as the hang watch does) until the next step begins, and writes
+// the step's samples then. Only long steps are touched, so the watch does not lengthen the others.
+struct HitchSample {
+	UInt32 tenthMs;  // since the step began
+	UInt32 eip;
+	UInt32 code[hw::kHitchCodeWords];
+	unsigned codeCount;
+	DWORD holders[kLocks];
+};
+
+HitchSample g_hitch[hw::kHitchSamples];  // the hitch thread's only
+Captured g_hitchCapture;
+double g_ticksPerMs = 10000.0;
+UInt32 g_hitchMs = 0;
+
+// A cheap first look, then the module check: the words kept are code addresses (stale ones among them).
+void KeepCodeWords(const Captured& thread, HitchSample& sample) {
+	char one[80];
+	UInt32 last = 0;
+	sample.codeCount = 0;
+	for (unsigned i = 0; i < thread.count && sample.codeCount < hw::kHitchCodeWords; ++i) {
+		const UInt32 word = thread.words[i];
+		if (word == last || !hw::MayBeCode(word, thread.esp) || (!hw::InExeCode(word) && !Describe(word, one, sizeof(one)))) {
+			continue;
+		}
+		last = word;
+		sample.code[sample.codeCount++] = word;
+	}
+}
+
+void WriteHitch(unsigned long long step, long long beganTick, long long nextTick, unsigned count) {
+	g_log("Probe: hitch watch - step %llu took %.1f ms (began at tick %lld): %u samples of the main thread", step,
+	      static_cast<double>(nextTick - beganTick) / g_ticksPerMs, beganTick, count);
+	const unsigned locks = g_lockCount.load(std::memory_order_acquire);
+	for (unsigned s = 0; s < count; ++s) {
+		const HitchSample& sample = g_hitch[s];
+		char line[1200], one[80];
+		if (!Describe(sample.eip, one, sizeof(one))) {
+			std::snprintf(one, sizeof(one), "%08X", sample.eip);
+		}
+		int at = std::snprintf(line, sizeof(line), "Probe: hitch watch -   +%.1f ms at %s <-", sample.tenthMs / 10.0, one);
+		for (unsigned i = 0; i < sample.codeCount && static_cast<std::size_t>(at) < sizeof(line) - 200; ++i) {
+			if (Describe(sample.code[i], one, sizeof(one))) {
+				at += std::snprintf(line + at, sizeof(line) - at, " %s", one);
+			}
+		}
+		for (unsigned i = 0; i < locks && static_cast<std::size_t>(at) < sizeof(line) - 120; ++i) {
+			if (sample.holders[i] != 0) {
+				at += std::snprintf(line + at, sizeof(line) - at, " | %s held by thread %lu", g_locks[i].name, static_cast<unsigned long>(sample.holders[i]));
+			}
+		}
+		g_log("%s", line);
+	}
+}
+
+DWORD WINAPI WatchHitches(void*) {
+	LARGE_INTEGER frequency;
+	QueryPerformanceFrequency(&frequency);
+	g_ticksPerMs = static_cast<double>(frequency.QuadPart) / 1000.0;
+	timeBeginPeriod(1);
+	unsigned count = 0, written = 0;
+	unsigned long long hitchStep = 0;
+	long long hitchTick = 0;
+	for (;;) {
+		Sleep(1);
+		const unsigned long long steps = g_steps.load(std::memory_order_relaxed);
+		const long long tick = g_stepTick.load(std::memory_order_relaxed);
+		if (count != 0 && steps != hitchStep) {
+			if (written < hw::kMaxHitches) {
+				WriteHitch(hitchStep, hitchTick, tick, count);
+				++written;
+			}
+			count = 0;
+		}
+		LARGE_INTEGER now;
+		QueryPerformanceCounter(&now);
+		const double sinceMs = static_cast<double>(now.QuadPart - tick) / g_ticksPerMs;
+		const DWORD main = g_mainThread.load(std::memory_order_relaxed);
+		if (!hw::SampleNow(steps, sinceMs, g_hitchMs, count) || main == 0 || !Capture(main, g_hitchCapture)) {
+			continue;
+		}
+		if (count == 0) {
+			hitchStep = steps;
+			hitchTick = tick;
+		}
+		HitchSample& sample = g_hitch[count++];
+		sample.tenthMs = static_cast<UInt32>(sinceMs * 10.0);
+		sample.eip = g_hitchCapture.eip;
+		KeepCodeWords(g_hitchCapture, sample);
+		const unsigned locks = g_lockCount.load(std::memory_order_acquire);
+		for (unsigned i = 0; i < locks; ++i) {
+			sample.holders[i] = static_cast<DWORD>(reinterpret_cast<std::uintptr_t>(g_locks[i].section->OwningThread));
+		}
+	}
+}
+
 DWORD WINAPI Watch(void*) {
 	hw::State state;
 	for (;;) {
@@ -184,7 +295,8 @@ void InstallHangWatch(const char* iniPath, LogFn log) {
 		return;
 	}
 	s_done = true;
-	if (GetPrivateProfileIntA("Probe", "HangWatch", 0, iniPath) != 1) {
+	g_hitchMs = GetPrivateProfileIntA("Probe", "HitchWatch", 0, iniPath);
+	if (GetPrivateProfileIntA("Probe", "HangWatch", 0, iniPath) != 1 && g_hitchMs == 0) {
 		return;
 	}
 	g_log = log;
@@ -195,6 +307,13 @@ void InstallHangWatch(const char* iniPath, LogFn log) {
 	if (!AddStepHook(&Step, "the hang watch's step count", log)) {
 		log("Probe: hang watch - no step hook; not watching");
 		return;
+	}
+	if (g_hitchMs != 0) {
+		const HANDLE hitches = CreateThread(nullptr, 0, &WatchHitches, nullptr, 0, nullptr);
+		if (hitches != nullptr) {
+			CloseHandle(hitches);
+			log("Probe: hitch watch - the main thread's place is written for every step longer than %u ms, at most %u steps", g_hitchMs, hw::kMaxHitches);
+		}
 	}
 	const HANDLE thread = CreateThread(nullptr, 0, &Watch, nullptr, 0, nullptr);
 	if (thread == nullptr) {

@@ -47,4 +47,25 @@ constexpr bool InExeCode(std::uint32_t word) {
 	return word >= kExeCodeBegin && word < kExeCodeEnd;
 }
 
+// ---- [Probe] HitchWatch=<ms> ----
+constexpr unsigned kHitchSamples = 96;    // of one step: a sample a millisecond, so the first 96 ms past the threshold
+constexpr unsigned kHitchCodeWords = 12;  // code addresses kept of a sample's stack
+constexpr unsigned kMaxHitches = 400;     // a run's log holds at most this many steps
+
+// Whether the main thread is read now: a step is running (not before the first), it began `sinceMs` ago, the
+// threshold is on and passed, and the step's samples are not full.
+constexpr bool SampleNow(std::uint64_t steps, double sinceMs, std::uint32_t thresholdMs, unsigned samples) {
+	return steps != 0 && thresholdMs != 0 && sinceMs >= static_cast<double>(thresholdMs) && samples < kHitchSamples;
+}
+
+// A cheap first look at a stack word before the module is asked: the game's code, or an address that is neither
+// small nor on the stack near `esp` (the stack's own pointers are the most common words there).
+constexpr bool MayBeCode(std::uint32_t word, std::uint32_t esp) {
+	if (InExeCode(word)) {
+		return true;
+	}
+	const bool nearStack = word >= esp - 0x100000u && word < esp + 0x100000u;
+	return word >= 0x00B00000u && !nearStack;
+}
+
 }  // namespace obng::engine::diagnostics::hang_watch

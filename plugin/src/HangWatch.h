@@ -8,6 +8,10 @@
 
 namespace obng::plugin {
 
+// [Probe] HitchWatch=<ms> (the same file): a second thread looks every millisecond how long ago the last update step
+// began; past <ms> it writes where the main thread stands (its instruction pointer, the code addresses on its stack,
+// the known locks' holders) each millisecond until the next step - what a long step waits for or computes, without
+// touching the short ones. For measuring runs; 0 (off) for players.
 void InstallHangWatch(const char* iniPath, LogFn log);
 
 // A critical section whose holder a dump should name (the engine's by address, OBNG's own). Up to 48; before or

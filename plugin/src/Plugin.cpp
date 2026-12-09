@@ -79,6 +79,7 @@
 #include "TaskMapGuard.h"
 #include "CancelWaitProbe.h"
 #include "HeadCancelNoWait.h"
+#include "WavFill.h"
 #include "DrawSize.h"
 #include "WanderGiveUp.h"
 #include "WanderNearDelay.h"
@@ -120,12 +121,45 @@ constexpr const char* kTestIniFile = "OBNG-test.ini";
 HMODULE g_module = nullptr;
 SRWLOCK g_logLock = SRWLOCK_INIT;
 
+// The log's file stays open for the session (under the lock). Until 2026-12-09 every line opened, wrote and closed
+// it: [Probe] HitchWatch found the main thread inside that open in frames of 22 to 33 ms at every summary (run
+// obng-profile-ic-flight/20261209-090111). A line is formatted outside the lock and written with one WriteFile, so
+// the system has it at once - a crash loses nothing. Lines end in CR LF as the text-mode file wrote them.
+HANDLE g_logFile = INVALID_HANDLE_VALUE;
+
+void OpenLogLocked(DWORD disposition) {
+	if (g_logFile != INVALID_HANDLE_VALUE) {
+		CloseHandle(g_logFile);
+	}
+	g_logFile = CreateFileA(kLogFile, FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, disposition,
+	                        FILE_ATTRIBUTE_NORMAL, nullptr);
+}
+
 void AppendLine(const char* format, va_list args) {
+	char local[2048];
+	va_list again;
+	va_copy(again, args);
+	const int length = std::vsnprintf(local, sizeof(local) - 2, format, args);
+	std::string large;
+	char* text = local;
+	if (length >= static_cast<int>(sizeof(local)) - 2) {
+		large.resize(static_cast<std::size_t>(length) + 3);
+		std::vsnprintf(large.data(), static_cast<std::size_t>(length) + 1, format, again);
+		text = large.data();
+	}
+	va_end(again);
+	if (length < 0) {
+		return;
+	}
+	text[length] = '\r';
+	text[length + 1] = '\n';
 	AcquireSRWLockExclusive(&g_logLock);
-	if (FILE* file = std::fopen(kLogFile, "a")) {
-		std::vfprintf(file, format, args);
-		std::fputc('\n', file);
-		std::fclose(file);
+	if (g_logFile == INVALID_HANDLE_VALUE) {
+		OpenLogLocked(OPEN_ALWAYS);
+	}
+	if (g_logFile != INVALID_HANDLE_VALUE) {
+		DWORD written = 0;
+		WriteFile(g_logFile, text, static_cast<DWORD>(length) + 2, &written, nullptr);
 	}
 	ReleaseSRWLockExclusive(&g_logLock);
 }
@@ -173,10 +207,16 @@ void KeepLastLog() {
 
 void ResetLog() {
 	AcquireSRWLockExclusive(&g_logLock);
-	KeepLastLog();
-	if (FILE* file = std::fopen(kLogFile, "w")) {
-		std::fclose(file);
+	if (g_logFile != INVALID_HANDLE_VALUE) {  // the last session's file is moved away: not while it is open
+		CloseHandle(g_logFile);
+		g_logFile = INVALID_HANDLE_VALUE;
 	}
+	KeepLastLog();
+	const HANDLE fresh = CreateFileA(kLogFile, GENERIC_WRITE, FILE_SHARE_READ, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);  // empty
+	if (fresh != INVALID_HANDLE_VALUE) {
+		CloseHandle(fresh);
+	}
+	OpenLogLocked(OPEN_ALWAYS);
 	ReleaseSRWLockExclusive(&g_logLock);
 }
 
@@ -426,6 +466,7 @@ uint32_t InstallProbesSideEffect(const obng::plugin::ShadowSettings& settings) {
 		obng::plugin::InstallLooseFileList(path, &Log);  // FileFinder's search slot's entry 0x00431800
 		obng::plugin::InstallTextureLockSkip(path, &Log);  // a patch inside the texture prepare 0x0077AC90 (its entry stays free)
 		obng::plugin::InstallLoaderWaitProbe(path, &Log);  // the loader pause 0x004322B0, its IO wait 0x00431F50, CreateTextureImage 0x00442890 (not with [Timed] lines on them)
+		obng::plugin::InstallWavFill(path, &Log);  // [Route] the WAV reader's copy loop at 0x006AAFB2
 		obng::plugin::InstallHeadCancelNoWait(path, &Log);  // [Route] the child loop's cancel call at 0x0043930A
 		obng::plugin::InstallCancelWaitProbe(path, &Log);  // [Probe] the IO manager cancel's entry 0x00432130 and its load of Sleep at 0x00432147
 		obng::plugin::InstallBodyTexturePreload(path, &Log);  // the loading screen's call of the loader pause at 0x005ADADC (no entry)

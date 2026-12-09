@@ -46,5 +46,20 @@ int main() {
 	Check(!InExeCode(0) && !InExeCode(0x00400FFF) && InExeCode(0x00401000) && InExeCode(0x005515E2) && InExeCode(0x00A27FFF) && !InExeCode(0x00A28000)
 	          && !InExeCode(0x00B39C00),
 	      "the game's code section, not its data");
+
+	Section("The hitch watch: when the main thread is read");
+	Check(!SampleNow(0, 50.0, 18, 0), "not before the first step");
+	Check(!SampleNow(7, 50.0, 0, 0), "not with the threshold off");
+	Check(!SampleNow(7, 17.9, 18, 0) && SampleNow(7, 18.0, 18, 0) && SampleNow(7, 300.0, 18, kHitchSamples - 1), "from the threshold on");
+	Check(!SampleNow(7, 300.0, 18, kHitchSamples), "not once the step's samples are full");
+
+	Section("The hitch watch: a stack word's first look");
+	const std::uint32_t esp = 0x0018F000;
+	Check(MayBeCode(0x005515E2, esp), "the game's code");
+	Check(!MayBeCode(0, esp) && !MayBeCode(0x00001234, esp) && !MayBeCode(0x00A30000, esp), "small numbers and the game's data are not");
+	Check(!MayBeCode(0x0018F123, esp) && !MayBeCode(0x00190000, esp), "the stack's own pointers are not");
+	Check(MayBeCode(0x7BEF1234, esp) && MayBeCode(0x10012345, esp), "another module's address may be");
+	const std::uint32_t highEsp = 0x7FFD0000;
+	Check(!MayBeCode(0x7FFD1000, highEsp) && MayBeCode(0x7BEF1234, highEsp) && MayBeCode(0x00401000, highEsp), "a stack high in memory");
 	return Failures();
 }
