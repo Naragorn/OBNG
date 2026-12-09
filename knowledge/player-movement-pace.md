@@ -148,6 +148,21 @@ Found for OBVR's riding by the reins (OBVR `docs/riding-reins-spec.md`).
   a number, so only form IDs that start with a letter (`FF000BAF.resurrect`
   worked on 2026-10-23) pass as a reference's prefix.
 
+- The pace factor reaches the player's mount (2026-12-09, OBVR's fluid pace
+  by the reins). Read [R]: the movement animation's update `0x005FCAB0`
+  starts with `if (actor->vt[+0x388]() == player) { turn = [0x00B14E5C];
+  pace = [0x00B14E58]; }` - for an actor whose rider is the player it takes
+  the player's two factors in place of its arguments (+0x388 as the rider is
+  derived [D] from this use and from +0x380 being the mounted horse). The
+  handler writes the factor only from a gamepad's stick, so with keys it
+  stays where it was last written.
+- Measured [M] (OBVR harness reins-ride.txt, Windows, no SteamVR, run
+  20261209-225709, OBVR writing the factor each frame of the ride): at 0.89
+  falling to 0.85 the horse walked 134.4 units in 2.2 s from a stand, at
+  0.56 it walked 82.7 units in 2.0 s (41 a second against 61); the gallop at
+  1.00 made 282 units in 0.7 s. So a mount's speed can be set analog inside
+  each gait with no hook; only the change of gait stays a step.
+
 What a modern engine does instead: a mount takes an analog steering value
 and a wanted speed, turns by a rate scaled with both, and blends its gaits
 by speed. Oblivion has two gaits and a digital turn with a ramp; the analog
