@@ -256,3 +256,51 @@ process - whether Windows counts them the same way is not measured). `BodyTextur
 4 017, and 3 440 without OBNG. Without any preload the flight has 17 / 19 stutters and the main thread loads
 `Foot*_n.dds` 5 to 35 ms a time - `Characters\Khajiit\Female\FootFemale_n.dds` 790 - 810 ms every time, which is the
 870 ms frame of the game without OBNG.
+
+## The flight round the Imperial City, the afternoon of 2026-12-09: the single causes taken one by one (measured)
+
+Runs `artifacts/shadow/obng-profile-ic-flight/20261209-12*` ... `-14*`, as the morning's (VR stand-in at 90 Hz, the
+Windows mod list of 100 plugins without Oblivion Walkers, 90 s between the marks `flight` and `leg-5`, a stutter = a
+frame of 33.3 ms or more). `artifacts/release/flight-profile/` has the scripts (`count.py`, `spikes.py`,
+`hitches.py`, `render-spikes.py`).
+
+**What a stutter is made of** ([Probe] HitchWatch with HitchWatchFrom=1, run `-141304`): the step runs the update,
+then waits for the headset's next beat (the stand-in's wait, up to 11 ms), then draws. So a frame from beat to beat
+is the draw of one step and the update of the next, rounded up to whole beats of 11.1 ms: 33.3 ms as soon as the
+two are over 22.2 ms together. The draw is 7 - 9 ms in the flight, so an update over about 14 ms is a stutter.
+`frame:RenderFrame` in the [Timed] lines holds the wait - "RenderFrame 13 - 21 ms" in the morning's table was
+mostly the wait, not a long draw.
+
+**How to see a long step's first milliseconds**: `[Probe] HitchWatch=26` with `HitchWatchFrom=1` reads the main
+thread every millisecond of every step and writes the steps of 26 ms or more. Without `HitchWatchFrom` only the end
+of a long step is seen (the samples begin at the threshold), which had hidden the causes below.
+
+**Other work on the machine counts**: a flight beside another session's build, encode or renderer has several times
+the stutters (22 with ffmpeg and a compiler, 15 with a compiler, 51 with Godot, against 1 - 3 quiet).
+`tools/foreign-load.py <run>` names such processes from the run's machine-load.txt; a disturbed flight is not
+counted. The harness's own picture at every mark (gamescope's screenshot and ImageMagick) falls into the flight at
+the four leg marks; a stutter at 18.5 s (half a second after the first) in four flights is probably it (derived).
+
+| at | cause (measured) | what was built | after it |
+|---|---|---|---|
+| 19.1 s, 5.8 s and others | a torch's, weapon's or shield's model loaded on the main thread at an equip (ModelLoader::LoadFile 0x00439EB0 from BipedAnim: `Lights\Torch02.NIF` 12 - 56 ms, shields and swords 2 - 18 ms) | `[Route] EquipModelKeep=2`: the model kept after its first load in play, the list of them (OBNG-models.txt) loaded at the next start | 11 models learned in five flights, loaded at the start in 35 ms; none loaded in flight after |
+| 52.5 s | the session's first message box: three `Menus\GenericBackground\*.dds` made on the main thread, 14.5 ms in one frame | `[Route] MenuTextureKeep=2`: the same for a tile's texture (OBNG-menu-textures.txt) | made at the start in 15 ms; the frame gone |
+| 20.6 s, 3.5 s, 48 s | a model's copy at its load's end: NiStream::LoadStream enters the cleanup lock 0x00B3FC00 itself at 0x0071461D (FreeLoadData written out) and waits for the loader's texture read, 18 - 34 ms | `[Route] StreamCleanupNoWait`: that enter passed too (the objects let go of a frame later) | 575 load ends a flight, 79 found the lock held and did not wait |
+| 22.1 s | the grid's move at the harbour starts over a hundred loop sounds in its frame | `[Route] SoundAttachSpread=2`: a frame's TESObjectREFR::AttachSound calls beyond a millisecond run on the next frames (and the sound reference's spawn in TES::AttachModel) | 8 000 - 10 000 calls a flight kept, at most 2 565 waiting; the move 26 - 45 -> 15 ms |
+| 19.0 s, 27.7 s | the grid's move pauses the IO manager and waits for the loader's running task: the move 20 - 35 ms with an attach of 3 - 9 | `[Route] GridMovePauseAhead=2`: a helper thread makes the pause while the game runs on with the position from before the crossing; only when the loader is in a task | 2 of 55 moves a flight held, one frame each, none waited; the stutter at 27.7 s in 5 of 5 flights without, 0 of 3 with |
+| 50 s, 70 s, 1.8 s | a folder's listing: Archive::GetFileString reads each file's name from the archive's file a byte a read, 12 ms in a frame (an actor's `*.kf` at its 3D, a sound folder's variants) | `[Route] ArchiveNamesKeep=2`: the game's own setting iRetainFilenameStringTable made 2 for the cleanup after the start, so the 39 archives keep their names (7 MB) | two flights without the frames |
+| every move | the distant trees' cell removal 0x007B3A40 walks every tree kind's key list for each leaving cell, 115 or 204 calls, 1.6 - 3.6 ms | `[Route] TreeLodKeyIndex` (see the next lines) | |
+| 26.8 s, every 3.7 s smaller | Maskar's Oblivion Overhaul: MOOScript -> MOOUpdateCellsFunctionScript -> MOOUpdateCellsExteriorFunctionScript -> MOOInitContainersDynamicExteriorFunctionScript, 10.8 - 13.9 ms in one frame at 26.8 s (the new cells' containers), 2 - 8 ms every 3.7 s ([Probe] ScriptRuns=2) - OBSE's interpreter | nothing: the mod's own work | |
+
+Quiet flights with EquipModelKeep, MenuTextureKeep, SoundAttachSpread, GridMovePauseAhead and the lock's fourth
+site: 3, 3, 2, 2, 1, 2 stutters, the longest frame 33.3 ms (the morning's build 5 - 8 and 44 ms, the game alone 106
+- 110 and 870 ms). The frame at 22.1 s (the harbour's grid move) is in every flight: its update is about 17 ms
+(grass 1.3, the far grid's shift with the tree removal 2.6, the cells' attach with Havok's batch add, the HUD) against
+the 14 it may take.
+
+Tried and not kept: every grid move held a frame (GridMovePauseAhead's first form): 9 / 5 / 4 stutters, but two of
+those flights were disturbed - not a finding either way.
+
+One flight of about 45 ended in an access violation in TESObjectLAND::GetNormal (0x004C1ED7, a garbage normals
+pointer right after a cell change; run `-122047`, the flight that learned the first models) - not seen again, not
+attributed.
