@@ -315,7 +315,7 @@ attributed.
   sound spawns of 2.6 - 3.8 ms that were SoundAttachSpread's own kept attaches of the move before, run at the step's
   start. Since then the kept ones stand still while a move is near (GridMovePauseLogic.h, Near; at most 45 frames):
   the frame at 22.1 s is a stutter in 3 of 6 flights instead of 6 of 6, and one quiet flight had none at all (run
-  `--155828`, the longest frame 22.2 ms). TES::AttachModel's three loop sound spawns (activator, door, light) are
+  `-155828`, the longest frame 22.2 ms). TES::AttachModel's three loop sound spawns (activator, door, light) are
   kept as an AttachSound too. The longest time from the first kept attach to an empty row: 127 - 182 ms.
 - **`[Route] TreeLodKeyIndex`**: check mode 20 027 removals, 0 mismatches, 17 585 of them (88 %) of a cell without
   distant trees; 11 582 keys added. On: the walk left out for those.
