@@ -414,3 +414,29 @@ Route.TreeLodKeyIndex=2`, the save `OBVRHarnessMOO`, VR 90 Hz; "without MOO" is
   NtProtectVirtualMemory under OblivionFrameFixes.dll+0x26D6 135 times in six loads (the bytes at 0x00585C90 -
   0x00585C92, MenuConsole::PrintLine). Derived, not checked: its cache holds 32 pages (ProtectLogic.h kPages) and
   xOBSE's patches at the start fill it, so the page 0x00585000 is never held.
+- **Where the late beats come from** (2026-12-09 night; runs `obng-profile-ic-flight-quiet/20261209-195545` with
+  [Timed], `obng-profile-ic-flight/20261209-172957` `-173348` `-173739` with the hitch watch,
+  `artifacts/release/flight-profile/late-profile.py`): a flight has 56 - 106 frames of 22.2 ms (one beat missed),
+  and only about 10 of its 53 grid moves make a step of 19 ms or more (TES::GridArrayLoad 5.5 ms at the median of
+  those, 7.8 at the harbour: GridCellArray::AttachToWorld 3.5, AttachModels 2.1, UpdateDistant3DForWorld 1.5). Of
+  the late frames a third to a half have an update under 8 ms and a draw under 8 ms - a normal frame is about 3 +
+  6 ms of 11.1, so 2 ms more of anything misses the beat. The update samples of the steps of 24 - 32 ms (383 in
+  three flights without MOO): the grid's load 21 %, the grass 14 % (TallGrassShaderProperty::ContainsChunk
+  0x007C2EC0, a walk of a grass kind's chunk list, 9 % alone), UpdateCurrentGridCell's rest 10 %, scene graph
+  updates about 15 %, the rest in pieces of 3 % and less. Under the grid's load (104 samples in nine flights):
+  RemoveCachedTerrainChunk 0x007B3A40 34 (the cells that do have distant trees - TreeLodKeyIndex leaves out the
+  others), AttachModels' world bound merges 51, the land root's property updates 2.
+- **Spreading the grid's attach over frames was read and dropped** (tes4decomp TES.cpp:3348 - :3420, GridDistant.cpp:383,
+  TESTerrainLODManager.cpp:381): the game has no path that attaches a grid cell later - unfinished background
+  tasks are cancelled and the cell read on the main thread; the state 5 ("attaching") lives only between
+  GridArrayLoad's two loops. UpdateDistant3DForWorld unloads the distant objects of every slot inside the loaded
+  square before any cell is attached, and the LOD land is clipped by one rectangle for the whole grid, so cells
+  attached late would stand in a hole. Havok's adds are spread already (iEntityBatchAddRate 100 a frame). For a
+  quarter of the late steps' update time it is not worth that.
+- **`[Route] LightAttachSpread=2`** (src/engine/world/LightAttachSpreadLogic.h, class B): TESObjectCELL::AttachToWorld's
+  call of AttachLights kept and run from the second frame after it on. Runs `-200520` `-201259` on against
+  `-200910` `-201648` off, [Timed]: the heaviest move TES::GridArrayLoad 7.0 and 6.5 ms against 8.1 and 8.0,
+  GridCellArray::AttachToWorld 2.3 and 2.2 against 3.7 and 3.4; the second heaviest 6.7 against 7.3 - 7.5; the other
+  moves the same. 364 cells kept a flight, none detached or gone before its turn, the longest cell's lights 0.17
+  ms. No stutter in the four flights either way; one flight with MOO without a crash (its stutter MOO's script at
+  62.1 s, 56 ms).

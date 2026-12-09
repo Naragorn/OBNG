@@ -88,6 +88,7 @@
 #include "GridMovePauseAhead.h"
 #include "ArchiveNamesKeep.h"
 #include "PluginFlushSkip.h"
+#include "LightAttachSpread.h"
 #include "TreeLodKeyIndex.h"
 #include "ScriptRunProbe.h"
 #include "DrawSize.h"
@@ -482,6 +483,7 @@ uint32_t InstallProbesSideEffect(const obng::plugin::ShadowSettings& settings) {
 		obng::plugin::InstallGridMovePauseAhead(path, &Log);  // [Route] BSTaskManager::Pause 0x004322B0 and TES::UpdateCurrentGridCell 0x00444FB0 (before the probes on them)
 		obng::plugin::InstallLoaderWaitProbe(path, &Log);  // the loader pause 0x004322B0, its IO wait 0x00431F50, CreateTextureImage 0x00442890 (not with [Timed] lines on them)
 		obng::plugin::InstallSoundAttachSpread(path, &Log);  // [Route] TESObjectREFR::AttachSound's entry 0x004D9310 (not with a [Timed] line on it)
+		obng::plugin::InstallLightAttachSpread(path, &Log);  // [Route] the calls of TESObjectCELL::AttachLights at 0x004D641F and 0x004D6483 (after GridMovePauseAhead: it asks whether a move is near)
 		obng::plugin::InstallMenuTextureKeep(path, &Log);  // [Route] the tile's call of NiSourceTexture::Create at 0x0059147C
 		obng::plugin::InstallEquipModelKeep(path, &Log);  // [Route] ModelLoader::LoadFile's entry 0x00439EB0 (before [Probe] SlowCalls, which then leaves its model line out)
 		obng::plugin::InstallStreamCleanupNoWait(path, &Log);  // [Route] NiStream::RemoveAllObjects' entry 0x00712930 and the destructor's enter call 0x00713CC2
