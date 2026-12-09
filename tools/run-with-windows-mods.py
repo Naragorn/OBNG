@@ -154,6 +154,9 @@ try:
             os.utime(path, (base + 60 * i, base + 60 * i))
     eol = b'\r\n' if b'\r\n' in original else b'\n'
     text = original if original.endswith(b'\n') else original + eol
+    # A plugin left out goes out of the Linux list's own lines too (until 2026-12-09 it stayed in them: one both lists
+    # had was loaded all the same, with its old file time - Maskar's Oblivion Overhaul at index 4).
+    text = b''.join(line for line in text.splitlines(keepends=True) if line.strip().decode('latin1').lower() not in without)
     with open(PLUGINS, 'wb') as f:
         f.write(text + b''.join(p.encode('latin1') + eol for p in extra))
     code = subprocess.call(command)
