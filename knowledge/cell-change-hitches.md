@@ -244,3 +244,15 @@ model load that does not pause the loader.
 NVIDIA driver's mappings 1 326 MB, anonymous memory 1 713 MB, modules 598 MB. One flight of thirteen with OBNG ended
 in an access violation inside DXVK's d3d9 with 3.64 GiB used (`-090757`, a staging buffer); a silent end the day
 before is probably the same. Not compared with the game without OBNG.
+
+**Whose the address space is (2026-12-09, measured at the mark `flight` of a short run,
+`artifacts/release/flight-profile/mem-bisect.sh` and `mem-read.py`; MB mapped, of them the NVIDIA driver's
+mappings):** all of OBNG 3 592 (1 019); without `[Route] BodyTexturePreload` and `BodyTexturePremake` 2 957 (383);
+without DrawInstancing 3 595, without OcclusionCull 3 594, OBNG with two passes instead of the single pass 3 596 -
+none of the three is it; without OBNG 2 943 (375); flat with OBNG 3 588 (993), flat without 2 899 (325). So the 640 MB
+are the body textures the preload holds (216 textures; on Linux the NVIDIA driver maps device memory into the 32-bit
+process - whether Windows counts them the same way is not measured). `BodyTexturePreload=3` holds 56 of them
+(BodyTexturePreloadLogic.h, HoldsOf): 3 338 - 3 353 MB at the start, 3 813 - 3 880 after 72 s of the flight against
+4 017, and 3 440 without OBNG. Without any preload the flight has 17 / 19 stutters and the main thread loads
+`Foot*_n.dds` 5 to 35 ms a time - `Characters\Khajiit\Female\FootFemale_n.dds` 790 - 810 ms every time, which is the
+870 ms frame of the game without OBNG.
