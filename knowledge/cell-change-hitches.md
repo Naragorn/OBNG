@@ -379,8 +379,8 @@ Route.TreeLodKeyIndex=2`, the save `OBVRHarnessMOO`, VR 90 Hz; "without MOO" is
 - **Other frames of the cell buffer's eviction** (runs `-173348` at 23.0 s, `-173739` at 81.5 s): actors' Set3D(null)
   from CellEvictSplit's step and the game's unload - animations and controller sequences freed block by block
   (NiControllerSequence's interp array, NiTransformInterpolator), the shadow lights' geometry lists.
-- **Frames of 56 and 78 ms** (an update of 46 - 70 ms, the render 3 - 5) in 9 of 34 flights since 15:33, none in the
-  35 before: at 88.9, 45.2, 46.2, 62.1, 62.1, 8.7, 88.9, 62.2 and 67.4 s. The one caught by the hitch watch (run
+- **Frames of 56 and 78 ms** (an update of 46 - 70 ms, the render 3 - 5) in 9 of 37 flights since 15:33, none in the
+  17 between 14:08 and 15:30 (run `-140412` has a burst of long renders at 12 s, another kind): at 88.9, 45.2, 46.2, 62.1, 62.1, 8.7, 88.9, 62.2 and 67.4 s. The one caught by the hitch watch (run
   `-174214`, 62.2 s, with MOO): 33 ms of MOO's script, then PlaceAtMe 0x005152AE -> TESDataHandler::
   CreateReferenceAtLocation -> TESObjectCELL::AddReference 0x004D3685 -> ObjectThreadLock::LockEnter 0x00496EA0
   asleep in SleepManager::RequestSleep for 9 ms and more - the cell's object lock held by another thread. The one
