@@ -13,7 +13,8 @@ ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..')
 SIDES = (('alone', 'without OBNG'), ('obng', 'with OBNG'))
 FILM_NOTE = {'vr': ', VR: left without OBNG, right with it. Played in real time, each run\'s frame rate below.',
              'flat': ', flat screen: left without OBNG, right with it. Recorded in real time, the numbers of each run\'s MangoHud log below.'}
-VIDEO = {'harbour': 'Anvil harbour with Better Cities', 'market': 'Imperial City, Market District', 'ride': 'The Gold Road towards Anvil'}
+VIDEO = {'harbour': 'Anvil harbour with Better Cities', 'market': 'Imperial City, Market District', 'ride': 'The Gold Road towards Anvil',
+         'flight': 'Flight round the Imperial City'}
 
 
 def bbcode(text):

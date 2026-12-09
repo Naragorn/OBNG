@@ -76,7 +76,7 @@ All of it is made by `tools/release/` and lies in `artifacts/release/` (not in G
 | Chart: time for one frame | `charts/frame-time.png` | the same |
 | Chart: frames per second over a run, a place each | `charts/trace-<place>.png` | the same |
 | The same three for the normal screen | `charts/fps-flat.png`, `charts/frame-time-flat.png`, `charts/trace-flat-<place>.png` | the same (MangoHud's frame log) |
-| Videos: without and with OBNG side by side, real time, the frame rate under each picture | `video/<place>.mp4` (VR), `video/<place>-flat.mp4` (normal screen) | `tools/release/make-video.py` (upload to YouTube, link in the Videos tab) |
+| Videos: without and with OBNG side by side, real time; under each picture the frame rate, the frame time, the stutters counted since the film began (frames of 33.3 ms or more) and the longest frame | `video/<place>.mp4` (VR), `video/<place>-flat.mp4` (normal screen); places harbour, market, flight (the VR flight is 57 s: OBVR's recorder films 60 s at most, the flat one 92 s) | `tools/release/make-video.py` (upload to YouTube, link in the Videos tab) |
 | Screenshots, 1920 x 1080 | `pictures/*.jpg`: `day-*` from 2026-12-08 (docks-a, docks-b, docks-set, market-a, market-c; market-b and market-set left out for a pale face close to the camera, the road's pictures look into a rock, ready, done, end and the travel marks are loading screens), `harbour-*` the harbour at night from 2026-11-30 | `tools/hand-scripts/obng-release-pictures.txt`, the films' first pictures cut to 16:9 (`tools/release/pictures.py`) |
 
 Nexus shows the first picture as the thumbnail and the first five without scrolling: a screenshot first (the harbour or
@@ -98,10 +98,10 @@ the charts are charts, the screenshots stay clean.
 
 ## Videos
 
-One film a place and screen, 1920 x 1080 at 60 frames a second, about 30 s, no sound. For YouTube:
+One film a place and screen, 1920 x 1080 at 60 frames a second, 21 to 92 s, no sound. For YouTube:
 
 - VR titles: `Oblivion (2006) in VR: Anvil harbour with Better Cities, without and with OBNG` (and
-  `... Imperial City Market District ...`).
+  `... Imperial City Market District ...`, `... a flight round the Imperial City ...`).
 - VR description:
 
   > The original Oblivion in VR with OBVR, the same walk filmed twice: without OBNG on the left, with it on the right.
