@@ -392,3 +392,25 @@ Route.TreeLodKeyIndex=2`, the save `OBVRHarnessMOO`, VR 90 Hz; "without MOO" is
   reference put in at the head while the walk stands on it; once in the cell 00006051 of the two crashes), and in
   one flight without MOO a reference whose script took it out of its own cell (cell 00006511, FF000F46). No crash
   in 13 flights with the fix. That a script's removal caused the two crashes stays derived.
+- **The flight with the build as deployed** (OBNG.dll da33b644, Engine Crash Fixes ace040ec, the quiet script,
+  without Basic Primary Needs - the tool really leaves it out now; runs `obng-profile-ic-flight-quiet/20261209-183846`
+  `-184625` `-185403` with MOO, `-184236` `-185015` without, the release block's `-190349` with): 0, 2, 0 and 3
+  stutters with MOO, 0 and 0 without. Without OBNG (run `obng-profile-ic-flight-quiet-alone/20261209-185952`): 124,
+  the longest frame 867 ms. MOO's script at 26.8 s still takes 14 - 16 ms of update; with a draw of 6 ms the frame
+  stays under 22.2 ms unless a probe is on ([Probe] ScriptRuns and HitchWatchFrom=1 make it a stutter in 6 of 6).
+- **The frames of 56 - 78 ms are MOO's scripts** (run `-194028`, 62.1 s, [Probe] HitchWatchAll=34 - every thread's
+  place when a step is that old, HangWatch.cpp): MOOScript 63000ED4's chain ran 55.8 ms in the one frame (6350B1E0
+  54.4 ms, 6350A417 31.6 ms); the other threads idle. Basic Primary Needs is not it (run `-184625` has one without
+  that plugin). Where script time goes inside the flight's window (87 samples in six flights): xOBSE's own code
+  32 %, ntdll 25 % (the heap, SRW locks, waits), the game's script code 13 %, ucrtbase 10 %, the game's
+  dynamic_cast 6 % - no single place to take out.
+- **18.5 s is not the harness's picture only**: the quiet script has it too (runs `-190349`, `-193636`; render 20 ms,
+  update 2.4). The sample of run `obng-profile-ic-flight/20261209-172957`: the main thread 8.5 ms inside one call
+  of winevulkan.dll from DXVK's D3D9 while the first skinned geometry is packed and drawn
+  (NiDX9Renderer::PackSkinnedGeometryBuffer on the stack), then asleep in DXVK on an address. The graphics layer's;
+  not looked into further.
+- **For Oblivion Frame Fixes** (not changed from here): its FastCodeProtect answered 196 of xOBSE's VirtualProtect
+  calls in a flight's session (its log), while the hitch watch's samples of the save's load stand in
+  NtProtectVirtualMemory under OblivionFrameFixes.dll+0x26D6 135 times in six loads (the bytes at 0x00585C90 -
+  0x00585C92, MenuConsole::PrintLine). Derived, not checked: its cache holds 32 pages (ProtectLogic.h kPages) and
+  xOBSE's patches at the start fill it, so the page 0x00585000 is never held.

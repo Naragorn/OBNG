@@ -135,8 +135,15 @@ void LogThread(const Captured& thread) {
 	g_log("%s", line);
 }
 
+void WriteLocksAndThreads(Captured& capture);
+
 void Dump(unsigned long long steps) {
 	g_log("Probe: hang watch - no update step for %u seconds (the count stands at %llu); the locks' holders, then every thread", hw::kStallMs / 1000, steps);
+	WriteLocksAndThreads(g_capture);
+}
+
+// The known locks that are held, then every other thread's place (each held still for its read, one after the other).
+void WriteLocksAndThreads(Captured& capture) {
 	const unsigned locks = g_lockCount.load(std::memory_order_acquire);
 	for (unsigned i = 0; i < locks; ++i) {
 		const CRITICAL_SECTION* section = g_locks[i].section;
@@ -162,8 +169,8 @@ void Dump(unsigned long long steps) {
 	}
 	CloseHandle(snapshot);
 	for (unsigned i = 0; i < count; ++i) {
-		if (Capture(ids[i], g_capture)) {
-			LogThread(g_capture);
+		if (Capture(ids[i], capture)) {
+			LogThread(capture);
 		}
 	}
 	g_log("Probe: hang watch - %u threads written", count);
@@ -194,6 +201,8 @@ Captured g_holderCapture;
 double g_ticksPerMs = 10000.0;
 UInt32 g_hitchMs = 0;
 UInt32 g_hitchFromMs = 0;  // [Probe] HitchWatchFrom: samples are taken from this age of a step on (the threshold when not set)
+UInt32 g_hitchAllMs = 0;   // [Probe] HitchWatchAll: a step that reaches this age gets every thread's place written, once
+constexpr unsigned kMostAllDumps = 24;
 
 // A cheap first look, then the module check: the words kept are code addresses (stale ones among them).
 unsigned KeepCodeWords(const Captured& thread, UInt32* code) {
@@ -254,8 +263,8 @@ DWORD WINAPI WatchHitches(void*) {
 	QueryPerformanceFrequency(&frequency);
 	g_ticksPerMs = static_cast<double>(frequency.QuadPart) / 1000.0;
 	timeBeginPeriod(1);
-	unsigned count = 0, written = 0;
-	unsigned long long hitchStep = 0;
+	unsigned count = 0, written = 0, allDumps = 0;
+	unsigned long long hitchStep = 0, allStep = 0;
 	long long hitchTick = 0;
 	for (;;) {
 		Sleep(1);
@@ -272,6 +281,12 @@ DWORD WINAPI WatchHitches(void*) {
 		QueryPerformanceCounter(&now);
 		const double sinceMs = static_cast<double>(now.QuadPart - tick) / g_ticksPerMs;
 		const DWORD main = g_mainThread.load(std::memory_order_relaxed);
+		if (g_hitchAllMs != 0 && steps != 0 && steps != allStep && sinceMs >= static_cast<double>(g_hitchAllMs) && allDumps < kMostAllDumps) {
+			allStep = steps;
+			++allDumps;
+			g_log("Probe: hitch watch - step %llu is %.1f ms old (began at tick %lld): the locks' holders, then every thread", steps, sinceMs, tick);
+			WriteLocksAndThreads(g_holderCapture);  // the hitch thread's own buffer
+		}
 		if (!hw::SampleNow(steps, sinceMs, g_hitchFromMs, count) || main == 0 || !Capture(main, g_hitchCapture)) {
 			continue;
 		}
@@ -332,6 +347,7 @@ void InstallHangWatch(const char* iniPath, LogFn log) {
 	g_hitchMs = GetPrivateProfileIntA("Probe", "HitchWatch", 0, iniPath);
 	g_hitchFromMs = GetPrivateProfileIntA("Probe", "HitchWatchFrom", static_cast<int>(g_hitchMs), iniPath);
 	g_hitchFromMs = g_hitchMs != 0 && g_hitchFromMs == 0 ? 1 : g_hitchFromMs;
+	g_hitchAllMs = g_hitchMs != 0 ? GetPrivateProfileIntA("Probe", "HitchWatchAll", 0, iniPath) : 0;
 	if (GetPrivateProfileIntA("Probe", "HangWatch", 0, iniPath) != 1 && g_hitchMs == 0) {
 		return;
 	}
