@@ -184,3 +184,63 @@ the only free found).
 - **Measure per script.** A script profiler that shows the time per script
   and per block is what is missing here. OBVR's spec proposes one as an
   opt-in detour on the script runner.
+
+## The flight round the Imperial City: what the long frames are (2026-12-09, measured)
+
+The scenario is `tools/hand-scripts/obng-profile-ic-flight.txt` (OblivionPerfFix's benchmark route, 2 220 units a
+second, written by `tools/release/make-flight-script.py`), as played, VR single pass at 90 Hz on Linux; a stutter is
+a frame of 33.3 ms or more between the marks `flight` and `leg-5` (`artifacts/release/flight-profile/count.py`).
+Without OBNG 106 / 110 stutters and one frame of 870 ms, with OBNG.dll e026e7f6 6 / 5 and 56 ms.
+
+Tools new or first used together here:
+- `[Probe] HitchWatch=<ms>` (HangWatch.cpp): a thread reads the main thread's place every millisecond once a step
+  is longer than that; only the long steps are touched. `artifacts/release/flight-profile/hitches.py` and
+  `hitch-raw.py` name the addresses (the stack's words are a scan: the instruction pointer and the nearest words
+  are the evidence).
+- `[Timed]` with `SpikeName=frame:UpdateStep` and the list in `artifacts/release/flight-profile/timed-args.sh`
+  (`spikes.py` reads it), `[Probe] SlowCalls`, `[Probe] LockCalls`.
+
+What the frames of 26 ms or more held (runs `obng-profile-ic-flight/20261209-090111` ... `-095909`; the times are
+seconds after `flight`, the same places in every run):
+
+| at | what | ms |
+|---|---|---|
+| 22.1 s | the grid's move at the harbour: 114 sounds spawned (59 WAV buffers made), nine cells attached, then a long draw | the move 26 - 45, of it the sounds 13 - 31; the draw 14 - 27 |
+| 21.4 - 21.6 s | OBNG's own log: every line opened, wrote and closed the file; a summary's lines on the main thread | frames of 22 - 33 |
+| 19.1 s, 5.8 s | `Lights\Torch02.NIF` loaded on the main thread by BipedAnim::AttachBipedTorch (caller 0x0047A41A), most of it the loader's pause | 12 - 33 |
+| 20.7 s, 46 - 48 s | a model's copy (NiObject::CreateDeepCopy) waiting for NiStream's cleanup lock 0x00B3FC00, which the loader holds in NiSourceTexture::PostLinkObject around a texture's read and making | 19 - 38 |
+| 52.5 s | a message box opens: three `Menus\GenericBackground` textures made on the main thread (TileImage, caller 0x00591481) | 14 - 17 |
+| 1.8 s | a folder's listing through the archives (FileFinder, BSFile reads under Archive::GetFileString) | about 25 |
+| 70 - 82 s | one cell's models attached: AttachModels 15 - 21 ms in 5 calls | 15 - 21 |
+| 88.7 s | TESObjectCELL::UnLoadAllTempData | 20 |
+| many | RenderFrame alone 20 - 37 ms (new geometry packed, the device's calls; NiDX9Renderer::ReservePrepackedBufferSpace waits up to 27 ms for its lock) | 20 - 37 |
+
+Locks, the whole run, all threads ([Probe] LockCalls, run `-093639`): the heap 0x00B32B80 943 204 waits, 260 ms in
+all, the longest 1.6 ms; the renderer's precache lock 1 444 waits, 258 ms, the longest 5.7; NiStream's cleanup lock
+124 waits, 106 ms, the longest 30.7; ReservePrepackedBufferSpace's 9 waits, 54 ms, the longest 23.8; the archives'
+(ArchiveFile::ReadFromArchive against a read on the other thread) 5 waits, 56 ms, the longest 15.9;
+TESSaveLoadGame::UnloadForm against LoadForm 4 waits, 24 ms, the longest 18.2.
+
+Built and on for players (OBNG.dll 2fb486df):
+- The log's file stays open (Plugin.cpp): one write a line.
+- `[Route] WavFill=2`: the reader's copy window by window - 1 880 buffers, 304 MiB, 16.5 ms in all (the longest
+  0.12 ms); the reader's 29.1 ms for 59 sounds became 12.6 ms (what is left is DirectSound making each buffer).
+- `[Route] StreamCleanupNoWait=2`: 4 485 of 6 119 RemoveAllObjects had nothing to remove, 3 825 of 5 902 textures
+  linked had their renderer data; on the main thread 15 - 20 streams a flight found the lock held and let go of
+  their objects a frame later. With it the lock's longest wait on the main thread is the link of a texture that is
+  not made yet (kept for a later frame when the lock is held).
+- `[Route] SoundBufferShare=2` (built, off for players): 1 894 of 2 040 WAV sounds as duplicates of a kept buffer,
+  300 MiB not copied; the harbour's frame did not get shorter (SpawnSoundReference 10.5 - 16 ms for 114 sounds is
+  not the reader), and nobody has listened to it.
+
+**The count did not move**: two flights with all of it on, 8 and 6 stutters (44 and 56 ms the longest), against 6
+and 5 before - the frames that are left hold several of the rows above at once, and a run differs from the next by
+two or three. What would move it (not built): the grid's move spread over frames (the attach of five to nine cells
+is 10 - 17 ms by itself, the sounds on top), the first draw of new cells (20 - 37 ms in RenderFrame), a main-thread
+model load that does not pause the loader.
+
+**The address space is at its end in this flight** (measured, `Probe.Memory=1` and /proc/<pid>/smaps, run
+`-091552`): 1 630 MB at the flight's start, 3 665 MB after 60 s (89 - 90 %); at 72 s 3 993 MB were mapped - the
+NVIDIA driver's mappings 1 326 MB, anonymous memory 1 713 MB, modules 598 MB. One flight of thirteen with OBNG ended
+in an access violation inside DXVK's d3d9 with 3.64 GiB used (`-090757`, a staging buffer); a silent end the day
+before is probably the same. Not compared with the game without OBNG.
