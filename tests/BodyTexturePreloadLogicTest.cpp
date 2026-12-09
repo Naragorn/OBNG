@@ -10,7 +10,16 @@ using namespace obng::engine::render::body_texture_preload;
 int main() {
 	Section("The INI's value");
 	Check(ModeOf(0) == Mode::Off && ModeOf(1) == Mode::On && ModeOf(2) == Mode::Async, "0 off, 1 on, 2 async");
+	Check(ModeOf(3) == Mode::Lean && WayOf(Mode::Lean) == Way::Preload, "3 lean: preloaded");
 	Check(ModeOf(7) == Mode::Off && ModeOf(-1) == Mode::Off, "anything else: off");
+	Check(!HoldsOf(Mode::Off, 3).skin && !HoldsOf(Mode::Off, 3).normal, "off holds nothing");
+	bool all = true, lean = true;
+	for (std::uint32_t i = 0; i < kCount; ++i) {
+		all = all && HoldsOf(Mode::On, i).skin && HoldsOf(Mode::On, i).normal && HoldsOf(Mode::Async, i).skin && HoldsOf(Mode::Async, i).normal;
+		lean = lean && !HoldsOf(Mode::Lean, i).skin && HoldsOf(Mode::Lean, i).normal == (i == 2 || i == 3 || i == 4 || i == 7 || i == 8 || i == 9);
+	}
+	Check(all, "on and async hold every part's skin and normal map");
+	Check(lean, "lean holds no skin, and the normal maps of the hands, feet and tails of both sexes only");
 	Check(WayOf(Mode::Off) == Way::None, "off: nothing preloaded");
 	Check(WayOf(Mode::On) == Way::Preload, "on: preloaded");
 	Check(WayOf(Mode::Async) == Way::Preload, "async is not built yet: preloaded as on");

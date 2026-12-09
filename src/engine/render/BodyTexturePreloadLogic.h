@@ -28,16 +28,47 @@ constexpr std::uint16_t kLengthUnknown = 0xFFFF; // count the string
 constexpr char kPrefix[] = "Textures\\";
 static_assert(kTextures + kStride * kCount == 0x29C, "the array ends where xOBSE's unk12 starts");
 
-enum class Mode : std::uint8_t { Off, On, Async };
+enum class Mode : std::uint8_t { Off, On, Async, Lean };
 enum class Way : std::uint8_t { None, Preload };
 
 inline Mode ModeOf(int value) {
-	return value == 1 ? Mode::On : value == 2 ? Mode::Async : Mode::Off;
+	return value == 1 ? Mode::On : value == 2 ? Mode::Async : value == 3 ? Mode::Lean : Mode::Off;
 }
 
 // Async is not built: it preloads as On does.
 inline Way WayOf(Mode mode) {
 	return mode == Mode::Off ? Way::None : Way::Preload;
+}
+
+// What is held of a race's entry `index` (part + 5 x sex; the parts 0 upper body, 1 leg, 2 hand, 3 foot, 4 tail - read
+// in the preload's own log lines, "UpperBodyMale", "LegMale", "HandMale", "FootMale").
+//
+// Lean (3, measured 2026-12-09 on the flight round the Imperial City): all of it is 216 textures and 636 MB of the
+// 32-bit address space on Linux with the NVIDIA driver, which maps device memory into the process - 3 591 MB at the
+// flight's start against 2 943 without OBNG, and the flight ends at 4 017 MB (one flight crashed there). With the
+// preload off the main thread loads normal maps only, and only the feet's and the hands' (30 of 32 loads "Foot*_n.dds",
+// 2 "Hand*_n.dds" in two flights): the skins are made on the loader's thread by [Route] BodyTexturePremake, and an
+// upper body or a leg is under clothes that bring their own normal map. So lean holds the normal maps of the hands,
+// the feet and the tails, and no skin.
+// Measured with it (runs -114443, -114836): 56 textures held, 3 338 / 3 353 MB at the flight's start and 3 813 / 3 880
+// after 72 s (all of it: 3 591 and 4 017; without the preload 2 939 / 2 947 and 3 482 / 3 511; without OBNG 2 943 and
+// 3 440), 5 / 8 stutters (all of it 8 / 6, without the preload 17 / 19), no body texture loaded on the main thread.
+// Tried and dropped the same day: asking for those normal maps on the loader's thread after an NPC's head
+// (the shader's texture cache 0x007B8200 from BodyTexturePremake) - the game ended at the save's load with an access
+// violation inside Blockhead.dll, twice of two.
+struct Holds {
+	bool skin;
+	bool normal;
+};
+
+constexpr Holds HoldsOf(Mode mode, std::uint32_t index) {
+	if (mode == Mode::Off) {
+		return {false, false};
+	}
+	if (mode == Mode::Lean) {
+		return {false, index % 5 >= 2};
+	}
+	return {true, true};
 }
 
 inline std::uint32_t EntryOffset(std::uint32_t index) {

@@ -126,6 +126,15 @@ void Race(UInt32 race, Tally& tally) {
 			++tally.known;
 			continue;
 		}
+		const btp::Holds holds = btp::HoldsOf(g_mode, i);
+		if (!holds.skin) {  // lean: at most the part's normal map (the skin's path is not kept: the next pass asks again, Known answers for the normal)
+			if (holds.normal) {
+				char skin[kPathSize];
+				std::memcpy(skin, path, kPathSize);
+				Normal(skin, tally);
+			}
+			continue;
+		}
 		void* texturePointer = nullptr;
 		reinterpret_cast<CreateFn>(kCreateImage)(&texturePointer, path, 0, 0);
 		g_held[g_count++] = texturePointer;
