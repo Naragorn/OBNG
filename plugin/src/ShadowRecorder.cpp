@@ -77,6 +77,8 @@
 #include "SoundAttachSpread.h"
 #include "MenuTextureKeep.h"
 #include "GridMovePauseAhead.h"
+#include "ScriptRunProbe.h"
+#include "TreeLodKeyIndex.h"
 #include "DrawSize.h"
 #include "WanderGiveUp.h"
 #include "AlphaGeometryIndex.h"
@@ -251,6 +253,8 @@ void SummaryIfDue(UInt32 tick, const shadow::PlannerSample* planner, bool resetP
 	LogSoundAttachSpreadSummary();
 	LogMenuTextureKeepSummary();
 	LogGridMovePauseAheadSummary();
+	LogScriptRunProbeSummary();
+	LogTreeLodKeyIndexSummary();
 	LogBodyTexturePreloadSummary();
 	LogSlowCallSummary();
 	LogAnimationPauseBatchSummary();

@@ -24,6 +24,10 @@ height, the flat one 1.17 times), so there are two films' scripts: --name flight
 --name flightflat --pitch-sign 0.85 for the flat game.
 
 Usage: make-flight-script.py <showcase.json> [--film] [--name flight] [--pitch-sign 1] [--speed 2220] [--run-mult 22.4] [--yaw-sign -1] [--fix-xy 0]
+--quiet writes obng-profile-ic-flight-quiet.txt: the measuring flight with the marks "flight" and "leg-5" (at 90 s) only
+and the film's height by the head's pitch - the harness makes a picture at every mark (gamescope's screenshot, then
+ImageMagick at up to 250 % of a core), and the four leg marks put that into the measured 90 s (2026-12-09: a stutter
+half a second after the first leg mark in five flights). The picture of "flight" itself falls into the first second.
 --speed is what the game flies with --run-mult (measured in a run: the way between two marks over their time)."""
 import json, math, os, sys
 
@@ -95,6 +99,7 @@ def main():
         return sys.argv[sys.argv.index(name) + 1] if name in sys.argv else default
     speed, mult, sign, fix = float(opt('--speed', '2220')), opt('--run-mult', '22.4'), float(opt('--yaw-sign', '-1')), opt('--fix-xy', '0') == '1'
     film, pitch_sign = '--film' in sys.argv, float(opt('--pitch-sign', '1'))
+    quiet = '--quiet' in sys.argv  # the measuring flight without a mark inside it (see the docstring)
     start = 'film' if film else 'flight'
     scene = json.load(open(sys.argv[1]))['scenes'][0]
     points = [p[:3] for p in scene['path']]
@@ -105,7 +110,7 @@ def main():
     h0 = heading(points[0], at(points, lengths, AHEAD))
     out = [HEADER.format(capture=int(total) + 8, cx=int(points[0][0] // 4096), cy=int(points[0][1] // 4096), mult=mult,
                          x=points[0][0], y=points[0][1], z=points[0][2], h=h0, start=start)]
-    legs = [] if film else [i * LEG for i in range(1, int(total / LEG) + 1) if total - i * LEG > LEG / 2]
+    legs = [] if film or quiet else [i * LEG for i in range(1, int(total / LEG) + 1) if total - i * LEG > LEG / 2]
     for n, t in enumerate(legs, 1):
         p = at(points, lengths, t * speed)
         if fix:
@@ -122,15 +127,19 @@ def main():
         turn += blend * ((want - turn + 180.0) % 360.0 - 180.0)  # the short way round
         yaw = (sign * turn + 180.0) % 360.0 - 180.0
         out.append(f'wait {STEP:.4f}\nhead yaw {yaw:.2f}\n')
-        if film:  # no mark on the way to set the height at: the head's pitch climbs and sinks along the route
+        if film or quiet:  # no mark on the way to set the height at: the head's pitch climbs and sinks along the route
             climb = math.degrees(math.atan2(ahead[2] - here[2], max(1.0, math.dist(here[:2], ahead[:2]))))
             climb_now += blend * (climb - climb_now)
             out.append(f'head pitch {pitch_sign * climb_now:.2f}\n')
         if n < len(legs) and t >= legs[n]:
             n += 1
             out.append(f'mark leg-{n}\nleft stick 0 1\n')
+        if quiet and n == 0 and t >= 5 * LEG:  # the window's end under the usual name, its picture after the window
+            n = 1
+            out.append('mark leg-5\nleft stick 0 1\n')
     out.append('left stick 0 0\nwait 10\nmark done\n' if film else 'mark flight-end\nleft stick 0 0\nwait 10\nmark done\n')
-    path = os.path.join(ROOT, f"tools/hand-scripts/obng-release-film-{opt('--name', 'flight')}.txt" if film else 'tools/hand-scripts/obng-profile-ic-flight.txt')
+    path = os.path.join(ROOT, f"tools/hand-scripts/obng-release-film-{opt('--name', 'flight')}.txt" if film
+                        else 'tools/hand-scripts/obng-profile-ic-flight-quiet.txt' if quiet else 'tools/hand-scripts/obng-profile-ic-flight.txt')
     open(path, 'w').write(''.join(out))
     print(f'{path}: {lengths[-1]:.0f} units in {total:.1f} s at {speed:.0f} units/s, start heading {h0:.1f}, {len(legs)} marks on the way')
 
