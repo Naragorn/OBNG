@@ -17,6 +17,15 @@
 // step the list's textures are made through TES::CreateTextureImage and held. The loading screens' pictures are
 // left out (they are large, shown once, and the game keeps them out of the palette itself). The list is the equip
 // models' (EquipModelKeepLogic.h: at most 24, the oldest line dropped first), its three numbers unused here.
+//
+// Since 2026-12-10 the plugin keeps a second list the same way (`MenuTextureKeepPlay`, OBNG-textures.txt): any
+// texture the main thread makes in play through TES::CreateTextureImage 0x00442890 in kSlowMs or more. On a miss
+// that function pauses the loader - waiting for its running task - and reads the file on the calling thread.
+// Caught on the flight (run obng-profile-ic-flight-quiet/20261210-100207, 11.8 s): MagicShaderHitEffect::Init
+// asked for a texture, and the main thread stood 36 ms in the pause behind a head's synthesis on the loader's
+// thread - a frame of 69 ms; 56 ms in a flight without a probe (-091354). First flights with the list (-102553,
+// -102946): `Textures\Magic\frostVapors.dds` (4.3 ms) and `Data\Textures\Trees\CanopyShadow.dds` (2.0 ms)
+// learned in the first, both made at the start of the second in 1.3 ms.
 #include <cstddef>
 
 #include "engine/loading/EquipModelKeepLogic.h"

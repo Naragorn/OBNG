@@ -487,3 +487,28 @@ load order).
   caught two cases of a reference's script taking it out of its cell's list (FF000F68 in cell 000008FE, FF000F80
   in 0000F32C); the session ended without a crash.
 
+
+### 2026-12-10, later: a frame of 56 - 69 ms at 11.8 s is a texture made on the main thread behind the loader
+
+- **Caught** (run `obng-profile-ic-flight-quiet/20261210-100207`, [Probe] HitchWatch=25 with HitchWatchFrom=1; the
+  flight ran beside Steam's shader processing, the place does not depend on it): a step of 68.7 ms. From +2.7 to
+  +38.9 ms the main thread waits in BSTaskManager::Pause 0x0043231A, called by IOManager::Pause 0x00432865 from
+  TES::CreateTextureImage 0x00442972, called from MagicShaderHitEffect::Init 0x006A1A07 - a texture missing in the
+  palette is made on the calling thread, and the loader is paused for it. The loader's thread held OBNG's FaceGen
+  load, its head synthesis and its body texture work the whole time: the pause waits for the running task's end.
+  The same frame, 55.6 ms at 11.8 s, in a flight without a probe (`-091354`). 2 of about 10 countable flights that
+  day. Likely the frame of 78 ms without MOO that was not caught on 2026-12-09 (derived).
+- **`[Route] MenuTextureKeepPlay`** (with MenuTextureKeep=2; on unless set 0): an entry detour on
+  TES::CreateTextureImage; a texture the main thread makes in play in 2 ms or more gets a reference and a line in
+  `OBNG-textures.txt`, and the list is made at the session's first step. Class B. Flights `-102553` `-102946`
+  `-103339`: `Textures\Magic\frostVapors.dds` (4.3 ms) and `Data\Textures\Trees\CanopyShadow.dds` (2.0 ms) learned
+  in the first, both made at the start of the next two in 1.3 ms; no crash. The frame at 11.8 s did not come in
+  these three, so that it is gone is derived, not seen.
+- **The wait itself is OBNG's side too**: the head work OBNG puts on the loader's thread takes 15 - 40 ms a task,
+  and every pause of the loader (a model or texture miss, an animation's set up, the grid's move) waits for the
+  running one. The grid's move has its helper (GridMovePauseAhead); the others do not.
+- **Steam's shader processing** (`fossilize_replay`, four threads at 95 %) ran from 09:20 to about 10:17 beside
+  every run: the flights `-092138` to `-100954` and the release block's film-flight and film-harbour steps of that
+  time are not to be counted (tools/foreign-load.py names it).
+- **The script spread** (docs/subsystems/script-spread.md): two crashes in fourteen flights, no stutter fewer in
+  three clean pairs; not possible from outside xOBSE.
