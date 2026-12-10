@@ -538,3 +538,22 @@ answers, each compared with the game's, 0 mismatches; a chunk forgotten 18,738 t
   test pass). None of the 31 flights of 2026-12-09 and 2026-12-10 without it crashed there. The verify flight had
   compared 3.16 million asks without a mismatch, so the cause is not known. `GrassChunkIndex=0` in the player INI
   and in both games until `artifacts/release/grass-crash-test.sh` (ten flights each way) has counted.
+
+## 2026-12-10, evening: the crash on the flight's leg back - counted, AttachBoundBatch stays off
+
+Three flights of the day ended in a crash, all at the same place: the fast leg back after the measured stretch
+(playtime 2:40 to 2:44), each with another stack (0x00560944 off the main thread; 0x007F6B95 in the alpha test
+pass; 0x006FF9F0 NiObjectNET::GetExtraData("BSX") on a pointer of 9 while a queued creature of MOO's is finished).
+Counted over the flights since 10:30 (the same texture list):
+
+| | flights | crashes |
+|---|---|---|
+| AttachBoundBatch on (mode 2) | 5 | 2 (runs -125321 with the grass memo, -164235 without) |
+| no AttachBoundBatch, GrassChunkIndex on | 22 | 1 (run -121634) |
+| no AttachBoundBatch, GrassChunkIndex off | 22 | 0 |
+
+- **AttachBoundBatch (on main since 6bcbf7f, off):** two of five is no accident beside one of 44. Why a late
+  world bound breaks something there is not read. Its gain is 24 ms a flight, so it stays off and is not for players.
+- **GrassChunkIndex:** one of 22 against none of 22 says nothing; `artifacts/release/grass-crash-test.sh` flew ten
+  each way without a crash. Off in both games until more flights have counted.
+- One crash happened with neither suspect at fault for certain, so a rare crash on that leg may be older than both.
