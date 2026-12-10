@@ -35,6 +35,25 @@ void* g_originalRemove = nullptr;
 void* g_originalAdd = nullptr;
 SRWLOCK g_lock = SRWLOCK_INIT;
 tlk::Index g_index;
+// The walked removals' time (under g_lock): in all, the longest call, and the longest run of calls less than 2 ms
+// apart - one grid move's removals.
+long long g_walkTicks = 0, g_walkLongest = 0, g_burstTicks = 0, g_burstLongest = 0, g_lastEnd = 0;
+
+void TimedWalk(RemoveFn original, UInt32 key) {
+	LARGE_INTEGER frequency, from, to;
+	QueryPerformanceFrequency(&frequency);
+	QueryPerformanceCounter(&from);
+	original(key);
+	QueryPerformanceCounter(&to);
+	const long long ticks = to.QuadPart - from.QuadPart;
+	AcquireSRWLockExclusive(&g_lock);
+	g_walkTicks += ticks;
+	g_walkLongest = ticks > g_walkLongest ? ticks : g_walkLongest;
+	g_burstTicks = from.QuadPart - g_lastEnd < frequency.QuadPart / 500 ? g_burstTicks + ticks : ticks;
+	g_burstLongest = g_burstTicks > g_burstLongest ? g_burstTicks : g_burstLongest;
+	g_lastEnd = to.QuadPart;
+	ReleaseSRWLockExclusive(&g_lock);
+}
 
 UInt32 At(UInt32 address) { return *reinterpret_cast<const UInt32*>(static_cast<std::uintptr_t>(address)); }
 
@@ -70,7 +89,7 @@ void __cdecl Remove(UInt32 key) {
 	const bool walk = g_index.Removing(key);
 	ReleaseSRWLockExclusive(&g_lock);
 	if (walk) {
-		original(key);
+		TimedWalk(original, key);
 	}
 }
 
@@ -112,10 +131,15 @@ void LogTreeLodKeyIndexSummary() {
 	}
 	AcquireSRWLockExclusive(&g_lock);
 	const tlk::Counts c = g_index.Totals();
+	const long long walkTicks = g_walkTicks, walkLongest = g_walkLongest, burstLongest = g_burstLongest;
 	ReleaseSRWLockExclusive(&g_lock);
+	LARGE_INTEGER frequency;
+	QueryPerformanceFrequency(&frequency);
+	const double perMs = static_cast<double>(frequency.QuadPart) / 1000.0;
 	g_log("Route: tree LOD key index (%s) - since the start %llu keys added; removals: %llu of a cell without distant trees (%s), %llu walked; "
-	      "checked %llu, %llu mismatches",
-	      g_mode == 1 ? "check" : "on", c.added, c.skipped, g_mode == 1 ? "walked all the same" : "no walk", c.walked, c.checked, c.mismatches);
+	      "checked %llu, %llu mismatches; the walks took %.1f ms in all, the longest %.2f, the most in one move %.2f",
+	      g_mode == 1 ? "check" : "on", c.added, c.skipped, g_mode == 1 ? "walked all the same" : "no walk", c.walked, c.checked, c.mismatches,
+	      static_cast<double>(walkTicks) / perMs, static_cast<double>(walkLongest) / perMs, static_cast<double>(burstLongest) / perMs);
 }
 
 }  // namespace obng::plugin
