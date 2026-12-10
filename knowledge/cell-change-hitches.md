@@ -557,3 +557,16 @@ Counted over the flights since 10:30 (the same texture list):
 - **GrassChunkIndex:** one of 22 against none of 22 says nothing; `artifacts/release/grass-crash-test.sh` flew ten
   each way without a crash. Off in both games until more flights have counted.
 - One crash happened with neither suspect at fault for certain, so a rare crash on that leg may be older than both.
+
+## 2026-12-10, 18:30: the grass memo is not in 0.1.0; the distant trees' walk timed
+
+- **GrassChunkIndex.** A second crash test (ten flights each way) had one crash with the route, none without
+  (run 20261210-182141, playtime 2:26, NiExtraData::GetName 0x00452A60 while a queued creature of MOO's is
+  finished - the same family as run -164235's with AttachBoundBatch). Without AttachBoundBatch the day stands at
+  2 of 32 flights with the route and 0 of 32 without. That is not proof, but 0.1.0 is a published release: the
+  route is out of the player INI and the release texts, the code stays with its switch (`[Route] GrassChunkIndex`,
+  default 0). Open: what a queued creature's finish has to do with either route - both crashes with a creature
+  point at a model that is gone or not yet there when the main thread finishes the task.
+- **The distant trees' walked removals (0x007B3A40 behind TreeLodKeyIndex), timed in run 20261210-170456:** 2381
+  walks, 40.0 ms a flight in all, the longest call 0.12 ms, the most in one grid move 1.51 ms. About the size of
+  AttachBoundBatch's gain: up to 1.5 ms in the frames of a grid move.

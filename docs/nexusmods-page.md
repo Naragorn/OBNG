@@ -99,7 +99,7 @@ the charts are charts, the screenshots stay clean.
   > about one game start in twelve on Windows is fixed. Against stutter while travelling: the sounds of a new area
   > start a few a frame and its lights come on a few frames later; a torch or weapon an NPC draws, the first message box and the picture of a spell effect are kept ready from the second
   > session on; a pause the game took before it moved its cells is asked for ahead; the archives' file lists stay in
-  > memory; a search through all distant trees at every cell border is left out; the grass's question whether a patch is planted already is answered from memory; other plugins' log lines no longer
+  > memory; a search through all distant trees at every cell border is left out; other plugins' log lines no longer
   > make the game wait for the disk; less memory held for body textures.
 
 ## Videos
