@@ -96,7 +96,7 @@ default; `ScriptSpreadBudgetMs`.
 3. **A long session** in a town, a dungeon and a fight with the route on, with Engine Crash Fixes' logs read, before
    it is thought of for players. Not for 0.1.0.
 
-## The spike (2026-12-10, measured; branch `script-spread`, OBNG 7 flights on the Imperial City flight)
+## The spike (2026-12-10, measured; branch `script-spread`, seven flights round the Imperial City)
 
 All flights with the whole mod list and, by mistake, with `[Probe] ScriptRuns=10` and `HitchWatch=30` on (the
 Windows OBNG.ini carried them; every run takes it as its base). Stutter counts of these flights are not for
@@ -129,6 +129,35 @@ Read in xOBSE on the way (obse/obse, master of 2026-12-10):
 - The executing command's context (ExtractArgsOverride) is kept in one vector for all threads and found by thread
   id. A paused pass cannot be run to its end from inside another script's command: its commands would find that
   command's context. Nested mode counts such cases and lets them through (none in three flights).
+
+### Later the same morning: rule 4, flights without the probes, a second crash
+
+- **Rule 4 added** (a pass that itself puts a reference into a cell or takes one out, disables or enables one is
+  not paused from there on; hooks on TESObjectCELL::AddReference / RemoveReference, Script::
+  AddPendingDisabledReference 0x004FBB30, TESObjectREFR::Enable 0x004DD850). Read on the way: the script command
+  Disable only keeps the reference in a list that TES::RunScripts disables at its end (0x004FA580), so in the
+  spread outpost the rock stood for 41 frames while its replacement was placed, loaded and changed.
+- **Off against on, the same DLL, no probes, three pairs** (runs `obng-profile-ic-flight-quiet/20261210-090611`
+  to `-092531`; the third pair beside Steam's shader processing): stutters 0 / 0, 2 / 3, 1 / 1; frames of 20 ms or
+  more 114 / 115, 115 / 138, 139 / 145. The containers' run spread over 8 frames in every flight with the route on
+  (14.2 - 14.5 ms). No gain: without the probes that run is one missed beat, not a stutter, and spread at 2 ms a
+  frame it misses the beat in several frames instead. The outpost of the second pair ran in one piece again
+  (89 ms), as rule 4 has it, and the flight went on.
+- **Budgets of 1 ms and 0.5 ms** (four flights, all beside Steam's shader processing, not to be counted): up to 137
+  passes spread a flight, over up to 19 frames.
+- **A second crash**, in one of those four (run `-095314`, budget 1 ms, 105 s into the session): an access
+  violation inside xOBSE (obse_1_2_416.dll+73E0 under +8F4A7, +8F4FE, +27D2E, called from the script runner), on
+  the fiber's stack, with a register full of text ("Char"). Derived, not shown: xOBSE frees a script's temporary
+  strings and arrays once a frame, from its main loop hook; a run paused over a frame goes on with temporaries
+  that were freed.
+
+**Where this leaves the idea (after both rounds):** it cannot be done from outside xOBSE. A paused run keeps
+xOBSE's temporaries, its cell scan's pointer and its command context alive over frames in which xOBSE and the game
+clean up as if the run had ended; two crashes in fourteen flights with the route on, and no stutter fewer in the
+clean pairs. The place for this is xOBSE itself (a yield its own bookkeeping knows of), or the mod (its long loops
+cut into steps of their own). The branch stays as the record; the route is not for players.
+
+What was written before the second round:
 
 **Where this leaves the idea:** the mechanism holds, and it takes the stutter out of a run that only computes and
 fills inventories (the containers' loot). A run that changes references the game draws is not safe to spread as it
