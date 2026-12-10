@@ -72,6 +72,23 @@ int main() {
 	Check(strict.MustEnd(true, false, Cause::OtherScript) && strict.counts().nested == 0, "strict: another script's run ends it");
 	strict.PassDone();
 
+	Section("A pass that changes a drawn reference");
+	Spread w(2.0);
+	w.WorldChanged();
+	Check(w.counts().closed == 0, "nothing running: nothing closed");
+	w.BeginTurn(0.0, false);
+	Check(w.PauseHere(2.5, 1), "computing: paused");
+	w.BeginTurn(11.0, false);
+	w.WorldChanged();
+	w.WorldChanged();
+	Check(!w.PauseHere(99.0, 1) && w.counts().closed == 1, "after its first change it is not paused again, counted once");
+	Finished wf = w.PassDone();
+	Check(wf.spread && wf.frames == 2 && !wf.ended, "what was spread before stays spread");
+	w.BeginTurn(20.0, false);
+	Check(w.PauseHere(22.5, 1), "the next pass is paused again");
+	w.MustEnd(true, false, Cause::Menu);
+	w.PassDone();
+
 	Section("The budget's setting");
 	Check(BudgetOf(0) == kLeastBudgetMs && BudgetOf(-3) == kLeastBudgetMs && BudgetOf(2) == 2.0 && BudgetOf(500) == kMostBudgetMs, "held between half a millisecond and twenty");
 	Check(CauseName(Cause::CellList)[0] == 'a' && CauseName(Cause::kCount)[0] == '?', "the causes have names");

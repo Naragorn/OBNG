@@ -24,6 +24,9 @@ namespace ss = obng::engine::script::script_spread;
 //   xor ebx,ebx`. Every run of a script goes through it (Script::Run 0x004FBE00 calls it; a busy runner makes it
 //   take a new one).
 // - TESObjectCELL::AddReference 0x004D35D0 and RemoveReference 0x004CECD0, __thiscall(cell, reference), RET 4.
+// - Script::AddPendingDisabledReference 0x004FBB30, __cdecl(reference): `mov ecx,[esp+4]; test ecx,ecx` - the
+//   script command Disable keeps the reference in a list that TES::RunScripts disables at its end.
+//   TESObjectREFR::Enable 0x004DD850, __thiscall(reference), RET: `push -1; push <handler>`.
 // - TESSaveLoadGame::SaveGame 0x00465130 and LoadGame 0x00465860, __thiscall(game, file, name, bool), RET 0Ch:
 //   `push -1; push <handler>`.
 // - Interface::GetMenuMode 0x00578F60, bool __cdecl() (CellEvictionSpread.cpp uses it).
@@ -39,6 +42,10 @@ constexpr UInt32 kAddReference = 0x004D35D0;
 constexpr UInt8 kAddReferenceBytes[] = {0x56, 0x8B, 0x74, 0x24, 0x08};
 constexpr UInt32 kRemoveReference = 0x004CECD0;
 constexpr UInt8 kRemoveReferenceBytes[] = {0x56, 0x57, 0x8B, 0x7C, 0x24, 0x0C};
+constexpr UInt32 kPendingDisable = 0x004FBB30;
+constexpr UInt8 kPendingDisableBytes[] = {0x8B, 0x4C, 0x24, 0x04, 0x85, 0xC9};
+constexpr UInt32 kEnable = 0x004DD850;
+constexpr UInt8 kEnableBytes[] = {0x6A, 0xFF, 0x68, 0xEB, 0xA7, 0x9C, 0x00};
 constexpr UInt32 kSaveGame = 0x00465130;
 constexpr UInt8 kSaveGameBytes[] = {0x6A, 0xFF, 0x68, 0x4B, 0xE7, 0x9A, 0x00};
 constexpr UInt32 kLoadGame = 0x00465860;
@@ -53,6 +60,8 @@ using QuestRunFn = void(__thiscall*)(void* quest);
 using NextLineFn = bool(__thiscall*)(void* runner, UInt32 a, UInt32 b, UInt32 c, UInt32 d, UInt32 e, UInt32 f);
 using ManagerRunFn = bool(__thiscall*)(void* manager, void* script, void* owner, void* locals, void* container, UInt32 a, UInt32 b, UInt32 c, float seconds);
 using CellListFn = UInt32(__thiscall*)(void* cell, void* reference);
+using PendingDisableFn = void(__cdecl*)(void* reference);
+using EnableFn = void(__thiscall*)(void* reference);
 using SaveLoadFn = bool(__thiscall*)(void* game, void* file, const char* name, UInt32 logStats);
 using MenuFn = bool(__cdecl*)();
 
@@ -64,6 +73,8 @@ void* g_originalNextLine = nullptr;
 void* g_originalManagerRun = nullptr;
 void* g_originalAdd = nullptr;
 void* g_originalRemove = nullptr;
+void* g_originalPendingDisable = nullptr;
+void* g_originalEnable = nullptr;
 void* g_originalSave = nullptr;
 void* g_originalLoad = nullptr;
 
@@ -212,14 +223,37 @@ bool __fastcall ManagerRun(void* manager, void* /*edx*/, void* script, void* own
 	return result;
 }
 
+// The pass itself, on its fiber, changes a reference the game draws: no pause from here on (rule 4).
+bool ChangedByThePass() {
+	if (g_on && g_inFiber && OnMainThread()) {
+		g_spread.WorldChanged();
+		return true;
+	}
+	return false;
+}
+
 UInt32 __fastcall AddReference(void* cell, void* /*edx*/, void* reference) {
-	EndPaused(ss::Cause::CellList);
+	if (!ChangedByThePass()) {
+		EndPaused(ss::Cause::CellList);
+	}
 	return reinterpret_cast<CellListFn>(g_originalAdd)(cell, reference);
 }
 
 UInt32 __fastcall RemoveReference(void* cell, void* /*edx*/, void* reference) {
-	EndPaused(ss::Cause::CellList);
+	if (!ChangedByThePass()) {
+		EndPaused(ss::Cause::CellList);
+	}
 	return reinterpret_cast<CellListFn>(g_originalRemove)(cell, reference);
+}
+
+void __cdecl PendingDisable(void* reference) {
+	ChangedByThePass();
+	reinterpret_cast<PendingDisableFn>(g_originalPendingDisable)(reference);
+}
+
+void __fastcall Enable(void* reference, void* /*edx*/) {
+	ChangedByThePass();
+	reinterpret_cast<EnableFn>(g_originalEnable)(reference);
 }
 
 bool __fastcall SaveGame(void* game, void* /*edx*/, void* file, const char* name, UInt32 logStats) {
@@ -272,6 +306,8 @@ void InstallScriptSpread(const char* iniPath, LogFn log) {
 	    {"ScriptRunManager::Run 0x00517810 (script spread)", kManagerRun, kManagerRunBytes, sizeof(kManagerRunBytes), reinterpret_cast<const void*>(&ManagerRun), &g_originalManagerRun},
 	    {"TESObjectCELL::AddReference 0x004D35D0 (script spread)", kAddReference, kAddReferenceBytes, sizeof(kAddReferenceBytes), reinterpret_cast<const void*>(&AddReference), &g_originalAdd},
 	    {"TESObjectCELL::RemoveReference 0x004CECD0 (script spread)", kRemoveReference, kRemoveReferenceBytes, sizeof(kRemoveReferenceBytes), reinterpret_cast<const void*>(&RemoveReference), &g_originalRemove},
+	    {"Script::AddPendingDisabledReference 0x004FBB30 (script spread)", kPendingDisable, kPendingDisableBytes, sizeof(kPendingDisableBytes), reinterpret_cast<const void*>(&PendingDisable), &g_originalPendingDisable},
+	    {"TESObjectREFR::Enable 0x004DD850 (script spread)", kEnable, kEnableBytes, sizeof(kEnableBytes), reinterpret_cast<const void*>(&Enable), &g_originalEnable},
 	    {"TESSaveLoadGame::SaveGame 0x00465130 (script spread)", kSaveGame, kSaveGameBytes, sizeof(kSaveGameBytes), reinterpret_cast<const void*>(&SaveGame), &g_originalSave},
 	    {"TESSaveLoadGame::LoadGame 0x00465860 (script spread)", kLoadGame, kLoadGameBytes, sizeof(kLoadGameBytes), reinterpret_cast<const void*>(&LoadGame), &g_originalLoad},
 	    {"TESQuest::RunScript 0x00529AA0 (script spread)", kQuestRun, kQuestRunBytes, sizeof(kQuestRunBytes), reinterpret_cast<const void*>(&QuestRun), &g_originalQuestRun},
@@ -286,7 +322,8 @@ void InstallScriptSpread(const char* iniPath, LogFn log) {
 	}
 	g_on = true;
 	log("Route: script spread (on, an experiment) - a quest's script that runs longer than %.1f ms of its frame is paused between two lines and goes on in the "
-	    "next frame; a paused one runs to its end before %sa cell's reference list changes, the grid moves, a save, a load, and in menu mode%s",
+	    "next frame - until it changes a reference the game draws; a paused one runs to its end before %sa cell's reference list changes, the grid moves, a "
+	    "save, a load, and in menu mode%s",
 	    g_spread.budgetMs(), g_nested ? "" : "another script runs, ", g_nested ? "; other scripts' runs go ahead beside it" : "");
 }
 
@@ -303,9 +340,10 @@ void LogScriptSpreadSummary() {
 	const auto ended = [&c](ss::Cause cause) { return c.ended[static_cast<std::uint8_t>(cause)]; };
 	g_log("Route: script spread (on) - since the start %llu of %llu script passes spread over frames (%llu pauses, the longest over %u frames); run to their end "
 	      "early: %llu before another script's run, %llu before a cell's list changed, %llu before the grid's move, %llu before a save, %llu before a load, %llu in "
-	      "menu mode; %llu other scripts' runs went ahead beside a paused pass, %llu changes inside such a run let through",
+	      "menu mode; %llu other scripts' runs went ahead beside a paused pass, %llu changes inside such a run let through; %llu passes not paused (again) "
+	      "after they changed a drawn reference",
 	      c.spread, c.passes, c.pauses, c.mostFrames, ended(ss::Cause::OtherScript), ended(ss::Cause::CellList), ended(ss::Cause::GridMove), ended(ss::Cause::Save),
-	      ended(ss::Cause::Load), ended(ss::Cause::Menu), c.nested, c.letThrough);
+	      ended(ss::Cause::Load), ended(ss::Cause::Menu), c.nested, c.letThrough, c.closed);
 }
 
 }  // namespace obng::plugin

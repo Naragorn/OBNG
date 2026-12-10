@@ -13,6 +13,10 @@
 // 2. Only inside a quest's script is a pass paused.
 // 3. The paused pass ends before the world changes under it (a cell's reference list, the grid, a save, a load) and
 //    in menu mode.
+// 4. A pass that itself changes a reference the game draws (puts one into a cell or takes one out, disables or
+//    enables one) is not paused from there on: the game must not draw the half-done change for frames. Measured
+//    2026-12-10: a dungeon Maskar's Oblivion Overhaul built over 41 frames was followed by a crash in a rock's fade
+//    node. What is spread is the computing before a run's first such change.
 #include <cstdint>
 
 namespace obng::engine::script::script_spread {
@@ -47,6 +51,7 @@ struct Counts {
 	std::uint64_t ended[static_cast<std::uint8_t>(Cause::kCount)] = {};  // paused passes run to their end early, by cause
 	std::uint64_t nested = 0;        // Mode::Nested: other scripts' runs that went ahead beside a paused pass
 	std::uint64_t letThrough = 0;    // changes inside such a run that could not end the paused pass
+	std::uint64_t closed = 0;        // passes that changed a drawn reference before their budget was spent or while spread (rule 4)
 	std::uint32_t mostFrames = 0;    // the most frames one pass took
 };
 
@@ -101,6 +106,14 @@ public:
 		++pass_.pauses;
 		pass_.spread = true;
 		return true;
+	}
+
+	// On the fiber, the running pass is about to change a reference the game draws: no pause from here to its end.
+	constexpr void WorldChanged() {
+		if (state_ == State::Running && !unbounded_) {
+			unbounded_ = true;
+			++counts_.closed;
+		}
 	}
 
 	// On the main fiber, something is about to run or change that a paused pass must not find changed. True: switch
