@@ -99,3 +99,14 @@ what was done today and stays. C changes who owns a task and is not worth a fram
 
 Reading: small (a slice of the head task). The gate with its test: medium. Shadow mode and its flights: small. In
 all medium, with the risk in the concurrency, not in the amount of code.
+
+## Counted on 2026-12-10 ([Probe] PauseWaits, three flights round the Imperial City)
+
+Runs `obng-profile-ic-flight-quiet/20261210-115044`, `-115436`, `-115830` (other sessions worked on the machine;
+counts hold, times may be long): 61 - 62 pauses of the loader by the main thread a session, 15 - 36 ms in all; 4
+waited 1 ms or more; the only ones of 4 ms or more (6.8 - 23.5 ms) came 27 s before the flight, at the arrival in
+the cell. **Inside the 90 s of the flight no pause waited 4 ms.** The caller the probe names is IOManager::Pause's
+own wrapper 0x00432865 - one level too near; the caller above it is what a next version should keep.
+
+So in travel the wait behind the loader is the rare case of 2026-12-10's 11.8 s, which the texture list now takes
+away after its first time. Way B is not built: nothing in these counts would pay for its risk.
