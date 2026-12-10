@@ -2,6 +2,8 @@
 
 #include <windows.h>
 
+#include <intrin.h>
+
 #include <cmath>
 #include <cstdint>
 #include <cstring>
@@ -118,15 +120,52 @@ DWORD WINAPI Helper(LPVOID) {
 }
 
 // In place of BSTaskManager::Pause: a pause the helper was asked for is waited for and taken over.
-bool __fastcall Pause(void* manager, void* /*edx*/) {
+// [Probe] PauseWaits=1: the game's own pause on the main thread, timed - how often it waits for the loader's running
+// task, how long, and for whom (the caller's address). The loader wait probe cannot have this entry: it is this
+// route's. Counted always; a line for a wait of kPauseLineMs or more only with the probe on.
+constexpr double kPauseLineMs = 4.0;
+constexpr unsigned kMostPauseLines = 120;
+bool g_pauseLines = false;
+unsigned g_pauseLinesWritten = 0;
+unsigned long long g_ownPauses = 0, g_ownPausesOver1 = 0, g_ownPausesOver4 = 0, g_ownPausesOver16 = 0;
+double g_ownPauseMs = 0.0, g_ownPauseLongestMs = 0.0;
+
+bool TimedOriginal(void* manager, UInt32 caller) {
 	const PauseFn original = reinterpret_cast<PauseFn>(g_originalPause);
-	if (manager != g_manager) {
+	if (manager != g_manager || GetCurrentThreadId() != g_mainThread) {
 		return original(manager);
+	}
+	LARGE_INTEGER t0, t1;
+	QueryPerformanceCounter(&t0);
+	const bool result = original(manager);
+	QueryPerformanceCounter(&t1);
+	const double ms = Ms(t0, t1);
+	EnterCriticalSection(&g_cs);
+	++g_ownPauses;
+	g_ownPausesOver1 += ms >= 1.0 ? 1u : 0u;
+	g_ownPausesOver4 += ms >= 4.0 ? 1u : 0u;
+	g_ownPausesOver16 += ms >= 16.0 ? 1u : 0u;
+	g_ownPauseMs += ms;
+	g_ownPauseLongestMs = ms > g_ownPauseLongestMs ? ms : g_ownPauseLongestMs;
+	const bool line = g_pauseLines && ms >= kPauseLineMs && g_pauseLinesWritten < kMostPauseLines;
+	g_pauseLinesWritten += line ? 1u : 0u;
+	LeaveCriticalSection(&g_cs);
+	if (line && g_log != nullptr) {
+		g_log("Probe: pause wait - the main thread's pause of the loader waited %.1f ms, asked for from %08X, ending at tick %lld", ms, caller,
+		      static_cast<long long>(t1.QuadPart));
+	}
+	return result;
+}
+
+bool __fastcall Pause(void* manager, void* /*edx*/) {
+	const UInt32 caller = reinterpret_cast<UInt32>(_ReturnAddress());
+	if (manager != g_manager) {
+		return TimedOriginal(manager, caller);
 	}
 	EnterCriticalSection(&g_cs);
 	if (g_state == gmp::State::Idle) {
 		LeaveCriticalSection(&g_cs);
-		return original(manager);
+		return TimedOriginal(manager, caller);
 	}
 	const bool waits = g_state == gmp::State::Requested;
 	LeaveCriticalSection(&g_cs);
@@ -139,7 +178,7 @@ bool __fastcall Pause(void* manager, void* /*edx*/) {
 	EnterCriticalSection(&g_cs);
 	if (g_state != gmp::State::Acquired) {  // the helper gave it back in between
 		LeaveCriticalSection(&g_cs);
-		return original(manager);
+		return TimedOriginal(manager, caller);
 	}
 	g_state = gmp::State::Idle;
 	ResetEvent(g_acquired);
@@ -233,6 +272,7 @@ void InstallGridMovePauseAhead(const char* iniPath, LogFn log) {
 	if (GetPrivateProfileIntA("Route", "GridMovePauseAhead", 0, iniPath) != 2) {
 		return;
 	}
+	g_pauseLines = GetPrivateProfileIntA("Probe", "PauseWaits", 0, iniPath) == 1;
 	LARGE_INTEGER frequency;
 	QueryPerformanceFrequency(&frequency);
 	g_ticksPerMs = static_cast<double>(frequency.QuadPart) / 1000.0;
@@ -270,7 +310,12 @@ void LogGridMovePauseAheadSummary() {
 	                         held = g_framesHeldSum, ownWay = g_ownWay;
 	const double waitedMs = g_waitedMs, longest = g_longestWaitMs, ahead = g_aheadMs;
 	const bool asking = g_asking;
+	const unsigned long long own = g_ownPauses, over1 = g_ownPausesOver1, over4 = g_ownPausesOver4, over16 = g_ownPausesOver16;
+	const double ownMs = g_ownPauseMs, ownLongest = g_ownPauseLongestMs;
 	LeaveCriticalSection(&g_cs);
+	g_log("Route: grid move pause ahead - the main thread's other pauses of the loader since the start: %llu (%.1f ms in all, the longest %.1f); %llu waited "
+	      "1 ms or more, %llu 4 ms or more, %llu 16 ms or more",
+	      own, ownMs, ownLongest, over1, over4, over16);
 	g_log("Route: grid move pause ahead (%s) - since the start %llu pauses asked for ahead of a move: %llu taken over on the main thread (%.1f frames held and "
 	      "%.1f ms ahead a move), %llu by another thread, %llu given back untaken; %llu of the take-overs still waited (%.1f ms in all, the longest %.1f); "
 	      "%llu moves the game's own way",
