@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <cstring>
 
+#include "ScriptSpread.h"
 #include "engine/loading/GridMovePauseLogic.h"
 
 namespace obng::plugin {
@@ -169,6 +170,7 @@ SInt32 __fastcall UpdateGrid(UInt8* tes, void* /*edx*/, const float* position, U
 	}
 	void* manager = reinterpret_cast<void*>(static_cast<std::uintptr_t>(At(kIoManager)));
 	if (position == nullptr || GetCurrentThreadId() != g_mainThread || manager == nullptr || At(kDataHandler) == 0) {
+		ScriptSpreadBeforeGridMove();  // whether the grid moves is not known here
 		return original(tes, position, allowPartial);
 	}
 	g_manager = manager;
@@ -217,6 +219,8 @@ SInt32 __fastcall UpdateGrid(UInt8* tes, void* /*edx*/, const float* position, U
 	if (!facts.crossed) {
 		std::memcpy(g_before, position, sizeof(g_before));
 		g_haveBefore = true;
+	} else {
+		ScriptSpreadBeforeGridMove();  // [Route] ScriptSpread: a paused script pass ends before its cells leave
 	}
 	return original(tes, position, allowPartial);
 }

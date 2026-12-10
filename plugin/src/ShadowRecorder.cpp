@@ -80,6 +80,7 @@
 #include "MenuTextureKeep.h"
 #include "GridMovePauseAhead.h"
 #include "ScriptRunProbe.h"
+#include "ScriptSpread.h"
 #include "TreeLodKeyIndex.h"
 #include "DrawSize.h"
 #include "WanderGiveUp.h"
@@ -269,6 +270,7 @@ void SummaryIfDue(UInt32 tick, const shadow::PlannerSample* planner, bool resetP
 	LogCellEvictSplitSummary();
 	LogPluginFlushSkipSummary();
 	LogLightAttachSpreadSummary();
+	LogScriptSpreadSummary();
 	LogTaskEndSummary();
 	LogFaceGenCacheSummary();
 	LogFaceGenLoadSummary();
