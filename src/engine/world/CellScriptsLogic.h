@@ -74,7 +74,20 @@ struct WalkCounts {
 	std::uint32_t references = 0;  // list nodes with an item
 	std::uint32_t inert = 0;       // of them inert (left out when skipping)
 	std::uint32_t run = 0;         // RunScript calls
+	std::uint32_t cut = 0;         // walks ended because a script took the next node out of the list
 };
+
+// Whether `node` is still a node of the list that begins at `head`: found by walking from the head, never by
+// reading `node` itself (a node a script unlinked is freed).
+template <class Port>
+bool StillInList(Port& port, Handle head, Handle node) {
+	for (Handle at = head; at != 0; at = port.Next(at)) {
+		if (at == node) {
+			return true;
+		}
+	}
+	return false;
+}
 
 // TESObjectCELL::RunScripts(0, 0) over a port. skipInert = false is the original's sequence call for call (the
 // verify mode and the oracle); true leaves the inert references out. Port beyond Inert's: Lock(cell),
@@ -116,6 +129,13 @@ bool WalkCell(Port& port, Handle cell, bool skipInert, WalkCounts* counts) {
 		}
 		if (port.PlayerCell() != start) {
 			result = true;
+			break;
+		}
+		// The original reads the next node before the visit and goes on there whatever the script did; a script
+		// that took that node out of the list leaves it freed (the crash Engine Crash Fixes' CellScriptWalk
+		// answers in the game's own walk, 2026-12-09). Here the walk of this cell ends for the frame instead.
+		if (node != 0 && !StillInList(port, port.Head(cell), node)) {
+			++counts->cut;
 			break;
 		}
 	}

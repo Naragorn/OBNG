@@ -316,6 +316,31 @@ void TestWalkEnds() {
 		}
 	}
 
+	Section("The walk: the next node taken out of the list ends the walk");
+	{
+		World w;
+		w.Add(Ref{});
+		const Handle b = w.Add(Ref{true, 0, 0x117, 0, true});
+		const Handle c = w.Add(Ref{true, 0, 0x117, 0, true});
+		w.Add(Ref{true, 0, 0x117, 0, true});
+		w.onRun[b] = 3;
+		w.refs[b].presence = kScriptBit;
+		WalkCounts counts;
+		const bool result = WalkCell(w, 5, false, &counts);
+		bool ranUnlinked = false;
+		for (const std::string& line : w.log) {
+			ranUnlinked = ranUnlinked || line == "run " + std::to_string(c);
+		}
+		Check(!result && counts.cut == 1 && !ranUnlinked, "the unlinked reference is not visited, the walk counted as cut");
+		Check(w.log.back() == "unlock 5", "the lock is left");
+		World plain;
+		plain.Add(Ref{});
+		plain.Add(Ref{true, 0, 0x117, 0, true});
+		WalkCounts none;
+		WalkCell(plain, 5, false, &none);
+		Check(none.cut == 0, "an unchanged list is walked to its end");
+	}
+
 	Section("The walk: every mix of four references, both ways the same");
 	{
 		const Ref kinds[] = {Ref{}, Ref{true, 0, 0x117, 0, true}, Ref{true, 0, 0x100, kScriptBit, true}, Ref{true, 0, 0x117, 0, false},
