@@ -522,3 +522,19 @@ GrassChunkIndexLogic.h). Verify flight `obng-profile-ic-flight-quiet/20261210-11
 answers, each compared with the game's, 0 mismatches; a chunk forgotten 18,738 times, everything 8 times. Frames of
 20 ms or more in 90 s, off / on / off / on (`-111555` `-111948` `-112341` `-112734`, all quiet): 109 / 83 / 164 /
 101; the day's other flights without it 114 and 115. Fewer missed beats, the size inside the flights' spread.
+
+## 2026-12-10, afternoon: the bound merges are not a lever; the grass memo is off again
+
+- **AttachBoundBatch (measured, branch `attach-bound-batch`, not on main).** The route left out NiNode::UpdateUpwardPass
+  0x00709EC0 during TESObjectCELL::UpdateReferences3DandProcess 0x004CB790 and ran each kept node's pass once at the
+  end. Four flights round the Imperial City (VR, 90 Hz, runs 20261210-124927, -125321, -125647, -130043): the cell
+  update takes 64.6 and 66.2 ms per flight in all timed only (339 updates, 0.19 ms each, the longest 1.7 ms), 40.9
+  and 42.5 ms with the route (about 29,000 passes left out, 1,900 run at the ends). 24 ms saved over a whole flight
+  and at most 0.6 ms in one frame: no frame's beat depends on it. The sample share of 2026-12-09 ("half of the
+  samples under the grid load") was a share of a small time. Not for players.
+- **GrassChunkIndex off again (measured count, cause unverified).** Of the 14 flights flown with the route on, two
+  ended in a crash on the fast leg back after the measured stretch (playtime 2:41 and 2:44; 0x00560944 on a thread
+  that is not the main one with a distant tree's billboard on its stack, and 0x007F6B95 BSBatchRenderer's alpha
+  test pass). None of the 31 flights of 2026-12-09 and 2026-12-10 without it crashed there. The verify flight had
+  compared 3.16 million asks without a mismatch, so the cause is not known. `GrassChunkIndex=0` in the player INI
+  and in both games until `artifacts/release/grass-crash-test.sh` (ten flights each way) has counted.
