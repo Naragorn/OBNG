@@ -53,3 +53,55 @@ What would help, if you ever touch these:
   quest variable once into a local before a loop, or inside a `let` / `eval` expression, avoids most of that.
 
 None of this is a bug in MOO; it only shows at high frame rates and in VR, where one long frame is felt.
+
+## Reply to Maskar's answer of 2026-12-10
+
+Thanks for looking at it. To your questions:
+
+**What I measure with.** My own OBSE plugin, OBNG (source at github.com/Naragorn/OBNG, on Nexus soon). Two of its
+log switches in `OBNG.ini` are all it takes:
+
+- `[Probe] ScriptRuns=10` writes a line for every script run of 10 ms or more: "slow script - script 006B62D3 on
+  ... took 14.2 ms". That is where the container numbers come from.
+- `[Probe] HitchWatch=30` samples the main thread during every frame step of 30 ms or more and writes where the
+  game stood. That is how I saw what the time inside a long script run is spent on.
+
+I can send you a build if you want to try it before the release.
+
+**The containers.** You are right that it is small in normal play. My test is a fast flight round the Imperial
+City (much faster than a horse), so many cells come in at once: there the run took 12 to 16 ms. Between cell
+changes it was 2 to 8 ms every few seconds. On foot I would not expect anyone to notice it at 60 fps; at 90 Hz in
+VR a frame has 11 ms, so a 14 ms run is one dropped frame.
+
+**The outposts.** Yes, once per outpost, and that is fine for most players. In VR the 30 to 150 ms is a visible
+hitch at the moment the outpost is placed, so splitting the levels' build over a few frames would remove it.
+
+**The 3532 variables.** Not the start-up work in GetGameLoaded - doing that up front is right. I mean reads during
+play. MOOScript (the quest script, 000ED4) has 3532 variables. Each time any script reads or writes one of them
+as `MOO.someVariable`, the game looks the variable up by walking the quest's variable list from its start until
+the index matches (the function at 0x004FA110 in Oblivion.exe 1.2.0.416). For a variable far down the list that
+is thousands of steps for one read. In the frame that built an outpost, a quarter of the samples were inside that
+walk. xOBSE's own lookup for expressions walks the same list.
+
+**let / eval - I was wrong there.** You are right that `let` is slower than `set`, and since xOBSE walks the same
+list, an expression does not avoid the walk. Please ignore that part of my note.
+
+**What I meant with a local.** Only this: when a loop reads the same quest variable on every pass, read it once
+before the loop.
+
+    ; every pass looks MOO.outpostWidth up in the list of 3532
+    while x < MOO.outpostWidth
+        ...
+        set x to x + 1
+    loop
+
+    ; one lookup, then a local of the function script (a short list)
+    set width to MOO.outpostWidth
+    while x < width
+        ...
+        set x to x + 1
+    loop
+
+It only pays in loops with many passes, like the tunnel diggers. And you may not need to do anything: the next
+version of my Frame Fixes plugin answers both lookups from an index, so with it installed the walk is gone
+whatever the script does. (`MOO.outpostWidth` is a made-up name for the example.)
