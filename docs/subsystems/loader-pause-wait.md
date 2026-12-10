@@ -1,0 +1,76 @@
+# The main thread's wait behind the loader's running task (draft, 2026-12-10)
+
+Nadi, 2026-12-10: "mach punkt 1 entwurf". A draft: what is known, the ways there are, the one proposed, and what
+has to be read before a line is built. Nothing here is built.
+
+## Why (measured)
+
+- When the main thread misses a texture or a model in play, the game stops the loader for the load: the pause
+  0x004322B0 waits, without a timeout, until every loader thread's running task has ended
+  (knowledge/background-loading.md, "A cache miss off the manager's thread"). Ten callers: the texture load
+  0x00442890, the model lookups 0x00439FF0 / 0x00439EB0, an actor's animation set up, the grid's move, the save game.
+- The running task can be long: a head (QueuedHead::Run 0x00435300 - FaceGen's synthesis, with OBNG's body
+  texture work in it) takes 15 - 40 ms. Caught 2026-12-10 (run `obng-profile-ic-flight-quiet/20261210-100207`,
+  11.8 s): a spell effect's texture, the main thread 36 ms in the pause, a frame of 69 ms; 56 ms in a flight without
+  a probe. 2 of about 10 flights that day; likely the frame of 78 ms of 2026-12-09.
+- What exists against it: the grid's move asks for its pause ahead, on a helper thread (`GridMovePauseAhead`); the
+  misses themselves are taken away where they repeat (`EquipModelKeep`, `MenuTextureKeep` with its second list
+  since today, `BodyTexturePreload`). What is left is the first time a file is missed, and every miss no list
+  knows of.
+
+## What the pause is for (read so far, and what is not)
+
+- Read: the pause counts itself (`iPauseCount` +0x20), and each loader thread stops before its next task
+  (`iNumThreadsPaused` +0x1C, a semaphore and an event a thread; BSTaskManager.h). The resume lets them go on.
+- Derived, not read: it keeps the loader's threads away from what the main thread's own load uses - the archives'
+  file streams and their read positions, the model and texture maps while an entry is made.
+- **Not read, and the first thing to read:** which of these a head's task touches, and where. If a head's long
+  stretch is computing only (the synthesis from data already in memory), the main thread does not have to wait for
+  it. If it reads files in the middle, only those places have to wait.
+
+## The ways
+
+| Way | What it does | Cost | Risk |
+|---|---|---|---|
+| A. Fewer misses | more keep lists and preloads, as today | small each | none new; never complete |
+| B. The pause does not wait for computing | the loader marks the stretches of a task that touch no file, map or shared stream; a pause that finds every running task inside such a stretch returns at once, and a task leaving its stretch while the loader is paused waits there until the resume | medium | a stretch marked wrongly is two threads in one file stream: a corrupt load or a crash, rare and hard to find; a missed wake-up is a loader that stands for ever |
+| C. Heads on a thread of their own | the head's task is taken off the IO manager, so its pause never meets it | large | everything the task shares with the loader needs its own lock; the game expects the task's states and its cancel on the IO manager |
+
+Proposed: **B, for the head's synthesis only**, after the reading says the synthesis touches nothing shared. A is
+what was done today and stays. C changes who owns a task and is not worth a frame in ten flights.
+
+## B in detail
+
+1. **Read** (no code): QueuedHead::Run 0x00435300 and what it calls, by what it reads and writes outside its own
+   task - files and archive streams, the texture map 0x00B35300 / lock 0x00B35380, FaceGen's caches 0x00B39C00 /
+   0x00B39C80, the heap. The result is a list of stretches: computing, or touching something shared. OBNG's own
+   parts of the task (FaceGenLoad.cpp, BodyTexturePremake.cpp) are already under its own locks and are read with it.
+2. **The gate** (a pure logic unit with a test, as GridMovePauseLogic.h): a state a loader thread - `Working`,
+   `Computing`, `HeldAtExit` - and the pause's count. Enter and exit of a computing stretch are OBNG's calls
+   around the synthesis. The rules: a pause may return without waiting only when every loader thread is idle or
+   `Computing`; a thread that leaves `Computing` while the count is not zero goes to `HeldAtExit` and waits on its
+   own event; the resume that brings the count to zero sets those events. The game's own counters
+   (`iNumThreadsPaused`, the semaphores) are left to the original for every thread that is not computing.
+3. **The hook**: OBNG already replaces BSTaskManager::Pause 0x004322B0 for the grid's move (GridMovePauseAhead.cpp).
+   The gate goes into that replacement, in front of the original's wait. The resume 0x00432350 gets its entry
+   detour for the wake-up.
+4. **Shadow first**: a mode that only counts - how often a pause meets a computing thread, how long it then waits,
+   and whether the thread touched anything shared before it left the stretch (a check at the texture map's and the
+   file read's entries on that thread). No behaviour changes. One flight, one ride, one town.
+5. **On**, behind `[Route] LoaderPauseNoWait`, off by default until a long session ran with it; the hang watch
+   knows the gate's event, so a loader that stands for ever names itself in OBNG.log.
+
+## What decides whether it is built
+
+- Step 1's answer. If the synthesis reads files in its middle, B shrinks to the parts between the reads and may
+  not be worth it.
+- Step 4's counts: how many pauses a session really wait behind a computing head, and for how long. Today's figure
+  is one kind of frame in 2 of 10 flights; with the second texture list on, each such texture is missed once a
+  player's lifetime.
+- A hang on a loading screen is worse than a frame of 60 ms once. The route ships only if the shadow mode's check
+  never fires and a session of an hour with loads, saves and fast travel is clean.
+
+## Cost
+
+Reading: small (a slice of the head task). The gate with its test: medium. Shadow mode and its flights: small. In
+all medium, with the risk in the concurrency, not in the amount of code.
