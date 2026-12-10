@@ -102,6 +102,8 @@ before the loop.
         set x to x + 1
     loop
 
-It only pays in loops with many passes, like the tunnel diggers. And you may not need to do anything: the next
-version of my Frame Fixes plugin answers both lookups from an index, so with it installed the walk is gone
-whatever the script does. (`MOO.outpostWidth` is a made-up name for the example.)
+It only pays in loops with many passes, like the tunnel diggers. (`MOO.outpostWidth` is a made-up name for the
+example.)
+
+My Frame Fixes plugin will answer these lookups from an index in its next version, but that only helps players who
+install it. A change in the script helps everyone who plays MOO.

@@ -104,3 +104,10 @@ state then says what it is - static while stuck, dynamic once loose - instead
 of one class carrying a private state word that every other system (the
 grab, the pick, the hands) has to know about. Marked **derived**: common
 practice, no single source checked.
+
+## An arrow lodged in an actor, and the activation pick (OBVR, 2026-12-10)
+
+- Read (tes4decomp `ViewCaster.cpp`, `InterfaceManager.cpp`): `InterfaceManager::RefreshActivateREFR` (0x005806D0) picks through `ViewCaster::FindActivateREFR` (0x00538EC0), a sphere phantom linear cast in the player's collision group. It skips hits that resolve to the player and ray-casts the clutter, weapon and projectile layers itself.
+- Read: a shot arrow stays an ArrowProjectile reference whose base form is the ammo, also while it is lodged in an actor (hit record kind 0). Anything that searches "items near a point" by base form finds it; OBVR's hand search did and kept the pick on an arrow stuck in the player (fixed in OBVR 54810483).
+- Measured once (OBVR harness): an arrow that hits an actor frozen by `tai` while in its block animation bounces off (kind 3); frozen before combat, the arrow lodges (kind 0).
+- A modern engine: a lodged projectile becomes an attachment of the hit actor (decal-like, no world query presence) instead of a world reference that item queries have to filter.
