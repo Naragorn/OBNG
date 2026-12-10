@@ -96,6 +96,47 @@ default; `ScriptSpreadBudgetMs`.
 3. **A long session** in a town, a dungeon and a fight with the route on, with Engine Crash Fixes' logs read, before
    it is thought of for players. Not for 0.1.0.
 
+## The spike (2026-12-10, measured; branch `script-spread`, OBNG 7 flights on the Imperial City flight)
+
+All flights with the whole mod list and, by mistake, with `[Probe] ScriptRuns=10` and `HitchWatch=30` on (the
+Windows OBNG.ini carried them; every run takes it as its base). Stutter counts of these flights are not for
+comparison.
+
+- **It runs.** Eight entry detours, all on the game's own bytes; the pass on a fiber; no xOBSE error line in any
+  flight.
+- **Strict (rule 1 as written, `ScriptSpread=2`), three flights:** 34 - 36 passes spread a flight, 22 - 26 of them
+  run to their end after one frame because another script ran: an actor's own script, which the process manager
+  runs outside the pass (Better Cities' BANLeyawiinGoblinScript on its goblin 03098C1E, in almost every frame). The
+  containers' run got through in two flights of three (15.2 and 14.9 ms over 5 frames).
+- **Nested (`ScriptSpread=3`: other runs go ahead beside a paused pass), three flights:** the containers' run over
+  7 frames in all three (13.4 - 13.9 ms), no stutter at 26.8 s in the two flights without foreign load; an outpost
+  of 81.6 ms over 41 frames (445 ms from its first line to its last) without a stutter. Run to their end early:
+  9 - 12 passes a flight before a cell's reference list changed (short ones, 6 - 7 ms), 1 before the grid's move, 2
+  in menu mode. 62 - 107 other runs beside a paused pass, none of them changed a cell's list.
+- **A crash.** The flight with the outpost ended 28 s after it, in BSFadeNode::OnVisible at 0x004A0CD5: a rock's
+  fade node (`Rocks\Water\RockBeachShell045.NIF`) had no property of type 2, which that path takes for granted.
+  Not seen in about 150 flights before, three of them with an outpost. Derived, not shown: MOO's builder disables
+  rocks and puts the entrance in one's place, and with the pass spread the game drew 41 frames between those lines.
+  One case; not reproduced.
+
+Read in xOBSE on the way (obse/obse, master of 2026-12-10):
+
+- UserFunctionManager::Call pushes the function's context before it runs the script. A function called from
+  native code (an event handler) therefore reaches rule 1's hook with its context already on the stack; ending the
+  paused pass there puts the paused functions' contexts under it. Rule 1 needs xOBSE's per-thread data
+  (ThreadLocal.h) kept apart for the fiber: swap the TLS slot's value at every switch. The slot's index can be
+  learned without a version's addresses, from the first call of xOBSE's own import of TlsGetValue. Not built.
+- The executing command's context (ExtractArgsOverride) is kept in one vector for all threads and found by thread
+  id. A paused pass cannot be run to its end from inside another script's command: its commands would find that
+  command's context. Nested mode counts such cases and lets them through (none in three flights).
+
+**Where this leaves the idea:** the mechanism holds, and it takes the stutter out of a run that only computes and
+fills inventories (the containers' loot). A run that changes references the game draws is not safe to spread as it
+is: the game draws the half-done state for many frames, and the one such run in the spike ended in a crash. Next,
+before anything else: (1) reproduce that crash and read what the builder does to the rock; (2) a rule that ends
+the spreading of a run at its first command that changes a drawn reference - which commands those are is to be
+read from the command table; (3) the per-fiber xOBSE data above.
+
 ## What it is not
 
 - Not a faster script: the same lines run, the sum of their time stays.
