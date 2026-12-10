@@ -512,3 +512,13 @@ load order).
   time are not to be counted (tools/foreign-load.py names it).
 - **The script spread** (docs/subsystems/script-spread.md): two crashes in fourteen flights, no stutter fewer in
   three clean pairs; not possible from outside xOBSE.
+
+### 2026-12-10: the grass's chunk search kept (`[Route] GrassChunkIndex`, class A, on for players)
+
+TallGrassShaderProperty::ContainsChunk 0x007C2EC0 answered from a memo of the game's own answers, forgotten for a
+seed when AddGrass 0x007C4F50 or RemoveFromTerrainChunk 0x007C3980 runs with it and altogether when RemoveFromCell
+0x007C3AB0, RemoveAllGrass 0x007C4CE0 or a kind's destructor 0x007C3850 runs (src/engine/render/
+GrassChunkIndexLogic.h). Verify flight `obng-profile-ic-flight-quiet/20261210-111200`: 3,163,408 asked, 56.4 % kept
+answers, each compared with the game's, 0 mismatches; a chunk forgotten 18,738 times, everything 8 times. Frames of
+20 ms or more in 90 s, off / on / off / on (`-111555` `-111948` `-112341` `-112734`, all quiet): 109 / 83 / 164 /
+101; the day's other flights without it 114 and 115. Fewer missed beats, the size inside the flights' spread.

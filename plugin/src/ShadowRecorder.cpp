@@ -78,6 +78,7 @@
 #include "EquipModelKeep.h"
 #include "SoundAttachSpread.h"
 #include "MenuTextureKeep.h"
+#include "GrassChunkIndex.h"
 #include "GridMovePauseAhead.h"
 #include "ScriptRunProbe.h"
 #include "TreeLodKeyIndex.h"
@@ -269,6 +270,7 @@ void SummaryIfDue(UInt32 tick, const shadow::PlannerSample* planner, bool resetP
 	LogCellEvictSplitSummary();
 	LogPluginFlushSkipSummary();
 	LogLightAttachSpreadSummary();
+	LogGrassChunkIndexSummary();
 	LogTaskEndSummary();
 	LogFaceGenCacheSummary();
 	LogFaceGenLoadSummary();
