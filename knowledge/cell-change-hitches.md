@@ -440,3 +440,50 @@ Route.TreeLodKeyIndex=2`, the save `OBVRHarnessMOO`, VR 90 Hz; "without MOO" is
   moves the same. 364 cells kept a flight, none detached or gone before its turn, the longest cell's lights 0.17
   ms. No stutter in the four flights either way; one flight with MOO without a crash (its stutter MOO's script at
   62.1 s, 56 ms).
+
+### 2026-12-10: what Maskar's Oblivion Overhaul's long scripts are, and where their time goes
+
+MOO's SCPT sources read from the plugin (1899 scripts; the script clock's form IDs are `63` + the local ID with this
+load order).
+
+- **The chain at 26.9 s, 12 - 16 ms, in every flight** (read): MOOScript 000ED4 -> MOOUpdateCellsFunctionScript
+  1699C5 -> MOOUpdateCellsExteriorFunctionScript 7566D6 -> MOOInitContainersDynamicExteriorFunctionScript 6B62D3. It
+  walks every container of the loaded cells (GetFirstRef 23 1), skips one that holds `MOOTokenContainerLoot`, and
+  for each other adds the token and its loot through about eight nested user functions. Once for each container; the
+  flight meets it every time because it starts from the same save (derived). `MOO.ini_loot_dynamic` chooses this
+  loop.
+- **The frames of 30 - 78 ms** (read): MOOOutpostCreateFunctionScript 50B1E0 and under it
+  MOOOutpostExecuteTunnelDiggersFunctionScript 50A417 - the mod builds a whole dungeon ("outpost") in one script
+  run: the cell, its layout tile by tile, doors, contents. Called from
+  MOOPlaceWorldSpaceReplaceRockWithDungeonFunctionScript 4DE04A (a rock near the player is disabled and replaced),
+  from MOOEventDungeonRockFunctionScript. Once for each dungeon, at random: 3 of about 10 flights on 2026-12-09, 0
+  of 12 on 2026-12-10.
+- **Where the time goes** (measured: the hitch watch's samples inside MOOScript's slow runs, flights of 2026-12-09;
+  `obse+XXXX` a call target in obse_1_2_416.dll):
+  - All chains, 105 samples: Oblivion.exe 33 %, xOBSE 30 %, ntdll 24 %, ucrtbase 10 %. The leaves are spread:
+    ScriptRunner::EvaluateLine 6 %, CExpression::GetNextToken 4 %, ScriptLocals::GetVariable 4 %, nothing else
+    above 4 %. 11 of the 25 ntdll samples come through xOBSE's `operator new` / `delete` (obse+A21B1, +A21BF).
+  - The outpost chains alone (chains of 25 ms and more, 25 samples, and the hitch of run `-174214`, 27 samples):
+    ScriptLocals::GetVariable 0x004FA110 on top in 13 of 52 - the engine's walk of the quest script's variable
+    list, called from Script::GetValue 0x004FAE1F. The same share as on 2026-10-25 (14 of 57).
+  - In run `-174214` six samples in a row (10 ms) sit in ObjectThreadLock::LockEnter under
+    TESObjectCELL::AddReference from PlaceAtMe: the cell's lock held by another thread. Seen in that one hitch only.
+- **The engine's walk timed** (Oblivion Frame Fixes' `[Diagnostics] EngineVariableTrace`, run
+  `obng-profile-ic-flight-quiet/20261210-071023`): in MOO's small periodic runs 0.3 ms of 1.2 - 1.9 ms (187 - 270
+  lookups of MOO's list, the walk 2573 entries long), in the larger bursts 2 - 8 % (0.5 of 31 ms, 2.8 of 152 ms).
+  1.65 million lookups in the session.
+- **Oblivion Frame Fixes 07ebcc5, `[Main] FastEngineVariableLookup`**: 0x004FA110 answered from the index that
+  already answers xOBSE's walk. Class A. Check flight `-071416`: 5.2 million lookups, 3.86 million of them the
+  engine's own, 0 mismatches. Flights off / on / off / on (`-071810` `-072202` `-072555` `-072947`): the chain at
+  26.9 s 12.0, 11.8, 11.9, 12.2 ms - no change; MOOScript's runs of 2 ms and more 78.3, 74.6, 84.8, 77.5 ms in all;
+  1, 1, 1, 0 stutters. No outpost in these flights: the gain there is not measured (derived: about a quarter).
+- **Not found**: a way to make MOO build an outpost on demand. `call
+  MOOPlaceWorldSpaceReplaceRockWithDungeonFunctionScript playerref` typed into the console (run
+  `ff-moo-outpost/20261210-073503`) ran no script of 2 ms or more; whether the console takes `call` is unverified.
+- **For the probe** (measured, runs `obng-profile-ic-flight-quiet/20261210-0625..0644`): `[Probe] HitchWatch` below
+  the frame's length (9 against 11.1 ms) writes its 400 steps before the flight begins; with
+  `HitchWatchFrom=1` and `ScriptRuns=2` the chain at 26.9 s becomes a stutter of 33 ms in five flights of six.
+- **Nadi's Windows session of 2026-12-09 night** (read, EngineCrashFixes.log of the Windows game): `CellScriptWalk`
+  caught two cases of a reference's script taking it out of its cell's list (FF000F68 in cell 000008FE, FF000F80
+  in 0000F32C); the session ended without a crash.
+
