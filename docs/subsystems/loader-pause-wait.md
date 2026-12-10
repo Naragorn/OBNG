@@ -60,6 +60,30 @@ what was done today and stays. C changes who owns a task and is not worth a fram
 5. **On**, behind `[Route] LoaderPauseNoWait`, off by default until a long session ran with it; the hang watch
    knows the gate's event, so a loader that stands for ever names itself in OBNG.log.
 
+## Read on 2026-12-10, after the draft: how the pause holds a thread, and where B can stand for ever
+
+- **The pause is a semaphore a thread** (read: 0x004322B0, 0x00432350; GridMovePauseAhead.cpp's notes): a loader
+  thread holds its pause semaphore [thread+0x20] while it runs a task, with a count beside it at [thread+0x18]. The
+  pause takes every thread's semaphore - that is its wait - and the resume gives them back. So B needs no gate of
+  its own: a loader thread that gives its semaphore back at the begin of a computing stretch, as it does after a
+  task, and takes it again at the stretch's end, as it does before one, lets any pause through at once and stops
+  itself at the end while the loader is paused. No wake-up of OBNG's can be lost: it is the game's semaphore.
+- **A head's task is not one computing stretch** (read: QueuedHead::Run 0x00435300 is TESNPC::InitHead under
+  BSFaceGenModelMap::DeleteCrit; the frame of run `-100207`): file loads (OBNG's "FaceGen load" stripes), the
+  synthesis and the body's texture follow each other inside it. Only the synthesis could be a stretch.
+- **Where it stands for ever** (derived from the above): at its stretch's end the loader waits for the resume while
+  it still holds the head's locks - DeleteCrit for the whole task, FaceGen's data 0x00B39C80, OBNG's synthesis lock.
+  A main thread that asked for the pause and then needs one of them waits for the loader, which waits for the main
+  thread. The grid's move does that: it pauses, unloads cells, and a head model's deletion enters DeleteCrit. The
+  original cannot get there, because its pause returns only when the task - and its locks - are done.
+- **So B as drafted is not safe for every caller of the pause.** What could be: the semaphore given back only for
+  a pause that is known to take none of the head's locks (the texture load 0x00442890 is the candidate: it reads a
+  file and enters the texture map's lock), which needs the pause's side to tell its caller - and then the plain
+  form above no longer does. Or the stretch ends in a wait with the head's locks released first, which the game's
+  task does not allow from outside.
+- **The counting needs no new code**: `[Probe] LoaderWaits` (LoaderWaitProbe.cpp) already times the pause, the IO
+  wait and the texture load by caller. A few flights and a ride with it say how often a pause waits behind a head.
+
 ## What decides whether it is built
 
 - Step 1's answer. If the synthesis reads files in its middle, B shrinks to the parts between the reads and may
@@ -67,7 +91,8 @@ what was done today and stays. C changes who owns a task and is not worth a fram
 - Step 4's counts: how many pauses a session really wait behind a computing head, and for how long. Today's figure
   is one kind of frame in 2 of 10 flights; with the second texture list on, each such texture is missed once a
   player's lifetime.
-- A hang on a loading screen is worse than a frame of 60 ms once. The route ships only if the shadow mode's check
+- A game that stands for ever (the loader never woken, or the two threads waiting for each other) is worse than a
+  frame of 60 ms once: only killing it helps, and what was not saved is lost. The route ships only if the shadow mode's check
   never fires and a session of an hour with loads, saves and fast travel is clean.
 
 ## Cost
