@@ -617,8 +617,18 @@ Air's size; `artifacts/release/numbers.json`, `tools/release/stutters.py`):
   FreedListedActor (mode 2, the Linux game only) logged no case. The explanation - a destroyed actor left in a
   process list - is still neither confirmed nor refuted.
 - Measured: the harbour's save OBNGAnvilHarbourNadi does not load without the mod (0x007D22D5, with and without
-  OBNG). A new crash without OBNG in the flat harbour film: a read of 0x10 at 0x0078C56C (run
-  `obng-release-film-harbour-nomoo-alone-flat/20261211-185705`), not looked into.
+  OBNG).
+- The crash at 0x0078C56C (without OBNG, the flat harbour film, run
+  `obng-release-film-harbour-nomoo-alone-flat/20261211-185705`). Read: `CSpeedTreeRT::NotifyAllTreesOfEvent`
+  0x0078C4D0 walks SpeedTree's static vector of all tree models (0x00B42984) with no lock, every frame on the main
+  thread (BSTreeManager::Update 0x0055FA50 -> SetTime 0x0078D3F0, SetCamera 0x0078D140); the constructor's push_back
+  (the call at 0x0078D8DD) and `~CSpeedTreeRT` 0x0078C9B0 change it, also with none. Measured with Engine Crash
+  Fixes' `TreeListLock` (runs `obng-profile-anvil-harbour-nomoo/20261211-213514`, `-214741`,
+  `obng-profile-ic-flight-quiet/20261211-213833`, `-214302`): the loading thread adds trees to the list at both
+  places, and in both flights it came to walk the list once while the main thread destroyed a tree. Derived: the
+  crash was a walk over storage a growing push_back had just freed (the first slot null, thirteen to go). Fixed in
+  Engine Crash Fixes (one lock round the three places; the flight 88.9 fps and the harbour 89.9 as without it), in
+  both games since 2026-12-11 (EngineCrashFixes.dll e90a415b, with `FreedListedActor=1`, whose case was not seen).
 - Measured: in 6 of 33 market runs of 12-10 and 12-11 a watchman (0001C322, 0001C352, 0001C32D) opened a dialogue
   with the player, which pauses the world and cuts the stretch short; `tools/release/charts.py` says "the capture
   ends inside". Unverified: why. `player.setcrimegold 0` from the console was answered 0 by the interface, so a
