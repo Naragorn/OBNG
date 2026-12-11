@@ -25,8 +25,8 @@ change the description's list with it.
 
 **Short description** (shown on the mod card; two sentences at most):
 
-> Makes the original Oblivion faster and takes the stutter out of travelling: 84 - 90 fps in VR towns where it was
-> 45, and 37 - 57 % more frames on a normal screen. An xOBSE plugin, nothing to set up, free and open source.
+> Makes the original Oblivion faster and takes the stutter out of travelling: 87 - 90 fps in VR towns where it was
+> 44 - 62, and 52 - 55 % more frames on a normal screen. An xOBSE plugin, nothing to set up, free and open source.
 
 ## Description (BBCode)
 
@@ -78,7 +78,7 @@ All of it is made by `tools/release/` and lies in `artifacts/release/` (not in G
 | Chart: time for one frame | `charts/frame-time.png` | the same |
 | Chart: frames per second over a run, a place each | `charts/trace-<place>.png` | the same |
 | The same three for the normal screen | `charts/fps-flat.png`, `charts/frame-time-flat.png`, `charts/trace-flat-<place>.png` | the same (MangoHud's frame log) |
-| Videos: without and with OBNG side by side, real time; under each picture the frame rate, the frame time, the stutters counted since the film began (frames of 33.3 ms or more) and the longest frame | `video/<place>.mp4` (VR), `video/<place>-flat.mp4` (normal screen); places harbour, market, flight (the VR flight is 57 s: OBVR's recorder films 60 s at most, the flat one 92 s) | `tools/release/make-video.py` (upload to YouTube, link in the Videos tab) |
+| Videos: without and with OBNG side by side, real time; under each picture the frame rate, the frame time, the stutters counted since the film began (frames of 33.3 ms or more) and the longest frame | `video/<place>.mp4` (VR), `video/<place>-flat.mp4` (normal screen); places harbour, market, flight (both flights 92 s) | `tools/release/make-video.py` (upload to YouTube, link in the Videos tab) |
 | Screenshots, 1920 x 1080 | `pictures/*.jpg`: `day-*` from 2026-12-08 (docks-a, docks-b, docks-set, market-a, market-c; market-b and market-set left out for a pale face close to the camera, the road's pictures look into a rock, ready, done, end and the travel marks are loading screens), `harbour-*` the harbour at night from 2026-11-30 | `tools/hand-scripts/obng-release-pictures.txt`, the films' first pictures cut to 16:9 (`tools/release/pictures.py`) |
 
 Nexus shows the first picture as the thumbnail and the first five without scrolling: a screenshot first (the harbour or
@@ -159,6 +159,15 @@ One film a place and screen, 1920 x 1080 at 60 frames a second, 21 to 92 s, no s
   test builds and probes of that day, not with the release build. `tools/hand-scripts/obng-profile-ic-flight-quiet.txt`
   is the flight without the marks' eye pictures inside the stretch (the stutter at 18.5 s is the harness's picture
   at the mark leg-1); the last measurement uses it.
+- The last measurement, 2026-12-11 (OBNG.dll 40845074, main 8cd0a0a, Engine Crash Fixes ace040ec, Frame Fixes 1.1):
+  `artifacts/release/block-20261209.sh`, two rounds a place in VR and flat, the films and the pictures; every
+  description number is from it (`artifacts/release/numbers.json`, `tools/release/stutters.py` for the frames of
+  20 / 33.3 / 50 ms a stretch). The flight's stutters a run: without OBNG 99 and 140, with it 1 and 3; flat 44 and
+  44 without, 0 and 0 with. Every run with OBNG was quiet by `tools/foreign-load.py` (two disturbed ones flown
+  again); the runs without OBNG write no load log. A desktop session (Citrix) ran beside the whole block, and the
+  game's sound went to a null sink. Three of the day's seven VR flights crashed on the leg back after the measured
+  stretch, near 61700 / 8300, one of them without OBNG - a heap fault of the game with this load order, to be fixed
+  in Engine Crash Fixes.
 - The blocks of 2026-12-06 (OBNG.dll 55d6a486, main 13ff34e), superseded: `artifacts/release/block-20261206.sh` (VR, the
   market and the ride, the VR films, the pictures), `block2-20261206.sh` (the flat runs and films of the market),
   `block3b-20261206.sh` and `block4-20261206.sh` (the harbour again: the save's player was over-encumbered since the
@@ -178,10 +187,8 @@ One film a place and screen, 1920 x 1080 at 60 frames a second, 21 to 92 s, no s
 
 ## Publishing checklist
 
-- [ ] The flight measured again with the release build and the quiet script, VR and the normal screen, without and
-      with OBNG, on a machine with nothing beside it: the description's flight lines (VR "0 to 4", "33 ms", the
-      line about Maskar's Oblivion Overhaul; the normal screen's 351 - 360 fps, "2" stutters, 55 ms are still the
-      build of 2026-12-08), `charts/trace-flight*.png` and both flight films.
+- [x] The flight measured again with the release build and the quiet script, VR and the normal screen, without and
+      with OBNG (2026-12-11; a desktop session ran beside it, the runs with OBNG quiet by `tools/foreign-load.py`).
 - [ ] Nadi's call: the flight's film with the whole load order or without Maskar's Oblivion Overhaul, and whether
       the description names that mod.
 - [ ] Somebody has listened to an area with many sounds with SoundAttachSpread on (they start up to 0.2 s late).

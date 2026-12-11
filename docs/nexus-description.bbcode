@@ -2,16 +2,16 @@
 
 OBNG makes the original Oblivion (2006) run faster, on a normal screen and in VR with [url=https://github.com/Naragorn/OBVR]OBVR[/url].
 
-In VR, busy towns go from about 45 fps to 84 - 90, where the headset's limit is 90. On a normal screen, the same towns get 37 to 57 % more frames.
+In VR, busy towns go from 44 - 62 fps to 87 - 90, where the headset's limit is 90. On a normal screen, the same towns get 52 to 55 % more frames.
 
-Travelling gets smooth too: on a fast flight round the Imperial City the picture hangs 108 times in 90 seconds without OBNG, and 0 to 4 times with it.
+Travelling gets smooth too: on a fast flight round the Imperial City the picture hangs 99 to 140 times in 90 seconds without OBNG, and 1 to 3 times with it.
 
 Nothing to set up: copy it in and play.
 
 [size=4][b]What you get[/b][/size]
 [list]
-[*]In VR: Anvil's harbour and the Imperial City market at 84 - 90 fps instead of about 45.
-[*]On a normal screen: 37 to 57 % more frames in busy towns.
+[*]In VR: Anvil's harbour and the Imperial City market at 87 - 90 fps instead of 44 - 62.
+[*]On a normal screen: 52 to 55 % more frames in busy towns.
 [*]Smooth travel: the stutters when you walk, ride or fly across the land are nearly gone.
 [*]No graphics setting is lowered for it.
 [*]Oblivion.exe and your saves stay untouched. Delete three files and it is gone.
@@ -21,24 +21,24 @@ Nothing to set up: copy it in and play.
 Measured at the picture size of a Pimax Dream Air (4036 x 3376 for each eye) at 90 Hz, with a load order of 109 plugins (Better Cities, Unique Landscapes, Maskar's Oblivion Overhaul and more) and the view distances at the top. PC: Ryzen 7 7800X3D, RTX 4090.
 
 [list]
-[*][b]Anvil harbour at night (Better Cities):[/b] 42 - 44 fps without OBNG, 84 - 89 fps with it. A frame takes 17 - 19 ms without, 7 - 9 ms with.
-[*][b]Imperial City, Market District:[/b] 38 - 46 fps without, 83 - 90 fps with. 16 - 20 ms a frame without, 7 - 8 ms with. The longest hitch drops from about 160 ms to under 40 ms.
-[*][b]Riding the Gold Road towards Anvil:[/b] 86 fps without, 90 with. Both nearly keep up here; with OBNG the longest hitch drops from 90 ms to 33 ms.
-[*][b]Flying round the Imperial City[/b] (fast and low over Lake Rumare, the route of OblivionPerfFix's benchmark for Oblivion Remastered): 79 fps without, 88 with. Stutters (frames of 33 ms or more) in 90 seconds: 108 without, 0 to 4 with. The longest hitch drops from 870 ms to 33 ms.
+[*][b]Anvil harbour at night (Better Cities):[/b] 44 - 45 fps without OBNG, 87 - 90 fps with it. A frame takes 16 - 19 ms without, 7 - 9 ms with.
+[*][b]Imperial City, Market District:[/b] 55 - 62 fps without, 88 - 90 fps with. 11 - 12 ms a frame without, about 7 ms with. The longest hitch drops from 133 ms to 44 ms.
+[*][b]Riding the Gold Road towards Anvil:[/b] 89 fps without, 90 with. Both nearly keep up here; with OBNG the longest hitch drops from 111 ms to 56 ms.
+[*][b]Flying round the Imperial City[/b] (fast and low over Lake Rumare, the route of OblivionPerfFix's benchmark for Oblivion Remastered): 79 fps without, 88 - 89 with. Stutters (frames of 33 ms or more) in 90 seconds: 99 to 140 without, 1 to 3 with. The longest hitch drops from 867 ms to 33 ms.
 [/list]
 
 What is left on the flight comes from one mod of this load order, Maskar's Oblivion Overhaul: now and then one of its scripts works for 13 ms or more in a single frame, and OBNG leaves the scripts of mods alone. Without that mod the same flight has 0 to 2 stutters, and most flights have none.
 
-A headset at 90 Hz shows a new picture every 11.1 ms. A game that needs longer falls to half the rate, 45 fps, and the headset fills in the missing pictures. That is what "without OBNG" is in the towns above.
+A headset at 90 Hz shows a new picture every 11.1 ms. A game that needs longer falls to half the rate, 45 fps, and the headset fills in the missing pictures. That is what "without OBNG" is in the harbour above; the market moves between the two rates.
 
 [size=4][b]Numbers on a normal screen[/b][/size]
 The same PC, mods and places, 2560 x 1440, no frame cap.
 
 [list]
-[*][b]Anvil harbour at night:[/b] 108 - 120 fps without OBNG, 168 - 187 fps with it.
-[*][b]Imperial City, Market District:[/b] 162 - 176 fps without, 221 - 259 fps with.
-[*][b]Flying round the Imperial City:[/b] 292 - 307 fps without, 351 - 360 fps with. Stutters in 90 seconds: 35 without, 2 with. The slowest 1 % of frames: 36 fps without, 92 - 99 with. The longest hitch: about 840 ms without, 55 ms with.
-[*]The slowest 1 % of frames: in the market 68 - 90 fps without, 110 - 172 fps with. In the harbour 55 - 85 without, 83 - 129 with.
+[*][b]Anvil harbour at night:[/b] 113 - 129 fps without OBNG, 173 - 195 fps with it.
+[*][b]Imperial City, Market District:[/b] 161 - 170 fps without, 249 - 263 fps with.
+[*][b]Flying round the Imperial City:[/b] 290 fps without, 371 fps with. Stutters in 90 seconds: 44 without, none with. The slowest 1 % of frames: 30 fps without, 114 with. The longest hitch: about 840 ms without, under 20 ms with.
+[*]The slowest 1 % of frames: in the market 59 - 90 fps without, 124 - 172 fps with. In the harbour 60 - 87 without, 98 - 123 with.
 [/list]
 
 The videos show both side by side, played in real time, with the frame rate, the frame time and the stutters counted under each picture.

@@ -570,3 +570,28 @@ Counted over the flights since 10:30 (the same texture list):
 - **The distant trees' walked removals (0x007B3A40 behind TreeLodKeyIndex), timed in run 20261210-170456:** 2381
   walks, 40.0 ms a flight in all, the longest call 0.12 ms, the most in one grid move 1.51 ms. About the size of
   AttachBoundBatch's gain: up to 1.5 ms in the frames of a grid move.
+
+## 2026-12-11: the release measurement, and the crash on the leg back is tied to a place
+
+OBNG.dll 40845074 (main 8cd0a0a), the whole Windows load order, `artifacts/release/block-20261209.sh`.
+
+- **measured** The flight's stretch (`flight` to `leg-5`), frames of 20 / 33.3 / 50 ms or more: without OBNG 608 / 99 /
+  21 and 677 / 140 / 32 (longest 822 and 867 ms); with OBNG 123 / 1 / 0 and 127 / 3 / 0 (longest 33.3 ms). Runs
+  `obng-profile-ic-flight-quiet-alone/20261211-083521` and `20261211-122555`,
+  `obng-profile-ic-flight-quiet/20261211-083915` and `20261211-122949`. The other places a stretch:
+  `tools/release/stutters.py`.
+- **measured** Three of the day's seven VR flights crashed after `leg-5`: `obng-profile-ic-flight-quiet/20261211-102044`
+  and `obng-release-film-flight/20261211-113436` (both with OBNG, both an access violation writing in
+  MemoryPool::Allocate 0x004025D2 on the main thread, both at playtime 2:44.41) and
+  `obng-release-film-flight-alone/20261211-123340` (without OBNG: a jump to 0x3030333A, ASCII, at playtime 2:33.8).
+- **read** The last grass build before the crash of 10:20 is at 61745 8298 heading 156.8, the one of
+  `20261210-121634` (0x00560944) at 61701 8380 heading 156.7: the same place on the route.
+- **derived** The crash is tied to the place, not to OBNG alone (one case without OBNG): something loaded or freed
+  near 61700 / 8300 damages the heap, and the fault shows in whoever allocates next. Over 2026-12-10 and -11: 8
+  crashes in 99 flights with OBNG, 1 in 5 without (too few to compare the rates).
+- **unverified** What is loaded there (two of 2026-12-10's crashes were in a QueuedCreature finish of MOO), and why
+  3 of 7 on this day against 0 of 32 the evening before - the day's differences: the game's sound on a null sink, a
+  desktop session beside the runs. The fix goes into Engine Crash Fixes (Nadi, 2026-12-11).
+- A start that hangs: with the default sink in error (PipeWire "Start error: Broken pipe") the game process stalls
+  113 s instead of 17 s before Direct3D, OBVR's 30 s wait for the device passes and the script never starts ("no
+  world?"). `PULSE_SINK=<a working sink>` for the run avoids it (the day's block ran with a null sink).

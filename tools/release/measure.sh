@@ -36,6 +36,14 @@ for place in "${places[@]}"; do
 		fi
 		echo "$out" | grep '^measure:'
 		echo "$name $(echo "$out" | tail -1)" | tee -a artifacts/release/runs.txt
+		# A failed run must not count as a done step. The flat game has no headset, so its runs always fail the
+		# stand-in headset check: there only another problem in the summary counts.
+		if ! echo "$out" | grep -q '^measure: .* exit 0,'; then
+			dir="$(echo "$out" | tail -1)"
+			others="$(awk '/^Problems:/{p=1;next} /^Notes:/{p=0} p&&/^- /' "$dir/summary.md" 2>/dev/null | grep -vc "stand-in's headset is not the one asked for")"
+			[[ -n "${FLAT:-}" && -f "$dir/summary.md" && "$others" == 0 ]] || failed=1
+		fi
 	done
 done
 echo "release runs done $(date +%H:%M:%S)"
+exit "${failed:-0}"
