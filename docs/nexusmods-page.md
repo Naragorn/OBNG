@@ -215,7 +215,7 @@ One film a place and screen, 1920 x 1080 at 60 frames a second, 21 to 92 s, no s
 - [x] The flight measured again with the release build and the quiet script, VR and the normal screen, without and
       with OBNG (2026-12-11, in the evening without Maskar's Oblivion Overhaul; the runs with OBNG quiet by `tools/foreign-load.py`).
 - [x] Nadi's call (2026-12-11): everything is measured and filmed without Maskar's Oblivion Overhaul.
-- [ ] Nadi's call: whether the description keeps its sentence on that mod (1 to 3 stutters with it).
+- [x] Nadi's call (2026-12-11): the description keeps its sentence on that mod (1 to 3 stutters with it).
 - [ ] Somebody has listened to an area with many sounds with SoundAttachSpread on (they start up to 0.2 s late).
 - [ ] Nadi has played the release build in the headset on Windows (the build of the last measurement, in both games).
 - [ ] The normal screen on Windows without DXVK: not tested (Linux runs use DXVK under Proton); Nadi's call whether

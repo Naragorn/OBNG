@@ -326,3 +326,38 @@ counted / timed), 2 on, 3 check where a class A result can be compared.
   build does not need them.
 - Its benchmark kit runs the same flight stock vs fix on the player's own PC; OBNG's `tools/release/measure.sh` does
   the same on Nadi's machines only.
+
+## Unofficial Performance Patch 1.2 (another Remastered mod), looked at 2026-12-11
+
+Nexus oblivionremastered mod 5738, `UnofficialPerformancePatch.dll` and `.ini` only (no source). Read: the INI and the
+DLL's log texts (`strings`); the DLL was not disassembled. Most of it is Unreal's (Nanite, Lumen, virtual textures,
+D3D12 pools, water rays, distant stand-ins). What sits on the old engine's side, against OBNG:
+
+| Its section | What it does (read) | OBNG |
+|---|---|---|
+| FarPawns | the Unreal pawn of a far or unseen actor moves every 100 - 500 ms, its perception at 5 Hz | ActorFarWhole, ActorViewRule, ActorFarSeenEvery throttle the engine's own actor |
+| NpcPace, SpawnBudget | one NPC spawn an Oblivion frame: the clock of the queued-reference loop swapped | TaskEndBudget=1, the same loop's budget |
+| CellPace | evicted buffer cells unloaded over the next grid updates | TaskEndBudget=1 and CellEvictSplit |
+| BlockKeep | big memory blocks kept | PoolPageRelease, PoolScan |
+| SafeExit, iMaxStdio | the process ends at once on quit; more open files | not OBNG's (Display Tweaks' bFastExit, mod_limit_fix) |
+
+Two of its ideas checked against 1.2.416 (runs `obng-profile-ic-flight-quiet/20261211-220338` and
+`obng-profile-market/20261211-220726`, VR 90 Hz, OBNG.dll 40845074, without Maskar's Oblivion Overhaul, [Timed] on
+TES::AddToExteriorBuffer 0x0043FED0, HighProcess::RunDetection 0x006411E0, HighProcess::DetectActor 0x00640900,
+HighProcess::EvaluateDetection 0x00642880, ProcessLists 0x00678510; one run each):
+
+- **A lower rate for perception: the game has it.** Read: an actor's detection runs only when its own timer is under
+  0 (ProcessLists.cpp:3843 in tes4decomp, HighProcess::EvaluateDetection 0x00642880 sets it again to
+  fDetectionTimerSetting plus a stagger that grows with every actor evaluated in the frame); fDetectionTimerSetting is
+  0.3 s (read in the EXE: the setting's initialiser at 0x009EC6C0 loads the float at 0x00A3744C, 0.3). Measured in
+  the market: RunDetection 94 us a step on average (7966 calls in 11 478 steps, the longest 0.54 ms) of 999 us for
+  the whole process lists; in the flight 20 us a step. Halving the rate would save about 0.05 ms a frame. Not worth
+  a route.
+- **One eviction a frame: OBNG has it but for a rest of 0.2 - 0.7 ms.** Measured on the flight's 90 s: 95 steps over
+  14 ms; 50 of them without a buffer push, 19 at a grid move (50 pushes there, 2 us in all - a grid move unloads
+  nothing), 19 with one push (1.4 - 5.8 ms) and 7 with two. In each of the seven one push is the costly one (0.7 -
+  9.2 ms) and the other 0.2 - 0.7 ms, so moving the second to the next frame gains nothing. What is left is the
+  single cell's own unload, 1.4 - 9.2 ms in about 26 steps a flight (CellEvictSplit split 5 of 347 evictions; the
+  rest have fewer than two actors with 3D). Spreading a cell's other references over frames would be the lever
+  there: medium, with CellEvictSplit's open points B1 and B2. Not built.
+
