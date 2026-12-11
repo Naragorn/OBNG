@@ -113,7 +113,7 @@ One film a place and screen, 1920 x 1080 at 60 frames a second, 21 to 92 s, no s
   > The original Oblivion in VR with OBVR, the same walk filmed twice: without OBNG on the left, with it on the right.
   > Played in real time - each picture stays as long as it stayed in the headset. Under each side: frames per second
   > and the time the game needed for a frame, measured in that run. Picture size of a Pimax Dream Air (4036 x 3376 an
-  > eye) at 90 Hz, a load order of 109 plugins, view distances at the top, Ryzen 7 7800X3D and RTX 4090. The film
+  > eye) at 90 Hz, a load order of 108 plugins, view distances at the top, Ryzen 7 7800X3D and RTX 4090. The film
   > shows the right eye.
   > OBNG: (the Nexus link)
 
@@ -123,7 +123,7 @@ One film a place and screen, 1920 x 1080 at 60 frames a second, 21 to 92 s, no s
 
   > The original Oblivion on a normal screen, the same walk recorded twice: without OBNG on the left, with it on the
   > right. Played in real time, 2560 x 1440, no frame cap. The numbers in the corner are MangoHud's: frames per second
-  > and the time of a frame. A load order of 109 plugins, view distances at the top, Ryzen 7 7800X3D and RTX 4090.
+  > and the time of a frame. A load order of 108 plugins, view distances at the top, Ryzen 7 7800X3D and RTX 4090.
   > OBNG: (the Nexus link)
 
 ## How the numbers are made
@@ -234,3 +234,5 @@ One film a place and screen, 1920 x 1080 at 60 frames a second, 21 to 92 s, no s
 - [ ] Draft created; short description and BBCode pasted; preview checked.
 - [ ] Files, requirements, permissions, media as above.
 - [ ] Publish. Then add the Nexus link to README.md.
+
+What is left for the version after: `docs/after-0.1.0.md`.
