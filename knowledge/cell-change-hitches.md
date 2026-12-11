@@ -595,3 +595,32 @@ OBNG.dll 40845074 (main 8cd0a0a), the whole Windows load order, `artifacts/relea
 - A start that hangs: with the default sink in error (PipeWire "Start error: Broken pipe") the game process stalls
   113 s instead of 17 s before Direct3D, OBVR's 30 s wait for the device passes and the script never starts ("no
   world?"). `PULSE_SINK=<a working sink>` for the run avoids it (the day's block ran with a null sink).
+
+## 2026-12-11, evening: the release measurement without Maskar's Oblivion Overhaul
+
+Measured (OBNG.dll 40845074, `artifacts/release/block-nomoo-20261211.sh`, two rounds a side, VR 90 Hz at the Dream
+Air's size; `artifacts/release/numbers.json`, `tools/release/stutters.py`):
+
+| Place | Without OBNG | With OBNG |
+| --- | --- | --- |
+| Anvil harbour (from the harness's save, 22:00, clear) | 44.7 - 48.9 fps | 89.2 - 90.0 fps |
+| Market District | 60.5 - 80.5 fps | 89.0 - 90.0 fps |
+| Ride | 89.1 fps, longest 122 ms | 89.7 fps, longest 33 ms |
+| Flight, 90 s | 80.2 fps, 114 and 108 frames of 33.3 ms or more, longest 856 ms | 88.8 fps, 1 and 0, longest 33 ms |
+| Flat harbour | 126 - 150 fps | 182 - 214 fps |
+| Flat market | 175 - 203 fps | 249 - 296 fps |
+| Flat flight | 311 fps, 43 and 35 stutters | 380 fps, 0 and 0 |
+
+- Measured: the flight with OBNG keeps 94 and 102 frames of 20 ms or more (single missed beats); with the mod it
+  was about 125.
+- Measured: no crash on the flight's leg back in the 56 runs of that evening, and Engine Crash Fixes' probe
+  FreedListedActor (mode 2, the Linux game only) logged no case. The explanation - a destroyed actor left in a
+  process list - is still neither confirmed nor refuted.
+- Measured: the harbour's save OBNGAnvilHarbourNadi does not load without the mod (0x007D22D5, with and without
+  OBNG). A new crash without OBNG in the flat harbour film: a read of 0x10 at 0x0078C56C (run
+  `obng-release-film-harbour-nomoo-alone-flat/20261211-185705`), not looked into.
+- Measured: in 6 of 33 market runs of 12-10 and 12-11 a watchman (0001C322, 0001C352, 0001C32D) opened a dialogue
+  with the player, which pauses the world and cuts the stretch short; `tools/release/charts.py` says "the capture
+  ends inside". Unverified: why. `player.setcrimegold 0` from the console was answered 0 by the interface, so a
+  bounty is not shown to be the cause.
+

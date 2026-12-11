@@ -7,9 +7,13 @@ seen, what causes it, how it could be removed and what that would cost. The deta
 
 ## Where the flight stands
 
-The release measurement of 2026-12-11 (OBNG.dll 40845074, two flights a side): 99 and 140 stutters without OBNG,
-1 and 3 with it; about 125 frames of 20 ms or more (missed beats) are left in a flight with OBNG, against 610 to
-680 without.
+The release measurement of 2026-12-11 (OBNG.dll 40845074, two flights a side), with the whole load order: 99 and
+140 stutters without OBNG, 1 and 3 with it; about 125 frames of 20 ms or more (missed beats) are left in a flight
+with OBNG, against 610 to 680 without.
+
+The same that evening without Maskar's Oblivion Overhaul, which the release's numbers are from: 114 and 108
+stutters without OBNG, 1 and 0 with it; 94 and 102 frames of 20 ms or more with OBNG, against 560 and 557 without.
+On a normal screen: 43 and 35 stutters without, none with, and 0 and 2 frames of 20 ms or more with OBNG.
 
 The table above has the release build's own flights. On the way there, the same day:
 
