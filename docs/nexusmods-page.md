@@ -78,7 +78,7 @@ All of it is made by `tools/release/` and lies in `artifacts/release/` (not in G
 | Chart: time for one frame | `charts/frame-time.png` | the same |
 | Chart: frames per second over a run, a place each | `charts/trace-<place>.png` | the same |
 | The same three for the normal screen | `charts/fps-flat.png`, `charts/frame-time-flat.png`, `charts/trace-flat-<place>.png` | the same (MangoHud's frame log) |
-| Videos: without and with OBNG side by side, real time; under each picture the frame rate, the frame time, the stutters counted since the film began (frames of 33.3 ms or more) and the longest frame | `video/<place>.mp4` (VR), `video/<place>-flat.mp4` (normal screen); places harbour, market, flight (the VR flight is 57 s: OBVR's recorder films 60 s at most, the flat one 92 s) | `tools/release/make-video.py` (upload to YouTube, link in the Videos tab) |
+| Videos: without and with OBNG side by side, real time; under each picture the frame rate, the frame time, the stutters counted since the film began (frames of 33.3 ms or more) and the longest frame | `video/<place>.mp4` (VR), `video/<place>-flat.mp4` (normal screen); places harbour, market, flight (the VR flight is 57 s: OBVR's recorder films 60 s at most; the flat one is 89 s from 3 s after the start, past the harness's own picture of the window) | `tools/release/make-video.py` (upload to YouTube, link in the Videos tab) |
 | Screenshots, 1920 x 1080 | `pictures/*.jpg`: `day-*` from 2026-12-08 (docks-a, docks-b, docks-set, market-a, market-c; market-b and market-set left out for a pale face close to the camera, the road's pictures look into a rock, ready, done, end and the travel marks are loading screens), `harbour-*` the harbour at night from 2026-11-30 | `tools/hand-scripts/obng-release-pictures.txt`, the films' first pictures cut to 16:9 (`tools/release/pictures.py`) |
 
 Nexus shows the first picture as the thumbnail and the first five without scrolling: a screenshot first (the harbour or
@@ -182,6 +182,17 @@ One film a place and screen, 1920 x 1080 at 60 frames a second, 21 to 92 s, no s
   the flat harbour film without OBNG (the game crashed at 0x0078C56C during the film, without OBNG). Every run with
   OBNG was quiet by `tools/foreign-load.py`; the film runs show their own recorder's ffmpeg after the film. No flight
   crashed on the leg back that evening (56 runs).
+- The flat films and their recorder (2026-12-11, late): the first flat films of that evening showed a stutter with
+  OBNG that the measuring flights do not have. Measured on the flat flight with OBNG: without a recorder 385 fps and
+  no frame of 33.3 ms; with `tools/release/flat-record.sh` on gamescope's stream at the game's size (2560x1440)
+  118 - 270 fps and 1 to 4 stutters in each of eight takes; with gamescope's output at 1280x720
+  (`PATH=tools/release/film-gamescope:$PATH`, the game still renders 2560x1440) 354 - 358 fps, but one frame of 150 -
+  280 ms in two of three takes while the recording (2.2 GB a flight) went to the game's disk, then 94 % full; with
+  the recording written to memory (`/dev/shm`, moved to the disk after the run) 379 and 386 fps and no long frame in
+  two of two. So the films are taken with both, and the towns' flat films now show the gain the measurement has
+  (before: 104 against 115 fps in the harbour, both sides slowed by the recorder). Unverified: that the disk's
+  fullness was the cause - no take on the emptier disk was flown. The takes used: `flatfilm/<place>-<side>-nomoo2`
+  and `-nomoo4` (`artifacts/release/flatfilm2-nomoo-20261211.sh`).
 - The blocks of 2026-12-06 (OBNG.dll 55d6a486, main 13ff34e), superseded: `artifacts/release/block-20261206.sh` (VR, the
   market and the ride, the VR films, the pictures), `block2-20261206.sh` (the flat runs and films of the market),
   `block3b-20261206.sh` and `block4-20261206.sh` (the harbour again: the save's player was over-encumbered since the

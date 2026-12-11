@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# gamescope for a flat film run, found first on PATH (PATH=tools/release/film-gamescope:$PATH): the harness asks for
+# an output as large as the game (2560x1440), and gamescope's PipeWire stream is its output. Read back and encoded
+# at that size the stream slows the game to a third (2026-12-11: the flat flight at 118 - 270 frames a second with a
+# recorder on the stream, 385 without one). The film's panes are 960x540, so the output is made FILM_OUTPUT
+# (1280x720); the game still renders its own size (-w, -h).
+out="${FILM_OUTPUT:-1280x720}"; args=()
+while (($#)); do
+	case "$1" in
+	--) break ;;
+	-W) args+=(-W "${out%x*}"); shift 2 ;;
+	-H) args+=(-H "${out#*x}"); shift 2 ;;
+	*) args+=("$1"); shift ;;
+	esac
+done
+exec /usr/bin/gamescope "${args[@]}" "$@"
