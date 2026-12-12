@@ -2,7 +2,7 @@
 # The release's measuring runs: each place once without OBNG ("alone": OBVR renders its two passes) and once with
 # the deployed OBNG.dll and the routes as played, at 90 Hz with the Windows mod list and the Windows game's
 # Oblivion.ini values (tools/measure-fight.sh). Exclusive runs: announce BUSY before, FREE after.
-#   tools/release/measure.sh <round> [place ...]      places: harbour market ride gold fight (default: the first three)
+#   tools/release/measure.sh <round> [place ...]      places: harbour market ride flight waterfront gold fight (default: the first three)
 #   SIDES="alone obng"     which sides (both)
 #   RECORD=<seconds>       film runs instead (RECORD_EVERY, RECORD_WIDTH as in measure-fight.sh); named film-...
 #   FLAT=1                 the flat game (measure-fight.sh FLAT=1: the game's own window at 2560x1440, uncapped,
@@ -22,6 +22,10 @@ for place in "${places[@]}"; do
 	flight)  # the flight without a mark inside its 90 s (make-flight-script.py --quiet); the flat game's pitch scale is its own
 		export SCENARIO=tools/hand-scripts/obng-profile-ic-flight-quiet.txt SAVE=OBVRHarnessMOO
 		[[ -n "${FLAT:-}" ]] && export SCENARIO=tools/hand-scripts/obng-profile-ic-flightflat-quiet.txt ;;
+	waterfront)  # a flight over every building of the Waterfront with Better Cities (make-town-flight.py); the hour is
+		# set, so run it with OBNG_WITHOUT_PLUGINS="Basic Primary Needs.esp"; tools/release/flight-path.py says
+		# whether a run stayed on the route
+		export SCENARIO=tools/hand-scripts/obng-profile-ic-waterfront-quiet.txt SAVE=OBVRHarnessMOO ;;
 	gold) export SCENARIO=tools/hand-scripts/obng-profile-gold-road-single-dreamair.txt SAVE=OBVRHarnessMOO ;;
 	fight) export SCENARIO=tools/hand-scripts/obng-profile-prison-fight-hold.txt SAVE=OBNGPrisonFight ;;
 	film-*) export SCENARIO="tools/hand-scripts/obng-release-$place.txt" SAVE="${FILM_SAVE:-OBVRHarnessMOO}" ;;
@@ -36,6 +40,7 @@ for place in "${places[@]}"; do
 		fi
 		echo "$out" | grep '^measure:'
 		echo "$name $(echo "$out" | tail -1)" | tee -a artifacts/release/runs.txt
+		[[ $place == waterfront ]] && python3 tools/release/flight-path.py "$(echo "$out" | tail -1)" --town waterfront | tail -1
 		# A failed run must not count as a done step. The flat game has no headset, so its runs always fail the
 		# stand-in headset check: there only another problem in the summary counts.
 		if ! echo "$out" | grep -q '^measure: .* exit 0,'; then

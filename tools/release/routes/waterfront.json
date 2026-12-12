@@ -1,0 +1,608 @@
+{
+ "town": "waterfront",
+ "title": "Imperial City Waterfront, Better Cities",
+ "world": "Tamriel",
+ "buildings": 138,
+ "sites": [
+  {
+   "x": 11862.0,
+   "y": 47632.1,
+   "z": 541.0,
+   "what": [
+    "door TentDoor",
+    "tent01.nif",
+    "tent02.nif"
+   ]
+  },
+  {
+   "x": 12309.4,
+   "y": 47788.5,
+   "z": 460.7,
+   "what": [
+    "door LoadDoorLower01",
+    "tent01.nif"
+   ]
+  },
+  {
+   "x": 12467.8,
+   "y": 48072.2,
+   "z": 490.5,
+   "what": [
+    "door LoadDoorLower01",
+    "houselower03.nif"
+   ]
+  },
+  {
+   "x": 12298.0,
+   "y": 48507.2,
+   "z": 401.9,
+   "what": [
+    "door BANMTCWFBasementDoor"
+   ]
+  },
+  {
+   "x": 12989.2,
+   "y": 48207.0,
+   "z": 500.9,
+   "what": [
+    "bravilrobeext01.nif"
+   ]
+  },
+  {
+   "x": 13342.0,
+   "y": 48484.5,
+   "z": 346.5,
+   "what": [
+    "door BANMTCWFBasementDoor"
+   ]
+  },
+  {
+   "x": 13459.1,
+   "y": 48180.5,
+   "z": 399.5,
+   "what": [
+    "door LoadDoorLower01",
+    "houselower01.nif"
+   ]
+  },
+  {
+   "x": 14058.1,
+   "y": 48287.4,
+   "z": 421.7,
+   "what": [
+    "door LoadDoorLower01",
+    "houselower02.nif"
+   ]
+  },
+  {
+   "x": 14155.6,
+   "y": 48802.1,
+   "z": 371.9,
+   "what": [
+    "door LoadDoorLower01"
+   ]
+  },
+  {
+   "x": 13512.1,
+   "y": 49907.8,
+   "z": 80.1,
+   "what": [
+    "bravilrobeext01.nif"
+   ]
+  },
+  {
+   "x": 15563.0,
+   "y": 49273.3,
+   "z": 1666.0,
+   "what": [
+    "door ICDoor04",
+    "icautower01.nif"
+   ]
+  },
+  {
+   "x": 16894.6,
+   "y": 48602.3,
+   "z": 263.1,
+   "what": [
+    "door Dark02CaptainCabinDoor",
+    "piratecabin01.nif"
+   ]
+  },
+  {
+   "x": 16902.4,
+   "y": 48099.0,
+   "z": 239.7,
+   "what": [
+    "door Dark02BoatDoor01"
+   ]
+  },
+  {
+   "x": 16896.0,
+   "y": 47744.0,
+   "z": 0.0,
+   "what": [
+    "bloatedfloat01.nif",
+    "maindeck01.nif"
+   ]
+  },
+  {
+   "x": 15714.7,
+   "y": 45923.6,
+   "z": 964.1,
+   "what": [
+    "icwaterfrontwallhouse02.nif"
+   ]
+  },
+  {
+   "x": 14791.9,
+   "y": 45508.5,
+   "z": 326.0,
+   "what": [
+    "door BANMTCWFBasementDoor"
+   ]
+  },
+  {
+   "x": 14341.1,
+   "y": 45389.2,
+   "z": 413.5,
+   "what": [
+    "door LoadDoorLower01",
+    "houselower03.nif"
+   ]
+  },
+  {
+   "x": 13601.7,
+   "y": 44978.6,
+   "z": 386.2,
+   "what": [
+    "door LoadDoorLower01",
+    "lowerclasstavern01.nif"
+   ]
+  },
+  {
+   "x": 14124.6,
+   "y": 46086.2,
+   "z": 400.4,
+   "what": [
+    "door LoadDoorLower01",
+    "houselower01.nif"
+   ]
+  },
+  {
+   "x": 14396.8,
+   "y": 46272.6,
+   "z": 346.4,
+   "what": [
+    "door BANMTCWFBasementDoor"
+   ]
+  },
+  {
+   "x": 13980.0,
+   "y": 46982.3,
+   "z": 423.2,
+   "what": [
+    "door LoadDoorLower01",
+    "houselower03.nif"
+   ]
+  },
+  {
+   "x": 13286.0,
+   "y": 47054.1,
+   "z": 434.4,
+   "what": [
+    "door LoadDoorLower01",
+    "houselower02.nif"
+   ]
+  },
+  {
+   "x": 13209.5,
+   "y": 46535.1,
+   "z": 386.4,
+   "what": [
+    "door LoadDoorLower01"
+   ]
+  },
+  {
+   "x": 13359.9,
+   "y": 46088.3,
+   "z": 410.4,
+   "what": [
+    "door LoadDoorLower01",
+    "houselower01.nif"
+   ]
+  },
+  {
+   "x": 13075.9,
+   "y": 45915.9,
+   "z": 357.6,
+   "what": [
+    "door BANMTCWFBasementDoor"
+   ]
+  },
+  {
+   "x": 12568.1,
+   "y": 45991.7,
+   "z": 384.0,
+   "what": [
+    "door LoadDoorLower01",
+    "houselower01b.nif"
+   ]
+  },
+  {
+   "x": 12352.9,
+   "y": 46657.4,
+   "z": 525.4,
+   "what": [
+    "tent03.nif"
+   ]
+  },
+  {
+   "x": 12589.5,
+   "y": 46920.7,
+   "z": 523.6,
+   "what": [
+    "door TentDoor",
+    "tent02.nif"
+   ]
+  },
+  {
+   "x": 12651.6,
+   "y": 47350.5,
+   "z": 500.2,
+   "what": [
+    "door TentDoor",
+    "tent02.nif",
+    "tent03.nif"
+   ]
+  },
+  {
+   "x": 11890.7,
+   "y": 47002.8,
+   "z": 559.8,
+   "what": [
+    "door TentDoor",
+    "tent01.nif",
+    "tent02.nif"
+   ]
+  },
+  {
+   "x": 12165.4,
+   "y": 44194.6,
+   "z": 78.3,
+   "what": [
+    "bravilrobeext01.nif"
+   ]
+  },
+  {
+   "x": 12481.6,
+   "y": 44482.1,
+   "z": 91.6,
+   "what": [
+    "bravilrobeext01.nif"
+   ]
+  },
+  {
+   "x": 13653.0,
+   "y": 44574.5,
+   "z": 400.0,
+   "what": [
+    "door LoadDoorLower01",
+    "houselower01b.nif"
+   ]
+  },
+  {
+   "x": 13737.4,
+   "y": 44182.7,
+   "z": 124.1,
+   "what": [
+    "farmhouseconstruction01.nif"
+   ]
+  },
+  {
+   "x": 13893.8,
+   "y": 43873.3,
+   "z": 215.5,
+   "what": [
+    "farmhouseconstruction02.nif",
+    "farmhouseconstruction03.nif",
+    "farmhouseconstruction05.nif"
+   ]
+  },
+  {
+   "x": 14271.4,
+   "y": 43817.0,
+   "z": 215.5,
+   "what": [
+    "farmhouseconstruction01.nif",
+    "farmhouseconstruction03.nif",
+    "farmhouseconstruction04.nif",
+    "farmhouseconstruction05.nif",
+    "farmhouseconstruction06.nif"
+   ]
+  },
+  {
+   "x": 14406.2,
+   "y": 44428.6,
+   "z": 385.0,
+   "what": [
+    "door LoadDoorLower01",
+    "houselower01b.nif"
+   ]
+  },
+  {
+   "x": 15041.8,
+   "y": 44079.4,
+   "z": 399.0,
+   "what": [
+    "door LoadDoorLower01",
+    "houselower03b.nif"
+   ]
+  },
+  {
+   "x": 15612.7,
+   "y": 43082.1,
+   "z": 114.0,
+   "what": [
+    "door LoadDoorLower01",
+    "houselower01b.nif"
+   ]
+  },
+  {
+   "x": 15746.2,
+   "y": 42575.7,
+   "z": 120.0,
+   "what": [
+    "door LoadDoorLower01",
+    "houselower01b.nif"
+   ]
+  },
+  {
+   "x": 16415.2,
+   "y": 42127.6,
+   "z": 92.5,
+   "what": [
+    "farmhouseconstruction05.nif",
+    "farmhouseconstruction06.nif"
+   ]
+  },
+  {
+   "x": 16677.2,
+   "y": 42125.3,
+   "z": 92.2,
+   "what": [
+    "farmhouseconstruction05.nif",
+    "farmhouseconstruction06.nif"
+   ]
+  },
+  {
+   "x": 16472.5,
+   "y": 43586.5,
+   "z": 363.0,
+   "what": [
+    "door LoadDoorLower01",
+    "houselower01b.nif"
+   ]
+  },
+  {
+   "x": 16491.5,
+   "y": 44846.2,
+   "z": 964.1,
+   "what": [
+    "door ICDoor04",
+    "icwaterfrontwallhouse01.nif"
+   ]
+  },
+  {
+   "x": 18708.7,
+   "y": 43558.1,
+   "z": 964.1,
+   "what": [
+    "door ICDoor04",
+    "icwaterfrontwallhouse01.nif"
+   ]
+  },
+  {
+   "x": 18475.7,
+   "y": 42697.6,
+   "z": 388.0,
+   "what": [
+    "door LoadDoorLower01",
+    "houselower01b.nif"
+   ]
+  },
+  {
+   "x": 18182.6,
+   "y": 41979.0,
+   "z": 340.0,
+   "what": [
+    "door LoadDoorLower01",
+    "houselower03b.nif"
+   ]
+  },
+  {
+   "x": 18005.4,
+   "y": 40964.2,
+   "z": 301.2,
+   "what": [
+    "farmhouseconstruction05.nif"
+   ]
+  },
+  {
+   "x": 20307.6,
+   "y": 41789.8,
+   "z": 451.7,
+   "what": [
+    "door LoadDoorLower01",
+    "houselower02.nif"
+   ]
+  },
+  {
+   "x": 20834.6,
+   "y": 41754.6,
+   "z": 400.8,
+   "what": [
+    "door LoadDoorLower01"
+   ]
+  },
+  {
+   "x": 21162.5,
+   "y": 42900.0,
+   "z": 434.0,
+   "what": [
+    "door LoadDoorLower01",
+    "houselower01.nif"
+   ]
+  },
+  {
+   "x": 21972.0,
+   "y": 42431.7,
+   "z": 490.0,
+   "what": [
+    "door LoadDoorLower01",
+    "houselower03b.nif"
+   ]
+  },
+  {
+   "x": 22221.8,
+   "y": 42048.4,
+   "z": 381.2,
+   "what": [
+    "door BANICWaterfrontExtBasementDoor"
+   ]
+  },
+  {
+   "x": 23075.2,
+   "y": 41466.2,
+   "z": 492.3,
+   "what": [
+    "door LoadDoorLower01",
+    "lowerclasstavern01.nif"
+   ]
+  },
+  {
+   "x": 23276.2,
+   "y": 41624.1,
+   "z": 1025.0,
+   "what": [
+    "cathedralrooflower01.nif"
+   ]
+  },
+  {
+   "x": 22769.1,
+   "y": 43206.6,
+   "z": 542.1,
+   "what": [
+    "door LoadDoorLower01",
+    "farmhouseconstruction05.nif"
+   ]
+  },
+  {
+   "x": 22852.0,
+   "y": 43509.0,
+   "z": 425.0,
+   "what": [
+    "houselower03b.nif"
+   ]
+  },
+  {
+   "x": 22348.0,
+   "y": 44522.0,
+   "z": 957.0,
+   "what": [
+    "door ICDoor04",
+    "icwaterfrontwallhouse01.nif"
+   ]
+  },
+  {
+   "x": 23040.9,
+   "y": 44735.5,
+   "z": 1666.0,
+   "what": [
+    "door ICDoor04",
+    "icautower01.nif"
+   ]
+  },
+  {
+   "x": 23265.8,
+   "y": 45034.4,
+   "z": 447.8,
+   "what": [
+    "door ICDoor04"
+   ]
+  },
+  {
+   "x": 23974.0,
+   "y": 45288.3,
+   "z": -12.2,
+   "what": [
+    "cog01full.nif"
+   ]
+  },
+  {
+   "x": 22476.4,
+   "y": 47311.5,
+   "z": 11.6,
+   "what": [
+    "cog01full.nif"
+   ]
+  },
+  {
+   "x": 21249.5,
+   "y": 45522.6,
+   "z": 369.1,
+   "what": [
+    "door BoatDoor01"
+   ]
+  },
+  {
+   "x": 21077.6,
+   "y": 45030.2,
+   "z": 296.7,
+   "what": [
+    "door BoatDoor01"
+   ]
+  },
+  {
+   "x": 20855.9,
+   "y": 45295.0,
+   "z": 46.0,
+   "what": [
+    "bloatedfloat01.nif"
+   ]
+  },
+  {
+   "x": 20530.9,
+   "y": 45092.5,
+   "z": 448.6,
+   "what": [
+    "door BoatDoor01"
+   ]
+  },
+  {
+   "x": 20003.2,
+   "y": 43485.9,
+   "z": 964.1,
+   "what": [
+    "door ICDoor04",
+    "icwaterfrontwallhouse01.nif"
+   ]
+  },
+  {
+   "x": 19421.3,
+   "y": 47337.6,
+   "z": 438.2,
+   "what": [
+    "door ICDoor04",
+    "icmausoleum02.nif"
+   ]
+  },
+  {
+   "x": 21116.1,
+   "y": 50177.9,
+   "z": 624.3,
+   "what": [
+    "door ICWallDoor01Tunnel"
+   ]
+  }
+ ]
+}
