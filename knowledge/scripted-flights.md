@@ -48,3 +48,26 @@ apart: Better Imperial City.esp places most of them. The flight passes each with
 five houses on the city wall (floor at 964) and the two towers (from 1666 up) are flown through. By-product of the
 route checks, one flight each, not a measurement: 89.6 fps and 2 frames of 33.3 ms or more with OBNG, 67.7 fps and
 64 without; 24 - 33 actors loaded, 900 - 1600 draws a frame.
+
+## The Waterfront flight measured (2026-12-14)
+
+Measured, two rounds a side, in turn; OBNG.dll md5 40845074 with the player INI, repository 07dd7e9; the Windows mod
+list without Basic Primary Needs and without Maskar's Oblivion Overhaul, no Walkers DLL; `artifacts/release/waterfront-20261214.sh`,
+the runs under `artifacts/shadow/obng-profile-ic-waterfront-quiet*/20261214-12*`. Every flight ended on the route (7 to
+73 units from the plan's end). A stutter is a frame of 33.3 ms or more between the marks `flight` and `flight-end`.
+
+| | frames a second | stutters | frames of 20 ms or more | longest frame |
+| --- | --- | --- | --- | --- |
+| VR without OBNG | 67.8, 67.1 | 24, 40 | 1912, 1902 | 77.8 ms, 800 ms |
+| VR with OBNG | 89.5, 89.6 | 2, 2 | 45, 36 | 33.3 ms, 33.3 ms |
+| flat without OBNG | 206, 211 | 5, 4 | 11, 12 | 809 ms, 53.7 ms |
+| flat with OBNG | 272, 275 | 0, 0 | 0, 0 | 19.7 ms, 19.4 ms |
+
+- The two stutters left in VR are three beats long each. One is at 46.3 and 46.4 s of the flight in both rounds (the
+  same place on the route), the other at 12.1 and 8.4 s. Not looked into yet.
+- Two of the four flights without OBNG have one frame of 0.8 s (VR at 31.2 s, flat at 49.4 s; the flight of 2026-12-12
+  without OBNG had none, longest 66.7 ms). Measured in the VR one: the time lies between the present and the next
+  frame's begin, in the game's own update, not in a scene pass (OBVR's capture). Unverified whether the game or the
+  machine: `tools/obvr-alone-run.sh` keeps no machine-load.txt, so a run without OBNG cannot be checked for foreign
+  load. A Citrix session ran on the machine during all eight flights (about 5 % of a core in the samples of the
+  flights with OBNG, which `foreign-load.py` calls quiet).
