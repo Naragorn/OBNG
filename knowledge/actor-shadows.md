@@ -40,9 +40,10 @@ In order:
    `[0x00B42F48] >= 3`: a set request disables shadows (clears the bit,
    `0x007B4280(0)->0x007C5EF0()`, `0x007C2710(renderer, 0)`), a cleared
    request with the latch set re-enables them and reserves `count` maps
-   through 0x007C2710. What 0x00B42F48 and 0x00B333B8 are is unverified
-   (0x00B333B8 is also the one-frame flag the frame body hands the Havok
-   planner, `re/functions/0x0040D800.md`; one neutral name is still owed).
+   through 0x007C2710. What 0x00B42F48 is is unverified. 0x00B333B8 is
+   `Main::bSceneIsComplex`, the game's switch for a battle that the script
+   command SetSceneIsComplex sets (2026-12-14, `complex-scene-switch.md`):
+   in a complex scene no actor casts a shadow.
 2. `0x007B7650()` on every path; then the gate: byte 0x00B42CDB set,
    level below 3 or the bit clear go straight to the timer.
 3. **Caster selection**, `count` = dword 0x00B06F04 (exterior,

@@ -149,7 +149,8 @@ details per function in `re/functions/<address>.md`, states in
   update type 0x00BA7918 - 0 = fixed step of 1/60 s (0x00B2E2E8, OBVR: the
   runtime copy of fMaxTime:HAVOK, unverified here) with the carry clamped
   to one step, 10 = smoothed, else the frame split into equal steps; at
-  most 3 steps, 2 when the flag 0x00B333B8 is set. It compares the frame
+  most 3 steps, 2 when the flag 0x00B333B8 is set (`Main::bSceneIsComplex`,
+  `complex-scene-switch.md`). It compares the frame
   seconds against the same 166.67 constant 0x00A3D14C the clock uses as
   milliseconds (why is unverified).
   **Measured** (2026-10-27, OBNG.dll's probe sampling 0x00BA7918 and
