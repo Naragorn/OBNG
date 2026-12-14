@@ -359,3 +359,22 @@ for scenes with many casters near a shadow light. It lives outside the measured 
 - Bound-equality as the "unchanged" test (`FUN_0072A0A0`, exact float compare) makes
   every skinned mesh "changed" every frame; a tolerance or a per-light range test on
   the moved bound would spare the whole relight for idle actors.
+
+## Measured again, 2026-12-14 (Walkers' crowd runs)
+
+From Oblivion Walkers' `tools/perf-horde.sh` runs (Linux, the stand-in Dream Air at 90 Hz, the routes as played,
+DSOAL; `../OblivionWalkers/docs/walkers-spec.md`, "A horde's frame with OBVR, OBNG and Walkers together"; the
+readers of `complex-scene-switch.md`). Self time of `FUN_007D5F80` on the main thread, ms a frame with 200 walkers
+attacking the player on the Gold Road (**measured**, one run each, the sampler's share times the frame's mean):
+
+- 0.02, 3.97 and 12.63 ms in three runs of the same setting (frames of 33.8, 43.8 and 58.1 ms). The spot has 24 to
+  30 other actors, some of them casting frost at the walkers; the runs differ in that fight (62, 69 and 141 deaths).
+- 41.4 ms (a frame of 112 ms) with the character controllers' quick simulation on, which puts the walkers into one
+  heap.
+- 0.00 ms in three runs where the complex scene's Effects readers were on (Actor::AttachCastingArt gives a casting
+  art no light then), the heap among them.
+
+**Derived:** the lights whose lists grow are the spells' (a casting art's or a hit's), not a placed light: the cost
+comes and goes with the casting, and it is the single largest item that separates a 34 ms horde frame from a 58 ms
+one. Option (a) above would take it out wherever a spell is cast into a dense crowd. Still not built.
+

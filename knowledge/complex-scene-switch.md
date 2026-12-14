@@ -68,9 +68,31 @@ What each reader does with it is T; the instruction before the address is R.
 - M, not valid as a gain: with the byte set every frame and every place reading it, 190 walkers took 28.5 ms and 100
   a steady 22 ms (`crowd-cx-keep`, 17:59) - but DisableExcessDeadActors took the walkers that were down out of the
   world (92 placed were 65 ten seconds later), and from about 17:58 another game ran on the machine.
-- Not measured: which reader carries how much. Walkers' `[Crowd]` (its `CrowdLogic.h`) sets the byte behind the
-  frame's clear from 40 actors in high process and has a switch per kind of reader - the readers of a kind that is
-  off are pointed at a byte that is never set; the series by kind waits for a quiet machine.
+- M, by kind of reader (2026-12-14 18:53 to 20:05, the quiet machine, 15 runs of `perf-crowd.txt` to the end, one
+  run a setting unless more are named; frame means in ms at 50 / 100 / 200 walkers; Walkers at 4810a53 sets the byte
+  every frame and points the readers of every kind that is off at a byte never set; the whole table with the runs'
+  names in Walkers' `docs/walkers-spec.md`, "What the cuts gain"):
+  - byte never set, three runs: 22.1 / 23.3 / 33.8, 22.2 / 27.4 / 43.8, 22.3 / 41.5 / 58.1.
+  - the AI readers alone 21.6 / 22.3 / 33.6; the three CombatController readers alone 17.2 / 29.8 / 35.9.
+  - **the quick simulation's readers alone (0x00605734, 0x0065B95A, the projectiles', the tracking limit): 18.4 /
+    37.5 / 112.0.** Against the combat-only run the 200-walker phase has +41 ms a frame in 0x007D5F80 (the light's
+    geometry list Remove, `shadow-light-list-remove.md`) and +19 ms in capsule contacts and the solver (0x008D0290,
+    0x008FA180, 0x00921A40, 0x0094FEF0). D: with one controller step a frame the crowd stands in one heap (spacing
+    not read). Every run with these readers on is the slowest of its count (51.6 to 112 ms at 200).
+  - AI and the eight seen and heard kinds: 12.0 / 22.3 / 35.0; every kind: 12.0 / 22.4 / 51.6. The scene pass is
+    about a millisecond shorter with them (4.2 to 4.3 ms against 5.2 to 6.1 at 50 walkers), which shows only where
+    the frame stands at the edge of the headset's beat (50 walkers: 90 frames a second with, 45 without).
+    AI with the shadows' reader 15.6 / 25.9 / 39.6, with the fade distances' 22.3 / 36.5 / 45.3, with the other six
+    16.0 / 22.3 / 33.7.
+  - D: outside the quick simulation no kind moves a 100- or 200-walker frame beyond the spread, and the spread
+    follows the spot's own fight (24 to 30 other actors stand there, some cast frost at the walkers: 16 to 199
+    deaths a run), above all the same list Remove: 0.02, 3.97 and 12.63 ms a frame in the three runs with the byte
+    never set, 0.00 where the Effects readers are on (no casting art's light) - the heap of the every-kind run
+    included.
+  - Not measured: the avoid boxes' byte alone (two runs ended early - one silent end, one crash at 0x0077AD25's
+    patched place, both unexplained and not tied to the byte by anything shown).
+- Walkers ships the feature off since (`[Crowd] ComplexScene=0`) and never makes the quick simulation's readers see
+  the byte.
 
 ## For a modern engine
 
@@ -78,4 +100,5 @@ A crowd's cost is budgeted per system, each with its own level of detail by dist
 not one global flag: AI perception by time slice and spatial grid, physics by sleeping and simplified proxies,
 audio by voice limit and priority, shadows by caster importance. The one flag here ties quality cuts the player
 sees (shadows, fade distance, water) to bookkeeping nobody sees (the spectator events), and removes the dead from
-a battle - fine for Bruma's script, wrong for anything else that wants only the cheap part.
+a battle - fine for Bruma's script, wrong for anything else that wants only the cheap part. Measured here: the
+cheap part is worth nothing by itself in a crowd of walkers, and the quick simulation costs more than all of it saves.
