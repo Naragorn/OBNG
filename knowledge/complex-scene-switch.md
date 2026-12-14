@@ -89,8 +89,23 @@ What each reader does with it is T; the instruction before the address is R.
     deaths a run), above all the same list Remove: 0.02, 3.97 and 12.63 ms a frame in the three runs with the byte
     never set, 0.00 where the Effects readers are on (no casting art's light) - the heap of the every-kind run
     included.
-  - Not measured: the avoid boxes' byte alone (two runs ended early - one silent end, one crash at 0x0077AD25's
-    patched place, both unexplained and not tied to the byte by anything shown).
+  - Not measured: the avoid boxes' byte alone (two runs ended early - one silent end, one crash, both unexplained
+    and not tied to the byte by anything shown).
+  - The crash (Walkers' run `perf-horde/q-avoid-2/perf-crowd/20261214-195102-slot1`, as 100 more walkers were
+    placed; read by the OBNG session the same evening): eip 0 with 0x0077AD25 on the stack's top. Nothing is
+    patched there (R: 0x0077AD1C is `8B 06 8B 50 04 8B CE FF D2`, the game's own bytes): it is the texture
+    prepare's first use of a texture's renderer data, `data->GetWidth()` through vtable slot 1
+    (NiDX9TextureManager::PrepareTextureForRendering 0x0077AC90, T). The texture handed in is 0x1604F86F, an odd
+    address and so no object; its +0x24 read F1C98400, whose first word 03292EAC is no vtable of the EXE and holds
+    0 in slot 1. The caller chain (R the return addresses, T the names): OBNG's RouteDrawSkinned ->
+    Lighting30Shader::SetupRenderingPass 0x007FB400 -> NiD3DShader::SetupRenderingPass -> NiD3DPass's stage setup
+    0x0075FDFF -> NiD3DTextureStage::ConfigureStage -> ApplyTexture 0x007721E0, for a skinned NiTriShape with a
+    Lighting30ShaderProperty; the stage's texture is written for each draw from the property's
+    GetDiffuseTexture(0) / GetNormalTexture(0) (T, Lighting30Shader.cpp). D: the bad pointer comes out of the
+    drawn body part's texture array, not out of the prepare. D: [Route] TextureLockSkip took its way without the
+    lock (edi is a stack address, not the lock) and is not the cause - the game's own way reads the same +0x24
+    under the lock and makes the same call. U: who left the bad pointer in the property. No run under OBNG's
+    `artifacts/shadow` or `artifacts/release` has this stack top (grep over every OBVR.log, 2026-12-14).
 - Walkers ships the feature off since (`[Crowd] ComplexScene=0`) and never makes the quick simulation's readers see
   the byte.
 
