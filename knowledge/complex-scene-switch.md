@@ -106,6 +106,13 @@ What each reader does with it is T; the instruction before the address is R.
     lock (edi is a stack address, not the lock) and is not the cause - the game's own way reads the same +0x24
     under the lock and makes the same call. U: who left the bad pointer in the property. No run under OBNG's
     `artifacts/shadow` or `artifacts/release` has this stack top (grep over every OBVR.log, 2026-12-14).
+    The last model event before it (Walkers' log of the run, told by its session): a person-looking walker
+    FF001244 (NPC record 2B000945) placed on a dead bandit, killed as soon as its model stood, then the 100
+    creature walkers. Walkers itself touches no texture, property or texture array and starts no thread (its
+    session's grep). So the freshly built NPC body is the first suspect (U that it is the shape drawn): its body
+    textures come through 0x0052D2C0, which Blockhead hooks and which [Route] BodyTexturePremake also calls on the
+    loader's thread (`BodyTexturePremakeLogic.h`). If it comes again: the same scenario with BodyTexturePremake=0,
+    and the property's texture array read at the crash.
 - Walkers ships the feature off since (`[Crowd] ComplexScene=0`) and never makes the quick simulation's readers see
   the byte.
 
