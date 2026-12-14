@@ -64,7 +64,7 @@ What each reader does with it is T; the instruction before the address is R.
   horde at Anvil's gate (`dsoal-1`) the walk DetectActor -> IsEventinSpectatorList -> SpectatorPackage::IsEventStillActive
   0x0067CC60 -> 0x005E6CD0 is 4.2 % of the main thread's samples and a quarter of those in frames over 60 ms; the
   dispositions under CombatController::CheckAddAlly 0x00614F80 (GetDisposition 0x005EA800,
-  AiFormulas::GetActorDispositiontoTarget 0x00546260) gain about 1.2 samples a frame from 0 to 100 walkers.
+  AiFormulas::GetActorDispositiontoTarget 0x00546260) gain about 1.1 samples a frame from 0 to 100 walkers.
 - M, not valid as a gain: with the byte set every frame and every place reading it, 190 walkers took 28.5 ms and 100
   a steady 22 ms (`crowd-cx-keep`, 17:59) - but DisableExcessDeadActors took the walkers that were down out of the
   world (92 placed were 65 ten seconds later), and from about 17:58 another game ran on the machine.
