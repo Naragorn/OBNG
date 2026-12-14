@@ -26,6 +26,18 @@ Found by OBVR, 2026-12-10 (docs/physical-combat-spec.md, "The living as bodies")
 - So `DoHit`'s partial gains on a standing actor move nothing physical in vanilla: its bodies are not in
   the world (derived from the read and the measurement; not watched in vanilla).
 
+## Havok's motors are in the shipped EXE (read 2026-12-14, OBVR)
+
+- `strings` on Oblivion.exe 1.2.0.416 (Steam) finds the class names `hkPoweredRagdollConstraintData`,
+  `HK_CONSTRAINT_TYPE_POWEREDRAGDOLL`, `hkPositionConstraintMotor`, `hkVelocityConstraintMotor`,
+  `hkSpringDamperConstraintMotor`; rea-all 0x00A13DC0 registers `hkPoweredRagdollConstraintData`
+  (`_DAT_00BA84FC`). Not found: `hkLimitedForceConstraintMotor`, `hkbRagdollDriver` (Havok Behavior is
+  later), `hkRagdollInstance`.
+- Derived, unverified: a powered ragdoll (per-joint motors toward the animated pose) could be built from
+  the engine's own Havok without a newer SDK; that the motor solver code is linked and working, not just
+  its class registration, is not checked. skeleton.nif's constraints are plain ragdoll constraints, so
+  motors would be added at run time.
+
 ## What a modern engine does instead
 
 - Powered ragdolls with per-bone motor strength blended against the animation (Unreal's physical
