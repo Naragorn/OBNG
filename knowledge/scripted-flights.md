@@ -71,3 +71,10 @@ the runs under `artifacts/shadow/obng-profile-ic-waterfront-quiet*/20261214-12*`
   machine: `tools/obvr-alone-run.sh` keeps no machine-load.txt, so a run without OBNG cannot be checked for foreign
   load. A Citrix session ran on the machine during all eight flights (about 5 % of a core in the samples of the
   flights with OBNG, which `foreign-load.py` calls quiet).
+- One more flight with OBNG and the timed probes (`artifacts/shadow/obng-profile-ic-waterfront-quiet/20261214-130012`,
+  quiet, on the route; the probes cost time, so its counts are not a measurement): 81 steps of 14 ms or more, 65 of
+  them with 80 % or more of their time inside RenderFrame (0x0040D4D0) - the flight's long frames with OBNG are
+  drawing, not loading. Its one stutter, at 12.1 s (35.1 ms): RenderFrame 25.9 ms plus a grid attach (0x00444340) of
+  6.1 ms in the same step. The stutter at 46 s of the two measured rounds did not come in this flight.
+- The flights without OBNG that were to settle the 0.8 s frames were stopped (Nadi, 2026-12-14) before the first one
+  ended; open. `tools/obvr-alone-run.sh` keeps machine-load.txt since that day.
