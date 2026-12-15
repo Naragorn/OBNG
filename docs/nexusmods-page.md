@@ -159,6 +159,16 @@ One film a place and screen, 1920 x 1080 at 60 frames a second, 21 to 92 s, no s
   test builds and probes of that day, not with the release build. `tools/hand-scripts/obng-profile-ic-flight-quiet.txt`
   is the flight without the marks' eye pictures inside the stretch (the stutter at 18.5 s is the harness's picture
   at the mark leg-1); the last measurement uses it.
+- 0.1.0 built again on 2026-12-15 (Nadi's yes) with one route more, `[Route] EquipReloadOnce`
+  (knowledge/equip-animation-reload.md): OBNG.dll md5 21498992, sha256 9ad066d1..., in both games and in
+  `artifacts/release/dist/OBNG-0.1.0.zip` (sha256 0ec335a4...). The numbers on this page are from OBNG.dll 40845074
+  and were not measured again; the new build was held against them with the runs of
+  `artifacts/release/deployed-20261215-runs.txt` (quiet machine, power profile `performance`): the Imperial City
+  flight 88.6 fps and no stutter (the page: 89 fps, 1 and 0), the Waterfront flight 89.5 and 89.6 fps in VR and 272
+  and 275 flat, the market 89.4 - 89.7 fps. In the market the stutters in the counted stretches were 6, 0, 0, 0 with
+  the new build and 0, 2, 2, 0 with the old one flown in turn that day (0 and 0 on 2026-12-11): the market varies
+  that day with either build - two of the old build's long steps stand in an actors' alarm (CallforHelp) -, so no
+  difference between the builds is shown. The description got one line for the route.
 - The measurement with the whole load order, 2026-12-11 by day (OBNG.dll 40845074, main 8cd0a0a, Engine Crash Fixes
   ace040ec, Frame Fixes 1.1): `artifacts/release/block-20261209.sh`, two rounds a place in VR and flat
   (`artifacts/release/runs.day-20261211.txt`). Towns 44 - 62 fps without OBNG, 87 - 90 with; the flight's stutters a

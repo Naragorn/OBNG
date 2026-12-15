@@ -71,7 +71,7 @@ A sequence's targets are bound when the sequence is first played on a skeleton, 
 skeleton's bone table that a changed attachment does not invalidate. Binding 290 sequences by name, twice, because
 one attachment left the skeleton is the cost of name-keyed bindings without a dirty mark.
 
-## `[Route] EquipReloadOnce` (class B, built 2026-12-15, accepted)
+## `[Route] EquipReloadOnce` (class B, built 2026-12-15, accepted, on for players)
 
 plugin/src/EquipReloadOnce.cpp, src/engine/animation/EquipReloadOnceLogic.h, tests/EquipReloadOnceLogicTest.cpp. Entry
 detours on Actor::AddWornItem 0x005F3140 and Animation::ReloadTargets 0x00473200. Inside an AddWornItem call the
@@ -97,6 +97,22 @@ release's sources plus the route; quiet machine, profile `performance`, the play
   leave out, 0 changed the print; 0 prints that could not be taken. Routed: 5 run, 5 left out in every flight.
 - Not checked: what the guards look like after the switch (the flights make no picture of them). The check compares
   what a reload works on, not what the sequences then play.
+
+### The build with it, deployed (2026-12-15, OBNG.dll md5 21498992 in both games)
+
+As played (the Windows OBNG.ini with `EquipReloadOnce=1`; runs in `artifacts/release/deployed-20261215-runs.txt`):
+
+- The Waterfront flight in VR, two flights: 89.5 and 89.6 frames a second, one stutter each - at 12.1 s, the grid
+  attach inside a frame of heavy drawing that comes in about every second flight (knowledge/scripted-flights.md);
+  none at 46 s. Flat: 272 and 275 frames a second, no stutter (longest 19.3 and 23.1 ms; `gh` ran beside the first).
+- The Imperial City flight: 88.6 frames a second, no stutter, longest 22.2 ms.
+- The market, the new build against the one before it (40845074, from the backup), four runs each in turn: stutters
+  in the counted stretches 6, 0, 0, 0 against 0, 2, 2, 0; the update's median while looking round 3.11, 2.56, 2.47,
+  2.63 ms against 2.58, 2.68, 2.74, 2.63 ms. The route left 8 to 13 reloads out a run. Derived: no difference between
+  the builds; the market itself varies that day (the release's runs of 2026-12-11 had no stutter). Two long steps of
+  an old-build run stand in ProcessLists::SendActorsYellAlarm under HighProcess::CallforHelp (`[Probe] HitchWatch`,
+  run 20261215-132751); what the six stutters of the first new-build run were is unverified (no probe in that run).
+- No crash in fourteen runs with the route on.
 
 ## What is left to take out (not built)
 
