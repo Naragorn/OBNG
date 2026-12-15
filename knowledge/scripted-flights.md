@@ -138,6 +138,8 @@ the player INI, the mod list as on 2026-12-14. Every flight below is quiet by `f
 - Found the same day: the 19 s are the Unofficial Oblivion Patch's `UOPAOEScript`, which makes every guard with a bow
   in reach equip a sword, and the time is the engine's - an equip away from a bow binds the actor's 290 animation
   sequences again, twice (6.6 - 7.2 ms a guard; knowledge/equip-animation-reload.md).
+  `[Route] EquipReloadOnce` (built that day, off in the player INI) leaves the second binding out: two flights with it
+  have no stutter (longest frame 22.2 ms), the two without it flown in turn have 2 and 1.
 - The stutter at 78.5 s (rounds 3 and 4) is an update of 13.6 - 13.8 ms on top of drawing of 9 - 10 ms. Not timed yet.
 - The stutter at 12.1 s (rounds 1 and 3; a grid attach inside a frame of heavy drawing, above) did not come in
   rounds 4 and 5.
