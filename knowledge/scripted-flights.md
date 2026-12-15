@@ -210,6 +210,14 @@ the stretch `flight` to `leg-5`, 90 s; the capture began 1.7 - 2.0 s before the 
   on the machine all day (not on 2026-12-11) and logged a broken connection 55 s before the second long frame.
 - What the watch shows in every probed flight: the step at 22.1 s of 32 - 37 ms is a grid move (models attached,
   properties pushed down, unused textures purged) - the one stutter the page's flights have at that place.
+- Since then the watch is on in every VR measuring run with OBNG (Nadi, 2026-12-15): `tools/release/measure.sh`
+  passes `Probe.HitchWatch=30 Probe.HitchWatchFrom=3 Probe.ScriptRuns=8` and prints the count of written steps
+  inside the stretch (`watch: ...`, read by `tools/release/hitches.py`, moved there from
+  `artifacts/release/flight-profile/`); `WATCH=0` flies without it. Not in film runs and not in the flat game.
+  Its cost is inside the spread between flights (88.5 - 88.7 fps in the six flights with the watch alone, 88.6 -
+  88.8 in the five without a probe). Such a run is no longer exactly the game as played: a thread reads the main
+  thread's stack every millisecond inside a step of 3 ms or more. Numbers measured before and after that day's
+  change differ by this.
 
 ## The Waterfront's films (2026-12-15)
 

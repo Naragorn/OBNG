@@ -194,8 +194,8 @@ Without OBNG 106 / 110 stutters and one frame of 870 ms, with OBNG.dll e026e7f6 
 
 Tools new or first used together here:
 - `[Probe] HitchWatch=<ms>` (HangWatch.cpp): a thread reads the main thread's place every millisecond once a step
-  is longer than that; only the long steps are touched. `artifacts/release/flight-profile/hitches.py` and
-  `hitch-raw.py` name the addresses (the stack's words are a scan: the instruction pointer and the nearest words
+  is longer than that; only the long steps are touched. `tools/release/hitches.py` (there since 2026-12-15) and
+  `artifacts/release/flight-profile/hitch-raw.py` name the addresses (the stack's words are a scan: the instruction pointer and the nearest words
   are the evidence).
 - `[Timed]` with `SpikeName=frame:UpdateStep` and the list in `artifacts/release/flight-profile/timed-args.sh`
   (`spikes.py` reads it), `[Probe] SlowCalls`, `[Probe] LockCalls`.

@@ -240,6 +240,8 @@ One film a place and screen, 1920 x 1080 at 60 frames a second, 21 to 92 s, no s
       `obng-profile-ic-flight-quiet/20261215-154217`, 69.3 s in `-162451`), which the flights of 2026-12-11 did not
       have. Looked for that evening with ten more flights under the hitch watch: it did not come again
       (knowledge/scripted-flights.md). 2 of 16 flights with OBNG.dll 21498992 have it; cause unverified.
+      From 2026-12-15 on `tools/release/measure.sh` flies every VR run with OBNG under the hitch watch, so the
+      next one names its code (`WATCH=0` turns that off).
 - [ ] Somebody has listened to an area with many sounds with SoundAttachSpread on (they start up to 0.2 s late).
 - [ ] Nadi has played the release build in the headset on Windows (the build of the last measurement, in both games).
 - [ ] The normal screen on Windows without DXVK: not tested (Linux runs use DXVK under Proton); Nadi's call whether

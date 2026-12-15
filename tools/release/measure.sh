@@ -7,6 +7,13 @@
 #   RECORD=<seconds>       film runs instead (RECORD_EVERY, RECORD_WIDTH as in measure-fight.sh); named film-...
 #   FLAT=1                 the flat game (measure-fight.sh FLAT=1: the game's own window at 2560x1440, uncapped,
 #                          MangoHud's frame log); named flat-...
+#   WATCH=0                without the hitch watch. A VR measuring run with OBNG has it on (Nadi 2026-12-15):
+#                          [Probe] HitchWatch=30 HitchWatchFrom=3 ScriptRuns=8 samples the main thread's stack in
+#                          every step from 3 ms on and writes the steps over 30 ms, so a rare long step (the update
+#                          of 60 ms in 2 of 16 flights that day) names its code when it comes again. Its cost is
+#                          inside the spread between flights: 88.5 - 88.7 fps with it, 88.6 - 88.8 without, the
+#                          flight round the Imperial City. Not in film runs, not in the flat game, and the side
+#                          without OBNG has no watch to turn on. tools/release/hitches.py <run> reads it.
 # The runs are named release-<place>-<side>-<round> (flat-..., film-...); their folders are listed in
 # artifacts/release/runs.txt.
 cd "$(dirname "$0")/../.." || exit 2
@@ -45,7 +52,8 @@ for place in "${places[@]}"; do
 		if [[ $side == alone ]]; then
 			out="$(ALONE=1 tools/measure-fight.sh "$name")"
 		else
-			out="$(tools/measure-fight.sh "$name")"
+			watch=(); [[ $kind == release && "${WATCH:-1}" != 0 ]] && watch=(Probe.HitchWatch=30 Probe.HitchWatchFrom=3 Probe.ScriptRuns=8)
+			out="$(tools/measure-fight.sh "$name" "${watch[@]}")"
 		fi
 		echo "$out" | grep '^measure:'
 		# A run measure-fight.sh refused (no Steam client, no free machine) has no folder: its last line is the
@@ -54,6 +62,9 @@ for place in "${places[@]}"; do
 		[[ -d "$(echo "$out" | tail -1)" ]] || { echo "$name: no run - stopped"; exit 4; }
 		echo "$name $(echo "$out" | tail -1)" | tee -a artifacts/release/runs.txt
 		[[ $place == waterfront ]] && python3 tools/release/flight-path.py "$(echo "$out" | tail -1)" --town waterfront | tail -1
+		if [[ $side == obng && $kind == release && "${WATCH:-1}" != 0 ]]; then
+			python3 tools/release/hitches.py "$(echo "$out" | tail -1)" --from "${covers%% *}" --to "${covers##* }" --summary | grep '^== ' | sed 's/; samples.*//; s/^== /watch: /'
+		fi
 		if [[ -n "$covers" && -z "${FLAT:-}" ]]; then python3 tools/release/beats.py "$(echo "$out" | tail -1)" --covers $covers || failed=1; fi
 		# A failed run must not count as a done step. The flat game has no headset, so its runs always fail the
 		# stand-in headset check: there only another problem in the summary counts.
