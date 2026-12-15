@@ -198,7 +198,18 @@ the stretch `flight` to `leg-5`, 90 s; the capture began 1.7 - 2.0 s before the 
   at 15 - 60 % of a core. The flights without OBNG beside it are 1 - 2.5 % slower than the quiet ones (derived from
   three against two flights).
 - New that day: one update of 60 - 64 ms in two of five flights with OBNG (45.2 s in `-154217`, 69.3 s in `-162451`;
-  the render of those frames 2.8 and 3.8 ms). The flights of 2026-12-11 had none above 33.3 ms. Cause unverified.
+  the render of those frames 2.8 and 3.8 ms). The flights of 2026-12-11 had none above 33.3 ms.
+- Looked for it the same evening, not found (`artifacts/release/flight-update-hitch-20261215.sh` and `-b.sh`, runs
+  in `flight-update-hitch-runs.txt`): ten more flights with OBNG, four with the timed set and the hitch watch, six
+  with the watch alone (`HitchWatch=30`, `HitchWatchFrom=3`, `ScriptRuns=8`), have no update over 45 ms. Two of five
+  without a probe against none of ten with one is no proof that the probe keeps it away (Fisher's exact test, 0.10).
+  What is measured about the two long frames: the 57.7 and 60.7 ms lie between the end of the present and the next
+  scene pass, where OBVR logs no event - the game's own loop, or the main thread not running; no counter of OBNG's
+  routes carries a time of that size in those flights, and no script of 8 ms or more runs inside a probed flight
+  (the eleven the probe names are the load's). Read in the system's log, unverified as a cause: a Citrix client ran
+  on the machine all day (not on 2026-12-11) and logged a broken connection 55 s before the second long frame.
+- What the watch shows in every probed flight: the step at 22.1 s of 32 - 37 ms is a grid move (models attached,
+  properties pushed down, unused textures purged) - the one stutter the page's flights have at that place.
 
 ## The Waterfront's films (2026-12-15)
 
