@@ -179,6 +179,27 @@ Found while cutting the Waterfront's film: its two sides showed different places
   four VR films were cut again from the same takes; the ones before are in
   `artifacts/release/video/before-sync-fix-20261215/`.
 
+## The Imperial City flight in VR again, the capture from before its start (2026-12-15)
+
+For the release page (`artifacts/release/flight-again-20261215.sh` and two single rounds after it; OBNG.dll 21498992,
+the stretch `flight` to `leg-5`, 90 s; the capture began 1.7 - 2.0 s before the mark on both sides). Measured:
+
+| round | without OBNG | with OBNG |
+| --- | --- | --- |
+| 3 | 80.0 fps, 112 stutters, longest 856 ms (quiet) | 88.8 fps, 0 stutters (beside `gh`, not counted) |
+| 4 | 79.2 fps, 118 stutters (beside `gh`, not counted) | 88.7 fps, 1 stutter of 33.3 ms (quiet) |
+| 5 | 78.0 fps, 122 stutters (beside `gh`, not counted) | 88.6 fps, 2 stutters: 33.3 ms, 77.8 ms (quiet) |
+| 6 | 79.5 fps, 108 stutters, longest 856 ms (quiet) | |
+
+- The numbers are those of 2026-12-11 (80.1 and 80.4 fps, 114 and 108 stutters; 88.9 and 88.8 fps, 1 and 0): the
+  3 s the capture missed then with OBNG held no stutter in any of today's flights.
+- The `gh` beside three flights is the Warp terminal's own: it calls `gh repo view` and `gh pr view` again and again
+  (read from the process tree: the parent is `warp`). Each call lives a fraction of a second, two to four at a time
+  at 15 - 60 % of a core. The flights without OBNG beside it are 1 - 2.5 % slower than the quiet ones (derived from
+  three against two flights).
+- New that day: one update of 60 - 64 ms in two of five flights with OBNG (45.2 s in `-154217`, 69.3 s in `-162451`;
+  the render of those frames 2.8 and 3.8 ms). The flights of 2026-12-11 had none above 33.3 ms. Cause unverified.
+
 ## The Waterfront's films (2026-12-15)
 
 Takes of `tools/hand-scripts/obng-release-film-waterfront.txt` with OBNG.dll 21498992

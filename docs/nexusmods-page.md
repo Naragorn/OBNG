@@ -226,11 +226,19 @@ One film a place and screen, 1920 x 1080 at 60 frames a second, 21 to 92 s, no s
       with OBNG (2026-12-11, in the evening without Maskar's Oblivion Overhaul; the runs with OBNG quiet by `tools/foreign-load.py`).
 - [x] Nadi's call (2026-12-11): everything is measured and filmed without Maskar's Oblivion Overhaul.
 - [x] Nadi's call (2026-12-11): the description keeps its sentence on that mod (1 to 3 stutters with it).
-- [ ] Nadi's call: the page's VR numbers of the flight with OBNG were measured from 3.1 - 3.4 s after the flight's
-      start (the capture began late there, found 2026-12-15; knowledge/scripted-flights.md). One flight with the
-      capture from the start (OBNG.dll 21498992) has 88.6 fps and one stutter, nothing in its first 3.4 s. Either the
-      VR flight is flown again for the page (two rounds a side, about 30 minutes, then the new DLL's numbers for
-      every place would be the consistent step), or the numbers stay as they are.
+- [x] The VR flight flown again for the page (Nadi 2026-12-15: "ja neu"), the capture from 1.7 - 2.0 s before the
+      flight's start on both sides, OBNG.dll 21498992 (`artifacts/release/flight-again-20261215.sh`; two quiet flights
+      a side, three more beside the terminal's `gh` calls not counted): without OBNG 80.0 and 79.5 fps, 112 and 108
+      stutters, longest frame 856 ms; with OBNG 88.7 and 88.6 fps, 1 and 2 stutters, longest 33.3 and 77.8 ms. No
+      stutter with OBNG in a flight's first 3.4 s. The runs of 2026-12-11 (80.1 and 80.4 fps, 114 and 108; 88.9 and
+      88.8 fps, 1 and 0, measured from 3.1 - 3.4 s after the start with OBNG) are in `runs.txt` as `late-capture-`.
+      `numbers.json` and the charts were drawn again from `artifacts/release/runs.page.txt` (`runs.txt` without the
+      Waterfront, which is no place of the page); the ones before are `numbers.before-flight-again-20261215.json`
+      and `charts-before-flight-again-20261215/`. Only the flight's numbers changed; every other VR place is still
+      measured with OBNG.dll 40845074. The description's line says "once or twice" now (it said "once or not at all").
+- [ ] Open: two of the day's five flights with OBNG have one update of 60 - 64 ms (45.2 s in
+      `obng-profile-ic-flight-quiet/20261215-154217`, 69.3 s in `-162451`), which the flights of 2026-12-11 did not
+      have. Cause not looked for.
 - [ ] Somebody has listened to an area with many sounds with SoundAttachSpread on (they start up to 0.2 s late).
 - [ ] Nadi has played the release build in the headset on Windows (the build of the last measurement, in both games).
 - [ ] The normal screen on Windows without DXVK: not tested (Linux runs use DXVK under Proton); Nadi's call whether
