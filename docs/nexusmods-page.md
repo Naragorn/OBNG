@@ -182,7 +182,7 @@ One film a place and screen, 1920 x 1080 at 60 frames a second, 21 to 92 s, no s
   build): `artifacts/release/block-nomoo-20261211.sh`, two rounds a place in VR and flat, the films and the pictures,
   every run with `OBNG_WITHOUT_PLUGINS` naming that plugin (108 plugins; the runs that set the hour leave Basic
   Primary Needs out too). Every description number is from it (`artifacts/release/numbers.json`,
-  `tools/release/stutters.py`). The flight's stutters a run: without OBNG 114 and 108, with it 1 and 0; flat 43 and
+  `tools/release/stutters.py`). The flight's stutters a run: without OBNG 114 and 108, with it 1 and 0 (in VR flown again on 2026-12-15, see the checklist: 112 and 108, 1 and 2); flat 43 and
   35 without, 0 and 0 with. The harbour's save does not load without that plugin (a crash at 0x007D22D5, with and
   without OBNG), so the harbour starts from the harness's save and is placed by the console
   (`tools/hand-scripts/obng-profile-anvil-harbour-nomoo.txt`, `obng-release-film-harbour-nomoo.txt`: the same spot
