@@ -135,6 +135,9 @@ the player INI, the mod list as on 2026-12-14. Every flight below is quiet by `f
 - The timed flight's other long calls of 0x00678510: 8.0 ms at 7.37 s, 9.8 ms at 8.32 s (round 2's stutter at
   8.4 s), 12.0 ms at 30.50 s, 7.7 ms at 65.32 s, 7.6 ms at 84.32 s. Three of them lie 19.00 s apart (46.32, 65.32,
   84.32) and 8.32 is two such steps before: something in the AI's lists comes round every 19 s. Unverified what.
+- Found the same day: the 19 s are the Unofficial Oblivion Patch's `UOPAOEScript`, which makes every guard with a bow
+  in reach equip a sword, and the time is the engine's - an equip away from a bow binds the actor's 290 animation
+  sequences again, twice (6.6 - 7.2 ms a guard; knowledge/equip-animation-reload.md).
 - The stutter at 78.5 s (rounds 3 and 4) is an update of 13.6 - 13.8 ms on top of drawing of 9 - 10 ms. Not timed yet.
 - The stutter at 12.1 s (rounds 1 and 3; a grid attach inside a frame of heavy drawing, above) did not come in
   rounds 4 and 5.
