@@ -39,6 +39,10 @@ for place in "${places[@]}"; do
 			out="$(tools/measure-fight.sh "$name")"
 		fi
 		echo "$out" | grep '^measure:'
+		# A run measure-fight.sh refused (no Steam client, no free machine) has no folder: its last line is the
+		# reason. It is no run for runs.txt, and the next one would be refused the same way (2026-12-15: six
+		# refusals went into runs.txt as runs).
+		[[ -d "$(echo "$out" | tail -1)" ]] || { echo "$name: no run - stopped"; exit 4; }
 		echo "$name $(echo "$out" | tail -1)" | tee -a artifacts/release/runs.txt
 		[[ $place == waterfront ]] && python3 tools/release/flight-path.py "$(echo "$out" | tail -1)" --town waterfront | tail -1
 		# A failed run must not count as a done step. The flat game has no headset, so its runs always fail the

@@ -60,7 +60,7 @@ while (( quiet < 30 )); do
 	sleep 5; waited=$((waited + 5))
 	(( waited > 9000 )) && { echo "measure: gave up after 150 minutes of waiting"; exit 3; }
 done
-echo "measure: machine free after $waited s, $name starts $(date +%H:%M:%S)"
+echo "measure: machine free after $waited s, $name starts $(date +%H:%M:%S); $(tools/machine-speed.sh)"
 
 (while true; do tools/machine-busy.py --others | sed "s/^/$(date +%H:%M:%S) /"; sleep 5; done) > "$work/beside.txt" 2>&1 &
 watch=$!

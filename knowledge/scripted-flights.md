@@ -78,3 +78,29 @@ the runs under `artifacts/shadow/obng-profile-ic-waterfront-quiet*/20261214-12*`
   6.1 ms in the same step. The stutter at 46 s of the two measured rounds did not come in this flight.
 - The flights without OBNG that were to settle the 0.8 s frames were stopped (Nadi, 2026-12-14) before the first one
   ended; open. `tools/obvr-alone-run.sh` keeps machine-load.txt since that day.
+
+### Round 3 in VR (2026-12-14, 22:13) and the machine's power profile
+
+Measured, one flight a side (`artifacts/release/waterfront-quiet-20261214.sh`; the runs
+`obng-profile-ic-waterfront-quiet-alone/20261214-221327` and `-quiet/20261214-221701`, both on the route, both quiet
+by `foreign-load.py`, no Citrix session in the samples). The block was cut off after these two: the machine was shut
+down at 22:21 during the flat flight without OBNG.
+
+| | frames a second | stutters | frames of 20 ms or more | longest frame | work a frame, median |
+| --- | --- | --- | --- | --- | --- |
+| VR without OBNG | 62.1 | 134 | 2282 | 77.8 ms | 10.21 ms (rounds 1 and 2: 8.9) |
+| VR with OBNG | 87.5 | 3 | 223 | 33.3 ms | 7.10 ms (rounds 1 and 2: 6.21) |
+
+- Both sides did 14 - 15 % more work a frame than at midday, with nothing else on the machine. Derived: the machine
+  itself ran slower, so this round is not to be averaged with rounds 1 and 2. Unverified why. The power profile is
+  the first suspect: on 2026-12-15 the machine stood in `power-saver` (governor `powersave`, energy preference
+  `power`; the daemon's state file written that day at 09:27), and no run before that day says which profile it flew
+  in. Since 2026-12-15 every run keeps it: `tools/machine-speed.sh` writes the first line of machine-load.txt,
+  `foreign-load.py` and `measure-fight.sh` name it.
+- No frame of 0.8 s in this flight without OBNG (one flight; two of four had one at midday). Still open.
+- With OBNG the stutters at 12.1 s and at 46.6 s came again, plus one at 78.5 s. Over the four flights with OBNG of
+  that day (three measured, one with the timed probes): 12.1 s in three, 46.3 - 46.6 s in three. Derived: two fixed
+  places on the route, not chance. The one at 12.1 s is read (drawing plus a grid attach, above); the one at 46 s
+  has no timed flight that caught it yet.
+- The rest of the block (round 3 flat, round 4) was refused on 2026-12-15: the Steam client was not running after
+  the restart. `tools/release/measure.sh` now stops at a refused run instead of writing it into runs.txt.

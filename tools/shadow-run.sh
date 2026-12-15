@@ -105,7 +105,8 @@ memory_on=1  # OBNG.dll's default when the key is absent
 [[ "$(ini_value "$test_ini" Probe Memory)" =~ ^0+$ ]] && memory_on=0
 
 mkdir -p "$artifacts"
-( while true; do
+( "$(dirname "${BASH_SOURCE[0]}")/machine-speed.sh"
+while true; do
 	printf '%s load %s | %s\n' "$(date +%H:%M:%S)" "$(cut -d' ' -f1-3 /proc/loadavg)" \
 		"$(ps -eo pcpu,comm --sort=-pcpu --no-headers | head -6 | awk '{printf "%s %s; ", $1, $2}')"
 	sleep 10

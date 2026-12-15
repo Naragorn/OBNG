@@ -13,7 +13,8 @@ scenario="$(readlink -f "${1:?usage: $0 <scenario> [runner args...]}")"; shift
 # The machine's load beside the run, as tools/shadow-run.sh keeps it: every 10 s the load average and the six busiest
 # processes, machine-load.txt in the run's folder (tools/foreign-load.py reads it).
 load_log="$(mktemp)"
-( while true; do
+( "$root/tools/machine-speed.sh"
+while true; do
 	printf '%s load %s | %s\n' "$(date +%H:%M:%S)" "$(cut -d' ' -f1-3 /proc/loadavg)" \
 		"$(ps -eo pcpu,comm --sort=-pcpu --no-headers | head -6 | awk '{printf "%s %s; ", $1, $2}')"
 	sleep 10

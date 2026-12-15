@@ -39,6 +39,13 @@ def foreign(run):
     return found
 
 
+def speed(run):
+    """The run's power profile as tools/machine-speed.sh wrote it (runs since 2026-12-15), '' for an older run."""
+    first = open(os.path.join(run, 'machine-load.txt'), errors='ignore').readline()
+    m = re.match(r'speed profile=(\S+)', first)
+    return f' (power profile {m.group(1)})' if m else ''
+
+
 def main():
     disturbed = False
     for run in sys.argv[1:]:
@@ -49,9 +56,9 @@ def main():
         if found:
             disturbed = True
             print(f'{os.path.basename(run.rstrip("/"))}: disturbed - ' + ', '.join(
-                f'{name} in {n} sample(s), up to {top:.0f} %, first {first}' for name, (n, top, first) in sorted(found.items(), key=lambda kv: -kv[1][1])))
+                f'{name} in {n} sample(s), up to {top:.0f} %, first {first}' for name, (n, top, first) in sorted(found.items(), key=lambda kv: -kv[1][1]))) + speed(run)
         else:
-            print(f'{os.path.basename(run.rstrip("/"))}: quiet')
+            print(f'{os.path.basename(run.rstrip("/"))}: quiet' + speed(run))
     sys.exit(0 if disturbed else 1)
 
 
