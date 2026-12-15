@@ -71,9 +71,35 @@ A sequence's targets are bound when the sequence is first played on a skeleton, 
 skeleton's bone table that a changed attachment does not invalidate. Binding 290 sequences by name, twice, because
 one attachment left the skeleton is the cost of name-keyed bindings without a dirty mark.
 
-## Ways to take it out (not built)
+## `[Route] EquipReloadOnce` (class B, built 2026-12-15, accepted)
+
+plugin/src/EquipReloadOnce.cpp, src/engine/animation/EquipReloadOnceLogic.h, tests/EquipReloadOnceLogicTest.cpp. Entry
+detours on Actor::AddWornItem 0x005F3140 and Animation::ReloadTargets 0x00473200. Inside an AddWornItem call the
+route takes, right after each reload(false), a print of what the reload works on - the animation object's 0xDC bytes,
+the manager's sequence pointers, and every object of the palette's scene with its name, walked as the palette's fill
+0x007165B0 walks it - and leaves a further reload(false) of the same animation out when the print taken right before
+it is the same. A reload that stores the targets (true), one outside an AddWornItem call and one whose print cannot
+be taken always run. 1 routes, 2 runs every reload and counts the redundant ones that changed the print.
+
+Measured in the Waterfront flight, the build with the route against the same build with it off (md5 c13d3e40, the
+release's sources plus the route; quiet machine, profile `performance`, the player INI, VR, no probes; runs listed in
+`artifacts/release/reload-once-runs.txt`), flown in turn:
+
+| | frames a second | stutters | longest frame | the update on the 19 s beat (8.2, 46.2, 65.2, 84.2 s) |
+| --- | --- | --- | --- | --- |
+| off | 89.6, 89.4 | 2, 1 | 33.3 ms, 33.3 ms | 12.0, 15.6, 9.5, 8.5 ms and 11.7, 16.1, 9.2, 8.7 ms |
+| on | 89.6, 89.3 | 0, 0 | 22.2 ms, 22.2 ms | 8.9, 9.0, 5.9, 5.5 ms and 7.4, 6.3, 9.2, 5.6 ms |
+
+- The stutter at 46.2 s is in both flights without the route and in neither with it. The frames on the beat still
+  take two beats with the route: one reload of 3.4 ms is left.
+- With the timed probes (runs 20261215-122159 check, -122527 routed): a guard's switch 6.5 - 6.8 ms with both
+  reloads, 3.3 - 3.4 ms with one; at 46.2 s the AI update 15.2 against 8.3 ms. Check mode: 5 reloads the route would
+  leave out, 0 changed the print; 0 prints that could not be taken. Routed: 5 run, 5 left out in every flight.
+- Not checked: what the guards look like after the switch (the flights make no picture of them). The check compares
+  what a reload works on, not what the sequences then play.
+
+## What is left to take out (not built)
 
 | | what | gain | cost and risk |
 | --- | --- | --- | --- |
-| a | inside one AddWornItem call, skip its own reload when the reload under RemoveWeapon already ran and the scene graph's named objects and the sequence list are the same (class B) | half: 6.6 -> 3.3 ms a switch; the frame at 46.4 s would take two beats, not three | small: two entry detours and a fingerprint walk; the risk is a case where the second reload was not redundant, which the fingerprint is there to catch |
-| b | bind a sequence when it is activated instead of at the reload (class B) | nearly all of it | medium to large: needs the sequences' activation and destruction hooked, and every reader of a sequence's targets outside activation found first |
+| b | bind a sequence when it is activated instead of at the reload (class B) | the one reload left, 3.4 ms a switch | medium to large: needs the sequences' activation and destruction hooked, and every reader of a sequence's targets outside activation found first |

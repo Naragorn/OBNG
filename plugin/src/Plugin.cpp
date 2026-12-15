@@ -46,6 +46,7 @@
 #include "BodyTexturePremake.h"
 #include "SlowCallProbe.h"
 #include "AnimationLazyAppend.h"
+#include "EquipReloadOnce.h"
 #include "FogPassFold.h"
 #include "PoolScan.h"
 #include "Lighting30Kind.h"
@@ -499,6 +500,7 @@ uint32_t InstallProbesSideEffect(const obng::plugin::ShadowSettings& settings) {
 		obng::plugin::InstallSlowCallProbe(path, &Log);  // the script line 0x005169A0 and the source texture 0x00701E00 (not with [Timed] lines on them)
 		obng::plugin::InstallAnimationPauseBatch(path, &Log);  // the animation setup's entry 0x00475D80 and the resume's call at 0x0043A088
 		obng::plugin::InstallAnimationLazyAppend(path, &Log);  // the append's call at 0x00474348 in 0x00474070 (the set up's begin and end come from the detour above)
+		obng::plugin::InstallEquipReloadOnce(path, &Log);  // [Route] Animation::ReloadTargets 0x00473200 and Actor::AddWornItem 0x005F3140 (not with [Timed] lines on them)
 		obng::plugin::InstallFogPassFold(path, &Log);  // the pass builder's call of 0x00854190 at 0x0085BA25
 		obng::plugin::InstallPoolScan(path, &Log);  // a patch inside the pool allocation 0x00402480 (its entry stays free)
 		obng::plugin::InstallPassMaskAlternate(path, &Log);  // no patch: the lighting pass mask 0x00B42F40 flipped at every summary
