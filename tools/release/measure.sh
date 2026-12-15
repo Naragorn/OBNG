@@ -31,8 +31,17 @@ for place in "${places[@]}"; do
 	film-*) export SCENARIO="tools/hand-scripts/obng-release-$place.txt" SAVE="${FILM_SAVE:-OBVRHarnessMOO}" ;;
 	*) echo "no place $place" >&2; exit 2 ;;
 	esac
+	# The stretch a VR run must have in its capture from its first frame on (the flights begin at their first mark).
+	covers=""
+	case "$place" in flight) covers="flight leg-5" ;; waterfront) covers="flight flight-end" ;; film-*) covers="film" ;; esac
 	for side in ${SIDES:-alone obng}; do
 		name="$kind-$place-$side-$round"
+		# Where the stretch begins at the first mark, the capture has to begin before it. The scripts time it for the
+		# game without OBNG and hit the mark within a second (0.3 s late to 1.9 s early); with OBNG the game reaches
+		# the script some 3 s sooner and the capture's start does not move with it (tools/measure-fight.sh
+		# CAPTURE_EARLIER). So 2 s sooner without OBNG, 5 s sooner with it.
+		unset CAPTURE_EARLIER
+		if [[ -n "$covers" && -z "${FLAT:-}" ]]; then export CAPTURE_EARLIER=2; [[ $side == obng ]] && export CAPTURE_EARLIER=5; fi
 		if [[ $side == alone ]]; then
 			out="$(ALONE=1 tools/measure-fight.sh "$name")"
 		else
@@ -45,6 +54,7 @@ for place in "${places[@]}"; do
 		[[ -d "$(echo "$out" | tail -1)" ]] || { echo "$name: no run - stopped"; exit 4; }
 		echo "$name $(echo "$out" | tail -1)" | tee -a artifacts/release/runs.txt
 		[[ $place == waterfront ]] && python3 tools/release/flight-path.py "$(echo "$out" | tail -1)" --town waterfront | tail -1
+		if [[ -n "$covers" && -z "${FLAT:-}" ]]; then python3 tools/release/beats.py "$(echo "$out" | tail -1)" --covers $covers || failed=1; fi
 		# A failed run must not count as a done step. The flat game has no headset, so its runs always fail the
 		# stand-in headset check: there only another problem in the summary counts.
 		if ! echo "$out" | grep -q '^measure: .* exit 0,'; then

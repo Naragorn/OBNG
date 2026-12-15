@@ -74,7 +74,13 @@ class Film:
         probe = subprocess.run(['ffprobe', '-v', 'error', '-select_streams', 'v:0', '-count_packets', '-show_entries', 'stream=nb_read_packets',
                                 '-of', 'json', self.path], capture_output=True, text=True, check=True)
         self.count = int(json.loads(probe.stdout)['streams'][0]['nb_read_packets'])
-        self.times = logic.picture_times([b['tick'] for b in self.beats], self.mark, every, self.count)
+        # Every frame's tick, not the beats': the beats leave frames out (behind a menu), and a picture is a frame.
+        order, ticks = beats_tool.frames(run)
+        at = [name for name, _, _ in order].index(mark)
+        # A capture that began after the mark (a game that starts faster reaches the mark sooner): the frames before it.
+        self.lead = logic.lead_frames(ticks, self.mark, order[at + 1][1], order[at + 1][2] - order[at][2]) if at + 1 < len(order) else 0
+        self.late = max(0.0, (ticks[0] - self.mark) / 1e7) if ticks else 0.0
+        self.times = logic.picture_times(ticks, self.mark, every, self.count, self.lead)
         if not self.times:
             sys.exit(f'{run}: no beats after the mark {mark} - does the capture cover the film?')
         self.pipe = subprocess.Popen(['ffmpeg', '-v', 'error', '-i', self.path, '-vf', f'scale={PANE_W}:{PANE_H}:flags=lanczos', '-f', 'rawvideo',
@@ -163,6 +169,9 @@ def main():
         films, period = [Film(left_run, mark, int(opt('--every-left', '1'))), Film(right_run, mark, int(opt('--every-right', '1')))], 1000.0 / hz
     for name, film in zip(('left', 'right'), films):
         print(f'{name}: {film.count} pictures over {film.times[-1]:.1f} s, {len(film.times)} placed')
+        if getattr(film, 'late', 0.0) > 0.05:
+            print(f'{name}: the capture began {film.late:.2f} s after the mark - {film.lead} pictures spread over that gap, no numbers there; '
+                  f'start the film after it (--from)')
     encoder = subprocess.Popen(['ffmpeg', '-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', f'{W}x{H}', '-r', str(fps), '-i', '-',
                                 '-c:v', 'libx264', '-preset', 'slow', '-crf', '17', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', out],
                                stdin=subprocess.PIPE)

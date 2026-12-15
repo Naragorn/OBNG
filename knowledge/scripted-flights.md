@@ -143,3 +143,54 @@ the player INI, the mod list as on 2026-12-14. Every flight below is quiet by `f
 - The stutter at 78.5 s (rounds 3 and 4) is an update of 13.6 - 13.8 ms on top of drawing of 9 - 10 ms. Not timed yet.
 - The stutter at 12.1 s (rounds 1 and 3; a grid attach inside a frame of heavy drawing, above) did not come in
   rounds 4 and 5.
+
+## The capture began after the flight's first mark with OBNG (found 2026-12-15)
+
+Found while cutting the Waterfront's film: its two sides showed different places at the same moment.
+
+- **Measured:** OBVR's `[Performance] StartAfterSeconds` counts from the game's start, a hand script's marks from the
+  script's first line. With OBNG the game reaches the script about 3 s sooner. The flights ask for the capture at 58 s,
+  timed for the game without OBNG (there it begins 0.3 s after to 1.9 s before the mark `flight`). With OBNG it began
+  3.1 - 3.4 s after the mark in every VR flight since 2026-12-09 (1.4 s in the round flown in `power-saver`): the
+  Imperial City flight's runs of the release page, the Waterfront's rounds 1 - 7 and the deployed build's flights.
+  The first 3 s of a flight with OBNG are in none of those numbers; without OBNG they are (0 to 3 of a flight's 24 to
+  134 stutters lie there). The flat flights are not touched: MangoHud logs from the game's start.
+- **Measured after the fix, one flight each with OBNG.dll 21498992 and the capture from 1.8 and 2.1 s before the
+  mark** (`artifacts/release/covered-flights-20261215.sh`, runs `obng-profile-ic-waterfront-quiet/20261215-153849`,
+  quiet, and `obng-profile-ic-flight-quiet/20261215-154217`, `gh` beside its start): the Waterfront 89.7 fps and no
+  stutter in its whole 89.7 s, the Imperial City flight 88.6 fps and one stutter in its 90 s (66.7 ms at 45.2 s). In
+  the first 3.4 s no frame is longer than 22.2 ms (23.5 ms in the Imperial City flight), the harness's picture of the
+  window included. Derived: the gap hid no stutter in these two flights; what it hid in the earlier ones cannot be
+  measured any more.
+- **The fix:** `tools/measure-fight.sh CAPTURE_EARLIER=<s>` asks for the capture that much sooner (a copy of the
+  scenario); `tools/release/measure.sh` sets 2 s without OBNG and 5 s with it for the flights and the films, and
+  `tools/release/beats.py <run> --covers FIRST [LAST]` fails a run whose capture misses a part of the stretch. The
+  Waterfront's scripts capture 98 s instead of 94. The Imperial City flight's capture fills OBVR's table (262 144
+  events, the most `MaxRecords` takes) after 114 - 117 s: it covers `flight` to `leg-5` with these starts, not the
+  whole flight to `flight-end` on both sides.
+- **The films** (`tools/release/make-video.py`) placed picture k at the k-th beat after the mark. Two errors came of
+  it, both measured: a capture that began after the mark put the whole side that much late (the side with OBNG: 3.1 s
+  in the flight's film, 1.3 s in the market's, 1.6 s in the harbour's), and `beats.py` leaves frames out (behind a
+  menu), which moved every later picture (82 frames in the market's film without OBNG). Now a picture is placed by
+  every frame's pose wait (`beats.frames`), and the frames before a late capture are counted from the marks' scene
+  calls (`filmlogic.lead_frames`; a scene call is a frame: 2033 calls and 2033 waits between two marks) and spread
+  over the gap. Check: the market's and the harbour's films run from one mark to the next, and both sides' last
+  pictures now fall within 0.02 s of each other (32.78 and 32.80 s, 23.78 and 23.80 s; before 33.7 and 35.3 s). The
+  four VR films were cut again from the same takes; the ones before are in
+  `artifacts/release/video/before-sync-fix-20261215/`.
+
+## The Waterfront's films (2026-12-15)
+
+Takes of `tools/hand-scripts/obng-release-film-waterfront.txt` with OBNG.dll 21498992
+(`artifacts/release/waterfront-film-20261215.sh`): VR `obng-release-film-waterfront-alone/20261215-144639` and
+`obng-release-film-waterfront/20261215-145408` (a browser beside the second one's flight, up to 146 % of a core),
+flat `-alone-flat/20261215-150925` and `-flat/20261215-151302` (both quiet). Measured in the films' own stretches:
+
+| | without OBNG | with OBNG |
+| --- | --- | --- |
+| VR, 3.5 - 58.5 s of the flight (the recorder films 60 s) | 63.4 fps, 41 stutters, longest frame 867 ms | 88.3 fps, 0 stutters, longest 22.2 ms |
+| flat, 3 - 89 s | 212 fps, 5 stutters, longest 57.9 ms | 277 fps, 0 stutters, longest 19.7 ms |
+
+`artifacts/release/video/waterfront.mp4` and `waterfront-flat.mp4`, titled "Imperial City Waterfront with Better
+Cities". The frame of 0.87 s without OBNG is the one seen before in this flight (above); after it that side flies
+0.87 s behind its plan.

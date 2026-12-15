@@ -208,7 +208,7 @@ def script(town, frames, h0, start, run_mult, marks=()):
     frame. start is the first mark's name ("flight" or "film"); marks are (seconds, name) on the way."""
     cfg, flight = TOWNS[town], load('make-flight-script')
     x, y, z = frames[0][2:5]
-    head = flight.HEADER.format(capture=int(frames[-1][0]) + 8, cx=int(x // 4096), cy=int(y // 4096), mult=f'{run_mult:.3f}',
+    head = flight.HEADER.format(capture=int(frames[-1][0]) + 12, cx=int(x // 4096), cy=int(y // 4096), mult=f'{run_mult:.3f}',
                                 x=x, y=y, z=z, h=h0, start=start)
     head = head.replace("# The Imperial City flight of OblivionPerfFix's benchmark (showcase.json, MIT) in the 2006 game.",
                         f"# A flight over every building of {cfg['title']} (tools/release/routes/{town}.json).")

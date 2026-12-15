@@ -20,6 +20,14 @@ check(f.picture_times(ticks, SEC + 1, 2, 3) == [0.0999999, 0.2999999, 0.4999999]
 check(len(f.picture_times(ticks, 3 * SEC, 1, 100)) == 10, 'no more pictures than beats')
 check(f.picture_times(ticks, 9 * SEC, 1, 5) == [] and f.picture_times([], 0, 1, 5) == [], 'no beats after the mark')
 check(f.picture_times(ticks, 0, 0, 2) == [0.0, 0.1], 'every 0 is every frame')
+late = [SEC * (30 + k) // 10 for k in range(40)]  # a capture that began 2 s after the mark at 1 s, ten frames a second
+check(f.lead_frames(late, SEC, 6 * SEC, 50) == 20, 'the frames before a late capture: the calls between the marks less the captured ones')
+check(f.lead_frames(late, SEC, 892 * SEC // 100, 80) == 20, 'the frames after the capture end at its last rate')
+check(f.lead_frames(ticks, SEC, 3 * SEC, 99) == 0 and f.lead_frames([], 0, SEC, 5) == 0, 'a capture that covers the mark has no lead')
+check(f.lead_frames(late, SEC, 6 * SEC, 10) == 0, 'never negative')
+check(f.picture_times(late, SEC, 1, 23, 20) == [round(0.1 * k, 7) for k in range(20)] + [2.0, 2.1, 2.2], 'the lead spread over the gap, then frame by frame')
+check(f.picture_times(late, SEC, 2, 12, 20)[9:] == [1.8, 2.0, 2.2], 'every second frame across the gap')
+check(f.picture_times(ticks, SEC, 1, 3, 20) == [0.0, 0.1, 0.2], 'no lead when the capture covers the mark')
 
 times = [0.0, 0.1, 0.5]
 check(f.picture_at(times, -1) == 0 and f.picture_at(times, 0.0) == 0, 'before the first: the first')

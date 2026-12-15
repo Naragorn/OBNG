@@ -31,6 +31,7 @@
 #                          the run's folder (mangohud/), read with tools/release/mangohud.py. The folder's name ends
 #                          in -flat (-alone-flat with ALONE=1).
 #   RUNNER_ENV="K=V ..."   more environment for the game (the runner's --env)
+#   CAPTURE_EARLIER=<s>    OBVR's capture that many seconds sooner than the scenario asks (see below)
 #
 # The player's autosave files are kept before the run and put back after it (OBNG_SAVES names the Saves folder).
 # Prints the run's folder as its last line. Announce the run to the other sessions before and send FREE after.
@@ -78,7 +79,6 @@ kept="$work/autosave-kept"; rm -rf "$kept"; mkdir -p "$kept"
 for f in autosave.ess autosave.obse autosave.bak autosave.obse.bak; do
 	[[ -f "$saves/$f" ]] && cp -p "$saves/$f" "$kept/$f"
 done
-run=(python3 tools/run-with-windows-mods.py -- tools/shadow-run.sh --ini "$ini" "$scenario" --save "$save" --run-timeout "${TIMEOUT:-420}" --no-steamvr --exclusive)
 # A derived copy of the scenario for the side without OBNG (no single pass) and for the flat game (OBVR drawing
 # nothing, no OBVR capture and none of its expects).
 suffix=""; [[ -n "${ALONE:-}" ]] && suffix="-alone"; [[ -n "${FLAT:-}" ]] && suffix="$suffix-flat"
@@ -95,6 +95,20 @@ if [[ -n "$suffix" ]]; then
 	sed "${edits[@]}" "$scenario" > "$derived"
 	scenario="$derived"
 fi
+# CAPTURE_EARLIER=<seconds>: OBVR's capture that much sooner. Its StartAfterSeconds counts from the game's start, a
+# script's marks from the script's first line - and with OBNG the game reaches the script some 3 s sooner. A capture
+# timed for the side without OBNG began 3.1 - 3.4 s after the flights' first mark on the side with it (found
+# 2026-12-15, in every VR flight since 2026-12-09). The copy keeps the scenario's name: the run's folder is named by it.
+if [[ -n "${CAPTURE_EARLIER:-}" ]]; then
+	from="$(sed -n 's/^ini Performance StartAfterSeconds=\([0-9]*\)$/\1/p' "$scenario" | head -1)"
+	if [[ -n "$from" ]]; then
+		derived="$work/$(basename "$scenario")"
+		sed "s/^ini Performance StartAfterSeconds=.*/ini Performance StartAfterSeconds=$((from - CAPTURE_EARLIER))/" "$scenario" > "$derived.tmp" && mv "$derived.tmp" "$derived"
+		scenario="$derived"
+	fi
+fi
+# The run is put together only now: it takes the scenario as derived above.
+run=(python3 tools/run-with-windows-mods.py -- tools/shadow-run.sh --ini "$ini" "$scenario" --save "$save" --run-timeout "${TIMEOUT:-420}" --no-steamvr --exclusive)
 if [[ -n "${ALONE:-}" ]]; then
 	run=(tools/without-plugin-dll.sh OBNG.dll -- python3 tools/run-with-windows-mods.py -- tools/obvr-alone-run.sh "$scenario" --save "$save" --run-timeout "${TIMEOUT:-420}" --no-steamvr --exclusive)
 elif [[ -n "${FLAT:-}" ]]; then

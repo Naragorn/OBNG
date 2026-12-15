@@ -8,7 +8,8 @@ same counting). Left out: frames drawn behind a menu, and the beats 0.8 - 2.6 s 
 picture of the game window costs one or two beats there).
 
 Usage: beats.py <run folder> [--from MARK] [--to MARK] [--hz 90] [--json]
-As a module: read_run, beats, summary, series."""
+       beats.py <run folder> --covers FIRST [LAST]     exit 1 and the reason when the capture misses a part of the stretch
+As a module: read_run, frames, beats, summary, series."""
 import bisect, collections, csv, glob, json, os, re, statistics, sys
 
 TICKS_PER_SECOND = 1e7  # the capture's qpc_frequency under Proton and on Windows (manifest.json)
@@ -92,9 +93,45 @@ def read_run(run, skip_pictures=True):
     return marks, beats(sorted(events['poses_wait']), sorted(events['present']), menu, list(marks.values()), skip_pictures)
 
 
+def frames(run):
+    """(the run's marks in the script's order as (name, tick, scene call), the pose wait's end of every frame of the
+    capture, sorted). One tick a frame, also for the frames beats() leaves out (behind a menu, around a mark): what a
+    film's pictures are placed by (filmlogic.picture_times). A scene call is a frame (measured 2026-12-15: 2033 calls
+    and 2033 waits between two marks of obng-release-film-market-alone/20261211-175346)."""
+    caps = [c for c in sorted(glob.glob(os.path.join(run, 'OBVR-performance-*'))) if os.path.isdir(c) and not c.endswith('-report')]
+    if not caps:
+        sys.exit(f'no capture in {run}')
+    log = open(os.path.join(run, 'OBVR.log'), errors='ignore').read()
+    marks = [(m, int(t), int(c)) for m, c, t in re.findall(r'HandScript: mark (\S+) .*?scene call (\d+), tick (\d+)\)', log)]
+    ends = sorted(int(row['end_tick']) for row in csv.DictReader(open(os.path.join(caps[-1], 'cpu_events.csv'))) if row['event_type'] == 'poses_wait')
+    return marks, ends
+
+
+def covers(run, names):
+    """Why the capture does not hold the stretch from the first to the last mark named, or '' when it does. A stretch
+    the capture begins inside is measured from there only, and nothing says so (2026-12-15: every VR flight with
+    OBNG was measured from 3.1 - 3.4 s after its first mark)."""
+    marks, ends = frames(run)
+    ticks = {name: tick for name, tick, _ in marks}
+    missing = [name for name in names if name not in ticks]
+    if missing or not ends:
+        return f"no mark {' '.join(missing)}" if missing else 'no frames in the capture'
+    first, last = ticks[names[0]], ticks[names[-1]]
+    if ends[0] > first:
+        return f'the capture begins {(ends[0] - first) / TICKS_PER_SECOND:.2f} s after the mark {names[0]}: that stretch is not measured'
+    if len(names) > 1 and ends[-1] < last:
+        return f'the capture ends {(last - ends[-1]) / TICKS_PER_SECOND:.2f} s before the mark {names[-1]}: that stretch is not measured'
+    return ''
+
+
 def main():
     def opt(name, default):
         return sys.argv[sys.argv.index(name) + 1] if name in sys.argv else default
+    if '--covers' in sys.argv:
+        why = covers(sys.argv[1], sys.argv[sys.argv.index('--covers') + 1:])
+        if why:
+            print(f'NOT COVERED: {why} ({sys.argv[1]})')
+        sys.exit(1 if why else 0)
     marks, all_beats = read_run(sys.argv[1])
     first, last = marks.get(opt('--from', ''), 0), marks.get(opt('--to', ''), 1 << 62)
     result = summary(between(all_beats, first, last), float(opt('--hz', '90')))

@@ -78,7 +78,7 @@ All of it is made by `tools/release/` and lies in `artifacts/release/` (not in G
 | Chart: time for one frame | `charts/frame-time.png` | the same |
 | Chart: frames per second over a run, a place each | `charts/trace-<place>.png` | the same |
 | The same three for the normal screen | `charts/fps-flat.png`, `charts/frame-time-flat.png`, `charts/trace-flat-<place>.png` | the same (MangoHud's frame log) |
-| Videos: without and with OBNG side by side, real time; under each picture the frame rate, the frame time, the stutters counted since the film began (frames of 33.3 ms or more) and the longest frame | `video/<place>.mp4` (VR), `video/<place>-flat.mp4` (normal screen); places harbour, market, flight (the VR flight is 57 s: OBVR's recorder films 60 s at most; the flat one is 89 s from 3 s after the start, past the harness's own picture of the window) | `tools/release/make-video.py` (upload to YouTube, link in the Videos tab) |
+| Videos: without and with OBNG side by side, real time; under each picture the frame rate, the frame time, the stutters counted since the film began (frames of 33.3 ms or more) and the longest frame | `video/<place>.mp4` (VR), `video/<place>-flat.mp4` (normal screen); places harbour, market, flight, waterfront (the VR flights are 55 s from 3.5 s after the start: OBVR's recorder films 60 s at most; the flat flight is 89 s from 3 s after the start, past the harness's own picture of the window, the flat Waterfront 86 s). The four VR films were cut again on 2026-12-15 from the same takes: the side with OBNG ran 1.3 - 3.1 s behind the other (knowledge/scripted-flights.md); the films before are in `video/before-sync-fix-20261215/` | `tools/release/make-video.py` (upload to YouTube, link in the Videos tab) |
 | Screenshots, 1920 x 1080 | `pictures/*.jpg`: `day-*` from 2026-12-08 (docks-a, docks-b, docks-set, market-a, market-c; market-b and market-set left out for a pale face close to the camera, the road's pictures look into a rock, ready, done, end and the travel marks are loading screens), `harbour-*` the harbour at night from 2026-11-30 | `tools/hand-scripts/obng-release-pictures.txt`, the films' first pictures cut to 16:9 (`tools/release/pictures.py`) |
 
 Nexus shows the first picture as the thumbnail and the first five without scrolling: a screenshot first (the harbour or
@@ -226,6 +226,11 @@ One film a place and screen, 1920 x 1080 at 60 frames a second, 21 to 92 s, no s
       with OBNG (2026-12-11, in the evening without Maskar's Oblivion Overhaul; the runs with OBNG quiet by `tools/foreign-load.py`).
 - [x] Nadi's call (2026-12-11): everything is measured and filmed without Maskar's Oblivion Overhaul.
 - [x] Nadi's call (2026-12-11): the description keeps its sentence on that mod (1 to 3 stutters with it).
+- [ ] Nadi's call: the page's VR numbers of the flight with OBNG were measured from 3.1 - 3.4 s after the flight's
+      start (the capture began late there, found 2026-12-15; knowledge/scripted-flights.md). One flight with the
+      capture from the start (OBNG.dll 21498992) has 88.6 fps and one stutter, nothing in its first 3.4 s. Either the
+      VR flight is flown again for the page (two rounds a side, about 30 minutes, then the new DLL's numbers for
+      every place would be the consistent step), or the numbers stay as they are.
 - [ ] Somebody has listened to an area with many sounds with SoundAttachSpread on (they start up to 0.2 s late).
 - [ ] Nadi has played the release build in the headset on Windows (the build of the last measurement, in both games).
 - [ ] The normal screen on Windows without DXVK: not tested (Linux runs use DXVK under Proton); Nadi's call whether

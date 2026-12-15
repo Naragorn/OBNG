@@ -4,12 +4,31 @@ filmlogic-test.py."""
 import bisect, statistics
 
 
-def picture_times(beat_ticks, mark_tick, every, count):
-    """The recorder films every `every`-th frame from the mark on: picture k is the frame of the k*every-th beat at or
-    after the mark. Returns the seconds after the mark of the first `count` pictures (fewer when the beats end)."""
-    first = bisect.bisect_left(beat_ticks, mark_tick)
-    picked = beat_ticks[first::max(1, every)][:count]
-    return [(tick - mark_tick) / 1e7 for tick in picked]
+def lead_frames(frame_ticks, mark_tick, next_tick, calls):
+    """A capture that began after the mark: how many frames lie between the mark and the capture's first one.
+    `calls` are the scene calls (one a frame) from the mark to the next mark at `next_tick`. The frames the capture
+    has up to that mark are counted; the ones after its end are taken at the rate of its last second. 0 when the
+    capture covers the mark."""
+    if not frame_ticks or frame_ticks[0] <= mark_tick:
+        return 0
+    inside = bisect.bisect_left(frame_ticks, next_tick)
+    tail_seconds = max(0, next_tick - frame_ticks[-1]) / 1e7
+    rate = len(frame_ticks) - bisect.bisect_right(frame_ticks, frame_ticks[-1] - 1e7)
+    return max(0, round(calls - inside - tail_seconds * rate))
+
+
+def picture_times(frame_ticks, mark_tick, every, count, lead=0):
+    """The recorder films every `every`-th frame from the mark on: picture k is the k*every-th frame at or after the
+    mark. `frame_ticks` has one tick for every frame the capture saw, none left out (a frame without a tick shifts
+    every later picture). `lead` frames lie between the mark and a capture that began after it (lead_frames): they
+    are spread evenly over that gap. Returns the seconds after the mark of the first `count` pictures (fewer when
+    the frames end)."""
+    first = bisect.bisect_left(frame_ticks, mark_tick)
+    frames = frame_ticks[first:]
+    if lead and frames and first == 0:
+        gap = frames[0] - mark_tick
+        frames = [mark_tick + gap * k / lead for k in range(lead)] + frames
+    return [(tick - mark_tick) / 1e7 for tick in frames[::max(1, every)][:count]]
 
 
 def picture_at(times, t):
