@@ -104,3 +104,37 @@ down at 22:21 during the flat flight without OBNG.
   has no timed flight that caught it yet.
 - The rest of the block (round 3 flat, round 4) was refused on 2026-12-15: the Steam client was not running after
   the restart. `tools/release/measure.sh` now stops at a refused run instead of writing it into runs.txt.
+
+### The flight on a quiet machine in the profile `performance` (2026-12-15)
+
+Measured, two rounds a side; `artifacts/release/waterfront-quiet-20261215b.sh` (rounds 4 and 5), `-c.sh` and one
+flight more (rounds 6 and 7: three flights flown again because other work ran beside them - a node build beside the
+VR flight without OBNG of round 5, node and Chrome beside the end of the flat flight with OBNG of round 5, `gh`
+beside the VR flight without OBNG of round 6; they stand in runs.txt as `disturbed-...`). OBNG.dll md5 40845074,
+the player INI, the mod list as on 2026-12-14. Every flight below is quiet by `foreign-load.py` and ended on the route.
+
+| | frames a second | stutters | frames of 20 ms or more | longest frame |
+| --- | --- | --- | --- | --- |
+| VR without OBNG (rounds 4, 7) | 68.2, 66.5 | 33, 67 | 1869, 1975 | 77.8 ms, 122.2 ms |
+| VR with OBNG (rounds 4, 5) | 89.5, 89.3 | 2, 1 | 39, 59 | 33.3 ms, 33.3 ms |
+| flat without OBNG (rounds 4, 5) | 212, 210 | 5, 7 | 12, 19 | 56.4 ms, 832 ms |
+| flat with OBNG (rounds 4, 6) | 271, 258 | 0, 0 | 0, 0 | 19.7 ms, 19.8 ms |
+
+- The numbers of 2026-12-14 at midday hold: with OBNG 89.6 frames a second and 6.26 ms of work a frame in the median
+  (6.21 at midday). Derived: the midday rounds flew in `performance` or as fast, and round 3 of the evening (7.10 ms)
+  flew in a slower profile.
+- **The frame of 0.8 s without OBNG is the game's, not the machine's** (derived): it came again in the flat flight of
+  round 5 on a quiet machine, at 49.2 s - the place of round 1's (49.4 s). In VR it came once in six flights, at
+  31.2 s (round 2); rounds 4 and 5 have a frame of 33 and of 67 ms at 31.2 s. With OBNG no flight has it (longest
+  33.3 ms in VR, 21.2 ms flat). Unverified what the game does there.
+- **With OBNG one stutter is fixed: 46.3 - 46.6 s, in five of five measured VR flights.** It is one frame whose update
+  takes 15.6 - 18.8 ms against 1.8 - 2.2 around it, with drawing as before (6.8 - 8.7 ms): 22.4 ms and more, just
+  over two beats, so the frame takes three (OBVR's capture, rounds 3, 4, 5). The timed flight of 2026-12-14 has the
+  same step at 46.32 s: one call of ProcessLists::UpdateProcessLists 0x00678510 of 14.1 ms (1 ms in the frames
+  round it), the step 22.1 ms - a hair under two beats, which is why that flight counted no stutter there.
+- The timed flight's other long calls of 0x00678510: 8.0 ms at 7.37 s, 9.8 ms at 8.32 s (round 2's stutter at
+  8.4 s), 12.0 ms at 30.50 s, 7.7 ms at 65.32 s, 7.6 ms at 84.32 s. Three of them lie 19.00 s apart (46.32, 65.32,
+  84.32) and 8.32 is two such steps before: something in the AI's lists comes round every 19 s. Unverified what.
+- The stutter at 78.5 s (rounds 3 and 4) is an update of 13.6 - 13.8 ms on top of drawing of 9 - 10 ms. Not timed yet.
+- The stutter at 12.1 s (rounds 1 and 3; a grid attach inside a frame of heavy drawing, above) did not come in
+  rounds 4 and 5.

@@ -56,7 +56,7 @@ def main():
         if found:
             disturbed = True
             print(f'{os.path.basename(run.rstrip("/"))}: disturbed - ' + ', '.join(
-                f'{name} in {n} sample(s), up to {top:.0f} %, first {first}' for name, (n, top, first) in sorted(found.items(), key=lambda kv: -kv[1][1]))) + speed(run)
+                f'{name} in {n} sample(s), up to {top:.0f} %, first {first}' for name, (n, top, first) in sorted(found.items(), key=lambda kv: -kv[1][1])) + speed(run))
         else:
             print(f'{os.path.basename(run.rstrip("/"))}: quiet' + speed(run))
     sys.exit(0 if disturbed else 1)
