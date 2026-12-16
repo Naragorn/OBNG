@@ -33,6 +33,24 @@ still morph only (NiGeomMorpherController, its commit d183592). Derived: with th
 
 Packing functions 24 %, libc block copy 29 % (no call stacks: that the copies belong to the packing is derived).
 
+## The heads packed only when the face moves (measured 2026-12-16, 15:43 - 16:02, `tools/viblivion/heads.sh`)
+
+The modded market as above, the machine quiet at the start:
+
+| Viblivion | fps | median | p99 |
+|---|---|---|---|
+| retail's way (VIBLIVION_FACE_VOLATILE=1), one run | 138 | 7.25 ms | 7.53 |
+| heads with a buffer of their own, two runs | 540 and 568 | 1.84, 1.75 | 2.02, 1.81 |
+| upstream's pull request 113 (has the same change, and a render thread), two runs | 579 and 609 | 1.72, 1.64 | 1.80, 1.68 |
+| for comparison, the 32-bit game with OBNG (above) | 206 and 215 | 4.95, 4.66 | 6.44, 6.20 |
+
+- So one line takes 5.4 ms off the frame there; the render thread on top about 0.1 ms.
+- **The skin of some people is pink** (neck, hands) in every Viblivion picture with the mods, retail's way too: a texture
+  is not found. Not in the 32-bit game's pictures. Cause not looked into.
+- The weather was not set: fog in the picture of the retail run, clear in the others.
+- OBNG's route worked in the runs compared (12 000 - 26 000 packs a 5 s window left out, about 17 a frame). What the 32-bit
+  frame spends its other 4.7 ms on there was not split.
+
 ## Two faults that kept the mods out (fixed in the local clone, branch modlist-load, not sent upstream)
 
 1. **The Linux build reads no plugin from a Plugins.txt with Windows line ends** (Main::LoadPluginsFromFile,
@@ -50,10 +68,4 @@ it. On quitting it crashed once in ~TESObjectREFR under TESDataHandler::CleanUpB
 
 ## Open
 
-- **Built, not measured** (stopped by Nadi 2026-12-16, to be measured later): heads with a vertex buffer of their own,
-  packed only when the face moves - one line in BSFaceGenModel::LoadModelMesh, `../viblivion` branch modlist-load; and
-  upstream's pull request 113 (a render thread, which holds the same change for heads; its authors say 445 to 630 fps
-  in Bravil) with the two fixes, `../viblivion-pr113` branch pr113-local. `tools/viblivion/heads.sh` runs the five
-  runs, about 20 minutes: the heads twice, retail's way once, the pull request twice. To beat: 206 and 215 fps with
-  OBNG; before the change it was 160 and 168.
 - No VR code of any kind is in it.
