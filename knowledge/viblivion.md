@@ -50,5 +50,10 @@ it. On quitting it crashed once in ~TESObjectREFR under TESDataHandler::CleanUpB
 
 ## Open
 
-- Its pull request 113 (a render thread; its authors say 445 to 630 fps in Bravil) was not built or measured.
+- **Built, not measured** (stopped by Nadi 2026-12-16, to be measured later): heads with a vertex buffer of their own,
+  packed only when the face moves - one line in BSFaceGenModel::LoadModelMesh, `../viblivion` branch modlist-load; and
+  upstream's pull request 113 (a render thread, which holds the same change for heads; its authors say 445 to 630 fps
+  in Bravil) with the two fixes, `../viblivion-pr113` branch pr113-local. `tools/viblivion/heads.sh` runs the five
+  runs, about 20 minutes: the heads twice, retail's way once, the pull request twice. To beat: 206 and 215 fps with
+  OBNG; before the change it was 160 and 168.
 - No VR code of any kind is in it.

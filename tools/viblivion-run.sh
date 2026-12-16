@@ -14,7 +14,7 @@ set -uo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 name="${1:?name}"; seconds="${2:?seconds}"; console="${3:?console lines}"; shift 3
 save="${SAVE:-OBVRHarnessMOO}"
-build="$(realpath "$root/../viblivion")/build/linux"
+build="${VIBLIVION_BUILD:-$(realpath "$root/../viblivion")/build/linux}"  # VIBLIVION_BUILD: another checkout's
 game="$HOME/.local/share/Steam/steamapps/common/Oblivion"
 prefix="$HOME/.local/share/Steam/steamapps/compatdata/22330/pfx/drive_c/users/steamuser"
 saves="${OBNG_SAVES:-/run/media/nadi/Programs/Users/Nadi/Documents/My Games/Oblivion/Saves}"
