@@ -41,6 +41,7 @@
 #include "SlowCallProbe.h"
 #include "AnimationLazyAppend.h"
 #include "EquipReloadOnce.h"
+#include "ShadowListByDistance.h"
 #include "FogPassFold.h"
 #include "PoolScan.h"
 #include "Lighting30Kind.h"
@@ -282,6 +283,7 @@ void SummaryIfDue(UInt32 tick, const shadow::PlannerSample* planner, bool resetP
 	LogBodyTexturePremakeSummary();
 	LogAnimationLazyAppendSummary();
 	LogEquipReloadOnceSummary();
+	LogShadowListByDistanceSummary();
 	LogFogPassFoldSummary();
 	LogPoolScanSummary();
 	LogPassMaskAlternateSummary();

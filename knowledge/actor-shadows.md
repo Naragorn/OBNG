@@ -186,3 +186,16 @@ light object (0x220 bytes, made by 0x007D6060 in 0x007C6C30).
 - REA over Oblivion.exe 1.2.0.416 (sha256 a8f31384...), 2026-10-26.
 - ../OblivionWalkers/harness/perf-walkers-in-view.txt, runs 2026-10-26
   15:02 and 15:06.
+
+## Who gets a shadow between two sorts (2026-12-15)
+
+The list the casters are taken from (process manager +0x60) is sorted by distance every three seconds (0x0067A230). In
+between ProcessLists::InsertActorCloseToPlayer 0x00674820 (one caller, 0x0067812C in the high actors' update; `this`
+0x00B3BD00, the actor, its distance) puts an actor that is not on the list at its head with 0x00446CB0 and never reads
+the distance (**read**). So an actor up to 3000 units off can take one of the few shadows from the actor beside the
+player until the next sort. Found by the viblivion project (its pull request 89).
+
+**Measured** (the Market District at noon, OBVR harness, `[Route] ShadowListByDistance=2`): 17 actors put on the list
+in about two minutes, for 8 of them the first place took a shadow from a nearer one. `[Route] ShadowListByDistance=1`
+(class C, engine/render/ShadowListByDistanceLogic.h) puts it at its place by the sort's own comparison 0x00673B70. Not
+looked at: the picture before and after.

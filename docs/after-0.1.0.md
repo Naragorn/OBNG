@@ -10,6 +10,7 @@ in the way; the findings are in the knowledge files named.
 | `AttachBoundBatch`: a cell's world bound merged once at the end of its update | up to 1.5 ms in a grid move's frame | built, off: 2 crashes in 5 flights with it | why a late bound crashes is not found (`knowledge/cell-change-hitches.md`) |
 | The distant trees' walk at a grid move (behind `TreeLodKeyIndex`) | up to 1.5 ms in a grid move's frame | timed, not built | small to medium |
 | `GrassChunkIndex`: the grass update's "is this patch planted" from the game's earlier answer | about 1 ms in ten frames a flight | built and verified (0 mismatches), out of 0.1.0: 2 crashes in 32 flights with it, none in 32 without | the crash is not explained |
+| `ShadowListByDistance`: the shadow of the person beside you no longer goes to someone far off | a picture fault, no time | built, accepted, off | a look at the shadows, then on in the players' INI |
 | The body's normal maps made on the loading thread | instead of `BodyTexturePreload=3` | a first try crashed in Blockhead.dll | read that plugin's hooks first |
 
 Looked at and dropped (2026-12-11, from the Remastered mod Unofficial Performance Patch): a lower rate for an actor's
