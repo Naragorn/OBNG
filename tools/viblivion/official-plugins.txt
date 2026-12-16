@@ -1,0 +1,11 @@
+Oblivion.esm
+DLCShiveringIsles.esp
+Knights.esp
+DLCMehrunesRazor.esp
+DLCFrostcrag.esp
+DLCBattlehornCastle.esp
+DLCHorseArmor.esp
+DLCVileLair.esp
+DLCOrrery.esp
+DLCSpellTomes.esp
+DLCThievesDen.esp

@@ -4,54 +4,63 @@ Status: measured 2026-12-16, upstream 30628bd6 (2026-12-14), built on Linux with
 `../viblivion`. Asked by Nadi: is it a base for OBNG and OBVR? `tools/viblivion-run.sh` runs it by itself, shut off from
 the network and the home folder, with its own INI and saves.
 
-## The Market District, flat
+## Every Viblivion number from before 2026-12-16 17:22 was of a paused game
 
-Both engines at 2560x1440, uncapped, the Windows view distances, at noon where `coc ICMarketDistrict01` puts the
-player, standing, 38 s, power profile performance, the Walkers DLL held out. Viblivion with the two local fixes below.
+A mod's script opens a message box after the load (0x3E9; later 0x3F3, the generic menu), and an open menu stops the
+world: no people, no animation, no scripts. The 32-bit scenarios close it (`CloseAllMenus` at their marks), the Viblivion
+runs did not, with the official add-ons neither. Found at Anvil's harbour: both engines stood on the same spot and showed
+different pictures - the camera and the sky had stayed where they were at the box. Seen in the phase log as well: "ai"
+0.045 ms, "anim" 0.0 in the paused run, 1.9 and 0.06 when it runs. **Withdrawn**: 464 fps with the official add-ons,
+160 / 168 and 138 with the mods, 540 - 609 with the heads changed, 233 - 242 in VR. The runs now say `KeepRunning 1`
+(the fork's harness closes every menu a script opens) and `stats.py` prints PAUSED. The boxes come back two to five times a
+second with the mods (339 - 756 closed a run), which costs the Viblivion side a little.
+
+## Flat, the game running (2026-12-16, 17:26 - 17:46)
+
+2560x1440, uncapped, the Windows view distances, noon, where `coc ICMarketDistrict01` puts the player, standing, 38 s,
+power profile performance, the Walkers DLL held out. Viblivion with the local fixes below and the heads' own buffers.
 
 | | the game without OBNG | with OBNG 0.1.0 (21498992) | Viblivion |
 |---|---|---|---|
-| official add-ons only | 266 fps (median 3.81 ms) | 369 (2.58) | 464 (2.13) |
-| Nadi's mods, with Better Cities | 158 (6.33) | 206 and 215 (4.95, 4.66) | 160 and 168 (6.21, 5.93) |
+| official add-ons only | 266 fps (median 3.81 ms) | 369 (2.58) | 583 (1.69) |
+| Nadi's mods, with Better Cities | 158 (6.33) | 206 and 215 (4.95, 4.66) | 281 and 278 (3.52, 3.53) |
 
-- Nadi's mods: the Windows list without Basic Primary Needs and Maskar's Oblivion Overhaul, as in the release's flat
-  runs. The buildings are the same in both engines' pictures; the people standing about are not.
+- Nadi's mods: the Windows list without Basic Primary Needs and Maskar's Oblivion Overhaul, as in the release's flat runs.
 - Both modded runs with OBNG had other programs beside them (evince, soffice), which can only have cost them frames.
-- One run a cell, two where two numbers stand. The 32-bit runs carry the OBSE plugins, OBVR without drawing and
-  MangoHud, under Proton; Viblivion runs natively without any of them.
-- The other place of the runs (cow Tamriel 15 2) does not count: the cameras looked different ways, once under water.
-- **Corrected**: the first numbers of the day (405 and 444 fps "with the official add-ons") were Viblivion with
-  Oblivion.esm alone - it had read none of the plugin list (below).
+- The 32-bit runs carry the OBSE plugins, OBVR without drawing and MangoHud, under Proton; Viblivion none of them.
+- Viblivion's frame in the modded market, means: update 1.93 ms, drawing 1.52.
 
-## What holds Viblivion back in the modded market (measured 2026-12-16, perf, the profiled run at 140 fps)
+## The VR prototype (private fork Naragorn/viblivion, branch vr-prototype, `[VR] bEnabled`, off)
 
-The frame is 99 % render on the main thread (its own phase log, medians 7.66 of 7.75 ms in a profiled run; the GPU
-1.9 ms, 2 200 draws). The samples: PACKING of vertices into the dynamic buffers, done again every frame, and libc's
-block copy. That is the work `[Route] VolatilePack` takes out of the 32-bit game (the heads of named
-characters are VOLATILE data, packed anew every frame though nothing changed). Viblivion has its own cure for one
-still morph only (NiGeomMorpherController, its commit d183592). Derived: with that route there the market would gain most.
+`src/VR/`: the world drawn once for each eye into a texture of its own, by the game's DrawWorld with the camera and the
+lens of the eye; the game camera's pitch taken off, the head's put on; shadow maps, water ripples and fades once a frame.
+A stand-in headset (OBVR's Dream Air: 4036x3376 an eye, its raw projection, 63 mm), still or swinging. No real headset, no
+hands, no menus in the headset. Checked on pictures: 164 and 239 patches matched between the eyes, every one shifted
+by more than the lenses' own 291 px (nothing behind infinity), far things by 3 - 10 px more, a head close by 330; seven
+each 2 - 6 px off in height, where the match is loose.
 
-Packing functions 24 %, libc block copy 29 % (no call stacks: that the copies belong to the packing is derived).
+The same two places, the same mods, the game running, both with the stand-in headset:
 
-## The heads packed only when the face moves (measured 2026-12-16, 15:43 - 16:02, `tools/viblivion/heads.sh`)
+| work in a frame | OBVR with OBNG, one pass | Viblivion, two passes |
+|---|---|---|
+| Market District, noon | 5.2 ms (frame 8.13 less 2.91 waiting) | 5.35 and 5.0 ms (187 and 200 fps) |
+| Anvil's harbour with Better Cities, 22:00 | 7.1 ms (8.55 less 1.46) | 6.1 ms (164 fps) |
 
-The modded market as above, the machine quiet at the start:
+- OBVR's frames end on a beat of the stand-in (240 Hz, its most), so its work is the frame less the pose wait, from its
+  own capture (`tools/viblivion/vr32.sh`); Viblivion runs free (`mods.sh`, `harbour.sh`). One run each but for Viblivion's
+  market. OBVR's hands were off; its body and its own frame work are in its number, Viblivion has none of that.
+- Viblivion's frame in the market, means: update 1.95 ms, drawing 3.15 for both eyes (1.52 flat). The GPU took 3.1 ms for both
+  eyes (a paused run with the GPU's clock on). One pass for both eyes could save at most the second eye's 1.6 ms.
 
-| Viblivion | fps | median | p99 |
-|---|---|---|---|
-| retail's way (VIBLIVION_FACE_VOLATILE=1), one run | 138 | 7.25 ms | 7.53 |
-| heads with a buffer of their own, two runs | 540 and 568 | 1.84, 1.75 | 2.02, 1.81 |
-| upstream's pull request 113 (has the same change, and a render thread), two runs | 579 and 609 | 1.72, 1.64 | 1.80, 1.68 |
-| for comparison, the 32-bit game with OBNG (above) | 206 and 215 | 4.95, 4.66 | 6.44, 6.20 |
+So in VR Viblivion gives no gain in the market and about 1 ms in the harbour.
 
-- So one line takes 5.4 ms off the frame there; the render thread on top about 0.1 ms.
-- **The skin of some people is pink** (neck, hands) in every Viblivion picture with the mods, retail's way too: a texture
-  is not found. Not in the 32-bit game's pictures. Cause not looked into.
-- The weather was not set: fog in the picture of the retail run, clear in the others.
-- OBNG's route worked in the runs compared (12 000 - 26 000 packs a 5 s window left out, about 17 a frame). What the 32-bit
-  frame spends its other 4.7 ms on there was not split.
+## Open faults with the mods
 
-## Two faults that kept the mods out (fixed in the local clone, branch modlist-load, not sent upstream)
+- **The skin of some people is pink** (neck, hands) in Viblivion's pictures with the mods. Cause not looked into.
+- Scripts of mods fail (Enhanced Grabbing.esp's arrays, "Unknown variable or function 'ini_...'"), and one keeps opening
+  a menu. Not looked into.
+
+## Three faults fixed in the private fork (not sent upstream)
 
 1. **The Linux build reads no plugin from a Plugins.txt with Windows line ends** (Main::LoadPluginsFromFile,
    src/Oblivion/Misc/Main.cpp): the line keeps its CR, no file has that name, and with none found the game loads
@@ -63,9 +72,16 @@ The modded market as above, the machine quiet at the start:
    the same fault; not checked, and the 32-bit game was not run without it. The same removal stands in PackageList,
    TESTopicInfo, TESLandTexture and TESObjectDOOR.
 
-With both fixed the save loads and the market runs. OBSE plugin DLLs do not load there; that was not what stopped
-it. On quitting it crashed once in ~TESObjectREFR under TESDataHandler::CleanUpBadForms.
+3. **A crash when an item is taken off** (OBSE's events, src/OBSE/EventManager.cpp TryGetReference): the event takes the
+   item's extra data for a reference's and asks its type through a vtable that is not there. Windows catches it, Linux
+   does not. The form's number is asked first now.
 
-## Open
+With them the save loads and the market runs. OBSE plugin DLLs do not load there. On quitting it crashes in
+~TESObjectREFR under TESDataHandler::CleanUpBadForms (seen three times).
 
-- No VR code of any kind is in it.
+## Found beside it: the crash at 0x007D22D5
+
+The harbour's save without Maskar's Oblivion Overhaul crashes the 32-bit game in ShadowSceneLight::ComputeWeightedShadowLight
+(reading 0000001C, eax 0). Read in the source: an actor picked for a shadow has no bounding box record (BSBound extra
+data) and the function reads its centre without asking. Derived, not checked in the shipped bytes: that record is the null
+pointer. A candidate for Engine Crash Fixes.
