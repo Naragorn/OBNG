@@ -6,6 +6,9 @@
 #   python3 tools/run-with-windows-mods.py -- tools/viblivion-run.sh <name> <seconds in the world> <console lines> [Section:Key=Value ...]
 #
 # The console lines are Viblivion's own harness format, "seconds:command;seconds:command" from the arrival in the world.
+# GDB_AT="60 70": run under gdb, which stops the game that many seconds after its start and writes every thread's
+# stack to gdb.txt - for a hang; the run ends after the last one.
+#
 # The run goes to artifacts/viblivion/<name>/: Harness.log, FPSFrames.csv (every frame), FPSUnlock.log, the pictures.
 set -uo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -52,13 +55,31 @@ for section, key, value in keys:
 open(path, "wb").write("\r\n".join(lines).encode("latin-1"))
 PY
 cd "$run/bin" || exit 2
+game_cmd=(./Oblivion)
+# PERF=1: the whole run under perf, left as bin/perf.data in the run folder (perf report --sort symbol).
+[[ -n "${PERF:-}" ]] && game_cmd=(perf record -F 999 -e cycles:u -o perf.data ./Oblivion)
+if [[ -n "${GDB_AT:-}" ]]; then
+	cat > "$run/bin/stops.sh" <<STOPS
+#!/bin/bash
+last=0
+for t in ${GDB_AT}; do sleep \$((t - last)); last=\$t; kill -INT "\$(pgrep -x Oblivion | head -1)"; done
+STOPS
+	{
+		echo "set pagination off"; echo "set confirm off"; echo "set debuginfod enabled off"; echo "handle SIGPIPE SIGUSR1 nostop noprint pass"
+		echo "shell bash ./stops.sh > /dev/null 2>&1 &"; echo "run > game-out.txt 2>&1"
+		for t in ${GDB_AT}; do echo "echo \\n=== stop at $t s\\n"; echo "thread 1"; echo "bt full 14"; echo "thread apply all bt 12"; echo "continue"; done
+		echo "kill"
+	} > "$run/bin/stops.gdb"
+	game_cmd=(gdb -batch -x stops.gdb ./Oblivion)
+fi
 timeout "${LIMIT:-$((seconds + 240))}" gamescope --backend headless -W 2560 -H 1440 -w 2560 -h 1440 -r 1000 -- \
 	bwrap --ro-bind / / --dev-bind /dev /dev --proc /proc --bind /tmp /tmp --tmpfs "$HOME" --ro-bind "$game" "$game" \
 	--bind "$run" "$run" --unshare-net --die-with-parent --chdir "$run/bin" --setenv HOME "$run/home" \
-	--setenv XDG_DATA_HOME "$run/home/.local/share" --setenv VIBLIVION_USER_DIR "$run/user" ./Oblivion > "$out/stdout.log" 2>&1
+	--setenv XDG_DATA_HOME "$run/home/.local/share" --setenv VIBLIVION_USER_DIR "$run/user" "${game_cmd[@]}" > "$out/stdout.log" 2>&1
 status=$?
-for f in Harness.log FPSFrames.csv FPSUnlock.log FPSSections.csv Warnings.txt crash.log; do [[ -f "$f" ]] && cp "$f" "$out/"; done
+for f in Harness.log FPSPhases.csv VkProfile.csv FPSFrames.csv FPSUnlock.log FPSSections.csv Warnings.txt crash.log; do [[ -f "$f" ]] && cp "$f" "$out/"; done
 find "$run/bin" "$run/user" -maxdepth 4 \( -iname '*.bmp' -o -iname '*.png' \) -newer "$ini" -exec cp {} "$out/" \;
 cp "$ini" "$out/Oblivion.ini"
+[[ -n "${GDB_AT:-}" ]] && cp "$out/stdout.log" "$out/gdb.txt"
 echo "viblivion: $name exit $status, $(ls "$out" | tr '\n' ' ')"
 exit "$status"
