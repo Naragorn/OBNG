@@ -18,8 +18,11 @@ player, 38 s, power profile performance, the Walkers DLL held out (`artifacts/vi
   none. The 32-bit runs also carried the OBSE plugins, OBVR without drawing, and MangoHud. The two Viblivion runs
   differ by 9 %, so the gap to OBNG is 10 to 20 % at this one spot.
 - The second place (cow Tamriel 15 2) does not count: the camera looked another way in Viblivion.
-- OBNG had one frame of 157 - 163 ms in the stretch in both runs, the game without it none over 17 ms, Viblivion one
-  of 64 ms. Not looked into.
+- The one long frame in the stretch is none of play (looked into 2026-12-16, from the frame logs). With OBNG, 157 - 163
+  ms: the first frame of the loading screen to the next place. It comes 0.4 s after the mark market-end in both runs,
+  six or seven more of 103 - 159 ms follow, and the run without OBNG has the same row at its own load; the log's clock is matched to
+  the marks only to about half a second, so the cut caught one. Viblivion's 51 - 65 ms: the screenshot the run asks for
+  at 60 and 150 s.
 - With Nadi's mod list Viblivion reaches the main menu and then hangs in loading the save OBVRHarnessMOO
   (three tries; with and without the .obse file). Why: not looked into.
 - OBSE plugin DLLs do not load there, so no OBVR, no Walkers. Its pull request 113 (a render thread; its authors say
