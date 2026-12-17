@@ -91,3 +91,13 @@ DefaultHeapSize 1024 MB on Linux. The heap is MemoryHeap 0x00B02020
   vectored handler sees first (CobbCrashLogger.dll and
   OblivionFrameFixes.dll import AddVectoredExceptionHandler). What the
   read costs on Windows after the change is not measured yet.
+
+## Under Proton the 4 GB is nearly full before a mod adds anything (2026-12-17)
+
+Measured (OBVR session, Linux, Proton cachyos-slr, NVIDIA 620.85, headless harness with the stand-in headset 4036x3376, Nadi's full mod list, OBVR's profiler on): `/proc/<pid>/maps` of Oblivion.exe sampled every 0.5 s, summed below 4 GiB.
+- Before JALOD: 1.76 GB used at the main menu, 3.50-3.52 GB on the plateau after a `cow Tamriel 7 3`, peak 3.567 GB; the largest free block 213 MB.
+- With JALOD - Cyrodiil + slowLODGen's merged LOD (MergedLOD.esm, 206 MB of merged meshes): plateau 3.56 GB, peak 3.58 GB, largest free block 176-180 MB. About 50-65 MB more.
+- One dump at the plateau (with JALOD): 1024 MB the game heap (MoreHeap's initial size, one rwx block), 989 MB `nvidiactl` shared mappings (the driver's mapped GPU memory, DXVK's host-visible chunks), 366 MB private rw, 336 MB reserved (---p), 170 MB libLLVM.so, 159 MB libnvidia-gpucomp.so, 54 MB steamclient.so - 64-bit host libraries of the new WoW64 mode loaded below 4 GiB, eating the 32-bit process's room.
+- With JALOD and the profiler's GPU timing on, the game ended without a crash log a few seconds after the load in 4 of 6 plain runs (before JALOD: 0 of 5; GPU timing off, the profiler off, or WINEDEBUG set: 0 of 6). Derived, not proven: an allocation that did not fit; no DXVK error was logged (DXVK_LOG_LEVEL=warn).
+
+What a modern engine does instead: a 64-bit process. Until then every mapped driver chunk and host library is taken out of the game's 4 GB, so a mod's extra 50 MB can be the one that tips it.
