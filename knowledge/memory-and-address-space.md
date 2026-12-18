@@ -103,6 +103,10 @@ Measured (OBVR session, Linux, Proton cachyos-slr, NVIDIA 620.85, headless harne
 What a modern engine does instead: a 64-bit process. Until then every mapped driver chunk and host library is taken out of the game's 4 GB, so a mod's extra 50 MB can be the one that tips it.
 - Later the same day, in and out of buildings (OBVR's tools/hand-scripts/jalod-in-out.txt, twelve loads, no profiler): with JALOD the game ended in 7 of 12 runs, before JALOD in 1 of 3. No exception, no crash log, no core dump, and (WINEDEBUG=+process) no NtTerminateProcess from the game's threads; OBVR's hook on Oblivion.exe's ExitProcess import saw no call. The process vanished from outside Windows' view - not explained by the address space alone (unverified which).
 
+## Correction (2026-12-18): the silent ends in harness runs were the runner's own SIGTERM
+
+Every "the game ended during the script" without a crash log named in this file (the GPU-timing exits, the in/out runs with JALOD, the horde runs' early ends) was the harness runner closing a living game: one look at the process list missed the game, the runner took that as its end and sent SIGTERM 10 s later. Measured: the pidfd tools (tools/exit-status.py, exit-order.py) show the game killed by signal 15 first, the rest of the prefix following; OBVR's tools/exit-trace names the sender, `python3 tools/hand-script-run.py`; the runner's end picture was written 11 s before the game died. A slot's game is known by its working folder, which the game leaves for moments in a load (seen: Data/DistantLOD). Fixed in OBVR ebce1416 (a pidfd on the game); jalod-in-out then 6 of 6. None of those ends says anything about the address space. The player's crash on Windows without the 4GB patch is a real game and stays as written.
+
 ## Under Wine, VirtualQuery's free count misses the room above 2 GB (2026-12-18)
 
 The question handed over by the Oblivion Walkers session: every harness slot run starts with about 270 MB of address

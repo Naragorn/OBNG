@@ -23,7 +23,7 @@ OBNG calls the Xbox sequence (RemoveAllDistantLOD, then DetachAll on the distant
 - Outside the game builds it again by itself: 2817 or 2820 nodes and 124 copies after every exterior load, five times in a row.
 - The loads take the same: 1.8 to 3.4 s a load in both runs, each load within 0.15 s of its twin.
 - Free address space inside (VirtualQuery, every 4 s): 126 to 172 MB with it, 105 to 141 MB without. One run each, and the numbers move by 30 MB within a run; a gain of about 20 to 40 MB is derived, not secured. The game's heap is one 1024 MB block (MoreHeap), so freed nodes return room to the heap, not to the address space.
-- Not a fix for the game ending at loads with JALOD: of four runs with the probe build (unload off) three ended early, and of two with the unload one ended at the first exterior load, before any interior. The picture was not looked at (a headless run's frame is black); that the view is back rests on the node counts.
+- The runs that "ended early" that day were not game ends: OBVR's harness runner closed the living game itself after one look at the process list that missed it (fixed in OBVR ebce1416; ../OBVR/docs/hand-script-harness.md, the jalod-in-out row). With the fixed runner the twelve-load scenario passes 6 of 6 with JALOD. So there is no crash at loads with JALOD on Linux to fix here. The picture was not looked at (a headless run's frame is black); that the view is back rests on the node counts.
 
 Off by default until a gain is shown.
 
