@@ -138,3 +138,19 @@ a thread reserves one block in falling sizes, frees it at once and logs the larg
 - **Levers, should the room below 2 GB ever be the limit (not built, not measured):** libLLVM's 170 MB (an NVIDIA
   card does not need it; which Vulkan or GL driver loads it is unverified), MoreHeap's 1024 MB initial block
   (624 MB of it carved late in a long session, measured 2026-11-14).
+
+**What ends those runs (2026-12-18, later): the harness's own runner, not the game.** Measured in three steps:
+`tools/exit-status.py` (the game's exit status from a pidfd, without tracing it): in 2 early ends of 8 short runs
+the game was killed by SIGTERM about 36 s after its start - no exit of its own, no crash. `tools/exit-order.py` (a
+pidfd on every process below the runner; 8 more runs flown alone, 2 early ends,
+`artifacts/address-space/end-175312.exit`): the game is the first process to end, the prefix's other processes
+follow within 80 ms with exit code 0, then Proton and the container - the same order as at a normal end. The OBNG
+LOD session's signal trace loaded into the game (OBVR `tools/exit-trace`; `artifacts/address-space/trace/end-175857`):
+the SIGTERM's sender is `python3 tools/hand-script-run.py ...`, the run's own runner. Read there: the script loop
+takes one look at the process list that misses the game as "the game ended", and its cleanup (`close_game`) sends
+SIGTERM to the game it finds again 10 s later. The miss falls into the load after the mark "ready". A fix (the
+game's end taken from a pidfd) is in OBVR's working tree. Not checked: why the look at `/proc/<pid>/cmdline` or
+the cwd link misses a living game during a load.
+So neither the address space nor JALOD is behind "the game ended during the script" in these runs, and the lever
+list above answers a question nobody has at present. The Walkers session's one access violation (kernel32+FCF5 in
+the "200" phase) is a separate thing, not looked at.
