@@ -113,6 +113,7 @@
 #include "ShadowRangeWalk.h"
 #include "AddressSpaceProbe.h"
 #include "DistantLodProbe.h"
+#include "DistantViewUnload.h"
 #include "LightListIndex.h"
 #include "ShadowListByDistance.h"
 #include "ShadowRecorder.h"
@@ -500,6 +501,7 @@ uint32_t InstallProbesSideEffect(const obng::plugin::ShadowSettings& settings) {
 		obng::plugin::InstallWavFill(path, &Log);  // [Route] the WAV reader's copy loop at 0x006AAFB2
 		obng::plugin::InstallHeadCancelNoWait(path, &Log);  // [Route] the child loop's cancel call at 0x0043930A
 		obng::plugin::InstallAddressSpaceProbe(path, &Log);  // [Probe] no patch: a thread that reserves and frees a block
+		obng::plugin::InstallDistantViewUnload(path, &Log);  // [Route] no patch: a step hook that calls 0x007B3DB0 and 0x00481E20 on the first step inside
 		obng::plugin::InstallDistantLodProbe(path, &Log);  // [Probe] no patch: a step hook that counts the distant grid
 		obng::plugin::InstallCancelWaitProbe(path, &Log);  // [Probe] the IO manager cancel's entry 0x00432130 and its load of Sleep at 0x00432147
 		obng::plugin::InstallBodyTexturePreload(path, &Log);  // the loading screen's call of the loader pause at 0x005ADADC (no entry)
