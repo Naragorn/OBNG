@@ -12,6 +12,10 @@
 #   tools/release/no-obvr-start.sh key <dir> <key>       a key (xdotool's names: Escape, Return, ...)
 #   tools/release/no-obvr-start.sh stop <dir>
 #
+# LOAD_SAVE=<save name> before "run": a save is loaded from the main menu by a test-only plugin (the mouse and the
+# keys do not reach the game, see below); what it did is in <dir>/ObngLoadSave.log. LOAD_LINES=<file>: console lines
+# run after the load, one every 6 s (a message box's first button: ClickMenuButton "#4" 1001).
+#
 # The player's autosave files are kept and put back, as in tools/measure-fight.sh. Exclusive: refuses when a game or
 # a harness run is going (tools/machine-busy.py); announce BUSY to the other sessions first.
 #
@@ -45,6 +49,12 @@ run)
 	kept="$dir/autosave-kept"; rm -rf "$kept"; mkdir -p "$kept"
 	for f in autosave.ess autosave.obse autosave.bak autosave.obse.bak; do [[ -f "$saves/$f" ]] && cp -p "$saves/$f" "$kept/$f"; done
 	cp "$root/plugin/OBNG-player.ini" "$game/Data/OBSE/Plugins/OBNG-test.ini"
+	# LOAD_SAVE=<name>: the test-only plugin tools/release/load-save-plugin asks the main menu's console for the save.
+	if [[ -n "${LOAD_SAVE:-}" ]]; then
+		cp "$root/build-load-save/ObngLoadSave.dll" "$game/Data/OBSE/Plugins/ObngLoadSave.dll" || exit 2
+		printf '%s\n' "$LOAD_SAVE" > "$game/Data/OBSE/Plugins/ObngLoadSave.txt"
+		[[ -n "${LOAD_LINES:-}" && -f "$LOAD_LINES" ]] && cat "$LOAD_LINES" >> "$game/Data/OBSE/Plugins/ObngLoadSave.txt"
+	fi
 	started="$(date +%s)"
 	# The inner part runs with OBVR.dll and the Walkers DLL held out and the Windows mod list linked in.
 	inner=$(cat <<'INNER'
@@ -74,6 +84,8 @@ INNER
 		python3 "$root/tools/run-with-windows-mods.py" -- bash -c "$inner"
 	status=$?
 	rm -f "$game/Data/OBSE/Plugins/OBNG-test.ini"
+	rm -f "$game/Data/OBSE/Plugins/ObngLoadSave.dll" "$game/Data/OBSE/Plugins/ObngLoadSave.txt"
+	[[ -f "$game/ObngLoadSave.log" ]] && mv "$game/ObngLoadSave.log" "$dir/ObngLoadSave.log"
 	for f in autosave.ess autosave.obse autosave.bak autosave.obse.bak; do
 		if [[ -f "$kept/$f" ]]; then cp -p "$kept/$f" "$saves/$f"; else rm -f "$saves/$f"; fi
 	done

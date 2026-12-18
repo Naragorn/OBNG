@@ -246,11 +246,17 @@ One film a place and screen, 1920 x 1080 at 60 frames a second, 21 to 92 s, no s
 - [ ] Nadi has played the release build in the headset on Windows (the build of the last measurement, in both games).
 - [ ] The normal screen on Windows without DXVK: not tested (Linux runs use DXVK under Proton); Nadi's call whether
       the page goes out for normal screens before a short test there.
-- [ ] The normal screen without OBVR.dll in the game: started on Linux 2026-12-06 (`tools/release/no-obvr-start.sh`,
-      `artifacts/release/no-obvr-20261206`): main menu reached, four minutes without a crash, OBNG.log normal; a save
-      not loaded, because the headless game takes no mouse input from outside. The flat numbers above were measured
-      with OBVR.dll loaded and not drawing (the harness lives in it). One load of a save without OBVR, by hand, before
-      the page says "You do not need OBVR".
+- [x] The normal screen without OBVR.dll in the game (2026-12-18, `tools/release/no-obvr-start.sh` with `LOAD_SAVE`,
+      `artifacts/release/no-obvr-20261218-1927`): the Linux game with the release's OBNG.dll (md5 21498992) and
+      player INI, OBVR.dll and the Walkers DLL moved out, the Windows mod list. A test-only xOBSE plugin
+      (`tools/release/load-save-plugin`) asked the main menu's console for the save - the mouse and the keys do not
+      reach the headless game. The save loaded (an interior, drawn right), the game went on to the open land by
+      `cow Tamriel 7 3` and ran there with the HUD up and the world moving for about two minutes, 250 s in all, no
+      crash, OBNG.log normal. Not covered: a `coc ICMarketDistrict` asked after it did not take place (not looked
+      into), a played session of any length, Windows. The flat numbers above were measured with OBVR.dll loaded and
+      not drawing (the harness lives in it). Two runs before it (`-1915`, `-1921`) loaded the save too and stood
+      under a mod's "Quest added" box, which pauses the world; `CloseAllMenus` closes it, `ClickMenuButton "#4"
+      1001` does not.
 - [ ] Decided: which OBVR the page points to. OBVR's Nexus page is at 0.2.2, which has no single pass; OBNG needs
       0.3 (beta 9) or newer.
 - [ ] `tools/build-plugin.sh --no-deploy`, then `python3 tools/release/package.py`; the archive's OBNG.dll is the one
