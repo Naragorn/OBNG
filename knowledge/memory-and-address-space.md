@@ -153,8 +153,10 @@ LOD session's signal trace loaded into the game (OBVR `tools/exit-trace`; `artif
 the SIGTERM's sender is `python3 tools/hand-script-run.py ...`, the run's own runner. Read there: the script loop
 takes one look at the process list that misses the game as "the game ended", and its cleanup (`close_game`) sends
 SIGTERM to the game it finds again 10 s later. The miss falls into the load after the mark "ready". A fix (the
-game's end taken from a pidfd) is in OBVR's working tree. Not checked: why the look at `/proc/<pid>/cmdline` or
-the cwd link misses a living game during a load.
+game's end taken from a pidfd) is in OBVR's working tree. Fixed in OBVR `ebce1416` (the OBNG LOD session; 6 of 6
+JALOD in/out runs pass, the list missing the living game in 4 of them). Why the list misses, measured once by that
+session: a slot's game is found by its working folder, and the game leaves that folder for moments in a load (the
+cwd read `.../Oblivion/Data/DistantLOD` at the miss) - not an empty cmdline read, which was my guess.
 So neither the address space nor JALOD is behind "the game ended during the script" in these runs, and the lever
 list above answers a question nobody has at present. The Walkers session's one access violation (kernel32+FCF5 in
 the "200" phase) is a separate thing, not looked at.
