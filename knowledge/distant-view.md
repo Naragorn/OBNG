@@ -27,6 +27,15 @@ OBNG calls the Xbox sequence (RemoveAllDistantLOD, then DetachAll on the distant
 
 Off by default until a gain is shown.
 
+## The engine can read placements from the plugins itself (read 2026-12-18, not run)
+
+Read (re/tes4decomp-public `TESWorldSpace.cpp` LoadDistant3DForCell, `TESObjectCELL.cpp` LoadDistant3DFromExternalFile / LoadDistant3DFromTESFile, `DistantLODLoader.cpp` QueueCellLoad):
+
+- A `.lod` file is: a count; then for each base object its form id, a count n, n x 3 floats positions, n x 3 floats rotations, n floats scale/colour (28 bytes an instance). Trees and other objects are told apart by the base form's type. `DistantLOD\<world>.cmp` lists the cells that have objects and ends with the worldspace's flags (trees 1, objects 2); without it every cell counts as having objects.
+- `bExternalLODDataFiles:General` (0x00B09DB0, default 1) chooses the source. With 0 the loader's task has no file: for each plugin of the worldspace that has the cell, `LoadDistant3DFromTESFile` walks the cell's children group 10 (visible when distant) only, skips the persistent group 8, and adds each reference's place to its base object's table, the height snapped to the LOD land. The result goes through the same attach (`TESBoundObject::CreateDistant3D`), so a base object still needs its `_far.nif`.
+- Derived: the game's own plugin path covers only references a plugin keeps in group 10. A generator like TES4LODGen lists every reference whose base has a `_far.nif`, whatever group it is in; that difference is what a run-time list in OBNG has to supply. Unverified: how much of Nadi's load order the engine's own path would show - one run with `bExternalLODDataFiles=0` and `[Probe] DistantLod=1` answers it (placed copies against 124).
+- Where a run-time list hooks in: `TESWorldSpace::LoadDistant3DForCell` (one call a cell, on the IO thread, fills the task's table map) and `GetCellHasLODObjects`.
+
 ## What a modern engine does instead
 
 Builds the placement of distant objects from the loaded plugins at run time (no generated `.lod` files, no merged-mesh plugin), draws equal distant meshes instanced, and streams the distant view by need instead of holding one fixed square of 55 x 55 cells. Planned for OBNG in that order after the unload (Nadi, 2026-12-18): run-time placement lists, then instanced drawing. The low-poly meshes themselves stay art (JALOD).
