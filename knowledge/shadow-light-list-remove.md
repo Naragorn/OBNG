@@ -378,3 +378,51 @@ attacking the player on the Gold Road (**measured**, one run each, the sampler's
 comes and goes with the casting, and it is the single largest item that separates a 34 ms horde frame from a 58 ms
 one. Option (a) above would take it out wherever a spell is cast into a dense crowd. Still not built.
 
+
+## Built and verified, 2026-12-18: `[Route] LightListIndex`
+
+Option (a), commit 4edb8a4 (`plugin/src/LightListIndex.cpp`, `src/engine/render/LightGeometryIndexLogic.h`,
+`tests/LightGeometryIndexLogicTest.cpp`). Class A. Off as shipped, in no player INI, not deployed.
+
+**Corrections to the text above (read 2026-12-18, objdump and tes4decomp ShadowSceneLight.cpp):**
+
+- `FUN_007D21F0` is `ShadowSceneLight::RemoveAllTriShapes` and ends in `lGeomList.RemoveAll()`: it frees the list's
+  nodes. The text above says it "leaves the list itself intact". It is called by the destructor and by the rescan
+  when the source light is culled, so the purge belongs at its entry, not at the destructor's.
+- `Remove` 0x007D5F80 hands back the key itself, with a reference, when the list does not hold it (`mov eax,[ebp]`
+  at 0x007D5FF6 on the miss path), not null.
+- A node: next +0, previous +4, element +8. `RemovePos` 0x007C17D0 takes a pointer to the position and advances it.
+- The validation proposed above (`node->prev->next == node`) does not tell this list from another one; the route
+  does not need it, because no path frees a node without the route seeing it (every use of `lGeomList` in
+  tes4decomp: Remove in RemoveTriGeom, RemoveAll in RemoveAllTriShapes, AddHead at 0x007D5935 and 0x007D5F51,
+  MoveToBefore, reads).
+
+**What is patched:** the call of `Remove` at 0x007D69D8 (inside RemoveTriGeom; the callee is folded with two other
+list types, so the call, not its entry), the two `AddHead` calls on the list at 0x007D5935 (AddTriGeom) and
+0x007D5F51 (InsertUnusedFence), and the entry of RemoveAllTriShapes 0x007D21F0. The index is a fixed open-addressing
+table of 65,536 entries (list, geometry) -> node; a remove with no entry walks as the game does.
+
+**A first design did not work (measured):** keeping only "the node before the one removed last" for each list found
+1.16 of 2.06 million removes; the other 0.88 million walked 1,100 nodes on average (run
+`../OblivionWalkers/artifacts/perf-horde/ll-route3`). The lists are not kept in one order: the rescan of a moved
+light moves nodes (MoveToBefore). Derived, not looked into further.
+
+**Measured** (Oblivion Walkers' `tools/perf-horde.sh` with `harness/perf-crowd.txt`, 25 to 200 walkers attacking the
+player on the Gold Road, `[Walkers] MostAtOnce=0`, DSOAL in the slot, the stand-in Dream Air at 90 Hz, performance
+profile; runs under `../OblivionWalkers/artifacts/perf-horde/`):
+
+- Check mode (`li-check`, beside a foreign game): 1,838,307 removes, 1,837,847 with the index naming the walk's node,
+  460 not in the list, 0 entries naming another node. No crash.
+- Routed (`li-route` beside a foreign game; `t-on1`, `t-on2` on the free machine): 2.31 to 2.49 million removes a
+  run, 520 to 992 of them by a walk - all of them geometries the list did not hold. 0 of 2.6 million adds refused
+  by a full index. No crash in three runs.
+- The sampler's bin 0x007D5F00, share of all main-thread samples, without the route: 10.5 % at 100 walkers and 2.6 %
+  at 200 (`t-off1`), 0 % and 0.2 % (`t-off2`), 24.8 % and 9.6 % at 200 in two earlier runs beside a foreign game
+  (`ll-off`, `ll-off2`). With the route: 0 % in every run.
+- The frame's mean did not move in these four runs: it sits on multiples of the headset's 11.1 ms (22.2 / 33.3 /
+  44.4 ms), and the cost itself comes and goes with the fight. 100 walkers: 35.5 and 22.7 ms without, 34.3 and
+  36.6 ms with. 200 walkers: 43.5 and 66.4 ms without, 45.5 and 45.0 ms with. The scene pass at 100 walkers in the
+  pair where the walk was there: 16.8 ms without (`t-off1`), 10.8 ms with (`t-on1`).
+
+Not checked: Windows, a look at the lighting in the headset, the fence scan in AddTriGeom (bin 0x007D5800, up to
+2 % in these runs).
