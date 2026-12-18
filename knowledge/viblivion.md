@@ -83,6 +83,22 @@ So in VR Viblivion gives no gain in the market and about 1 ms in the harbour.
   every node's transform for the interpolation is far too expensive with many actors; nothing about the idea's worth
   follows from this run. Not sent upstream.
 
+### The VR prototype on pull request 113 (2026-12-18, measured)
+
+`artifacts/viblivion/vr113.sh`, runs `v113-*` and `vbase-*`: the stand-in Dream Air (4036x3376 an eye), the same mods,
+the game running, one run each (113's market twice). The eye pictures of both builds show the same scene.
+
+| place | vr-prototype | with 113's render thread |
+|---|---|---|
+| market | 198 fps (median 4.83 ms) | 210 and 207 fps (4.55, 4.68 ms) |
+| wild | 336 fps (2.74 ms) | 386 and 375 fps (2.53, 2.60 ms) |
+| Anvil harbour, 22:00 | 163 fps (6.05 ms) | 169 fps (5.90 ms) |
+
++5 % in the market, +3 % in the harbour, +13 % in the wild, against +26 to +68 % flat. The VR frame is drawn from
+`Main::Swap`, which 113 moves to the render thread, so the thread is in use (read). Unverified why so little arrives:
+a guess is that at this resolution the frame waits for the GPU (3.1 ms for both eyes on 2026-12-16), which a second
+CPU thread does not shorten; a run with `bVkProfile` would say.
+
 ## Open faults with the mods
 
 - **The skin of some people is pink** (neck, hands) in Viblivion's pictures with the mods. Cause not looked into.
