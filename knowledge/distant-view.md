@@ -48,6 +48,13 @@ OBNG works the placement lists out itself at the game's start (plugin/src/LodLis
 - **The cost of not merging** (perf-jalod.txt, exclusive, one run each): scene pass 3.57 ms mean with slowLODGen's files, 6.42 to 6.48 ms with OBNG's lists; the frame paced at 13.9 ms in both. `[Route] DrawInstancing=2` does not win it back (6.60 against 3.77 ms) - why not is the next thing to read.
 - Not looked at: the picture (a headless run's frame is black). Not handled: compressed records (none among these 46 plugins; counted and logged), a load order whose tie of equal file times the game breaks differently (unverified how the game breaks one).
 
+## Where the unmerged distant objects' time goes (2026-12-18)
+
+- Read (`ModelLoader::PlaceDistantLOD`, ModelLoader.cpp:1145): every placement is its own clone of the far model as a BSFadeNode (the LOD fade range set), attached under the slot's node, prepared by `BSShaderManager::PrepareObject` and marked with the lighting property's flag 0x2000.
+- Measured (OBVR's profiler samples of the two perf-jalod runs above, tools/re/pass-shares.py): the scene pass grows in every part at once - Oblivion.exe 1.18 to 2.30 ms, D3D9.DLL 0.80 to 1.37 ms, OBNG.dll 0.31 to 0.69 ms a frame. The functions that grow most: BSShaderAccumulator::IsGroupingAlphas 0x007AA380 (0.03 to 0.17 ms), the accumulator's Sort 0x007AA550 (0.02 to 0.12), RenderAlphaTestPassList 0x007F8DB0 (new in the list, 0.09), the constant uploads (ApplyConstants, SetDefinedConstant) and SetRenderState. So the extra time is draws, and they run through the accumulator's alpha-test list.
+- Measured (`[Route] DrawInstancing=2` with its summary, valley view, lists on): 359 records a frame in the pass lists it watches, 90 of them waiting, 40 instanced draws a frame - the distant objects are not among them. DrawInstancing hooks RenderPassList 0x007AC9A0 and knows SLS2003's and the one pass's programs only.
+- Derived: winning the 2.9 ms back means an instanced path for the alpha-test list's records with the far models' programs (which programs: not read yet), with the fade alpha per copy. Not started. The comparison run with slowLODGen's files under the same census did not fly (the machine was held by another session's exclusive runs).
+
 ## What a modern engine does instead
 
 Builds the placement of distant objects from the loaded plugins at run time (no generated `.lod` files, no merged-mesh plugin), draws equal distant meshes instanced, and streams the distant view by need instead of holding one fixed square of 55 x 55 cells. Planned for OBNG in that order after the unload (Nadi, 2026-12-18): run-time placement lists, then instanced drawing. The low-poly meshes themselves stay art (JALOD).
