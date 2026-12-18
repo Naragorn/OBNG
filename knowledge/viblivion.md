@@ -54,6 +54,35 @@ The same two places, the same mods, the game running, both with the stand-in hea
 
 So in VR Viblivion gives no gain in the market and about 1 ms in the harbour.
 
+## Upstream's open pull requests 113 and 115 (2026-12-18, measured)
+
+`tools/viblivion/prs.sh`: the modded market and wild of `mods.sh`, flat 2560x1440, performance profile, the game running
+(`KeepRunning 1`), one run each, runs in `artifacts/viblivion/pr-*`. Local merge branches on top of `vr-prototype`
+(230a1f4, VR off): `../viblivion-pr113` branch `pr113-run` (4e67e06 = upstream perf60-main c1ae0e3) and
+`../viblivion-pr115` branch `pr115-local` (dbea207 = pull/115 head 00ae070). Not comparable with the numbers of
+2026-12-16: the Linux game's Data has JALOD's files since 2026-12-17.
+
+| build | market fps (median ms) | wild fps (median ms) | frames >= 33.3 ms market / wild |
+|---|---|---|---|
+| base, first run | 311 (3.14) | 573 (1.70) | 1 / 1 |
+| base, last run | 289 (3.38) | 567 (1.72) | 1 / 1 |
+| 113, all switches on | 392 (2.51) | 961 (1.02) | 3 / 1 |
+| 113, `VIBLIVION_OPT=RenderThread=0` | 278 (3.54) | 649 (1.48) | 1 / 1 |
+| 115 | 20 (51.3) | 370 (2.59) | 740 / 1 |
+
+- **113 (render thread, LandFuse, PassCache, SndPf, FaceMut):** +26 to +36 % in the market, +68 % in the wild
+  (a second run with the picture taken from the presented image: wild 822). The gain is the render thread: without it
+  the market is no faster than the base (the base has the head fix already, which is 113's FaceMut) and the wild +14 %.
+  With the render thread the game's own .bmp screenshot is wrong (a plain blue picture, a picture without sky);
+  `iHarnessShotMethod=1` shows the market drawn as in the base. In the wild 113 stood in first person where the other
+  builds showed the player from behind - cause not looked for, the player's body is missing from its wild number.
+  Not measured: VR (two eyes), stutters on a flight, the official add-ons.
+- **115 (the whole game stepped at 60 Hz, poses interpolated):** broken with this mod list in this state - 12 to 25 fps
+  in the market, paused or running, and 35 % slower than the base in the wild. perf (run `pr-pr115-perf`): 72 % of
+  the market's CPU time is `SimInterp::ScopedPresentation::SaveNode`, 36 % in the wild. Derived: the per-frame save of
+  every node's transform for the interpolation is far too expensive with many actors; nothing about the idea's worth
+  follows from this run. Not sent upstream.
+
 ## Open faults with the mods
 
 - **The skin of some people is pink** (neck, hands) in Viblivion's pictures with the mods. Cause not looked into.
