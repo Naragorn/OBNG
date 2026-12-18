@@ -426,3 +426,8 @@ profile; runs under `../OblivionWalkers/artifacts/perf-horde/`):
 
 Not checked: Windows, a look at the lighting in the headset, the fence scan in AddTriGeom (bin 0x007D5800, up to
 2 % in these runs).
+
+Note from the Oblivion Walkers session (2026-12-18, their two runs of the same scenario, not checked here): by the
+"200" phase most placed walkers are dead and lying - 176 of 198 ended in one run, 104 in the other, about 70 alive in
+high process - so that phase measures a heap of bodies more than 200 living walkers, and its frame mean varied
+between 44 and 99 ms. The walker counts in the numbers above are walkers placed, not walkers alive.
