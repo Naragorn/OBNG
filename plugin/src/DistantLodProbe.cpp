@@ -17,16 +17,16 @@ constexpr UInt32 kShapeMap = 0x00B2C34C;
 constexpr UInt32 kGeometryCount = 0x00B42D5C;
 
 struct State {
-	UInt32 inside, nodes, attached, placed, shapes, geometry;
+	UInt32 inside, nodes, attached, placed, shapes, geometry, objects;
 	bool operator==(const State& other) const {
 		return inside == other.inside && nodes == other.nodes && attached == other.attached && placed == other.placed && shapes == other.shapes &&
-		       geometry == other.geometry;
+		       geometry == other.geometry && objects == other.objects;
 	}
 };
 
 LogFn g_log = nullptr;
 DWORD g_next = 0;
-State g_last{~0u, 0, 0, 0, 0, 0};
+State g_last{~0u, 0, 0, 0, 0, 0, 0};
 
 UInt32 At(UInt32 address) {
 	return *reinterpret_cast<const UInt32*>(address);
@@ -42,14 +42,17 @@ void BeforeStep() {
 	if (tes == 0) {
 		return;
 	}
-	State state{At(tes + 0x34) != 0 ? 1u : 0u, 0, 0, At(kPlacedMap + 0x0C), At(kShapeMap + 0x0C), At(kGeometryCount)};
+	State state{At(tes + 0x34) != 0 ? 1u : 0u, 0, 0, At(kPlacedMap + 0x0C), At(kShapeMap + 0x0C), At(kGeometryCount), 0};
 	const UInt32 grid = At(tes + 0x04);
 	UInt32 dimension = 0;
 	if (grid != 0) {
 		dimension = At(grid + 0x0C);
 		const UInt32 slots = At(grid + 0x10);
 		for (UInt32 i = 0, n = slots != 0 ? dimension * dimension : 0; i < n; ++i) {
-			state.nodes += At(slots + i * 0x10 + 0x04) != 0;
+			const UInt32 node = At(slots + i * 0x10 + 0x04);
+			state.nodes += node != 0;
+			// NiNode's children +0xAC (an NiTArray: its count of filled places at +0x0C): what hangs under the slot.
+			state.objects += node != 0 ? *reinterpret_cast<const UInt16*>(node + 0xAC + 0x0C) : 0;
 			state.attached += *reinterpret_cast<const UInt8*>(slots + i * 0x10) != 0;
 		}
 	}
@@ -58,8 +61,8 @@ void BeforeStep() {
 	}
 	g_last = state;
 	g_log("Probe: distant view - the player is %s; of %u slots %u carry a node and %u are attached; the shader's caches hold %u placed copies and "
-	      "%u shapes, geometry count %u",
-	      state.inside != 0 ? "inside" : "outside", dimension * dimension, state.nodes, state.attached, state.placed, state.shapes, state.geometry);
+	      "%u shapes, geometry count %u; %u objects hang under the slots' nodes",
+	      state.inside != 0 ? "inside" : "outside", dimension * dimension, state.nodes, state.attached, state.placed, state.shapes, state.geometry, state.objects);
 }
 
 }  // namespace

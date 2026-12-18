@@ -399,3 +399,8 @@ add_executable(CancelWaitLogicTest CancelWaitLogicTest.cpp)
 target_include_directories(CancelWaitLogicTest PRIVATE ../src ../../tests)
 target_compile_options(CancelWaitLogicTest PRIVATE -Wall -Wextra -Werror)
 add_test(NAME CancelWaitLogicTest COMMAND CancelWaitLogicTest)
+
+add_executable(LodListLogicTest LodListLogicTest.cpp)
+target_include_directories(LodListLogicTest PRIVATE ../src ../../tests)
+target_compile_options(LodListLogicTest PRIVATE -Wall -Wextra -Werror)
+add_test(NAME LodListLogicTest COMMAND LodListLogicTest)
