@@ -102,3 +102,39 @@ Measured (OBVR session, Linux, Proton cachyos-slr, NVIDIA 620.85, headless harne
 
 What a modern engine does instead: a 64-bit process. Until then every mapped driver chunk and host library is taken out of the game's 4 GB, so a mod's extra 50 MB can be the one that tips it.
 - Later the same day, in and out of buildings (OBVR's tools/hand-scripts/jalod-in-out.txt, twelve loads, no profiler): with JALOD the game ended in 7 of 12 runs, before JALOD in 1 of 3. No exception, no crash log, no core dump, and (WINEDEBUG=+process) no NtTerminateProcess from the game's threads; OBVR's hook on Oblivion.exe's ExitProcess import saw no call. The process vanished from outside Windows' view - not explained by the address space alone (unverified which).
+
+## Under Wine, VirtualQuery's free count misses the room above 2 GB (2026-12-18)
+
+The question handed over by the Oblivion Walkers session: every harness slot run starts with about 270 MB of address
+space free by OBVR's Memory line (a walk with VirtualQuery, MEM_FREE summed), and 5 of their 10 horde runs that day
+did not finish. Measured here with `tools/address-space.py` (`/proc/<pid>/maps` below 4 GiB by what is mapped; a
+dump every 10 s through a horde run, `artifacts/address-space/base`, the run
+`../OblivionWalkers/artifacts/perf-horde/space-base`) and with `[Probe] AddressSpaceTry` (plugin/src/AddressSpaceProbe.cpp:
+a thread reserves one block in falling sizes, frees it at once and logs the largest; run `space-probe2`):
+
+- **The host's view of the same process** (Proton cachyos-slr, the slot with JALOD, the stand-in Dream Air,
+  OBVR's profiler with GPU timing on): 2.69 GB used at the main menu, 2.94 GB with 200 walkers placed; free 1150 to
+  1400 MB through the whole run, the largest block 864 to 1060 MB at 0x80000000. OBVR's line in that run: 274 MB.
+- **By band at the end:** below 0x80000000 free 161 MB (largest 86) - anonymous rwx 1317 MB (the game heap's one
+  block of 1026 MB at 0x18070000 among it), reserved 238, anonymous rw 124, wine-mappings 101, PE images 68.
+  0x80000000 - 0xC0000000 free 866 MB - nvidiactl 142 MB growing down from the top in 2 and 16 MB pieces, host heaps
+  15. Above 0xC0000000 free 142 MB - host libraries 540 MB (libLLVM 170, libnvidia-gpucomp 161, steamclient 54,
+  libnvidia-glcore 30), host heaps 240, nvidiactl 85.
+- **The probe:** at a moment VirtualQuery called 153 MB free with a largest block of 15 MB, VirtualAlloc
+  (MEM_RESERVE) got one block of 992 MB at 0x80000000 (912 MB 15 s later; top down 248 MB at 0x9F800000).
+- **Derived:** Wine's VirtualQuery reports the gaps outside its own reserved areas as not free (they belong to the
+  host's mmap), but VirtualAlloc can take them. A count of MEM_FREE under Wine is roughly "free below 2 GB" and
+  understates the room by about 1 GB here. "147 MB left" in a crash line of OBVR's is not the room left.
+- **So the address space is not established as what ends the horde runs.** The ends are still there: `ll-check2`
+  and `space-probe2` both ended with the mark "ready" as the last one ("the game ended during the script", no crash
+  log, no core dump in coredumpctl, nothing in proton.log), like four of the Walkers session's runs. In
+  `space-probe2` the probe itself may be the cause - it holds up to 1 GB for a moment, and a host mmap meanwhile
+  can fail - so that run says nothing about the game. Unverified what ends them; the next step is the process's
+  last signal or exit status from outside (strace of the game's threads for signals and exit_group, or the wait
+  status in the runner).
+- **Against the dump of 2026-12-17 above:** nvidiactl was 989 MB then and is 209 MB now, the host libraries were
+  the 64-bit ones of the new WoW64 mode then and are lib32 now. Not looked into; the two dumps are not the same
+  setup.
+- **Levers, should the room below 2 GB ever be the limit (not built, not measured):** libLLVM's 170 MB (an NVIDIA
+  card does not need it; which Vulkan or GL driver loads it is unverified), MoreHeap's 1024 MB initial block
+  (624 MB of it carved late in a long session, measured 2026-11-14).
