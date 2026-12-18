@@ -184,9 +184,56 @@ void ArchiveFiles(const std::string& data, std::unordered_set<std::string>& out)
 	FindClose(find);
 }
 
+// slowLODGen's merged cell meshes (LodListLogic.h, "a generator's merged cell meshes"): for every cell MergedLOD.esm
+// has a mesh for, the generator's own file in Data\\DistantLOD is read and, when it still says what the lists say,
+// served in place of the lists' rows - one object for the cell's buildings instead of one each. A cell whose file no
+// longer fits (a mod added, moved or removed something there since the generator ran) keeps the lists' rows.
+void KeepMergedCells(const std::string& data, const std::vector<std::string>& order, const ll::Builder& builder, ll::Lists& lists) {
+	const auto plugin = std::find(order.begin(), order.end(), "mergedlod.esm");
+	if (plugin == order.end()) {
+		return;
+	}
+	const UInt32 index = static_cast<UInt32>(plugin - order.begin());
+	std::map<std::string, UInt32> worldByName;
+	for (const auto& [formId, world] : lists.worlds) {
+		worldByName[ll::Lower(world.editorId)] = formId;
+	}
+	UInt32 kept = 0, noFile = 0, counts[6] = {};
+	builder.BasesOfFile(index, [&](UInt32 /*formId*/, const std::string& model) {
+		std::string world;
+		std::int32_t x = 0, y = 0;
+		if (!ll::MergedCellOfModel(model, world, x, y) || worldByName.count(world) == 0) {
+			return;
+		}
+		const ll::CellKey key{worldByName[world], x, y};
+		const auto mine = lists.cells.find(key);
+		const auto cell = g_cells.find(key);
+		char name[200];
+		std::snprintf(name, sizeof(name), "DistantLOD\\%s_%d_%d.lod", lists.worlds[key.world].editorId.c_str(), static_cast<int>(x), static_cast<int>(y));
+		std::vector<UInt8> file;
+		std::vector<ll::FileRow> rows;
+		if (mine == lists.cells.end() || cell == g_cells.end() || !ReadWhole(data + name, file, 4u << 20) || !ll::ReadCellFile(file.data(), file.size(), rows)) {
+			++noFile;
+			return;
+		}
+		const ll::MergeFit fit = ll::FitsMergedFile(mine->second, rows, x, y, [&](UInt32 base) { return (base >> 24) == index; });
+		++counts[static_cast<int>(fit)];
+		if (fit == ll::MergeFit::kFits) {
+			cell->second = std::move(file);
+			++kept;
+		}
+	});
+	g_log("Lod lists: slowLODGen's merged meshes - %u cells take the generator's file (one mesh for the cell's buildings); not taken: %u with "
+	      "rows that changed, %u with a new tree, %u where the merged mesh would stand elsewhere, %u with too few left, %u without a merged row, "
+	      "%u without a readable file. Those cells draw every object by itself",
+	      kept, counts[static_cast<int>(ll::MergeFit::kRowsChanged)], counts[static_cast<int>(ll::MergeFit::kTreeLeftOver)],
+	      counts[static_cast<int>(ll::MergeFit::kPlaceChanged)], counts[static_cast<int>(ll::MergeFit::kTooFew)],
+	      counts[static_cast<int>(ll::MergeFit::kNoMergedRow)], noFile);
+}
+
 // Builds the lists into g_cells and g_worlds. False with a logged reason when a plugin cannot be read; then
 // nothing of the game is changed.
-bool Build(const std::string& data, const std::vector<ll::PluginFile>& files, const std::unordered_set<std::string>& exists) {
+bool Build(const std::string& data, const std::vector<ll::PluginFile>& files, const std::unordered_set<std::string>& exists, bool useMerged) {
 	std::vector<std::string> order;
 	for (const ll::PluginFile& file : files) {
 		order.push_back(ll::Lower(file.name));
@@ -225,6 +272,9 @@ bool Build(const std::string& data, const std::vector<ll::PluginFile>& files, co
 		cell = ll::CellFile(rows);
 		bytes += cell.size();
 		g_worlds.insert(key.world);
+	}
+	if (useMerged) {
+		KeepMergedCells(data, order, builder, lists);
 	}
 	g_log("Lod lists: built from %u plugins - %u base objects, %u of them show in the distance; %u placements, %u cells of %u worldspaces kept "
 	      "(%u KB; %u overrides, %u compressed records not read%s)",
@@ -380,7 +430,7 @@ void InstallLodLists(const char* iniPath, LogFn log) {
 	LooseFiles(data, "Meshes\\", exists);
 	LooseFiles(data, "Textures\\Trees\\Billboards\\", exists);
 	const double scanMs = Ms(start);
-	if (!Build(data, files, exists)) {
+	if (!Build(data, files, exists, GetPrivateProfileIntA("Route", "LodListsMerged", 1, iniPath) != 0)) {
 		log("Lod lists: NOT on - the game reads the distant view's files as before");
 		return;
 	}

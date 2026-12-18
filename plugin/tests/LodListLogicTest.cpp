@@ -305,6 +305,71 @@ void TestLoadOrder() {
 	CHECK(one.Value() != two.Value() && one.Value() == three.Value());
 }
 
+void TestMergedFiles() {
+	Section("A generator's merged cell file: the model's cell, the file's rows, whether it still fits");
+	std::string world;
+	std::int32_t x = 0, y = 0;
+	CHECK(ll::MergedCellOfModel("MergedLOD\\Tamriel_-12_7.NIF", world, x, y) && world == "tamriel" && x == -12 && y == 7);
+	CHECK(ll::MergedCellOfModel("\\mergedlod\\se_world_3_-4.nif", world, x, y) && world == "se_world" && x == 3 && y == -4);
+	CHECK(!ll::MergedCellOfModel("Arch\\House01.nif", world, x, y));
+	CHECK(!ll::MergedCellOfModel("MergedLOD\\Tamriel_x_7.nif", world, x, y) && !ll::MergedCellOfModel("MergedLOD\\_1_2.nif", world, x, y));
+	CHECK(!ll::MergedCellOfModel("MergedLOD\\Tamriel_1_-.nif", world, x, y));
+
+	// The lists' cell (2, -1): a tree and three houses at heights 10, 20, 31.
+	const auto make = [](std::uint32_t formId, std::uint32_t base, float px, float z, bool tree) {
+		ll::Reference reference;
+		reference.base = base;
+		reference.place[0] = px;
+		reference.place[1] = -100.0f;
+		reference.place[2] = z;
+		ll::Row row = ll::MakeRow(reference);
+		row.tree = tree;
+		return std::pair<std::uint32_t, ll::Row>(formId, row);
+	};
+	std::vector<std::pair<std::uint32_t, ll::Row>> mine = {make(1, 0x101, 9000.0f, 5.0f, true), make(2, 0x100, 9100.0f, 10.0f, false),
+	                                                       make(3, 0x100, 9200.0f, 20.0f, false), make(4, 0x100, 9300.0f, 31.0f, false)};
+	// The generator's file: the tree, and one merged row at the cell's middle and the mean height (61 / 3 -> 20).
+	ll::Row merged;
+	merged.base = 0x02000800;
+	merged.position[0] = 2.5f * 4096.0f + 0.5f;
+	merged.position[1] = -0.5f * 4096.0f + 0.5f;
+	merged.position[2] = 20.970703125f;
+	merged.scale = static_cast<float>(100.970001220703);
+	const auto fileOf = [&](std::vector<std::pair<std::uint32_t, ll::Row>> rows) {
+		std::vector<ll::FileRow> parsed;
+		const Bytes bytes = ll::CellFile(rows);
+		CHECK(ll::ReadCellFile(bytes.data(), bytes.size(), parsed));
+		return parsed;
+	};
+	const auto isMerged = [](std::uint32_t base) { return (base >> 24) == 2; };
+	const std::vector<ll::FileRow> file = fileOf({mine[0], {9, merged}});
+	CHECK(file.size() == 2);
+	CHECK(ll::FitsMergedFile(mine, file, 2, -1, isMerged) == ll::MergeFit::kFits);
+	// A house added since (the mean height moves): the merged mesh would stand elsewhere.
+	auto more = mine;
+	more.push_back(make(5, 0x100, 9400.0f, 200.0f, false));
+	CHECK(ll::FitsMergedFile(more, file, 2, -1, isMerged) == ll::MergeFit::kPlaceChanged);
+	// A tree added since.
+	auto treed = mine;
+	treed.push_back(make(6, 0x101, 9500.0f, 5.0f, true));
+	CHECK(ll::FitsMergedFile(treed, file, 2, -1, isMerged) == ll::MergeFit::kTreeLeftOver);
+	// The file's tree is gone from the lists.
+	const std::vector<std::pair<std::uint32_t, ll::Row>> noTree(mine.begin() + 1, mine.end());
+	CHECK(ll::FitsMergedFile(noTree, file, 2, -1, isMerged) == ll::MergeFit::kRowsChanged);
+	// Only one house left for the merged mesh.
+	const std::vector<std::pair<std::uint32_t, ll::Row>> one = {mine[0], mine[1]};
+	CHECK(ll::FitsMergedFile(one, file, 2, -1, isMerged) != ll::MergeFit::kFits);
+	// A file without a merged row, and one with two.
+	CHECK(ll::FitsMergedFile(mine, fileOf(mine), 2, -1, isMerged) == ll::MergeFit::kNoMergedRow);
+	CHECK(ll::FitsMergedFile(mine, fileOf({mine[0], {9, merged}, {10, merged}}), 2, -1, isMerged) == ll::MergeFit::kRowsChanged);
+	// The same file asked for another cell.
+	CHECK(ll::FitsMergedFile(mine, file, 3, -1, isMerged) == ll::MergeFit::kPlaceChanged);
+	// A cut-off file.
+	const Bytes bytes = ll::CellFile(mine);
+	std::vector<ll::FileRow> parsed;
+	CHECK(!ll::ReadCellFile(bytes.data(), bytes.size() - 1, parsed) && !ll::ReadCellFile(bytes.data(), 3, parsed));
+}
+
 void TestTruncatedAndCompressed() {
 	Section("A cut-off plugin and a compressed record");
 	Bytes master = Master();
@@ -331,6 +396,7 @@ int main() {
 	TestFiles();
 	TestArchive();
 	TestLoadOrder();
+	TestMergedFiles();
 	TestTruncatedAndCompressed();
 	return Failures();
 }

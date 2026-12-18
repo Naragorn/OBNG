@@ -399,6 +399,8 @@ struct Row {
 	float position[3] = {};
 	float angles[3] = {};
 	float scale = 0.0f;
+	float height = 0.0f;  // the reference's own z, before the rounding (not written)
+	bool tree = false;    // its base object is a TREE (not written)
 };
 
 inline bool Hidden(const Reference& reference) {
@@ -424,6 +426,7 @@ inline Row MakeRow(const Reference& reference) {
 		scale = 1.0;
 	}
 	row.scale = static_cast<float>(scale * 100.0 + 0.970001220703);
+	row.height = reference.place[2];
 	return row;
 }
 
@@ -484,7 +487,9 @@ public:
 		if (std::abs(x) > 1000 || std::abs(y) > 1000) {
 			return;
 		}
-		m_lists.cells[{reference.world, x, y}].emplace_back(reference.formId, MakeRow(reference));
+		Row row = MakeRow(reference);
+		row.tree = m_bases[reference.base].kind == BaseKind::kTree;
+		m_lists.cells[{reference.world, x, y}].emplace_back(reference.formId, row);
 		++m_lists.placements;
 	}
 
@@ -510,6 +515,15 @@ public:
 		return m_lists;
 	}
 	std::size_t BaseCount() const { return m_bases.size(); }
+	// Every base object of one file of the load order: its form id and model.
+	template <typename Each>
+	void BasesOfFile(std::uint32_t index, Each&& each) const {
+		for (const auto& [formId, base] : m_bases) {
+			if ((formId >> 24) == index) {
+				each(formId, base.model);
+			}
+		}
+	}
 	std::size_t OverrideCount() const { return m_overridden.size(); }
 
 private:
@@ -571,6 +585,156 @@ inline std::vector<std::uint8_t> WorldFile(const std::vector<std::pair<std::int3
 	const std::uint32_t flags = 7;
 	Put(out, &flags, 4);
 	return out;
+}
+
+// --- a generator's merged cell meshes --------------------------------------------------------------------------
+
+// slowLODGen puts a cell's distant buildings into one mesh: it writes Meshes\\MergedLOD\\<world>_<x>_<y>_far.nif, a
+// STAT for it into MergedLOD.esm (its model MergedLOD\\<world>_<x>_<y>.nif), and into the cell's file ONE row of
+// that STAT in place of the rows it merged - at the cell's middle, at the merged references' mean height. Such a
+// file is worth keeping (one draw a cell and material instead of one an object) as long as it still says what the
+// load order says; the mesh itself cannot be asked what went into it, so the file is checked against the lists.
+
+// The cell a merged mesh's model names: "mergedlod\\<world>_<x>_<y>.nif", any case. False for any other model.
+inline bool MergedCellOfModel(std::string_view model, std::string& world, std::int32_t& x, std::int32_t& y) {
+	const std::string name = Lower(model);
+	constexpr std::string_view kFolder = "mergedlod\\", kEnding = ".nif";
+	const std::size_t start = name.find_first_not_of('\\');
+	if (start == std::string::npos || name.compare(start, kFolder.size(), kFolder) != 0 || name.size() < start + kFolder.size() + kEnding.size() ||
+	    name.compare(name.size() - kEnding.size(), kEnding.size(), kEnding) != 0) {
+		return false;
+	}
+	const std::string stem = name.substr(start + kFolder.size(), name.size() - start - kFolder.size() - kEnding.size());
+	const std::size_t second = stem.rfind('_');
+	const std::size_t first = second == std::string::npos || second == 0 ? std::string::npos : stem.rfind('_', second - 1);
+	if (first == std::string::npos || first == 0) {
+		return false;
+	}
+	const auto number = [](const std::string& text, std::int32_t& value) {
+		if (text.empty() || text.size() > 6) {
+			return false;
+		}
+		std::size_t at = text[0] == '-' ? 1 : 0;
+		if (at == text.size()) {
+			return false;
+		}
+		value = 0;
+		for (; at < text.size(); ++at) {
+			if (text[at] < '0' || text[at] > '9') {
+				return false;
+			}
+			value = value * 10 + (text[at] - '0');
+		}
+		value = text[0] == '-' ? -value : value;
+		return true;
+	};
+	world = stem.substr(0, first);
+	return number(stem.substr(first + 1, second - first - 1), x) && number(stem.substr(second + 1), y);
+}
+
+// A row as the file holds it: the base object and the 28 bytes.
+struct FileRow {
+	std::uint32_t base = 0;
+	float position[3] = {};
+	float angles[3] = {};
+	float scale = 0.0f;
+	bool operator<(const FileRow& other) const { return std::memcmp(this, &other, sizeof(FileRow)) < 0; }
+};
+static_assert(sizeof(FileRow) == 32, "no padding: rows are compared as bytes");
+
+// A cell file's rows. False when its counts do not fit its size.
+inline bool ReadCellFile(const std::uint8_t* data, std::size_t size, std::vector<FileRow>& rows) {
+	rows.clear();
+	if (size < 4) {
+		return false;
+	}
+	const std::uint32_t bases = U32(data);
+	std::size_t at = 4;
+	for (std::uint32_t i = 0; i < bases; ++i) {
+		if (at + 8 > size) {
+			return false;
+		}
+		const std::uint32_t base = U32(data + at), count = U32(data + at + 4);
+		at += 8;
+		if (count > (size - at) / 28) {
+			return false;
+		}
+		for (std::uint32_t k = 0; k < count; ++k) {
+			FileRow row;
+			row.base = base;
+			std::memcpy(row.position, data + at + 12 * k, 12);
+			std::memcpy(row.angles, data + at + 12 * count + 12 * k, 12);
+			std::memcpy(&row.scale, data + at + 24 * count + 4 * k, 4);
+			rows.push_back(row);
+		}
+		at += static_cast<std::size_t>(count) * 28;
+	}
+	return at == size;
+}
+
+enum class MergeFit : std::uint8_t {
+	kFits,          // the file says what the lists say, with one merged row for everything it does not name
+	kNoMergedRow,   // nothing merged in the file
+	kRowsChanged,   // a row of the file is not in the lists any more (moved, removed, another base object)
+	kTreeLeftOver,  // the lists hold a tree the file does not: trees are never merged, so it is new
+	kTooFew,        // fewer than two references left for the merged mesh
+	kPlaceChanged,  // the merged row does not stand where today's references put it (their mean height changed)
+};
+
+// Whether a generator's cell file still fits the lists' rows for the cell (`mine`, in the references' form id
+// order). `merged` tells a merged mesh's base object by its form id.
+template <typename IsMerged>
+MergeFit FitsMergedFile(const std::vector<std::pair<std::uint32_t, Row>>& mine, const std::vector<FileRow>& file, std::int32_t x, std::int32_t y,
+                        IsMerged&& merged) {
+	const FileRow* mergedRow = nullptr;
+	std::map<FileRow, int> named;
+	for (const FileRow& row : file) {
+		if (merged(row.base)) {
+			if (mergedRow != nullptr) {
+				return MergeFit::kRowsChanged;
+			}
+			mergedRow = &row;
+		} else {
+			++named[row];
+		}
+	}
+	if (mergedRow == nullptr) {
+		return MergeFit::kNoMergedRow;
+	}
+	double heights = 0.0;
+	std::uint32_t left = 0;
+	for (const auto& [formId, row] : mine) {
+		FileRow key;
+		key.base = row.base;
+		std::memcpy(key.position, row.position, 12);
+		std::memcpy(key.angles, row.angles, 12);
+		key.scale = row.scale;
+		const auto found = named.find(key);
+		if (found != named.end() && found->second > 0) {
+			--found->second;
+			continue;
+		}
+		if (row.tree) {
+			return MergeFit::kTreeLeftOver;
+		}
+		heights += static_cast<double>(row.height);
+		++left;
+	}
+	for (const auto& [row, count] : named) {
+		if (count != 0) {
+			return MergeFit::kRowsChanged;
+		}
+	}
+	if (left < 2) {
+		return MergeFit::kTooFew;
+	}
+	FileRow expected;
+	expected.base = mergedRow->base;
+	expected.position[0] = static_cast<float>(RoundHalfEven((x + 0.5) * 4096.0) + 0.5);
+	expected.position[1] = static_cast<float>(RoundHalfEven((y + 0.5) * 4096.0) + 0.5);
+	expected.position[2] = static_cast<float>(RoundHalfEven(heights / left) + 0.970703125);
+	expected.scale = static_cast<float>(100.0 + 0.970001220703);
+	return std::memcmp(&expected, mergedRow, sizeof(FileRow)) == 0 ? MergeFit::kFits : MergeFit::kPlaceChanged;
 }
 
 // --- the load order and the fingerprint ---------------------------------------------------------------------------
