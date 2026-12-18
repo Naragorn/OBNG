@@ -115,6 +115,8 @@
 #include "DistantLodProbe.h"
 #include "DistantViewUnload.h"
 #include "LodLists.h"
+#include "LodMerge.h"
+#include "LodMergeLook.h"
 #include "LightListIndex.h"
 #include "ShadowListByDistance.h"
 #include "ShadowRecorder.h"
@@ -505,6 +507,8 @@ uint32_t InstallProbesSideEffect(const obng::plugin::ShadowSettings& settings) {
 		obng::plugin::InstallAddressSpaceProbe(path, &Log);  // [Probe] no patch: a thread that reserves and frees a block
 		obng::plugin::InstallDistantViewUnload(path, &Log);  // [Route] no patch: a step hook that calls 0x007B3DB0 and 0x00481E20 on the first step inside
 		obng::plugin::InstallDistantLodProbe(path, &Log);  // [Probe] no patch: a step hook that counts the distant grid
+		obng::plugin::InstallLodMergeLook(path, &Log);  // [Probe] no patch: a step hook that logs one distant cell's make-up once
+		obng::plugin::InstallLodMerge(path, &Log);  // [Route] no patch: a step hook and a worker thread that merge settled distant cells
 		obng::plugin::InstallCancelWaitProbe(path, &Log);  // [Probe] the IO manager cancel's entry 0x00432130 and its load of Sleep at 0x00432147
 		obng::plugin::InstallBodyTexturePreload(path, &Log);  // the loading screen's call of the loader pause at 0x005ADADC (no entry)
 		obng::plugin::InstallSlowCallProbe(path, &Log);  // the script line 0x005169A0 and the source texture 0x00701E00 (not with [Timed] lines on them)
