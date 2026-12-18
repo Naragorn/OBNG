@@ -436,3 +436,11 @@ Later the same day the Walkers session took part of that note back (their runs, 
 143 bodies lying the frame read 50.4 against 49.0 ms at 200 placed, so the bodies lying do not move the frame. What
 stands: by the "200" phase only a part of the placed walkers is alive. For horde measurements since their build
 2c0e6a7: `[Walkers] MostAtOnce=0` and `[Corpses] MostLying=0`.
+
+**The horde runs start with the address space nearly full (measured, OBVR's Memory line, 2026-12-18):** 270 MB free
+at the first frame, the largest block 15 to 28 MB - the slot mirrors the Linux game with JALOD's files
+(knowledge: "the 32-bit address space under Proton is nearly full"). One of this file's ten runs ended right after
+the mark "ready" with no crash report (`ll-check2`, exit 1, 46 s); the Walkers session lost 5 of 10 the same day (4
+ended silently at the same place, 1 access violation in the "200" phase with 147 MB left). Derived: the ends are the
+address space, not the route - `ll-check2` ended before any horde was placed. A horde's timing on this machine wants
+a slot without JALOD.
