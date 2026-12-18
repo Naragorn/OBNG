@@ -27,13 +27,14 @@ OBNG calls the Xbox sequence (RemoveAllDistantLOD, then DetachAll on the distant
 
 Off by default until a gain is shown.
 
-## The engine can read placements from the plugins itself (read 2026-12-18, not run)
+## The engine's own reading of placements from the plugins: there, but it crashes (2026-12-18)
 
 Read (re/tes4decomp-public `TESWorldSpace.cpp` LoadDistant3DForCell, `TESObjectCELL.cpp` LoadDistant3DFromExternalFile / LoadDistant3DFromTESFile, `DistantLODLoader.cpp` QueueCellLoad):
 
 - A `.lod` file is: a count; then for each base object its form id, a count n, n x 3 floats positions, n x 3 floats rotations, n floats scale/colour (28 bytes an instance). Trees and other objects are told apart by the base form's type. `DistantLOD\<world>.cmp` lists the cells that have objects and ends with the worldspace's flags (trees 1, objects 2); without it every cell counts as having objects.
 - `bExternalLODDataFiles:General` (0x00B09DB0, default 1) chooses the source. With 0 the loader's task has no file: for each plugin of the worldspace that has the cell, `LoadDistant3DFromTESFile` walks the cell's children group 10 (visible when distant) only, skips the persistent group 8, and adds each reference's place to its base object's table, the height snapped to the LOD land. The result goes through the same attach (`TESBoundObject::CreateDistant3D`), so a base object still needs its `_far.nif`.
-- Derived: the game's own plugin path covers only references a plugin keeps in group 10. A generator like TES4LODGen lists every reference whose base has a `_far.nif`, whatever group it is in; that difference is what a run-time list in OBNG has to supply. Unverified: how much of Nadi's load order the engine's own path would show - one run with `bExternalLODDataFiles=0` and `[Probe] DistantLod=1` answers it (placed copies against 124).
+- Derived: the game's own plugin path covers only references a plugin keeps in group 10. A generator like TES4LODGen lists every reference whose base has a `_far.nif`, whatever group it is in; that difference is what a run-time list in OBNG has to supply.
+- Measured 2026-12-18 (two slot runs, `--game-ini General:bExternalLODDataFiles=0`, OBNG dfe604f): the game crashes at the first exterior load both times, an access violation at 0x00431056 (`FileFinder::GetFile` +0x166, called from +0xA1 of itself, ecx the FileFinder), 25 s into play, before one slot got a node. Derived from the source: `DistantLODLoaderTask::Run` 0x004BCC60 always asks for the task's file, and the task made without a name has none. So the plugin path is dead code in 1.2.0416; using it needs Run to skip the file when the setting is 0.
 - Where a run-time list hooks in: `TESWorldSpace::LoadDistant3DForCell` (one call a cell, on the IO thread, fills the task's table map) and `GetCellHasLODObjects`.
 
 ## What a modern engine does instead
