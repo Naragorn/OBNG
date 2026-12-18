@@ -431,3 +431,8 @@ Note from the Oblivion Walkers session (2026-12-18, their two runs of the same s
 "200" phase most placed walkers are dead and lying - 176 of 198 ended in one run, 104 in the other, about 70 alive in
 high process - so that phase measures a heap of bodies more than 200 living walkers, and its frame mean varied
 between 44 and 99 ms. The walker counts in the numbers above are walkers placed, not walkers alive.
+
+Later the same day the Walkers session took part of that note back (their runs, not checked here): with 30 against
+143 bodies lying the frame read 50.4 against 49.0 ms at 200 placed, so the bodies lying do not move the frame. What
+stands: by the "200" phase only a part of the placed walkers is alive. For horde measurements since their build
+2c0e6a7: `[Walkers] MostAtOnce=0` and `[Corpses] MostLying=0`.
