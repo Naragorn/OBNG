@@ -71,6 +71,20 @@ OBNG works the placement lists out itself at the game's start (plugin/src/LodLis
 - The picture, looked at once (the left eye at perf-jalod's "view", the two runs of 18:34): with the lists (unmerged) the valley shows the same distant ruins, bridge and trees as with the generator's files; the weather differed between the runs.
 - Off: plugin/OBNG.ini has `LodLists=0` as every route, and it is not in plugin/OBNG-player.ini (that file is what 0.1.0's archive ships, frozen with the DLL of c96f9a7; eba761b had put the two lines in, taken out again the same evening). docs/after-0.1.0.md has its row. Not deployed.
 
+## What the distant view costs per eye in VR, and whether drawing it once pays (2026-12-18, night)
+
+- Read (tes4decomp `Main::DrawWorld` 0x0040C830, `BSShaderAccumulator::FinishAccumulating` 0x007AE070, `BSClearZNode::OnVisible` 0x004A0140, `Main` scene setup): the whole world is one `NiDrawScene` (call at 0x0040CCD3 to 0x0070C0B0). Land LOD, distant objects (`DistantRefLOD`, `LOD Trees`) and LOD water hang under `LODRoot`, a `BSClearZNode`; it only turns the accumulator's `m_bClearZEnabled` off while its subtree is visited, so its passes go to the unsorted group and `kAlphaTestPasses` instead of the sorted lists. Despite the name nothing clears Z on PC: the finish draws the near opaque lists (passes 4 up to WATER_LOD) first, then the unsorted LOD group, the model-sorted alpha-test LOD list, grass and LOD water, all depth-tested against the near picture, then sorted alpha. So there is no point in one engine pass where "the far layer" is finished alone; drawing it once for two eyes needs its own render (far roots only) into a target with colour and depth, pasted into each eye before the near draw, with the sun's occlusion query and MSAA handled separately.
+- Measured (OBVR harness, `perf-jalod.txt` at the JALOD valley, `--exclusive`, stand-in Dream Air 4036x3376, no SteamVR, one run each, CPU `scene_pass` only - GPU time is not available under DXVK without SteamVR). The distant view off is `[LOD] bDisplayLODLand/Buildings/Trees=0`, which also pulls the fog in, so "off" is an upper bound of the cost:
+
+| Mode | distant view on | off | its cost a frame |
+|---|---:|---:|---:|
+| Single-pass stereo (OBVR's default, OBNG `StereoEyes=2`) | 3.42 / 3.31 ms | 1.65 / 1.91 ms | about 1.6 ms |
+| Dual pass (`StereoEyes=1`), each of the two passes | 2.23 / 2.45 ms | 1.28 / 1.39 ms | about 1.0 ms a pass, 2.0 a frame |
+
+  (the two numbers are the phases "view" and "turn"; runs 20261218-213456/213836/214157/214613-slot2 under OBVR `artifacts/hand-script/perf-jalod/`).
+- Derived: in single-pass stereo the walk, culling and sorting of the distant view already run once (about 0.4 ms); what is paid twice is only the second eye's draw submissions, about 0.6 ms (dual: walk + draws = 1.0 a pass; single: walk + 2 x draws = 1.6). Drawing the far layer once could save at most that 0.6 ms of CPU, before its own costs (an extra accumulator round for the far render, two render-target switches, two full-eye pastes with depth). The frame waited 5-9 ms for the headset in every run, so the CPU is not what holds the frame here. Not built: the bound is near the 0.5 ms line Nadi set, the net gain would be below it, and the GPU side is unmeasured.
+- What would settle the GPU side: the same pair on SteamVR (the compositor's `pre_submit_gpu_ms`), with and without the distant view.
+
 ## What a modern engine does instead
 
 Builds the placement of distant objects from the loaded plugins at run time (no generated `.lod` files, no merged-mesh plugin), draws equal distant meshes instanced, and streams the distant view by need instead of holding one fixed square of 55 x 55 cells. Planned for OBNG in that order after the unload (Nadi, 2026-12-18): run-time placement lists, then instanced drawing. The low-poly meshes themselves stay art (JALOD).
