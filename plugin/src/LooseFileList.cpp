@@ -103,7 +103,7 @@ UInt32 Check(void* self, char* path, UInt32 flags, UInt32 mask, const lfl::Listi
 // arguments, callee-cleaned like the original's RET 0x0C.
 UInt32 __fastcall Slot(void* self, void*, char* path, UInt32 flags, UInt32 mask) {
 	g_counts.calls.fetch_add(1, std::memory_order_relaxed);
-	const lfl::Listing* listing = LooseListing();
+	const lfl::Listing* listing = AskLooseListing();
 	if (listing == nullptr) {
 		g_counts.notReady.fetch_add(1, std::memory_order_relaxed);
 		return Original(self, path, flags, mask);
@@ -144,11 +144,7 @@ void InstallLooseFileList(const char* iniPath, LogFn log) {
 		return;
 	}
 	g_log = log;
-	if (!StartLooseListing(log)) {
-		log("Route: loose file list - no listing; not routed");
-		g_mode = Mode::kOff;
-		return;
-	}
+	UseLooseListing(log);
 	if (!InstallEntryDetour("FileFinder search slot 0x00431800 (loose file list)", kSlot, kSlotBytes, sizeof(kSlotBytes), reinterpret_cast<const void*>(&Slot),
 	                        &g_original, log, DetourRole::Route)) {
 		g_mode = Mode::kOff;
@@ -156,8 +152,9 @@ void InstallLooseFileList(const char* iniPath, LogFn log) {
 	}
 	g_summaryTsc = __rdtsc();
 	QueryPerformanceCounter(&g_summaryQpc);
-	log("Route: loose file list (%s) - the files under \"%s\" listed on a thread of their own; every call before that goes to the original",
-	    g_mode == Mode::kRoute ? "route" : "check", LooseListingRoot());
+	log("Route: loose file list (%s) - the files under the game's folder listed on a thread of their own from the game's first file question on; every "
+	    "call before the listing is ready goes to the original",
+	    g_mode == Mode::kRoute ? "route" : "check");
 }
 
 void LogLooseFileListSummary() {
