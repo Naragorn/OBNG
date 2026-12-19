@@ -15,6 +15,7 @@
 #include "GpuPassTimer.h"
 #include "Memory.h"
 #include "OcclusionProbe.h"
+#include "ShaderReplacer.h"
 
 namespace obng::plugin {
 
@@ -99,6 +100,7 @@ LogFn g_log = nullptr;
 di::Mode g_mode = di::Mode::kOff;
 UInt32 g_alternate = 0;  // [Route] DrawInstancingAlternate: 1 on and off by summary window, 2 by frame (the lists' time split by the two)
 bool g_onNow = true;
+int g_replacerLate = -1;  // ShaderReplacer.h: a replacer loaded after OBNG, asked at the first record
 RenderPassListFn g_renderPassList = nullptr;
 DrawRenderPassFn g_drawRecord = nullptr;  // DrawRenderPass's own body
 
@@ -504,7 +506,7 @@ void NoteSiteTicks(unsigned __int64 t0) {
 // pass id and record (0x007A983B, before the record's light constants and
 // draw). 1: the record waits - DrawRenderPass returns at once; 0: it goes on.
 UInt32 __stdcall DecideRecord(UInt32 record) {
-	if (g_list.depth != 1 || g_replaying || !g_onNow) {
+	if (g_list.depth != 1 || g_replaying || !g_onNow || ShaderReplacerCameLate(g_replacerLate, g_log, "Route: draw instancing")) {
 		return 0;
 	}
 	const unsigned __int64 t0 = g_timedFrame ? __rdtsc() : 0;
@@ -943,6 +945,14 @@ void InstallDrawInstancing(const char* iniPath, const RouteSettings& route, LogF
 	}
 	if (!known) {
 		log("Route: draw instancing - [Route] DrawInstancing is not 0, 1 or 2; off");
+	}
+	if (g_mode != di::Mode::kOff) {
+		if (const char* const replacer = ShaderReplacerLoaded()) {
+			log("Route: draw instancing - off: %s is loaded. It draws with pixel programs of its own, which read more than OBNG's instanced "
+			    "vertex programs write",
+			    replacer);
+			g_mode = di::Mode::kOff;
+		}
 	}
 	// The pass list hook also serves [Probe] GpuPasses (GpuPassTimer.h), with the instancing off.
 	const bool instancing = g_mode != di::Mode::kOff;
