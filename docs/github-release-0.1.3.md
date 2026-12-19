@@ -1,8 +1,8 @@
 # GitHub release 0.1.3 - the text
 
-Published 2026-12-19 on Nadi's yes ("ja bau 0.1.3 so"). Tag `v0.1.3` on b39f234 (branch `release-0.1.3`: (0.1.2 plus: beside
+Published 2026-12-19 on Nadi's yes ("ja bau 0.1.3 so"). Tag `v0.1.3` on b39f234 (branch `release-0.1.3`: 0.1.2 plus: beside
 Oblivion Reloaded the draw instancing and the one-pass lighting stay off, 8f2941e; `MenuFileCache=0` in the players'
-INI)). OBNG.dll md5 8d90c02eb8bf55dfda0485140f89fc3e, the INI md5 e55a88d7a5d0f91e9fb71be3683f1442. Files:
+INI). OBNG.dll md5 8d90c02eb8bf55dfda0485140f89fc3e, the INI md5 e55a88d7a5d0f91e9fb71be3683f1442. Files:
 `artifacts/release/upload-0.1.3/OBNG-0.1.3.zip` (sha256
 a2e8c4557c01ba3d064c71b3b7c068c72c5fecc5e4ccdb6fa3cfaea24fb733f5), `.map`, `.sha256`. Checked: one run with the
 package's own files (artifacts/release/upload-0.1.3/check/run.log), one beside Reloaded E3 with the same DLL
