@@ -1,23 +1,45 @@
 # OBNG - Oblivion Next Generation
 
-Working name for a community modernisation of Oblivion.exe (2006, 1.2.0.416):
-read the hot functions with Ghidra, rebuild them in C++, test them against
-the original, route the game through them. Separate from [OBVR](https://github.com/Naragorn/OBVR) (VR) and from
-the mods.
+OBNG makes the original Oblivion (2006) run faster, on a normal screen and in VR with
+[OBVR](https://github.com/Naragorn/OBVR). It is an [xOBSE](https://www.nexusmods.com/oblivion/mods/37952) plugin:
+copy it in and play, there is nothing to set up.
 
-The binary is the Steam GOTY build, md5 `cdd2f0c5eff198d4f26b7b5b54ce4930`,
-ImageBase 0x00400000. Nothing here modifies it on disk.
+**Download:** [Nexus Mods](https://www.nexusmods.com/oblivion/mods/56922) or
+[GitHub releases](https://github.com/Naragorn/OBNG/releases). The current version is 0.1.1.
 
-## For players
+## What you get
 
-Download: [OBNG on Nexus Mods](https://www.nexusmods.com/oblivion/mods/56922).
+- On a normal screen: 33 to 48 % more frames in busy towns (Anvil harbour 126 - 150 fps without OBNG, 182 - 214
+  with it; Imperial City market 175 - 203 without, 249 - 296 with).
+- In VR: Anvil's harbour and the Imperial City market at 89 - 90 fps instead of 45 - 81, at a Pimax Dream Air's
+  picture size and 90 Hz.
+- Smooth travel, on a fast flight of 90 seconds round the Imperial City: 0 stutters on a normal screen (35 to 43
+  without OBNG), and 99 % fewer in VR (usually 1, about 110 without).
+- No graphics setting is lowered. Oblivion.exe and your saves stay untouched.
 
-OBNG.dll makes the game faster, on a normal screen and in VR with [OBVR](https://github.com/Naragorn/OBVR), which
-ships it: in VR, in a crowded
-town a frame takes less than half the time (Anvil's harbour with Better Cities: 17.4 ms without OBNG, 7.3 ms with
-it, at a Pimax Dream Air's picture size and 90 Hz; measured 2026-11-30, `docs/nexusmods-page.md` says how). It goes
-into `Data/OBSE/Plugins` as `OBNG.dll` and `OBNG.ini`; every part has a line in `OBNG.ini` and 0 switches it off.
-On a normal screen it does not need OBVR; that was measured on Linux with DXVK, not yet on Windows without DXVK.
+Measured with 108 plugins (Better Cities, Unique Landscapes and more), view distances at the top, Ryzen 7 7800X3D and
+RTX 4090, in scripted runs on Linux, where the game runs through DXVK. Windows without DXVK is not measured yet.
+Your PC and mods will give other numbers. `docs/nexusmods-page.md` says how the numbers are made.
+
+## Installing
+
+1. You need Oblivion 1.2.0.416 and xOBSE 22.13 or newer.
+2. Unpack the archive into Oblivion's `Data` folder, or install it as a mod in Mod Organizer 2.
+3. Start the game through xOBSE as always.
+
+`Data/OBSE/Plugins` then holds `OBNG.dll` and `OBNG.ini`. Every part of OBNG has its own line in `OBNG.ini`; 0
+switches that part off. To remove OBNG, delete those two files and `OBNG-LICENSE.txt`.
+
+For VR you need OBVR 0.3 or newer, which is not released yet; it will come with OBNG. On a normal screen OBNG does
+not need OBVR.
+
+Found a bug? Open an [issue](https://github.com/Naragorn/OBNG/issues) and attach `OBNG.log` from the Oblivion folder.
+
+## How it works
+
+OBNG reads the code of Oblivion.exe 1.2.0.416 (the Steam GOTY build, md5 `cdd2f0c5eff198d4f26b7b5b54ce4930`,
+ImageBase 0x00400000), rebuilds its slow parts in C++, tests each rebuild against the original and routes the running
+game through it. Nothing modifies the EXE on disk. OBVR is the VR mod and stays a separate project.
 
 ## What is here
 
