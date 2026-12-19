@@ -10,6 +10,7 @@
 #include "Lighting30List.h"
 #include "Lighting30Specular.h"
 #include "Memory.h"
+#include "ShaderReplacer.h"
 #include "engine/render/Lighting30KindLogic.h"
 #include "engine/render/Lighting30ShadowLogic.h"
 
@@ -31,6 +32,7 @@ using GetExtraDataFn = UInt32(__thiscall*)(UInt32 object, const char* name);
 
 LogFn g_log = nullptr;
 bool g_on = false;
+int g_replacerLate = -1;
 bool g_shadows = false;
 std::uint32_t g_bits = 0;
 // Written where geometry is prepared (the main thread and the loader's); a lost count is a count, not a fault.
@@ -89,6 +91,9 @@ bool MakeMoved(UInt32 geometry, UInt32 a, UInt32 b) {
 // In place of the object preparation's call of the chooser 0x007D1920.
 int __cdecl ChooseKind(UInt32 geometry, UInt32 a, UInt32 b) {
 	const int chosen = Game<ChooserFn>(l30::kChooser)(geometry, a, b);
+	if (ShaderReplacerCameLate(g_replacerLate, g_log, "Probe: Lighting30 kinds")) {  // asked at the first geometry
+		return chosen;
+	}
 	const bool has30 = Has30();
 	const bool wouldMove = l30::WouldMove(chosen, has30, g_bits);
 	const l30::Stays stays = wouldMove ? l30::StaysFor(IsLand(geometry), IsTreeBillboard(geometry)) : l30::Stays::kNo;
@@ -161,6 +166,12 @@ void InstallLighting30Kind(const char* iniPath, LogFn log) {
 	s_done = true;
 	g_bits = l30::BitsOf(static_cast<int>(GetPrivateProfileIntA("Probe", "Lighting30Kinds", l30::Shipped(), iniPath)));
 	if (!l30::On(g_bits)) {
+		return;
+	}
+	if (const char* const replacer = ShaderReplacerLoaded()) {
+		log("Probe: Lighting30 kinds - off: %s is loaded. It draws with lighting programs of its own in place of the game's, and its "
+		    "one-pass programs do not do what its multi-pass ones do; the game's choice of program is left alone",
+		    replacer);
 		return;
 	}
 	if (!RedirectCall(l30::kCallSite, l30::kChooser, reinterpret_cast<std::uintptr_t>(&ChooseKind))) {
