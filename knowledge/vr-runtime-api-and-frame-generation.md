@@ -55,6 +55,25 @@ SteamVR's own 64-bit compositor; the 32-bit game only hands over inputs.
   (MSAA resolve, the first-person pass clears depth), and how much depth and
   delta pose improve the picture over colour alone.
 
+### OFXR Bridge has 32-bit layers again (read 2026-12-19)
+
+The table below is out of date for OFXR: the release notes of 0.5.0
+(2026-12-10) say "restored 32-bit OpenXR and Vulkan layer support", and the
+README lists "Vulkan games (64-bit and 32-bit)". The DLLs themselves were not
+opened. VectorXR 0.21.0 still ships only an x64 setup.
+
+- It still needs an OpenXR game. For an OpenVR game the README points to
+  OpenComposite, whose `openxr` branch (last commit 2025-07-21) builds a Win32
+  `openvr_api.dll`.
+- OpenComposite's newest interfaces are IVRSystem_022, IVRCompositor_028,
+  IVRInput_010 and IVROverlay_027 (OpenVR 2.5.1). OBVR asks for System_026,
+  Compositor_029, Input_011 and Overlay_028, so it would not start on it as it
+  is (derived, not tried).
+- Windows only: Proton has no 32-bit wineopenxr (ValveSoftware/Proton#6808,
+  #9966, both open as far as read).
+- For this game it would work from colour alone: Hybrid, FSR and DLSS-G take
+  their motion from the game's DLSS.
+
 ## The frame-generation layers are x64 only (read 2026-11-03)
 
 | Layer | Release read | Binaries | PE machine |
