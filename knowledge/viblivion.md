@@ -99,6 +99,49 @@ the game running, one run each (113's market twice). The eye pictures of both bu
 a guess is that at this resolution the frame waits for the GPU (3.1 ms for both eyes on 2026-12-16), which a second
 CPU thread does not shorten; a run with `bVkProfile` would say.
 
+## A headset through OpenXR (2026-12-19, built and run on a stand-in runtime; not in a headset yet)
+
+Fork branch `vr-openxr` (8efe5a3, bb00a7d; off `vr-prototype` 230a1f4, private). `[VR] bEnabled=1` with `[VR] iHeadset=1`
+asks the system's OpenXR runtime instead of the fork's own stand-in headset; 0 is the default. Picture and head only:
+no controllers, no menus in the headset, no depth or motion vectors.
+
+- **How** (`src/RHI/Vulkan/VkOpenXR.cpp`, `VkOpenXRFrame.cpp`, `src/VR/OpenXRHeadset.cpp`): the loader is opened at
+  run time (`libopenxr_loader.so.1`, `openxr_loader.dll`), the headers are vendored (1.1.60). `XR_KHR_vulkan_enable`:
+  the game makes its own Vulkan instance and device and adds the extensions the runtime names, and takes the GPU the
+  runtime names. The eye pictures are the runtime's recommended size (the back buffer too). The game's thread waits
+  (`xrWaitFrame`) and asks where the eyes will be at the start of the world's draw; `xrBeginFrame`, the copies into
+  the runtime's pictures, one queue submit and `xrEndFrame` run on the device's worker, the queue's only user (read
+  in the extension's text: a runtime may use the queue in xrBeginFrame, xrEndFrame, xrAcquireSwapchainImage and
+  xrReleaseSwapchainImage). The eye's 8-bit picture is copied byte for byte into an sRGB swapchain; a runtime that
+  only has the other order of red and blue gets it through one blit. Space: LOCAL, so the game's camera stands where
+  the headset was centred. If no runtime or headset answers, RHI.log says why and the fork's stand-in headset runs.
+- **Tested against** the fork's own stand-in OpenXR runtime (`tests/vr/standin-runtime`, found through
+  `XR_RUNTIME_JSON`): it owns the pictures on the game's device, refuses calls out of the specification's order and
+  can write what it was handed; the Khronos core validation layer (installed with the system's OpenXR) sat between
+  the game and it. **Monado was not used**: auto mode refused to configure and build it (the clone lies unbuilt in
+  `~/tools/monado`), so no independent runtime has run this code yet.
+- **Runs** (`tools/viblivion/xr.sh`, the modded market and wild of `mods.sh`, stand-in Dream Air 4036x3376 an eye,
+  performance profile, one run each, `artifacts/viblivion/xr-*`; measured):
+
+| run | what | result |
+|---|---|---|
+| `xr-check` (8efe5a3) | runtime paced at 90 Hz, validation layer, pictures every 10 s | session idle - ready - synchronized - visible - focused; swapchains B8G8R8A8_SRGB; 0 calls refused, 0 validation messages; the runtime's pictures against the game's own eye pictures a second apart: 1.3 % and 1.2 % RMS apart (left with right: 28.5 %) |
+| `xr-turned` (bb00a7d) | the same, the runtime offering red-first formats only | swapchains R8G8B8A8_SRGB "red and blue turned on the way"; 14 000 frames shown, 0 refused, 0 validation messages; pictures 0.33 % and 0.35 % apart; median frame 11.15 ms = the runtime's 90 Hz, p99 12.6 ms |
+| `xr-free` (bb00a7d) | OpenXR, runtime without a pace | market 207.7 fps (median 4.71 ms), wild 344.9 fps (2.65 ms); 54 000 frames shown, 0 refused |
+| `xr-standin` (bb00a7d) | the fork's own stand-in headset, no OpenXR | market 205.4 fps (4.53 ms; some of its frames were of a paused game, a box was open), wild 340.0 fps (2.71 ms) |
+
+  So the OpenXR path (two full-size copies and one more queue submit a frame) costs nothing that one run each shows.
+  The frames of 1 s in the checked runs are the stand-in runtime writing pictures, not the game.
+- **Not checked**: a real runtime (SteamVR, Monado) and a real headset - picture, lenses, head movement, latency
+  (the worker may be two frames behind the game's thread, `[Display] iRHIQueueDepth`), the pace against a real
+  compositor, what the headset shows in menus and loading screens (the game hands over no frame there); the session's
+  stop and loss states; the exit (`xrDestroySession`, `xrDestroyInstance` - the harness quits without the game's
+  shutdown); the stand-in fallback when no runtime answers; Windows (not built; `toolchain/build_x64.py` lacks
+  `src/VR` and the OpenXR include path).
+- **In the real headset** (Linux, SteamVR): `tools/viblivion/headset.sh` - not run yet. It starts the game outside
+  gamescope with `HEADSET=1` of `tools/viblivion-run.sh`: the network, the session's sockets and the home folder
+  (read only but for Steam's folder) become visible to the game so that SteamVR's client can reach its server.
+
 ## Open faults with the mods
 
 - **The skin of some people is pink** (neck, hands) in Viblivion's pictures with the mods. Cause not looked into.

@@ -72,12 +72,20 @@ STOPS
 	} > "$run/bin/stops.gdb"
 	game_cmd=(gdb -batch -x stops.gdb ./Oblivion)
 fi
-timeout "${LIMIT:-$((seconds + 240))}" gamescope --backend headless -W 2560 -H 1440 -w 2560 -h 1440 -r 1000 -- \
+launch=(gamescope --backend headless -W 2560 -H 1440 -w 2560 -h 1440 -r 1000 -- \
 	bwrap --ro-bind / / --dev-bind /dev /dev --proc /proc --bind /tmp /tmp --tmpfs "$HOME" --ro-bind "$game" "$game" \
 	--bind "$run" "$run" --unshare-net --die-with-parent --chdir "$run/bin" --setenv HOME "$run/home" \
-	--setenv XDG_DATA_HOME "$run/home/.local/share" --setenv VIBLIVION_USER_DIR "$run/user" "${game_cmd[@]}" > "$out/stdout.log" 2>&1
+	--setenv XDG_DATA_HOME "$run/home/.local/share" --setenv VIBLIVION_USER_DIR "$run/user")
+# HEADSET=1: for a real headset (tools/viblivion/headset.sh). The window opens on the desktop, and the game sees the
+# network, the session's sockets and the home folder - read only but for Steam's own folder, where the VR runtime's
+# client writes - so that the client can reach its server. The game folder stays read only.
+[[ -n "${HEADSET:-}" ]] && launch=(bwrap --ro-bind / / --dev-bind /dev /dev --proc /proc --bind /tmp /tmp \
+	--bind "$XDG_RUNTIME_DIR" "$XDG_RUNTIME_DIR" --bind "$HOME/.local/share/Steam" "$HOME/.local/share/Steam" \
+	--ro-bind "$game" "$game" --bind "$run" "$run" --die-with-parent --chdir "$run/bin" \
+	--setenv VIBLIVION_USER_DIR "$run/user")
+timeout "${LIMIT:-$((seconds + 240))}" "${launch[@]}" "${game_cmd[@]}" > "$out/stdout.log" 2>&1
 status=$?
-for f in Harness.log FPSPhases.csv VkProfile.csv FPSFrames.csv FPSUnlock.log FPSSections.csv Warnings.txt crash.log; do [[ -f "$f" ]] && cp "$f" "$out/"; done
+for f in RHI.log Harness.log FPSPhases.csv VkProfile.csv FPSFrames.csv FPSUnlock.log FPSSections.csv Warnings.txt crash.log; do [[ -f "$f" ]] && cp "$f" "$out/"; done
 find "$run/bin" "$run/user" -maxdepth 4 \( -iname '*.bmp' -o -iname '*.png' \) -newer "$ini" -exec cp {} "$out/" \;
 cp "$ini" "$out/Oblivion.ini"
 [[ -n "${GDB_AT:-}" ]] && cp "$out/stdout.log" "$out/gdb.txt"
