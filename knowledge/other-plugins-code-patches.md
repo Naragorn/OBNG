@@ -39,6 +39,23 @@ Blockhead's handler runs once per ordinary world pass, before the render it
 then calls itself (**read** in the DLL). What the handler does was not read
 (**unverified**).
 
+## Oblivion Reloaded beside OBNG (source read 2026-12-19, never run together)
+
+Asked by a player on the release page. **Read**: every engine address in Oblivion Reloaded's source
+(github.com/llde/TESReloaded10, c98401c) and E3's (github.com/mcstfuerson/TES-Reloaded) against the addresses in OBNG's
+source, 6 bytes apart or less. Where both write:
+
+| Address | Oblivion Reloaded | OBNG |
+| --- | --- | --- |
+| 0x0040C919 (both forks) | jump: its own shadow maps in place of the game's step | `ActorShadowEvery`: the call at 0x0040C91B in the same bytes |
+| 0x0077ACBF, 0x0077AD08 (TESReloaded10) | jumps past the texture manager's lock | `TextureLockSkip`: 0x0077ACB8, the same lock |
+
+**Derived**: OBNG's two routes check the game's bytes and stay off with a line in OBNG.log when the other was there
+first; when OBNG is first, the other overwrites it unasked. **Derived**, not seen: `[Probe] Lighting30Kinds=1` draws
+many objects with the game's Lighting30 shader, so Reloaded's replaced SLS programs do not reach them. **Unverified**:
+the picture with any of the three together, and Oblivion Reloaded Combined's hooks (no source).
+Oblivion Display Tweaks is in the load order of every measurement and of both games: no conflict seen.
+
 ## What a modern engine does instead
 
 Per-frame extension points are named events with an order (before
