@@ -67,10 +67,18 @@ A player's report (Windows 10, GOG, MO2, about 45 plugin DLLs): crash at 0x00575
   `ArchiveLooseCheck=0` the scenario passes, with `LooseFileList=1` alone it crashes, with `FileFindCache=0` alone it
   crashes. The check mode (`=2`) has one mismatch: the listing has no `Data\Fonts\MO2Test.fnt`, the original finds it.
 - **Measured**: the same listing code in a small program in the same virtual file system lists every file (3,372 of
-  3,372, and beside four busy threads). Why it misses the font inside the game is open.
+  3,372, and beside four busy threads).
+- **Measured**, the cause (a build that listed `Data` twelve times, run 20261219-152911): the first listing, made as the
+  plugin loads, has no `Fonts` and the font's attributes cannot be read; 20 ms later both are there. usvfs reaches the
+  process after OBSE's plugins do, here where the plugins lie in the real `Data`. **Derived**: with OBNG itself in an MO2
+  mod, as the player has it, usvfs is there before OBNG is, so this is not their crash.
+- **Fixed** in 0.1.1 (branch `release-0.1.1`, 3b5e5f3): the listing starts at the game's first file question; FileFinder is
+  made in WinMain. **Measured**: the font scenario passes with the player INI and in check mode (no mismatch), and
+  without MO2 in check mode (no mismatch); one run each. The listing took 915 ms with usvfs, 531 ms without.
 - **Open**: the player's game still crashed at the same address with both lines at 0 (their second log shows the two routes
-  off), so their font is lost another way. Candidate, not tested: `FileFindCache` keeps a "not found" for good, also one
-  asked before the game could find the file (read in FileFindCacheLogic.h).
+  off), so their font is lost another way. `FileFindCache` keeps a "not found" for good, but FileFinder
+  and the archives exist before the fonts are asked for (read in the decompilation), so it is a weak candidate. 0.1.1
+  writes "Font file not found" with the path into OBNG.log.
 
 ## What a modern engine does instead
 

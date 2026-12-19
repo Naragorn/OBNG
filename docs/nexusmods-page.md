@@ -90,6 +90,9 @@ the charts are charts, the screenshots stay clean.
 - **ReadMe**: the description's Requirements, Installing, Uninstalling and Found-a-bug sections as plain text.
 - **Changelog**:
 
+  > 0.1.1: fixes a crash at the first loading screen with Mod Organizer 2, when OBNG is installed in the game's own Data
+  > folder and a font comes from a mod in MO2. OBNG.log now names a font the game cannot find.
+
   > 0.1.0: first release of OBNG by itself, for VR and for a normal screen. The build that OBVR's betas have shipped
   > since beta 9, with what came since: the culler also works where windows, bars or water are in view, and things
   > at the edge of the view no longer flicker; wandering NPCs look for furniture once a frame instead of each of them
