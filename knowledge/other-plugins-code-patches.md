@@ -86,3 +86,22 @@ Per-frame extension points are named events with an order (before
 animation, after animation, before render), and plugins subscribe to them.
 No plugin has to find five bytes in the frame loop, and two plugins on one
 event do not have to know of each other.
+
+### The player's crash after 0.1.1 (2026-12-19, open)
+
+The player (GOG, Mod Organizer 2, DarNified UI with three add-ons, MenuQue, about 45 plugin DLLs; `[Fonts]` is the
+game's own five fonts) reports for 0.1.1: the crash at the first loading screen is there with `FileFindCache` and
+`MenuFileCache` at their defaults and gone with both at 0. They were asked to turn both off together, so which one it
+is is not known. Read so far, none of it shown to be the cause:
+
+- MenuQue (Submodule.Game.dll, scanned for game addresses) patches inside Tile::ParseFile right after its call of
+  Menu::GetXML (0x0058DC7C, the returned storage in ebp), at 0x00585190 and 0x00585330 beside GetXML, and in the font
+  manager (0x00576567 - 0x00576570); its XML insert writes `Data\obse\plugins\MenuQue_Dummy.xml`, has the game parse
+  it and deletes it. Nadi's games have MenuQue too, with the game's own menus.
+- MenuFileCache takes a loose file as unchanged when its size and write time are the same. A file written twice with
+  the same size inside one tick of the file time (MenuQue's dummy file) would be served stale. Derived, not seen.
+- FileFindCache does not keep `.xml`; it keeps `.fnt` and `.tex`, and a "not found" stays for the session.
+
+The next step is one run by the player in the check modes (`MenuFileCache=3`, `FileFindCache=2`): the game's own
+answers are used, and OBNG.log names every file whose kept answer differs.
+

@@ -787,6 +787,19 @@ wait: 2 / 2 / 2 in the three last rides without the route (and 0 - 1 in the ride
 ride only when the music changes, a fight's for one), 0 in all four with it. Not measured: Windows' cost of RenderFile;
 how the music sounds (Nadi's ears).
 
+**2026-12-19, corrected in 0.1.2: the kept asks are given by the worker, not at the main thread's next call.** A player
+of 0.1.1 reported that the logo film before the main menu has no sound and that the music starts from its beginning
+once the film ends or is skipped. Read (tes4decomp `Misc/Main.cpp:5241`, `Misc/MoviePlayer.cpp` Movie::Play 0x00410A70):
+the game calls MainMenu::PlayMainMenuMusic (0x005B5AC0: MediaOpen, MediaPlay) and then plays `sMainMenuMovieIntro` in
+Movie::Play's own loop, which never calls AudioManager::MediaUpdate (0x006AD030) - so the stand-in was never given its
+real graph until the film ended. Measured before the change (run `idle-play/20261219-153520-slot1`, OBNG.dll c8488f8e):
+the title built in 123.3 ms and handed over 1163.4 ms after its RenderFile, `Explore\atmosphere_03.mp3` built in
+26.0 ms and handed over after 1377.8 ms (the first track after a load). After it (commit f1f39b4 on `release-0.1.2`,
+OBNG.dll 46d320a0, run `idle-play/20261219-181917-slot1`): the title built in 171.6 ms and started after 172.0 ms, the
+explore track built in 26.5 ms and started after 26.8 ms, both graphs running (state 2). A lock per graph makes an ask
+either kept before the worker gives the kept ones or passed on after it; a track the game let go of while it was
+built is not started. Not checked: by ear, with the film on screen, on Windows.
+
 ## 2026-11-20: a cell crossing with every route of 2026-11-19 on, and the cell buffer's eviction (measured)
 
 Runs `obng-profile-ride-anvil/20261120-090130`, `-091623`, `-091951`, `-092621` (Linux, the stand-in Beyond at 75 Hz,
