@@ -26,6 +26,35 @@ the game, **derived** = follows from the two, **unverified** = not checked.
   CHANGELOG "Don't cross 32/64 registry silos"). A layer DLL must match the
   application's bitness.
 
+## Update 2026-12-19: OpenVR takes depth and motion vectors, also from 32 bits
+
+Corrects "for OBVR itself the only road ... is a 64-bit host process" further down and
+the sentence that frame generation needs OpenXR. The synthesis can run in
+SteamVR's own 64-bit compositor; the 32-bit game only hands over inputs.
+
+- **Read** (openvr.h 2.18.4; OpenVR SDK 2.15.6 release notes, 2026-03-27):
+  `IVRCompositor::Submit` accepts `VRTextureWithMotion_t` with
+  `Submit_TextureWithMotion` (0x200 | pose | depth), in IVRCompositor_029, the
+  version OBVR already speaks. Per eye: colour, pose, depth image + projection,
+  an optional motion image (RGBA16F, NDC, previous to current) and
+  `mDeltaPose`, the movement the game gave the player. `Submit_FrameDiscontinuity`
+  (0x20) marks a cut.
+  https://partner.steamgames.com/doc/steamhardware/steamframe/reprojection
+- **Read**: Proton's vrclient forwards it since commit e36a8d3 (2026-03-30).
+- **Measured** (OBVR docs/performance-spec.md section 7): SteamVR's Motion
+  Smoothing already works with this 32-bit game on Windows, from colour alone.
+- **Read**: Linux SteamVR (branch "previous", build 25998080) carries motion
+  smoothing code with NvOpticalFlow and appMotionVectors in its vrcompositor.
+  **Unverified** whether it is enabled on NVIDIA; the open issue
+  ValveSoftware/SteamVR-for-Linux#214 says it is not.
+- **Read**: AeonSR 1.3.2 (2026-10-18, MIT) runs DLSS-G, FSR and XeSS frame
+  generation for 32-bit games through a 64-bit host process
+  (`AeonSR.addon32` -> `AeonSRHost.exe`), on a flat window, experimental. The
+  host-process route is therefore proven in general, not for VR.
+- **Not read or tried**: getting Oblivion's depth out of DXVK as a Vulkan image
+  (MSAA resolve, the first-person pass clears depth), and how much depth and
+  delta pose improve the picture over colour alone.
+
 ## The frame-generation layers are x64 only (read 2026-11-03)
 
 | Layer | Release read | Binaries | PE machine |
