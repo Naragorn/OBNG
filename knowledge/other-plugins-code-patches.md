@@ -63,7 +63,7 @@ A player's report (Windows 10, GOG, MO2, about 45 plugin DLLs): crash at 0x00575
 - **Read**: 0x00575BA9 is `fld [eax+0x850]` in Font::PrepText 0x00575B40 with EAX = the font's data (+0x38) = 0; Font::Load
   leaves it 0 when FileFinder does not find the .fnt.
 - **Measured** (harness slot started through MO2's own usvfs 0.5.6.2, a font that only a mod's folder holds,
-  `artifacts/mo2-test/`): with the player INI the game crashes at that address in 4 of 4 runs; with `LooseFileList=0` and
+  `artifacts/mo2-test/`): with the player INI the game crashes at that address (one run); with `LooseFileList=0` and
   `ArchiveLooseCheck=0` the scenario passes, with `LooseFileList=1` alone it crashes, with `FileFindCache=0` alone it
   crashes. The check mode (`=2`) has one mismatch: the listing has no `Data\Fonts\MO2Test.fnt`, the original finds it.
 - **Measured**: the same listing code in a small program in the same virtual file system lists every file (3,372 of
