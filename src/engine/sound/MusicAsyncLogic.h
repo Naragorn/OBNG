@@ -12,11 +12,12 @@
 //
 // The route hands the game a stand-in graph at once and builds the real one (CoCreateInstance and RenderFile) on a
 // worker thread. What the game asks of the stand-in before the real graph is there - the volume, the position, run,
-// pause or stop - is kept and given to the real graph, in the game's own order (volume, position, the run state), on
-// the main thread at the first call after it is ready (the update's GetEvent every frame). Until then GetEvent has no
-// event; a graph the worker could not build answers one EC_ERRORABORT, so the game stops it and starts another track,
-// as it does when its own RenderFile fails (one frame later). Class B: the same track, the same calls in the same order,
-// the sound starts a frame or two later.
+// pause or stop - is kept and given to the real graph, in the game's own order (volume, position, the run state), by
+// the worker as soon as the graph is built (until 0.1.1: on the main thread at its next call, the update's GetEvent -
+// which does not come while the game plays a film in a loop of its own, so the title track was silent during the logo
+// film). Until then GetEvent has no event; a graph the worker could not build answers one EC_ERRORABORT, so the game
+// stops it and starts another track, as it does when its own RenderFile fails (one frame later). Class B: the same
+// track, the same calls in the same order, the sound starts as late as the graph takes to build.
 //
 // 64-bit clean: plain values only.
 #include <cstdint>

@@ -49,11 +49,16 @@ class MusicGraph;
 void Enqueue(MusicGraph* graph);
 
 // The stand-in graph the game gets: what it asks before the real graph is built is kept (MusicAsyncLogic.h) and given
-// to the real one at the first call on the main thread after the worker is done; afterwards every call goes through.
+// to the real one by the worker as soon as it is built; afterwards every call goes through. The worker gives it, not
+// the main thread's next call: the game starts the title track and then plays the logo film in a loop of its own
+// (Movie::Play 0x00410A70) that never calls the music player, so a track that waited for that call stayed silent for
+// the whole film (a player's report, 2026-12-19). lock_ makes an ask either kept before the worker gives the kept
+// ones, or passed on after it.
 // The methods the game never calls (read: the music player's code) wait for the worker and pass on.
 class MusicGraph final : public IGraphBuilder, public IBasicAudio, public IMediaControl, public IMediaPosition, public IMediaEvent {
 public:
-	// The worker's part: the real graph made and rendered on its thread (COM's multithreaded apartment).
+	// The worker's part: the real graph made and rendered on its thread (COM's multithreaded apartment), then given
+	// what the game asked of the stand-in meanwhile.
 	void Build() {
 		const LONGLONG t0 = Now();
 		IGraphBuilder* real = nullptr;
@@ -68,7 +73,23 @@ public:
 		buildTicks_ = Now() - t0;
 		buildResult_ = result;
 		real_ = real;
-		phase_.store(real != nullptr ? ma::Phase::Ready : ma::Phase::Failed, std::memory_order_release);
+		if (real != nullptr) {
+			real->QueryInterface(__uuidof(IBasicAudio), reinterpret_cast<void**>(&audio_));
+			real->QueryInterface(__uuidof(IMediaControl), reinterpret_cast<void**>(&control_));
+			real->QueryInterface(__uuidof(IMediaPosition), reinterpret_cast<void**>(&position_));
+			real->QueryInterface(__uuidof(IMediaEvent), reinterpret_cast<void**>(&event_));
+		} else {
+			g_failed.fetch_add(1, std::memory_order_relaxed);
+		}
+		AcquireSRWLockExclusive(&lock_);
+		// A track the game let go of while it was built (only the worker's reference is left) is not started.
+		if (real != nullptr && refs_.load(std::memory_order_acquire) > 1) {
+			Apply();
+		}
+		const ma::Intent asked = intent_;  // for the line: after adopted_ the main thread writes intent_ without the lock
+		adopted_.store(true, std::memory_order_release);
+		ReleaseSRWLockExclusive(&lock_);
+		Report(asked);
 		Release();  // the worker's reference
 	}
 
@@ -77,7 +98,6 @@ public:
 		if (out == nullptr) {
 			return E_POINTER;
 		}
-		Sync();
 		*out = Self(iid);
 		if (*out != nullptr) {
 			AddRef();
@@ -139,16 +159,17 @@ public:
 
 	// IBasicAudio: the volume is kept until the real graph is there.
 	STDMETHODIMP put_Volume(long volume) override {
-		Sync();
+		if (KeepAsk([&] { ma::AskVolume(intent_, volume); })) {
+			return S_OK;
+		}
 		if (audio_ != nullptr) {
 			return audio_->put_Volume(volume);
 		}
-		ma::AskVolume(intent_, volume);
+		ma::AskVolume(intent_, volume);  // a graph that could not be built: the stand-in's own answer stays what was asked
 		return S_OK;
 	}
 	STDMETHODIMP get_Volume(long* volume) override {
-		Sync();
-		if (audio_ != nullptr) {
+		if (Adopted() && audio_ != nullptr) {
 			return audio_->get_Volume(volume);
 		}
 		if (volume == nullptr) {
@@ -165,8 +186,7 @@ public:
 	STDMETHODIMP Pause() override { return AskOrPass(ma::Run::Paused); }
 	STDMETHODIMP Stop() override { return AskOrPass(ma::Run::Stopped); }
 	STDMETHODIMP GetState(LONG timeout, OAFilterState* state) override {
-		Sync();
-		if (control_ != nullptr) {
+		if (Adopted() && control_ != nullptr) {
 			return control_->GetState(timeout, state);
 		}
 		if (state == nullptr) {
@@ -186,7 +206,9 @@ public:
 
 	// IMediaPosition: the position is kept until the real graph is there.
 	STDMETHODIMP put_CurrentPosition(REFTIME time) override {
-		Sync();
+		if (KeepAsk([&] { ma::AskPosition(intent_, time); })) {
+			return S_OK;
+		}
 		if (position_ != nullptr) {
 			return position_->put_CurrentPosition(time);
 		}
@@ -194,8 +216,7 @@ public:
 		return S_OK;
 	}
 	STDMETHODIMP get_CurrentPosition(REFTIME* time) override {
-		Sync();
-		if (position_ != nullptr) {
+		if (Adopted() && position_ != nullptr) {
 			return position_->get_CurrentPosition(time);
 		}
 		if (time == nullptr) {
@@ -216,8 +237,7 @@ public:
 
 	// IMediaEvent: no event until the real graph is there; one EC_ERRORABORT for a graph that could not be built.
 	STDMETHODIMP GetEvent(long* code, LONG_PTR* first, LONG_PTR* second, long timeout) override {
-		Sync();
-		const ma::EventAnswer answer = ma::AnswerEvent(event_ != nullptr ? ma::Phase::Ready : PhaseNow(), &errorAnswered_);
+		const ma::EventAnswer answer = ma::AnswerEvent(PhaseNow(), &errorAnswered_);
 		if (answer.forward) {
 			return event_ != nullptr ? event_->GetEvent(code, first, second, timeout) : E_ABORT;  // a real graph without IMediaEvent: no event
 		}
@@ -230,8 +250,7 @@ public:
 		return S_OK;
 	}
 	STDMETHODIMP FreeEventParams(long code, LONG_PTR first, LONG_PTR second) override {
-		Sync();
-		return event_ != nullptr ? event_->FreeEventParams(code, first, second) : S_OK;
+		return Adopted() && event_ != nullptr ? event_->FreeEventParams(code, first, second) : S_OK;
 	}
 	STDMETHODIMP GetEventHandle(OAEVENT* out) override { return PassEvent([&](IMediaEvent* e) { return e->GetEventHandle(out); }); }
 	STDMETHODIMP WaitForCompletion(long timeout, long* code) override { return PassEvent([&](IMediaEvent* e) { return e->WaitForCompletion(timeout, code); }); }
@@ -267,27 +286,27 @@ private:
 		return nullptr;
 	}
 
-	ma::Phase PhaseNow() const { return phase_.load(std::memory_order_acquire); }
+	// Whether the worker is done: the real graph and its interfaces are written and it has what was asked so far.
+	bool Adopted() const { return adopted_.load(std::memory_order_acquire); }
 
-	// The first call on the main thread after the worker is done takes the real graph's interfaces and gives it what
-	// the game asked so far, in the game's own order.
-	void Sync() {
-		if (adopted_ || PhaseNow() == ma::Phase::Building) {
-			return;
+	ma::Phase PhaseNow() const { return !Adopted() ? ma::Phase::Building : real_ != nullptr ? ma::Phase::Ready : ma::Phase::Failed; }
+
+	// An ask of the main thread before the worker is done: kept (true), under the lock the worker gives the kept asks
+	// under. False once the worker is done: the caller passes the ask on.
+	template <typename F> bool KeepAsk(F keep) {
+		if (Adopted()) {
+			return false;
 		}
-		adopted_ = true;
-		if (real_ != nullptr) {
-			real_->QueryInterface(__uuidof(IBasicAudio), reinterpret_cast<void**>(&audio_));
-			real_->QueryInterface(__uuidof(IMediaControl), reinterpret_cast<void**>(&control_));
-			real_->QueryInterface(__uuidof(IMediaPosition), reinterpret_cast<void**>(&position_));
-			real_->QueryInterface(__uuidof(IMediaEvent), reinterpret_cast<void**>(&event_));
-			Apply();
-		} else {
-			g_failed.fetch_add(1, std::memory_order_relaxed);
+		AcquireSRWLockExclusive(&lock_);
+		const bool kept = !adopted_.load(std::memory_order_relaxed);
+		if (kept) {
+			keep();
 		}
-		Report();
+		ReleaseSRWLockExclusive(&lock_);
+		return kept;
 	}
 
+	// The worker, under lock_: what the game asked so far, in the game's own order.
 	void Apply() {
 		const ma::Plan plan = ma::PlanOf(intent_);
 		if (plan.volume && audio_ != nullptr) {
@@ -318,7 +337,7 @@ private:
 		g_log("Route: music async - \"%s\" %s", path, line);
 	}
 
-	void Report() const {
+	void Report(const ma::Intent& asked) const {
 		if (g_lines.fetch_add(1, std::memory_order_relaxed) >= kTrackLines) {
 			return;
 		}
@@ -328,25 +347,24 @@ private:
 		if (control_ != nullptr) {
 			control_->GetState(0, &state);
 		}
-		g_log("Route: music async - \"%s\" built on the worker in %.1f ms (%08lX), given to the game's graph %.1f ms after its RenderFile; "
+		g_log("Route: music async - \"%s\" built on the worker in %.1f ms (%08lX), given what the game asked %.1f ms after its RenderFile; "
 		      "volume %s, position %s, run state %s; the graph's state now %ld",
-		      path, Ms(buildTicks_), static_cast<unsigned long>(buildResult_), Ms(Now() - askedTick_), intent_.hasVolume ? "given" : "-",
-		      intent_.hasPosition ? "given" : "-", intent_.runAsked ? (intent_.run == ma::Run::Running ? "run" : intent_.run == ma::Run::Paused ? "pause" : "stop") : "-",
+		      path, Ms(buildTicks_), static_cast<unsigned long>(buildResult_), Ms(Now() - askedTick_), asked.hasVolume ? "given" : "-",
+		      asked.hasPosition ? "given" : "-", asked.runAsked ? (asked.run == ma::Run::Running ? "run" : asked.run == ma::Run::Paused ? "pause" : "stop") : "-",
 		      static_cast<long>(state));
 	}
 
 	// The real graph for a call the game never makes: waits for the worker (counted) when it is still building.
 	IGraphBuilder* Real() {
-		if (!queued_ && real_ == nullptr && PhaseNow() == ma::Phase::Building) {
+		if (!queued_) {
 			return nullptr;  // nothing rendered yet: no real graph to ask
 		}
-		if (PhaseNow() == ma::Phase::Building) {
+		if (!Adopted()) {
 			g_waits.fetch_add(1, std::memory_order_relaxed);
-			while (PhaseNow() == ma::Phase::Building) {
+			while (!Adopted()) {
 				Sleep(1);
 			}
 		}
-		Sync();
 		return real_;
 	}
 
@@ -372,7 +390,9 @@ private:
 	}
 
 	HRESULT AskOrPass(ma::Run run) {
-		Sync();
+		if (KeepAsk([&] { ma::AskRun(intent_, run); })) {
+			return S_OK;
+		}
 		if (control_ != nullptr) {
 			const HRESULT result = run == ma::Run::Running ? control_->Run() : run == ma::Run::Paused ? control_->Pause() : control_->Stop();
 			if (run == ma::Run::Running && !runPassedReported_ && !intent_.runAsked) {
@@ -388,22 +408,23 @@ private:
 	}
 
 	std::atomic<long> refs_{1};
-	std::atomic<ma::Phase> phase_{ma::Phase::Building};
-	IGraphBuilder* real_ = nullptr;  // written by the worker before phase_ leaves Building
+	std::atomic<bool> adopted_{false};  // set by the worker, under lock_, after everything below it wrote
+	SRWLOCK lock_ = SRWLOCK_INIT;       // intent_ until adopted_: the main thread writes it, the worker reads it once
+	// Written by the worker before adopted_ is set, read by the main thread after it.
+	IGraphBuilder* real_ = nullptr;
+	IBasicAudio* audio_ = nullptr;
+	IMediaControl* control_ = nullptr;
+	IMediaPosition* position_ = nullptr;
+	IMediaEvent* event_ = nullptr;
 	HRESULT buildResult_ = S_OK;
 	LONGLONG buildTicks_ = 0;
 	LONGLONG askedTick_ = 0;
 	wchar_t path_[MAX_PATH] = {};
 	bool queued_ = false;
-	// The main thread's own.
-	bool adopted_ = false;
+	// The main thread's own (intent_ under lock_ until adopted_).
 	bool errorAnswered_ = false;
 	bool runPassedReported_ = false;
 	ma::Intent intent_;
-	IBasicAudio* audio_ = nullptr;
-	IMediaControl* control_ = nullptr;
-	IMediaPosition* position_ = nullptr;
-	IMediaEvent* event_ = nullptr;
 };
 
 // The worker: one thread in COM's multithreaded apartment, the graphs built in the order asked.
