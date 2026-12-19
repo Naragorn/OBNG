@@ -90,6 +90,10 @@ the charts are charts, the screenshots stay clean.
 - **ReadMe**: the description's Requirements, Installing, Uninstalling and Found-a-bug sections as plain text.
 - **Changelog**:
 
+  > 0.1.3: works beside Oblivion Reloaded - two parts of OBNG that exchange the game's shaders stay off by themselves
+  > while Reloaded is loaded. MenuFileCache is off for now: one player's game crashed at the first loading screen with
+  > it, the cause is not found yet. Let the new OBNG.ini replace the old one.
+
   > 0.1.2: with HDR on, rocks, forts, tents and creatures in the sun are no longer too dark. A
   > horse and its rider no longer jump forward when the rider gets off. Music starts when it should: the title music
   > was silent while the logo video ran, and a new track could come seconds late.
