@@ -89,6 +89,11 @@ game (OBVR drawing nothing), HDR on and bloom off as its readme asks, the player
   OBNG); a line each in OBNG.log. Run obng-reloaded-still/20261219-202750-slot2 beside Reloaded: both "off: OblivionReloaded.dll is loaded";
   a run without it (idle-play): both on as before. What a Reloaded player loses is these two routes' gain; no
   number of OBNG's was ever measured beside Reloaded.
+- **The player's own OBNG.log** (artifacts/reports/2026-12-19-bevilex/log/paste.txt, 0.1.2, 64 plugin DLLs, NorthernUI):
+  the draw instancing and the one-pass lighting both on, "actor shadows at rest ... not the game's own bytes; nothing
+  installed" as in the runs here, and `Menu::GetXML` left alone (its entry reads E9 .. CC E9 ..: two jumps of other
+  plugins). The title music there: built in 66.2 ms, given 77.2 ms after its RenderFile - 0.1.2's music fix measured
+  on a player's Windows (0.1.1 on another player's: 3.0 s).
 - **Open**: whether this was the player's fault (no screenshot yet); ENB; Oblivion Reloaded Combined (same DLL name
   assumed, not checked); a general test instead of a name (the instancing could compare the bound pixel program's
   inputs with what its vertex program writes).
@@ -151,6 +156,20 @@ function running - a plugin's code inside the skipped function (53 plugin DLLs t
 them), or the block the menu text comes in (the game's is the file's size, OBNG's copy the stripped text's plus
 one; MenuQue patches Tile::ParseFile right behind the read - unread whether it writes there). Which of the two
 switches it is, is still not known; asked next: each switch alone, and the crash log of the one that crashes.
+
+**Option A's log (2026-12-19 20:33, artifacts/reports/2026-12-19-falloutnut/fourth/OBNG.log)**: `FileFindCache=1`,
+`MenuFileCache=0`, 0.1.1 - the session runs through the title, a dungeon, the open world and a town (five music
+tracks) and the log has no fault. So the file find cache alone does not crash there, and the crash needs
+`MenuFileCache=2` (derived; the player has not posted option B yet). Read the same evening and ruled out: MenuQue's
+patch behind the read in Tile::ParseFile (0x0058DC7C: a jump to its 0x10010220, which only takes the storage's size
+and bytes or, for a null storage, sets the byte 0x00B3B0A0 - it writes nothing into the text); a patch of MenuQue's
+inside AddIncludeDirectives (0x005895E0 is Tile::FadeControl::Terminate, another function);
+OblivionPerformanceRuntime.dll (it is in Nadi's games too and only sets the low-fragmentation heap). A blind spot of
+the check mode, noted: it compares the include function's answer by pointer (a new storage or the input), so a
+plugin's change of the input storage in place would not show. Still open, a guess: the block OBNG hands out is
+allocated by OBNG through the game's allocator's address and freed by the game's code - a plugin that redirects the
+game's allocation at its call sites instead of its entry would free it into another heap; only the served path
+allocates.
 
 ### A crash at every fast travel, reported for 0.1.1 (2026-12-19, not reproduced)
 
