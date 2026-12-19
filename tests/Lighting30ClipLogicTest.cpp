@@ -99,6 +99,9 @@ int main() {
 	Check(On(1, true) && On(7, true), "on with the kinds");
 	Check(!On(1, false) && !On(Shipped(), false), "without the kinds it does nothing: the game is not touched");
 	Check(!On(0, true) && !On(-1, true), "0 and a negative value are off");
+	Check(ClipsNow(true, false), "without HDR the sum is clipped, as the multi-pass path clips it");
+	Check(!ClipsNow(true, true), "with HDR the multi-pass path leaves its sum open, and so does the one pass");
+	Check(!ClipsNow(false, false) && !ClipsNow(false, true), "off stays off");
 
 	Section("The bytecode's fields");
 	Check(OpOf(0x03000002) == kAdd && LengthOf(0x03000002) == 3, "an add of three parameters");

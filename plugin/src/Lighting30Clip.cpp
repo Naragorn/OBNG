@@ -21,6 +21,7 @@ using LookupFn = UInt32(__thiscall*)(UInt32 package, const char* name);
 
 LogFn g_log = nullptr;
 bool g_on = false;      // the clip: the saturate written
+bool g_hdrSeen = false; // a program was made with the game's HDR on: left unclipped
 clip::Counts g_counts;  // the loader runs on one thread, at the renderer's start
 
 template <typename Fn>
@@ -49,6 +50,11 @@ void ReadProgram(const char* name) {
 	const std::size_t count = clip::TokensOf(ValueAt(entry + clip::kEntryLength));
 	NoteProgramLights(name, clip::ConstantRegisters(tokens, count, "LightData"));
 	if (!g_on) {
+		return;
+	}
+	const bool hdr = (ValueAt(clip::kHdr) & 0xFF) != 0;
+	if (!clip::ClipsNow(g_on, hdr)) {
+		g_hdrSeen = true;
 		return;
 	}
 	const clip::Found found = clip::FindLightSum(tokens, count);
@@ -123,6 +129,11 @@ void InstallLighting30Clip(const char* iniPath, LogFn log, bool kindsOn) {
 
 void LogLighting30ClipSummary() {
 	if (!g_on) {
+		return;
+	}
+	if (g_hdrSeen) {
+		g_log("Probe: Lighting30 clip - the game renders with HDR: its multi-pass path leaves the light sum open there, so the one-pass "
+		      "programs are left unclipped too");
 		return;
 	}
 	g_log("Probe: Lighting30 clip - since the start %llu pixel programs made by the shader's loader: %llu clipped, %llu clipped already; left "

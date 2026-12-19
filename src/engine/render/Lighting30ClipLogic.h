@@ -34,6 +34,16 @@
 // "DEBUG.pso"); the entry's layout is the package file's own (a 0x100-byte name, the length, the bytecode -
 // tools/re/sdp-shader.py reads the file by it).
 //
+// Not with HDR (read 2026-12-19; a player's report of dull rocks, forts and creatures with HDR on): the game picks
+// its shader package by HDR (0x007B4780's table: 3, 4, 6, 7, 9 without, 0xA .. 0x13 with), and the packages made
+// with the HDR macro leave the multi-pass path's sum open - SLS2003.pso there is `mad_pp r1.xyz, r3, r1, c1` and
+// `max_pp r2.xyz, r1, c0.w` where package 004 has the `mad_sat_pp`; in every package 002 .. 009 SLS2000, 2003 and
+// 2012 hold one saturate more than in 010 .. 019 (tools/re/sdp-shader.py, all nineteen files). With HDR the target
+// is a float one and the sum above 1 is what the HDR pass makes its glow from, so a clip there is not the game's
+// look: the one-pass programs are left as they are. The flag is BSShaderManager::bHDR 0x00B43070 - tes4decomp's
+// marker (name from the Remastered PDB), and the light setup 0x007EDCD0, which leaves a light's dimmer above 1
+// only with that byte set; it is set before the package is picked, so before any program is made.
+//
 // 64-bit clean: token spans and plain values, no pointers kept.
 
 #include <cstddef>
@@ -56,6 +66,13 @@ constexpr int Shipped() {
 
 constexpr bool On(int ini, bool kindsOn) {
 	return kindsOn && ini > 0;
+}
+
+inline constexpr std::uint32_t kHdr = 0x00B43070;  // BSShaderManager::bHDR, a byte
+
+// Whether a program gets the clip as it is made: the multi-pass path clips its sum only without HDR.
+constexpr bool ClipsNow(bool on, bool hdr) {
+	return on && !hdr;
 }
 
 // D3D9 shader bytecode, as far as the rule needs it.
