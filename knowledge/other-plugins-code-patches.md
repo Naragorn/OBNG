@@ -114,3 +114,17 @@ function running - a plugin's code inside the skipped function (53 plugin DLLs t
 them), or the block the menu text comes in (the game's is the file's size, OBNG's copy the stripped text's plus
 one; MenuQue patches Tile::ParseFile right behind the read - unread whether it writes there). Which of the two
 switches it is, is still not known; asked next: each switch alone, and the crash log of the one that crashes.
+
+### A crash at every fast travel, reported for 0.1.1 (2026-12-19, not reproduced)
+
+A second player (no logs yet, setup unknown): "a CTD any time I fast travel". No scenario of OBNG's or OBVR's had
+ever fast travelled (498 travel lines, all coc, cow, fw or player.moveto). OBVR has a hand-script line for it since
+that day (`console-at <mark> fast-travel <marker>`, PlayerCharacter::FastTravel 0x0066F420 on the game's loop; OBVR
+main 227e300b, tools/hand-scripts/fast-travel.txt: Waterfront, Anvil Lighthouse, Castle Skingrad, Weynon Priory).
+Run with OBNG 0.1.2 (7a574594), one run each, both PASS, four travels returned, no crash:
+- OBVR artifacts/hand-script/fast-travel/20261219-195455-slot1: a parallel slot, the Linux mod list, the as-played
+  OBNG.ini (ActorFarWhole on).
+- artifacts/shadow/fast-travel/20261219-195820: the Windows mod list, HDR on, `bSaveOnTravel=0`
+  (`SCENARIO=<OBVR>/tools/hand-scripts/fast-travel.txt SAVE=OBVRHarness tools/measure-fight.sh`).
+Not covered: the map menu itself (opened, clicked, closed), a travel on a horse, the travel's autosave, 0.1.1's
+own DLL, Windows, the player's mods.
