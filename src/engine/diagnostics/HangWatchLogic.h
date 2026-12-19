@@ -22,7 +22,7 @@ struct State {
 };
 
 // Called about once a second with the main thread's step count: true when the threads should be dumped now.
-constexpr bool Decide(State& state, std::uint64_t steps, std::uint64_t nowMs) {
+constexpr bool Decide(State& state, std::uint64_t steps, std::uint64_t nowMs, std::uint32_t stallMs = kStallMs) {
 	if (!state.started || steps != state.steps) {
 		state.started = true;
 		state.steps = steps;
@@ -32,7 +32,7 @@ constexpr bool Decide(State& state, std::uint64_t steps, std::uint64_t nowMs) {
 	}
 	// Before the first step there is no game yet: the plugins load, the main menu waits (Nadi's Windows logs of
 	// 2026-11-28 / 29: eight of nine dumps stood at count 0 and used up the run's three).
-	if (steps == 0 || state.dumped || state.dumps >= kMaxDumps || nowMs - state.sinceMs < kStallMs) {
+	if (steps == 0 || state.dumped || state.dumps >= kMaxDumps || nowMs - state.sinceMs < stallMs) {
 		return false;
 	}
 	state.dumped = true;

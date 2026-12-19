@@ -12,6 +12,7 @@
 
 #include "StepHooks.h"
 #include "engine/diagnostics/HangWatchLogic.h"
+#include "engine/diagnostics/LoaderCountsLogic.h"
 
 #pragma comment(lib, "winmm.lib")  // timeBeginPeriod: the hitch watch wakes every millisecond
 
@@ -20,6 +21,7 @@ namespace obng::plugin {
 namespace {
 
 namespace hw = obng::engine::diagnostics::hang_watch;
+namespace loader = obng::engine::diagnostics::loader_counts;
 
 constexpr unsigned kLocks = 48, kThreads = 96, kWords = 1536, kCodeWords = 28;
 
@@ -40,6 +42,7 @@ Lock g_locks[kLocks];
 std::atomic<unsigned> g_lockCount{0};
 std::atomic<unsigned long long> g_steps{0};
 Captured g_capture;  // the watch thread's only
+UInt32 g_stallMs = hw::kStallMs;  // [Probe] HangWatchMs
 
 // The hitch watch's ([Probe] HitchWatch=<ms>): when the last step began (QueryPerformanceCounter) and on which thread.
 std::atomic<long long> g_stepTick{0};
@@ -137,9 +140,35 @@ void LogThread(const Captured& thread) {
 
 void WriteLocksAndThreads(Captured& capture);
 
+bool ReadGameWord(UInt32 at, UInt32& out) {
+	MEMORY_BASIC_INFORMATION info;
+	const void* const place = reinterpret_cast<const void*>(static_cast<std::uintptr_t>(at));
+	if ((at & 3) != 0 || VirtualQuery(place, &info, sizeof(info)) == 0 || info.State != MEM_COMMIT || (info.Protect & (PAGE_NOACCESS | PAGE_GUARD)) != 0) {
+		return false;
+	}
+	out = *static_cast<const volatile UInt32*>(place);
+	return true;
+}
+
+// What a load waits for (LoaderCountsLogic.h). Read beside running threads: one reading is no exact picture.
+void WriteLoaderCounts(const char* when) {
+	loader::Counts counts;
+	if (!loader::Read(&ReadGameWord, counts)) {
+		g_log("Probe: hang watch - the loader's counts%s: not readable", when);
+		return;
+	}
+	char line[700];
+	loader::Describe(counts, line, sizeof(line));
+	g_log("Probe: hang watch - the loader's counts%s: %s", when, line);
+}
+
 void Dump(unsigned long long steps) {
-	g_log("Probe: hang watch - no update step for %u seconds (the count stands at %llu); the locks' holders, then every thread", hw::kStallMs / 1000, steps);
+	g_log("Probe: hang watch - no update step for %u ms (the count stands at %llu); the loader's counts, the locks' holders, then every thread", g_stallMs, steps);
+	WriteLoaderCounts("");
 	WriteLocksAndThreads(g_capture);
+	Sleep(1000);
+	WriteLoaderCounts(" a second later");
+	g_log("Probe: hang watch - the update steps %s", g_steps.load(std::memory_order_relaxed) == steps ? "still stand" : "have gone on");
 }
 
 // The known locks that are held, then every other thread's place (each held still for its read, one after the other).
@@ -318,10 +347,11 @@ DWORD WINAPI WatchHitches(void*) {
 
 DWORD WINAPI Watch(void*) {
 	hw::State state;
+	const DWORD everyMs = g_stallMs < 2000 ? g_stallMs / 2 + 1 : 1000;
 	for (;;) {
-		Sleep(1000);
+		Sleep(everyMs);
 		const unsigned long long steps = g_steps.load(std::memory_order_relaxed);
-		if (hw::Decide(state, steps, GetTickCount64())) {
+		if (hw::Decide(state, steps, GetTickCount64(), g_stallMs)) {
 			Dump(steps);
 		}
 	}
@@ -352,6 +382,7 @@ void InstallHangWatch(const char* iniPath, LogFn log) {
 		return;
 	}
 	g_log = log;
+	g_stallMs = GetPrivateProfileIntA("Probe", "HangWatchMs", static_cast<int>(hw::kStallMs), iniPath);
 	HangWatchLock("FaceGen's model cache 0x00B39C00", reinterpret_cast<const void*>(static_cast<std::uintptr_t>(0x00B39C00)));
 	HangWatchLock("FaceGen's data 0x00B39C80", reinterpret_cast<const void*>(static_cast<std::uintptr_t>(0x00B39C80)));
 	HangWatchLock("the texture map 0x00B35380", reinterpret_cast<const void*>(static_cast<std::uintptr_t>(0x00B35380)));
@@ -375,8 +406,8 @@ void InstallHangWatch(const char* iniPath, LogFn log) {
 		return;
 	}
 	CloseHandle(thread);
-	log("Probe: hang watch - after %u seconds without an update step every thread's place and the known locks' holders are written, at most %u times",
-	    hw::kStallMs / 1000, hw::kMaxDumps);
+	log("Probe: hang watch - after %u ms without an update step the loader's counts, every thread's place and the known locks' holders are written, at most %u times",
+	    g_stallMs, hw::kMaxDumps);
 }
 
 }  // namespace obng::plugin

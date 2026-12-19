@@ -2,7 +2,9 @@
 
 // [Probe] HangWatch=1 (src/engine/diagnostics/HangWatchLogic.h): a thread of OBNG's looks once a second whether the
 // main thread's update steps still come; after ten seconds without one it writes, once a stall, every thread's
-// instruction pointer with the code addresses on its stack, and the holder of each lock made known to it.
+// instruction pointer with the code addresses on its stack, the holder of each lock made known to it, and the counts a
+// load waits for (LoaderCountsLogic.h), these once more a second later. HangWatchMs=<ms> (10000): the ten seconds, for
+// checking the watch itself.
 
 #include "ShadowTimeInfo.h"
 

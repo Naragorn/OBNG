@@ -30,6 +30,11 @@ int main() {
 	Check(!Decide(stall, 101, 11 * kStallMs), "the next stall is timed from that step");
 	Check(Decide(stall, 101, 11 * kStallMs + 1), "and gets its own dump");
 
+	Section("A shorter limit, for checking the dump itself");
+	State quick;
+	Decide(quick, 100, 0, 1000);
+	Check(!Decide(quick, 100, 999, 1000) && Decide(quick, 100, 1000, 1000), "the limit given counts");
+
 	Section("At most three dumps a run");
 	State many;
 	std::uint64_t now = 0, steps = 0;
