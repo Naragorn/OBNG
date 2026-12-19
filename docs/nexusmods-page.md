@@ -90,8 +90,9 @@ the charts are charts, the screenshots stay clean.
 - **ReadMe**: the description's Requirements, Installing, Uninstalling and Found-a-bug sections as plain text.
 - **Changelog**:
 
-  > 0.1.2 (not published yet): the title music plays again while the logo video runs; in 0.1.0 and 0.1.1 it only
-  > started in the main menu. Music after a loading screen starts about a second earlier.
+  > 0.1.2 (not published yet): with HDR on, rocks, forts, tents and creatures in the sun are no longer too dark. A
+  > horse and its rider no longer jump forward when the rider gets off. Music starts when it should: the title music
+  > was silent while the logo video ran, and a new track could come seconds late.
 
   > 0.1.1: fixes a crash at the first loading screen with Mod Organizer 2, when OBNG is installed in the game's own Data
   > folder and a font comes from a mod in MO2. OBNG.log now names a font the game cannot find.

@@ -105,3 +105,12 @@ is is not known. Read so far, none of it shown to be the cause:
 The next step is one run by the player in the check modes (`MenuFileCache=3`, `FileFindCache=2`): the game's own
 answers are used, and OBNG.log names every file whose kept answer differs.
 
+**The check run's log (2026-12-19 19:08, artifacts/reports/2026-12-19-falloutnut/third/OBNG.log)**: with
+`MenuFileCache=3` and `FileFindCache=2` the game loaded and played (four music tracks, a town) and the log holds no
+"MISMATCH" and no "the kept bytes differ" line, and no include disagreement. So in that session neither cache would
+have answered differently from the game: the stale `MenuQue_Dummy.xml` (the hole derived above) did not happen, or
+it would show. What is left: something that depends on the cached answer being handed out instead of the game's
+function running - a plugin's code inside the skipped function (53 plugin DLLs there, SkyBSA and MenuQue among
+them), or the block the menu text comes in (the game's is the file's size, OBNG's copy the stripped text's plus
+one; MenuQue patches Tile::ParseFile right behind the read - unread whether it writes there). Which of the two
+switches it is, is still not known; asked next: each switch alone, and the crash log of the one that crashes.

@@ -1,10 +1,10 @@
 # GitHub release 0.1.2 - the text
 
-**Not published** (state 2026-12-19): the text for when Nadi says yes. Branch `release-0.1.2` at f1f39b4 (0.1.1 plus the
-title music fix; OBNG.dll md5 46d320a05fdc4e185c74988a4af995b7). Files: `artifacts/release/upload-0.1.2/OBNG-0.1.2.zip`
-(sha256 d52719c92a59d60293037c74fd1021a79b1916df8556ec2c2de94c8d46db303e), `.map`, `.sha256`. If the fix for the
-crash a player reported with `FileFindCache` and `MenuFileCache` (knowledge/other-plugins-code-patches.md) goes into the
-same version, the build, the hashes and one line under "New in 0.1.2" change.
+**Not published** (state 2026-12-19, evening): the text for when Nadi says yes. Branch `release-0.1.2` at 7bbb1af (0.1.1
+plus three fixes: the title music, the one-pass lighting with HDR, the horse's leap at the dismount; OBNG.dll md5
+7a574594fe93913101068a6a3f6679b0). Files: `artifacts/release/upload-0.1.2/OBNG-0.1.2.zip` (sha256
+76da257a28585bc76c8492bf7d761c1e13143cfc1de071b6797d7059c81da91b), `.map`, `.sha256`. The crash a player reported with
+`FileFindCache` and `MenuFileCache` on is not in it: its cause is open (knowledge/other-plugins-code-patches.md).
 
 ## The text
 
@@ -13,8 +13,11 @@ OBNG makes the original Oblivion (2006) run faster, on a normal screen and in VR
 
 **New in 0.1.2**
 
-- The title music plays again while the logo video runs. In 0.1.0 and 0.1.1 it only started in the main menu.
-- Music after a loading screen starts about a second earlier.
+- With HDR on, rocks, forts, tents and creatures in the sun were up to a third too dark. They are as bright as
+  without OBNG again.
+- A horse and its rider no longer jump forward when the rider gets off.
+- Music starts when it should. In 0.1.0 and 0.1.1 the title music was silent while the logo video ran, and a new
+  track (after a loading screen, at the start of a fight) could come seconds late.
 
 **What you get**
 

@@ -800,6 +800,13 @@ explore track built in 26.5 ms and started after 26.8 ms, both graphs running (s
 either kept before the worker gives the kept ones or passed on after it; a track the game let go of while it was
 built is not started. Not checked: by ear, with the film on screen, on Windows.
 
+**The same day, a player's Windows game with 0.1.1** (their OBNG.log, artifacts/reports/2026-12-19-falloutnut/third/,
+GOG through Mod Organizer 2, LAV's decoder in the graph): the graphs are built in 79.9 - 201.5 ms, and given to the
+game 286 ms to 7.8 s after the RenderFile (TES4Title 2966 ms, dungeon_05 4133, atmosphere_06 4847, dungeon_03 7831,
+town_02 286). So the wait for the main thread's next call was seconds there, which is the late music a second
+player reported for fights (`MusicAsync=0` cured it). With 0.1.2 the worker gives the asks itself; not measured on
+Windows.
+
 ## 2026-11-20: a cell crossing with every route of 2026-11-19 on, and the cell buffer's eviction (measured)
 
 Runs `obng-profile-ride-anvil/20261120-090130`, `-091623`, `-091951`, `-092621` (Linux, the stand-in Beyond at 75 Hz,

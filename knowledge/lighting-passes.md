@@ -700,6 +700,48 @@ chain. In the still room 15 geometries, at the camp 6.
 - So the missing alpha passes show in neither scene: the one pass under bloom differs from the game as it does
   without.
 
+## With HDR: the clip was wrong there (read and measured 2026-12-19, fixed in 0.1.2)
+
+A player's report for 0.1.1 (Nexus, GOG game through Mod Organizer 2): with `Lighting30Kinds=1` forts, the large
+grass-covered rocks and creatures look dull, "as if the HDR effect was missing"; 0 fixes it. Neither of Nadi's games
+runs with HDR (`[BlurShaderHDR] bDoHighDynamicRange=0` in both), so no run before this day had it on.
+
+**Read.** The game picks its shader package by HDR (0x007B4780's table: 3, 4, 6, 7, 9 without, 0xA .. 0x13 with;
+BSShaderManager::bHDR 0x00B43070), and the packages are made with an HDR macro. In the HDR packages the multi-pass
+path's first pass does not clip its light sum: SLS2003.pso there ends it with `mad_pp r1.xyz, r3, r1, c1` and
+`max_pp r2.xyz, r1, c0.w`, where package 004 has `mad_sat_pp r2.xyz, r3, r1, c1`. Counted over all nineteen files
+(tools/re/sdp-shader.py): SLS2000, SLS2003 and SLS2012 hold 2, 2 and 4 saturates in every package 002 .. 009 and 1,
+1 and 3 in every package 010 .. 019. With HDR the target is a float one (format 0x71) and the sum above 1 is what the
+HDR pass makes its glow from. `[Probe] Lighting30Clip` set the saturate in whatever package was loaded (its log in
+the HDR run: "40 clipped" in package 13), so with HDR the one pass was clipped where the game is not. The light
+colours are the same in both paths with HDR too (0x007EDCD0 and 0x007ED6C0 both leave a dimmer above 1 and multiply
+the sun by fSunlightDimmer outdoors; the pseudocode of 0x007EDCD0, which differs from tes4decomp's text of it).
+
+**The fix** (release-0.1.2 75b8e7e, main 735f4e5): `lighting30_clip::ClipsNow(on, hdr)` - a program is clipped only
+while bHDR is 0 as it is made; the log says "the game renders with HDR: ... left unclipped too".
+
+**Measured**, the camp's picture gate with HDR on for the run (`GAME_INI="BlurShaderHDR:bDoHighDynamicRange=1
+BlurShader:bUseBlurShader=0 Display:iMultiSample=0"`, RendererInfo.txt: "High dynamic range: yes", package 13), one
+run each: obng-lighting-road-still/20261219-192018 the game (`Lighting30Kinds=0`), -192849 OBNG 0.1.2's first build
+(46d320a0, clipped), -193320 the fix (9a3511b7). Against the game, the median of six marks, regions as fractions of
+the picture (the e view: rockTop 0.58,0.71,0.72,0.80; rockSide 0.57,0.86,0.73,0.97; tentRoof 0.35,0.52,0.45,0.59;
+people 0.63,0.50,0.72,0.64; ground 0.15,0.72,0.45,0.85; farRock 0.64,0.375,0.70,0.41; the d view: bigRock
+0.31,0.43,0.47,0.58; rock2 0.55,0.44,0.64,0.51):
+
+| region | clipped (0.1.0, 0.1.1) | with the fix |
+|---|---:|---:|
+| the near rock, its top | -28.0 % | 0.0 % |
+| the near rock, its side | -38.7 % | -0.6 % |
+| the tent's roof | -15.1 % | +1.0 % |
+| the people | -2.3 % | +1.2 % |
+| the far rock (with leaves in the region) | -8.5 % | +3.0 % |
+| the ground (terrain, the multi-pass path's in every run) | +2.0 % | -0.5 % |
+| the big rock looking east, in shade | -3.3 % | -2.2 % |
+| the second rock there | -3.1 % | +0.8 % |
+
+Not checked with HDR: interiors, the fight's times, the specular fade's and the instancing's programs in the HDR
+packages beyond these pictures, Windows without DXVK.
+
 ## Specular at a distance: `[Probe] Lighting30SpecularFade` (built 2026-11-25)
 
 `src/engine/render/Lighting30SpecularLogic.h` (the addresses with their sources), tests/Lighting30SpecularLogicTest.cpp,
