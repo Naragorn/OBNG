@@ -75,6 +75,9 @@ ffc::Answer Ask(void* self, const char* path, UInt32 flags, UInt32 mask, unsigne
 	answer.result = Original(self, path, found, flags, mask);
 	*ticks = __rdtsc() - t0;
 	answer.Keep(found);
+	if (answer.result == 0 && _stricmp(ffc::ExtensionOf(path), "fnt") == 0) {
+		g_log("Font file not found: \"%s\" - the game crashes at 0x00575BA9 when it draws text with it", path);
+	}
 	return answer;
 }
 

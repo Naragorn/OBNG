@@ -86,7 +86,7 @@ bool Check(void* archive, UInt8* record, char* path, alc::Decision decision) {
 // arguments, callee-cleaned like the original's RET 8.
 bool __fastcall Entry(void* archive, void*, UInt8* record, char* path) {
 	g_counts.calls.fetch_add(1, std::memory_order_relaxed);
-	const lfl::Listing* listing = LooseListing();
+	const lfl::Listing* listing = AskLooseListing();
 	if (listing == nullptr) {
 		g_counts.notReady.fetch_add(1, std::memory_order_relaxed);
 		return Original(archive, record, path);
@@ -129,11 +129,7 @@ void InstallArchiveLooseCheck(const char* iniPath, LogFn log) {
 		return;
 	}
 	g_log = log;
-	if (!StartLooseListing(log)) {
-		log("Route: archive loose check - no listing; not routed");
-		g_mode = Mode::kOff;
-		return;
-	}
+	UseLooseListing(log);
 	if (!InstallEntryDetour("archive loose file check 0x0042C1D0", kEntry, kEntryBytes, sizeof(kEntryBytes), reinterpret_cast<const void*>(&Entry),
 	                        &g_original, log, DetourRole::Route)) {
 		g_mode = Mode::kOff;
@@ -141,9 +137,9 @@ void InstallArchiveLooseCheck(const char* iniPath, LogFn log) {
 	}
 	g_summaryTsc = __rdtsc();
 	QueryPerformanceCounter(&g_summaryQpc);
-	log("Route: archive loose check (%s) - a record's loose file looked up in the listing of \"%s\"; every call before it is ready goes to the "
-	    "original",
-	    g_mode == Mode::kRoute ? "route" : "check", LooseListingRoot());
+	log("Route: archive loose check (%s) - a record's loose file looked up in the listing of the game's folder; every call before it is ready goes to "
+	    "the original",
+	    g_mode == Mode::kRoute ? "route" : "check");
 }
 
 void LogArchiveLooseCheckSummary() {
