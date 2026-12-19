@@ -1,0 +1,96 @@
+# A place players named when they saw no gain from OBNG 0.1.x (Nexus comments, 2026-12-19; Dennywood, a game without mods: "my FPS hasn't increased; in fact, it has even dropped in certain areas - for example, at Water's Edge"):
+# Water's Edge, the hamlet north of Leyawiin (coc WatersEdgeExterior).
+# obng-profile-market.txt with the place changed: the head through eight directions for three seconds apiece, then
+# forty seconds still; noon, the weather fixed, the time stopped, the AI on. For the flat game run it with FLAT=1
+# (tools/release/measure.sh <round> <place>, places sutch, watersedge, waterfront-spot): the players' reports are of
+# the flat game. Every number of OBNG's is from DXVK; plain Windows Direct3D 9 is not measured.
+ini Render SinglePassStereo=1
+ini SelfCheck ShowPanel=0
+ini Render GameResolutionWidth=4036
+ini Render GameResolutionHeight=3376
+expect Single-pass stereo: OBNG took the eyes ok (0)
+ini Hands Enabled=1
+ini Hands ReachOpens=0
+ini Hands BodyCollision=1
+ini Hands PhysicsRate=0
+ini Performance Enabled=1
+ini Performance GpuTiming=1
+ini Performance StartAfterSeconds=40
+ini Performance CaptureSeconds=90
+ini Performance MaxRecords=262144
+ini Performance Sampler=1
+console-at ready coc WatersEdgeExterior
+console-at placed set gamehour to 12
+console-at placed set timescale to 0
+console-at placed fw 00038EEE
+console-at ready SetNumericINISetting "fAutoVanityModeDelay:Camera" 100000
+
+# A message box (a mod's "Quest added", seen in run 20261112-124259 thirteen seconds in) pauses the world:
+# closed from the console at every mark.
+console-at s1 CloseAllMenus
+console-at s1-y0 CloseAllMenus
+console-at s1-y-45 CloseAllMenus
+console-at s1-y-90 CloseAllMenus
+console-at s1-y-135 CloseAllMenus
+console-at s1-y180 CloseAllMenus
+console-at s1-y135 CloseAllMenus
+console-at s1-y90 CloseAllMenus
+console-at s1-y45 CloseAllMenus
+console-at still CloseAllMenus
+expect HandScript: finished
+expect Performance: capture armed, it starts in 40 seconds
+expect Performance: capture 1 started
+expect Performance: export
+reject Performance: export partial
+reject menu Container
+reject HandScript: WARNING
+
+wait 12
+mark ready
+wait 12
+mark placed
+wait 10
+mark s1
+wait 4
+head yaw 0
+wait 0.3
+mark s1-y0
+wait 3
+head yaw -45
+wait 0.3
+mark s1-y-45
+wait 3
+head yaw -90
+wait 0.3
+mark s1-y-90
+wait 3
+head yaw -135
+wait 0.3
+mark s1-y-135
+wait 3
+head yaw 180
+wait 0.3
+mark s1-y180
+wait 3
+head yaw 135
+wait 0.3
+mark s1-y135
+wait 3
+head yaw 90
+wait 0.3
+mark s1-y90
+wait 3
+head yaw 45
+wait 0.3
+mark s1-y45
+wait 3
+head yaw 0
+wait 1
+mark still
+wait 40
+mark done
+# The capture (90 s from about 22 s into the script) ends some 6 s after "done" and writes its "Performance: export"
+# line after that; at 90 Hz the runner read the log before the line came and failed every run of 2026-11-26 with the
+# capture complete. The wait keeps the script going until the export is in the log.
+wait 15
+mark end
