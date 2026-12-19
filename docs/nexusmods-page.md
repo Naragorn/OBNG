@@ -235,7 +235,8 @@ One film a place and screen, 1920 x 1080 at 60 frames a second, 21 to 92 s, no s
       `numbers.json` and the charts were drawn again from `artifacts/release/runs.page.txt` (`runs.txt` without the
       Waterfront, which is no place of the page); the ones before are `numbers.before-flight-again-20261215.json`
       and `charts-before-flight-again-20261215/`. Only the flight's numbers changed; every other VR place is still
-      measured with OBNG.dll 40845074. The description's line says "once or twice" now (it said "once or not at all").
+      measured with OBNG.dll 40845074. The description's line says "once or twice" now (it said "once or not at all");
+      its list of numbers still had the old flight's "0 or 1" and 33 ms, corrected 2026-12-19.
 - [ ] Open: two of the day's five flights with OBNG have one update of 60 - 64 ms (45.2 s in
       `obng-profile-ic-flight-quiet/20261215-154217`, 69.3 s in `-162451`), which the flights of 2026-12-11 did not
       have. Looked for that evening with ten more flights under the hitch watch: it did not come again
