@@ -44,4 +44,4 @@ For VR you need OBVR 0.3 or newer. OBVR 0.3 already comes with OBNG; take this f
 
 Found a bug? Open an issue here and attach `OBNG.log` from the Oblivion folder.
 
-The full description, the numbers and the videos are on the Nexus page: (the Nexus link)
+The full description, the numbers and the videos are on the Nexus page: https://www.nexusmods.com/oblivion/mods/56922

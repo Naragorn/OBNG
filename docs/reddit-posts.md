@@ -28,7 +28,7 @@ You need Oblivion 1.2.0.416 and xOBSE. Unpack it into Data and play, there is no
 Honest limits: the numbers are from scripted runs on my PC (7800X3D, RTX 4090) on Linux, where the game runs
 through DXVK. Windows without DXVK is not measured yet. Mods with heavy scripts still add stutters of their own.
 
-Download: (Nexus link)
+Download: https://www.nexusmods.com/oblivion/mods/56922
 Source (GPL-3.0), with notes on how the engine works: https://github.com/Naragorn/OBNG
 
 If something breaks, every part has its own switch in OBNG.ini, and I would like to see your OBNG.log.
@@ -58,7 +58,7 @@ Not tested yet: Mod Organizer 2's virtual folders, and Windows without DXVK. Wit
 flight in VR still had 1 to 3 stutters, because OBNG leaves the scripts of mods alone.
 
 Video: (video link)
-Download: (Nexus link)
+Download: https://www.nexusmods.com/oblivion/mods/56922
 Source: https://github.com/Naragorn/OBNG
 
 ## A VR subreddit (r/virtualreality or r/oblivion, after OBVR 0.3 is out)
@@ -80,7 +80,7 @@ At the picture size of a Pimax Dream Air (4036 x 3376 an eye) at 90 Hz, with 108
 
 Video, the same walk without and with, as it looked in the headset: (video link)
 
-OBVR 0.3 already comes with OBNG, so VR players only need OBVR: (OBVR link)
-OBNG alone, for a normal screen: (Nexus link)
+OBVR 0.3 already comes with OBNG, so VR players only need OBVR: https://www.nexusmods.com/oblivion/mods/56559
+OBNG alone, for a normal screen: https://www.nexusmods.com/oblivion/mods/56922
 
 Measured in scripted runs on a 7800X3D and an RTX 4090. Your PC and headset will give other numbers.

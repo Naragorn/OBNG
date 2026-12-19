@@ -10,11 +10,14 @@ ImageBase 0x00400000. Nothing here modifies it on disk.
 
 ## For players
 
-OBNG.dll makes the game faster in VR with [OBVR](https://github.com/Naragorn/OBVR), which ships it: in a crowded
+Download: [OBNG on Nexus Mods](https://www.nexusmods.com/oblivion/mods/56922).
+
+OBNG.dll makes the game faster, on a normal screen and in VR with [OBVR](https://github.com/Naragorn/OBVR), which
+ships it: in VR, in a crowded
 town a frame takes less than half the time (Anvil's harbour with Better Cities: 17.4 ms without OBNG, 7.3 ms with
 it, at a Pimax Dream Air's picture size and 90 Hz; measured 2026-11-30, `docs/nexusmods-page.md` says how). It goes
 into `Data/OBSE/Plugins` as `OBNG.dll` and `OBNG.ini`; every part has a line in `OBNG.ini` and 0 switches it off.
-Without OBVR it is not tested yet.
+On a normal screen it does not need OBVR; that was measured on Linux with DXVK, not yet on Windows without DXVK.
 
 ## What is here
 
