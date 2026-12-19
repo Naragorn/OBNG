@@ -6,7 +6,7 @@ Check each subreddit's rules on self-promotion before posting; the rules were no
 
 ## r/oblivion (normal screen first)
 
-**Title:** I rebuilt the slow parts of the original Oblivion's engine: 33-48 % more fps in towns and almost no travel stutter (free, open source)
+**Title:** I rebuilt the slow parts of the original Oblivion's engine: 33-48 % more fps in towns, and 0 stutters on a flight that had 35 to 43 (free, open source)
 
 **Text:**
 
@@ -17,7 +17,7 @@ What it does, with 108 mods loaded (Better Cities, Unique Landscapes and more) a
 
 - Anvil harbour at night: 126-150 fps without, 182-214 with.
 - Imperial City market: 175-203 fps without, 249-296 with.
-- A fast flight round the Imperial City, 90 seconds: 35 to 43 stutters without, none with. The longest hitch goes
+- A fast flight round the Imperial City, 90 seconds: 35 to 43 stutters without, 0 with. The longest hitch goes
   from about 840 ms to under 24 ms.
 
 Video, without and with side by side: (video link)
@@ -34,7 +34,7 @@ If something breaks, every part has its own switch in OBNG.ini, and I would like
 
 ## r/oblivionmods (the same, a bit more on how)
 
-**Title:** OBNG 0.1.0: an xOBSE plugin that rebuilds Oblivion's hot paths - 33-48 % more fps in towns, travel stutters nearly gone
+**Title:** OBNG 0.1.0: an xOBSE plugin that rebuilds Oblivion's hot paths - 33-48 % more fps in towns, travel stutters on a test flight from 35-43 to 0
 
 **Text:**
 
@@ -51,10 +51,10 @@ Some of what it does:
 - The game no longer waits for the disk when another plugin writes a log line.
 
 Numbers with 108 plugins at 2560 x 1440: Anvil harbour 126-150 -> 182-214 fps, Imperial City market 175-203 ->
-249-296 fps, a 90 second flight round the Imperial City 35-43 stutters -> none.
+249-296 fps, a 90 second flight round the Imperial City 35-43 stutters -> 0.
 
 Not tested yet: Mod Organizer 2's virtual folders, and Windows without DXVK. With Maskar's Oblivion Overhaul the
-flight still had 1 to 3 stutters, because OBNG leaves the scripts of mods alone.
+flight in VR still had 1 to 3 stutters, because OBNG leaves the scripts of mods alone.
 
 Video: (video link)
 Download: (Nexus link)
@@ -73,7 +73,8 @@ At the picture size of a Pimax Dream Air (4036 x 3376 an eye) at 90 Hz, with 108
 
 - Anvil harbour at night: 45-49 fps without OBNG, 89-90 with.
 - Imperial City market: 60-81 fps without, 89-90 with.
-- A fast flight round the Imperial City: about 110 stutters in 90 seconds without, one or two with.
+- A fast flight round the Imperial City: 99 % fewer stutters. About 110 in 90 seconds without, usually 1 with (0 to 3 in
+  18 flights).
 
 Video, the same walk without and with, as it looked in the headset: (video link)
 

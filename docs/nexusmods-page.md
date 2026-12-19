@@ -118,7 +118,8 @@ One film a place and screen, 1920 x 1080 at 60 frames a second, 21 to 92 s, no s
   > OBNG: (the Nexus link)
 
 - Normal screen titles: `Oblivion (2006) on a normal screen: Anvil harbour with Better Cities, without and with OBNG`
-  (and `... Imperial City Market District ...`).
+  (and `... Imperial City Market District ...`); the flight: `Oblivion (2006) on a normal screen: a flight with 55 stutters without OBNG, 0 with it`
+  (the film's own counters at its end).
 - Normal screen description:
 
   > The original Oblivion on a normal screen, the same walk recorded twice: without OBNG on the left, with it on the
@@ -237,6 +238,13 @@ One film a place and screen, 1920 x 1080 at 60 frames a second, 21 to 92 s, no s
       and `charts-before-flight-again-20261215/`. Only the flight's numbers changed; every other VR place is still
       measured with OBNG.dll 40845074. The description's line says "once or twice" now (it said "once or not at all");
       its list of numbers still had the old flight's "0 or 1" and 33 ms, corrected 2026-12-19.
+- [x] The stutter line of every text (Nadi 2026-12-19): "0" for the normal screen, "99 % fewer" for VR. Normal
+      screen: 0 stutters in both flights with OBNG (and in both harbour and both market runs). VR: all 18 measuring
+      flights with OBNG of 2026-12-11 and 12-15 counted again (`stutters.py --times`): 0 stutters in 4, 1 in 10, 2 in
+      3, 3 in 1, so 1.06 a flight against 110 without (the mean of the two quiet flights, 112 and 108). Two of the 18
+      are OBNG.dll 40845074 and begin 3 s late, the rest 21498992; eleven flew under the hitch watch, some beside
+      `gh`. 9 of the 18 have the stutter at 22.1 s, the harbour's grid move. The charts do not count stutters.
+      The VR film of the Waterfront shows 0 with OBNG, its measuring flights had 1 to 3: no text claims 0 there.
 - [ ] Open: two of the day's five flights with OBNG have one update of 60 - 64 ms (45.2 s in
       `obng-profile-ic-flight-quiet/20261215-154217`, 69.3 s in `-162451`), which the flights of 2026-12-11 did not
       have. Looked for that evening with ten more flights under the hitch watch: it did not come again

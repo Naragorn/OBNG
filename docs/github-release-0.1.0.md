@@ -19,8 +19,8 @@ OBNG makes the original Oblivion (2006) run faster, on a normal screen and in VR
 - In VR: Anvil's harbour and the Imperial City market at 89 - 90 fps instead of 45 - 81 (Pimax Dream Air picture
   size, 90 Hz).
 - On a normal screen: 33 to 48 % more frames in busy towns.
-- Smooth travel: on a fast flight round the Imperial City the picture hangs about 110 times in 90 seconds without
-  OBNG, and once or twice with it.
+- Smooth travel, on a fast flight of 90 seconds round the Imperial City: 0 stutters on a normal screen (35 to 43
+  without OBNG), and 99 % fewer in VR (usually 1, about 110 without).
 - No graphics setting is lowered. Oblivion.exe and your saves stay untouched.
 
 Measured with 108 plugins (Better Cities, Unique Landscapes and more), view distances at the top, Ryzen 7 7800X3D and
