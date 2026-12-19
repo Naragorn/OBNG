@@ -72,6 +72,8 @@ struct Entry {
 	std::uint32_t actor = 0;      // 0: free
 	std::uint32_t lastFrame = 0;  // the clock at its last update that ran
 	double lastSeconds = 0.0;
+	std::uint32_t seenFrame = 0;  // the clock at its last call that came by here, run or left out
+	std::uint32_t leftOut = 0;    // the calls this route left out since its last update that ran
 	float lastPosition[3] = {};   // where it stood at that update's entry (the travel measurement)
 	bool hasPosition = false;
 	std::uint32_t animData = 0;   // the animation data the steps below came from
@@ -88,22 +90,47 @@ struct Step {
 	float seconds = 0.0f;
 };
 
-// One call of an actor's update. isNew: the entry was made for this call.
+constexpr void DropRootMotion(Entry& entry);
+
+// A call of an actor's update comes by, before Decide. True when the frame before had none: the engine updated the
+// actor another way meanwhile, or not at all. A ridden horse is the case (read, tes4decomp: the rider's update -
+// PlayerCharacter's and HighProcess's - calls the horse's Actor::Update with the frame's seconds, and only the high
+// loop's call with 0 comes by here). This route left nothing out in those frames, so it owes nothing: the entry
+// starts again at the frame before, without the time and the animation steps of the frames between. Until 0.1.2
+// the first call after such a stretch ran with up to half a second and every step the animation made meanwhile -
+// a horse and its rider leapt forward at the dismount (a player's report, 2026-12-19).
+constexpr bool NoteCall(Entry& entry, bool isNew, const Clock& clock, float frameSeconds) {
+	const bool gap = !isNew && clock.frame - entry.seenFrame > 1;
+	entry.seenFrame = clock.frame;
+	if (gap) {
+		const bool counts = frameSeconds > 0.0f && frameSeconds <= kMaxFrameSeconds;  // as Clock::Tick counts it
+		entry.leftOut = 0;
+		entry.lastFrame = clock.frame - 1;
+		entry.lastSeconds = clock.seconds - (counts ? static_cast<double>(frameSeconds) : 0.0);
+		entry.hasPosition = false;
+		DropRootMotion(entry);
+	}
+	return gap;
+}
+
+// One call of an actor's update, after NoteCall. isNew: the entry was made for this call.
 // every: 1 for a near actor or with the route off (actor_far_rate::EveryFor).
+// Summed time goes only to a call that follows calls this route left out.
 constexpr Step Decide(Entry& entry, bool isNew, std::uint32_t every, const Clock& clock, float frameSeconds) {
 	Step step;
 	if (!isNew) {
 		if (every > 1 && (clock.frame + actor_far_rate::PhaseOf(entry.actor, every)) % every != 0) {
 			step.runs = false;
+			++entry.leftOut;
 			return step;
 		}
 		const double since = clock.seconds - entry.lastSeconds;
-		const std::uint32_t frames = clock.frame - entry.lastFrame;
-		if (frames > 1 && since > static_cast<double>(frameSeconds)) {
+		if (entry.leftOut != 0 && since > static_cast<double>(frameSeconds)) {
 			step.summed = true;
 			step.seconds = since < static_cast<double>(kMaxSeconds) ? static_cast<float>(since) : kMaxSeconds;
 		}
 	}
+	entry.leftOut = 0;
 	entry.lastFrame = clock.frame;
 	entry.lastSeconds = clock.seconds;
 	return step;

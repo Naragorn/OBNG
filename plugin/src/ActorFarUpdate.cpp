@@ -82,6 +82,8 @@ volatile LONG64 g_farCalls = 0;    // calls of far actors
 volatile LONG64 g_farCombat = 0;   // of them in combat: at the full rate
 volatile LONG64 g_skipped = 0;     // of them left out
 volatile LONG64 g_summed = 0;      // calls run with summed time
+unsigned g_gapLogLeft = 0;         // sample lines of such calls left in this summary window (0 without summaries)
+volatile LONG64 g_gaps = 0;        // calls after frames without one (a ridden horse's first after the dismount): nothing owed
 // The travel measurement: the far actors' way between their updates that ran
 // and the game seconds between them, in thousandths of a unit and microseconds.
 volatile LONG64 g_travelUnits = 0;
@@ -253,6 +255,31 @@ void NoteTravel(far_update::Entry& entry, UInt32 actor, bool counted, double sec
 	entry.hasPosition = true;
 }
 
+// The actor's entry for a call that comes by. A call after frames without one (the engine updated the actor another
+// way meanwhile, or not at all): nothing is owed, the entry starts again (ActorFarUpdateLogic.h NoteCall).
+far_update::Entry& EntryFor(UInt32 actor, bool isFar, bool& isNew, float frameSeconds) {
+	far_update::Entry& entry = g_table.Find(actor, g_clock.frame, isNew);
+	const std::uint32_t framesAway = g_clock.frame - entry.seenFrame;
+	const double away = g_clock.seconds - entry.lastSeconds;
+	const float steps[3] = {entry.rootMotion[0], entry.rootMotion[1], entry.rootMotion[2]};
+	if (!far_update::NoteCall(entry, isNew, g_clock, frameSeconds)) {
+		return entry;
+	}
+	InterlockedIncrement64(&g_gaps);
+	if (g_gapLogLeft != 0) {  // with the summaries only: what the rule until 0.1.2 would have handed this call
+		--g_gapLogLeft;
+		const UInt32 base = Dword(actor + kRefBase);
+		g_log("Route: far actors' whole update - actor %08X (form %08X, base form %08X, %s) is called again after %u frames without a call "
+		      "here; it runs with the frame's %.4f s. Until 0.1.2: %.3f s and the animation's steps since, %.1f %.1f %.1f",
+		      actor, Dword(actor + kFormId), base != 0 ? Dword(base + kFormId) : 0, isFar ? "far" : "near", framesAway,
+		      static_cast<double>(frameSeconds), away < 0.5 ? away : 0.5, static_cast<double>(steps[0]), static_cast<double>(steps[1]),
+		      static_cast<double>(steps[2]));
+	}
+	ActorFarGlideRelease(entry, actor);
+	entry.glide = {};
+	return entry;
+}
+
 // The entry's replacement: __fastcall with an unused second register takes a
 // __thiscall's this and cleans the one stack argument as the original does.
 void __fastcall Update(void* self, void*, float time) {
@@ -367,7 +394,7 @@ void __fastcall Update(void* self, void*, float time) {
 	}
 	const bool lower = isFar || taken;
 	bool isNew = false;
-	far_update::Entry& entry = g_table.Find(actor, g_clock.frame, isNew);
+	far_update::Entry& entry = EntryFor(actor, isFar, isNew, *frameSeconds);
 	const double since = g_clock.seconds - entry.lastSeconds;
 	const far_update::Step step = far_update::Decide(entry, isNew, every, g_clock, *frameSeconds);
 	if (!step.runs) {
@@ -490,6 +517,7 @@ void LogActorFarUpdateSummary() {
 		return;
 	}
 	const LONG64 farCalls = InterlockedExchange64(&g_farCalls, 0);
+	g_gapLogLeft = 6;
 	const LONG64 skipped = InterlockedExchange64(&g_skipped, 0);
 	const LONG64 summed = InterlockedExchange64(&g_summed, 0);
 	const bool wasOn = g_onNow != 0;
@@ -497,9 +525,11 @@ void LogActorFarUpdateSummary() {
 		InterlockedExchange(&g_onNow, wasOn ? 0 : 1);
 	}
 	g_log("Route: far actors' whole update (every %u. call beyond %.0f units, %s in this window) - %lld calls of far actors (%lld of them in combat, at the "
-	      "full rate), %lld left out, %lld run with summed time; %lld calls of far actors inside the view cone, at every %u. call",
+	      "full rate), %lld left out, %lld run with summed time; %lld calls of far actors inside the view cone, at every %u. call; %lld calls "
+	      "after frames in which the actor was updated another way or not at all, run with the frame's own time",
 	      g_every, static_cast<double>(g_distance), wasOn ? "on" : "off", farCalls, InterlockedExchange64(&g_farCombat, 0), skipped, summed,
-	      InterlockedExchange64(&g_farSeen, 0), g_seenEvery != 0 && g_seenEvery < g_every ? g_seenEvery : g_every);
+	      InterlockedExchange64(&g_farSeen, 0), g_seenEvery != 0 && g_seenEvery < g_every ? g_seenEvery : g_every,
+	      InterlockedExchange64(&g_gaps, 0));
 	const double travelUnits = static_cast<double>(InterlockedExchange64(&g_travelUnits, 0)) / 1000.0;
 	const double travelSeconds = static_cast<double>(InterlockedExchange64(&g_travelMicros, 0)) / 1000000.0;
 	const double movingUnits = static_cast<double>(InterlockedExchange64(&g_movingUnits, 0)) / 1000.0;

@@ -178,23 +178,71 @@ int main() {
 
 	Section("Decide: the summed time is capped, and a clock that stood sums nothing");
 	Entry g;
-	g.actor = 0x1000;
+	g.actor = 0x1000;  // phase 0 of 4: runs in frames 4, 8, ..
 	Clock m;
 	m.Tick(0.01f);
-	Decide(g, true, 1, m, 0.01f);
-	for (int i = 0; i < 100; ++i) {
-		m.Tick(0.02f);
+	Decide(g, true, 4, m, 0.01f);
+	for (int i = 0; i < 2; ++i) {
+		m.Tick(0.3f);
+		Check(!Decide(g, false, 4, m, 0.3f).runs, "left out");
 	}
-	s = Decide(g, false, 1, m, 0.02f);
-	Check(s.runs && s.summed && s.seconds == kMaxSeconds, "two seconds away: half a second");
+	m.Tick(0.3f);
+	s = Decide(g, false, 4, m, 0.3f);
+	Check(s.runs && s.summed && s.seconds == kMaxSeconds, "0.9 seconds left out: half a second");
 	m.Tick(0.0f);
+	Check(!Decide(g, false, 4, m, 0.0f).runs, "left out in a frame without time");
 	m.Tick(0.0f);
 	s = Decide(g, false, 1, m, 0.02f);
 	Check(s.runs && !s.summed, "frames without time between: nothing summed");
-	m.Tick(0.02f);
-	m.Tick(0.02f);
-	s = Decide(g, false, 0, m, 0.02f);
-	Check(s.runs && s.summed, "every 0 is every call");
+
+	Section("NoteCall and Decide: frames without a call are not this route's, so nothing is summed for them");
+	Entry h;
+	h.actor = 0x1000;
+	Clock n;
+	n.Tick(0.02f);
+	Check(!NoteCall(h, true, n, 0.02f), "a new entry has no gap");
+	Decide(h, true, 1, n, 0.02f);
+	n.Tick(0.02f);
+	Check(!NoteCall(h, false, n, 0.02f), "the next frame: no gap");
+	Decide(h, false, 1, n, 0.02f);
+	const float rideStep[3] = {30.0f, 0.0f, 0.0f};
+	for (int i = 0; i < 100; ++i) {  // a ride: the horse's update comes from its rider, the animation's steps are noted
+		n.Tick(0.02f);
+		AddRootMotion(h, 0x5000, rideStep, n.frame);
+	}
+	n.Tick(0.02f);
+	AddRootMotion(h, 0x5000, rideStep, n.frame);
+	Check(NoteCall(h, false, n, 0.02f), "the first call after the ride: a gap");
+	Check(!h.hasRootMotion && h.leftOut == 0 && !h.hasPosition, "the ride's steps are dropped, nothing counts as left out");
+	s = Decide(h, false, 1, n, 0.02f);
+	Check(s.runs && !s.summed, "it runs with the frame's own time (until 0.1.2: half a second and 3000 units of steps)");
+	n.Tick(0.02f);
+	Check(!NoteCall(h, false, n, 0.02f), "and the frame after is an ordinary one");
+	Entry far;
+	far.actor = 0x1000;  // phase 0 of 4
+	Clock o;
+	o.Tick(0.02f);
+	NoteCall(far, true, o, 0.02f);
+	Decide(far, true, 4, o, 0.02f);
+	for (int i = 0; i < 50; ++i) {
+		o.Tick(0.02f);
+	}
+	o.Tick(0.02f);  // frame 52: phase 0 of 4, it would run
+	Check(NoteCall(far, false, o, 0.02f), "a far actor back after frames without a call: a gap");
+	s = Decide(far, false, 4, o, 0.02f);
+	Check(s.runs && !s.summed, "its first run owes nothing");
+	o.Tick(0.02f);
+	NoteCall(far, false, o, 0.02f);
+	Check(!Decide(far, false, 4, o, 0.02f).runs, "then it is left out as before");
+	for (int i = 0; i < 2; ++i) {
+		o.Tick(0.02f);
+		NoteCall(far, false, o, 0.02f);
+		Decide(far, false, 4, o, 0.02f);
+	}
+	o.Tick(0.02f);
+	Check(!NoteCall(far, false, o, 0.02f), "left-out calls are calls: no gap");
+	s = Decide(far, false, 4, o, 0.02f);
+	Check(s.runs && s.summed && Near(s.seconds, 0.08), "and its next run stands for the four frames");
 
 	Section("Table: an actor keeps its entry; a new one is said to be new");
 	auto table = std::make_unique<Table>();
