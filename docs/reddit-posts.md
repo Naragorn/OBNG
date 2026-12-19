@@ -18,7 +18,8 @@ What it does, with 108 mods loaded (Better Cities, Unique Landscapes and more) a
 - Anvil harbour at night: 126-150 fps without, 182-214 with.
 - Imperial City market: 175-203 fps without, 249-296 with.
 - A fast flight round the Imperial City, 90 seconds: 35 to 43 stutters without, 0 with. The longest hitch goes
-  from about 840 ms to under 24 ms.
+  from about 840 ms to under 24 ms. Most stutters came from the game stopping to load. OBNG cuts that work into
+  small steps and gets files, faces and voices ready before they are needed.
 
 Video, without and with side by side: (video link)
 
@@ -74,7 +75,8 @@ At the picture size of a Pimax Dream Air (4036 x 3376 an eye) at 90 Hz, with 108
 - Anvil harbour at night: 45-49 fps without OBNG, 89-90 with.
 - Imperial City market: 60-81 fps without, 89-90 with.
 - A fast flight round the Imperial City: 99 % fewer stutters. About 110 in 90 seconds without, usually 1 with (0 to 3 in
-  18 flights).
+  18 flights). Most stutters came from the game stopping to load. OBNG cuts that work into small steps and gets files, faces and
+  voices ready before they are needed.
 
 Video, the same walk without and with, as it looked in the headset: (video link)
 

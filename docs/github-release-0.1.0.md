@@ -21,6 +21,8 @@ OBNG makes the original Oblivion (2006) run faster, on a normal screen and in VR
 - On a normal screen: 33 to 48 % more frames in busy towns.
 - Smooth travel, on a fast flight of 90 seconds round the Imperial City: 0 stutters on a normal screen (35 to 43
   without OBNG), and 99 % fewer in VR (usually 1, about 110 without).
+  Most stutters came from the game stopping to load. OBNG cuts that work into small steps and gets files, faces and
+  voices ready before they are needed.
 - No graphics setting is lowered. Oblivion.exe and your saves stay untouched.
 
 Measured with 108 plugins (Better Cities, Unique Landscapes and more), view distances at the top, Ryzen 7 7800X3D and
