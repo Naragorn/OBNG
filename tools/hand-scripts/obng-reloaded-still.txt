@@ -1,0 +1,79 @@
+# Oblivion Reloaded E3 beside OBNG, still pictures for a side by side (see obng-reloaded-flat.txt for the set-up): first
+# person, the AI stopped, clear weather, the hour fixed; at each place the head in four directions with four seconds
+# before every mark, so that the gamescope picture is of the mark (at 0.8 s apart the pictures ran behind).
+ini Hands Enabled=1
+ini Hands ReachOpens=0
+ini Render Enabled=0
+ini Render Stereo=none
+ini Render SinglePassStereo=0
+console-at ready tgm
+console-at ready fw 38EEE
+console-at ready tai
+console-at ready SetNumericINISetting "fAutoVanityModeDelay:Camera" 100000
+console-at ready player.moveto 0001E6ED
+console-at ready set gamehour to 10
+console-at settle set timescale to 0
+console-at priory-done coc ICMarketDistrict01
+console-at market-done coc ICTalosPlazaDistrict01
+
+expect HandScript: finished
+reject HandScript: WARNING
+
+wait 12
+mark ready
+wait 22
+mark settle
+head yaw 0
+wait 4
+mark priory-000
+wait 1.5
+head yaw 90
+wait 4
+mark priory-090
+wait 1.5
+head yaw 180
+wait 4
+mark priory-180
+wait 1.5
+head yaw 270
+wait 4
+mark priory-270
+wait 1.5
+mark priory-done
+wait 22
+head yaw 0
+wait 4
+mark market-000
+wait 1.5
+head yaw 90
+wait 4
+mark market-090
+wait 1.5
+head yaw 180
+wait 4
+mark market-180
+wait 1.5
+head yaw 270
+wait 4
+mark market-270
+wait 1.5
+mark market-done
+wait 22
+head yaw 0
+wait 4
+mark plaza-000
+wait 1.5
+head yaw 90
+wait 4
+mark plaza-090
+wait 1.5
+head yaw 180
+wait 4
+mark plaza-180
+wait 1.5
+head yaw 270
+wait 4
+mark plaza-270
+wait 1.5
+mark plaza-done
+wait 2

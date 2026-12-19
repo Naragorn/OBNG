@@ -39,7 +39,7 @@ Blockhead's handler runs once per ordinary world pass, before the render it
 then calls itself (**read** in the DLL). What the handler does was not read
 (**unverified**).
 
-## Oblivion Reloaded beside OBNG (source read 2026-12-19, never run together)
+## Oblivion Reloaded beside OBNG (source read 2026-12-19; run together the same evening, below)
 
 Asked by a player on the release page. **Read**: every engine address in Oblivion Reloaded's source
 (github.com/llde/TESReloaded10, c98401c) and E3's (github.com/mcstfuerson/TES-Reloaded) against the addresses in OBNG's
@@ -55,6 +55,43 @@ first; when OBNG is first, the other overwrites it unasked. **Derived**, not see
 many objects with the game's Lighting30 shader, so Reloaded's replaced SLS programs do not reach them. **Unverified**:
 the picture with any of the three together, and Oblivion Reloaded Combined's hooks (no source).
 Oblivion Display Tweaks is in the load order of every measurement and of both games: no conflict seen.
+
+### Run together: Oblivion Reloaded E3 3.6.0mc beside OBNG 0.1.2 (2026-12-19 evening, measured and read)
+
+A player's report for 0.1.x (Reloaded E3 and ENB/SweetFX): "randomly a weird texture/artifact, which may come from
+my character and disappears when I move/change direction". Reloaded's archive (Nexus 51032) laid over the Linux
+game's Data for a parallel slot with `tools/slot-overlay.py` and the runner's `--data-from` / `--plugin`, the flat
+game (OBVR drawing nothing), HDR on and bloom off as its readme asks, the players' OBNG.ini
+(`artifacts/reports/2026-12-19-bevilex/run.sh`, scenarios tools/hand-scripts/obng-reloaded-flat.txt and
+-still.txt; runs in OBVR artifacts/hand-script/obng-reloaded-flat/ and -still/).
+
+- **No crash** in eight runs through Weynon Priory outside, its house, the Market District and Talos Plaza
+  (20261219-200722-slot1, -201159-slot1/2, -201954-slot1..4, the fix's run).
+- **Measured, OBNG.log**: "actor shadows at rest - ... at 0040C91B reads A5 65 79 FF FF A1 CC 33, not the game's own
+  bytes; nothing installed" - Reloaded is loaded first (its name sorts before OBNG's) and `ActorShadowEvery` stays
+  off by itself. `TextureLockSkip` installs (E3 has no patch there). A first guess given to the player, a kept
+  shadow map, is therefore wrong.
+- **Measured, OblivionReloaded.log**: it loads 245 programs of its own, the multi-pass path's (SLS, SKIN, PAR) and
+  the one-pass path's (SM3000 .. , SM3LL...) among them.
+- **Read** (vkd3d-compiler on its compiled programs, its .hlsl beside them): its SLS2003.pso reads TEXCOORD0, 1, 4,
+  6, 7, 8, 9, colour and specular and samples its sun shadow maps at s8 .. s10 (the game's: t0, t1, t7, v0, v1); its
+  SM3000.pso reads TEXCOORD8 more than the game's and samples twelve cube maps (point light shadows) and no sun
+  shadow map. So with OBNG 0.1.0 .. 0.1.2 beside it: `DrawInstancing` draws a group with OBNG's own vertex program,
+  which writes the game's interpolators only - Reloaded's pixel program reads four (or one) nobody wrote, for every
+  object that has copies in view; and `Lighting30Kinds` moves geometry from Reloaded's multi-pass programs to its
+  one-pass ones, which have no sun shadows.
+- **Not shown in a picture**: the harness's gamescope pictures of the flat game ran up to a place behind their marks
+  and the weather differed between runs side by side (rain in one of four), so no pair of pictures of the same view
+  with and without a route came out of these runs. The fault is read, not seen. Also in every run, OBNG idle
+  included: the player's body pale pink outdoors (Reloaded's skin programs with this body mod, or DXVK) - not OBNG's.
+- **The fix** (release-0.1.3 8f2941e, main 0296698; plugin/src/ShaderReplacer.{h,cpp}): with OblivionReloaded.dll
+  loaded both routes stay off, asked at their install and once more at their first work (a plugin loaded after
+  OBNG); a line each in OBNG.log. Run 20261219-202... beside Reloaded: both "off: OblivionReloaded.dll is loaded";
+  a run without it (idle-play): both on as before. What a Reloaded player loses is these two routes' gain; no
+  number of OBNG's was ever measured beside Reloaded.
+- **Open**: whether this was the player's fault (no screenshot yet); ENB; Oblivion Reloaded Combined (same DLL name
+  assumed, not checked); a general test instead of a name (the instancing could compare the bound pixel program's
+  inputs with what its vertex program writes).
 
 ## Mod Organizer 2's virtual folders beside OBNG 0.1.0 (2026-12-19)
 
