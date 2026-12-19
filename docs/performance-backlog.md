@@ -139,6 +139,31 @@ artifacts/release/runs.txt, the numbers in artifacts/release/numbers.json.
   every frame filmed, none dropped) run 0.5 - 0.8 ms a frame dearer with OBNG (the pan 7.84 ms against 7.0 - 7.3) and
   at 40 - 44 against 42 - 44 frames a second alone: the films' own numbers stand for the place.
 
+## Three places players named when they saw no gain, the flat game (measured 2026-12-19)
+
+Two Nexus comments on 0.1.x: no change of frame rate at "a busy spot on the waterfront and another by Fort Sutch",
+and a drop at Water's Edge in a game without mods. The places are scenarios now (obng-profile-fort-sutch.txt,
+-waters-edge.txt, -ic-waterfront-spot.txt; `tools/release/measure.sh <round> sutch watersedge waterfront-spot`), as
+the market's: the head through eight directions for 15 s, then 38 s still. The flat game at 2560x1440, uncapped, the
+Windows mod list, bloom, OBNG 0.1.3 (8d90c02e) against the game without OBNG.dll, one run a side, performance profile,
+no other game beside (`FLAT=1`, rounds players1 and players2 in artifacts/release/runs.txt; tools/release/mangohud.py).
+
+| place | the head turning: without -> with OBNG | standing still: without -> with OBNG |
+|---|---|---|
+| Fort Sutch (coc FortSutchExterior; the still view faces the ruin's wall) | 242 -> 285 fps (median 4.05 -> 3.32 ms) | 255 -> 272 fps (3.85 -> 3.80 ms) |
+| Water's Edge (coc WatersEdgeExterior) | 266 -> 331 fps (3.86 -> 2.99 ms) | 265 -> 310 fps (3.75 -> 3.20 ms) |
+| the Waterfront with Better Cities (cow Tamriel 2 11) | 182 -> 272 fps (4.89 -> 3.23 ms) | 244 -> 333 fps (3.82 -> 2.93 ms) |
+
+- The Waterfront's turning stretch with OBNG had a mod's message box open for 0.9 of its 15 s (a paused world
+  draws faster): its 272 is a little too good; the still stretch had none.
+- The first Waterfront pair (players1) stood in a black cell (`coc ICWaterfront`, about 2 080 fps on both sides) and
+  is marked invalid in runs.txt.
+- So OBNG gains at all three on this machine, 7 to 36 % standing. What these runs do not say: every number of
+  OBNG's, these too, is from DXVK (the Linux game, and Nadi's Windows game has DXVK's d3d9.dll as well). The players
+  are very likely on Windows' own Direct3D 9, where nothing was ever measured, and where a part of the draw
+  instancing is not active (the one pass's groups: DXVK only). A frame cap or vertical sync hides a gain as well. Not
+  measured: a game without mods at these places, Windows without DXVK.
+
 ## Is the Linux harbour "as played"? The settings and plugins checked (2026-11-30 evening)
 
 Nadi asked whether the Linux runs have the settings maxed as on Windows. Read: Oblivion.ini - every drawing key is

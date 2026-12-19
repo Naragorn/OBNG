@@ -1,5 +1,5 @@
 # A place players named when they saw no gain from OBNG 0.1.x (Nexus comments, 2026-12-19; wakkoswami: "Picked a busy spot on the waterfront ... fps didn't really seem to change"):
-# the Imperial City's Waterfront standing (coc ICWaterfront; the flight over it is obng-profile-ic-waterfront-quiet.txt).
+# the Imperial City's Waterfront standing (cow Tamriel 2 11, the cell the flight over it starts in - coc ICWaterfront is a black cell; the flight over it is obng-profile-ic-waterfront-quiet.txt).
 # obng-profile-market.txt with the place changed: the head through eight directions for three seconds apiece, then
 # forty seconds still; noon, the weather fixed, the time stopped, the AI on. For the flat game run it with FLAT=1
 # (tools/release/measure.sh <round> <place>, places sutch, watersedge, waterfront-spot): the players' reports are of
@@ -19,7 +19,7 @@ ini Performance StartAfterSeconds=40
 ini Performance CaptureSeconds=90
 ini Performance MaxRecords=262144
 ini Performance Sampler=1
-console-at ready coc ICWaterfront
+console-at ready cow Tamriel 2 11
 console-at placed set gamehour to 12
 console-at placed set timescale to 0
 console-at placed fw 00038EEE
