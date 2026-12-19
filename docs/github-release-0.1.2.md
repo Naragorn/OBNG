@@ -1,10 +1,10 @@
 # GitHub release 0.1.2 - the text
 
-**Not published** (state 2026-12-19, evening): the text for when Nadi says yes. Branch `release-0.1.2` at 7bbb1af (0.1.1
-plus three fixes: the title music, the one-pass lighting with HDR, the horse's leap at the dismount; OBNG.dll md5
+Published 2026-12-19 on Nadi's yes ("0.1.2 go"). Tag `v0.1.2` on `7bbb1af` (branch `release-0.1.2`: 0.1.1 plus three
+fixes - the music's start, the one-pass lighting with HDR, the horse's leap at the dismount; OBNG.dll md5
 7a574594fe93913101068a6a3f6679b0). Files: `artifacts/release/upload-0.1.2/OBNG-0.1.2.zip` (sha256
-76da257a28585bc76c8492bf7d761c1e13143cfc1de071b6797d7059c81da91b), `.map`, `.sha256`. The crash a player reported with
-`FileFindCache` and `MenuFileCache` on is not in it: its cause is open (knowledge/other-plugins-code-patches.md).
+76da257a28585bc76c8492bf7d761c1e13143cfc1de071b6797d7059c81da91b), `.map`, `.sha256`. Not in it: the crash a player
+reported with `FileFindCache` and `MenuFileCache` on (cause open, knowledge/other-plugins-code-patches.md).
 
 ## The text
 
