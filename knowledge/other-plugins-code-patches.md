@@ -86,7 +86,7 @@ game (OBVR drawing nothing), HDR on and bloom off as its readme asks, the player
   included: the player's body pale pink outdoors (Reloaded's skin programs with this body mod, or DXVK) - not OBNG's.
 - **The fix** (release-0.1.3 8f2941e, main 0296698; plugin/src/ShaderReplacer.{h,cpp}): with OblivionReloaded.dll
   loaded both routes stay off, asked at their install and once more at their first work (a plugin loaded after
-  OBNG); a line each in OBNG.log. Run 20261219-202... beside Reloaded: both "off: OblivionReloaded.dll is loaded";
+  OBNG); a line each in OBNG.log. Run obng-reloaded-still/20261219-202750-slot2 beside Reloaded: both "off: OblivionReloaded.dll is loaded";
   a run without it (idle-play): both on as before. What a Reloaded player loses is these two routes' gain; no
   number of OBNG's was ever measured beside Reloaded.
 - **Open**: whether this was the player's fault (no screenshot yet); ENB; Oblivion Reloaded Combined (same DLL name
