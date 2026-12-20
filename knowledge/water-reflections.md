@@ -302,3 +302,61 @@ docs/performance-spec.md there; Windows, DXVK 3.1.1, RTX 4090, SteamVR, 4028x338
 What a modern engine does instead: render the reflection into a multisampled target (or resolve it
 temporally in world space) and keep alpha-tested foliage out of the staircase with alpha to coverage -
 multisampling alone does nothing for edges cut by an alpha test.
+
+## Missing reflected terrain at A Strange Door (2026-12-20, 543d0d5)
+
+**Read** in PC 1.2.0.416, checked against tes4decomp's names and the second reader of the flag below.
+
+- TESWaterSystem::RenderWaterGroupStencil 0x0049BEF0 sets the reflection byte 0x00B42CE8 at
+  0x0049C4CC and clears it at 0x0049C809. It sets clip plane zero at 0x0049C70E, enables mask 1
+  at 0x0049C723, finishes drawing at 0x0049C778 and disables clipping at 0x0049C794.
+- BSShaderAccumulator::RegisterObject 0x007AD270 tests that byte at 0x007ADA04. The main view
+  jumps to 0x007ADA44. In the reflection, 0x007ADA11..0x007ADA31 skips passes 0x168..0x17B
+  except 0x16E and 0x16F. That excludes the usual actor shadows 0x177..0x17A. RenderPassList
+  0x007AC9A0 also checks the byte and remaps the land passes 0x49 and 0x16F to 0x48 and 0x16E.
+- OBNG's builder hook at 0x00864078 adds the corresponding Lighting30 shadows 0x14E..0x151
+  (Lighting30ShadowLogic.h). These get past the game's filter. Lighting30Shader::SetupTransformations
+  0x007FB6F0 selects those four IDs at 0x007FC536 and writes the shadow frustum into clip planes
+  zero through five on both paths (0x007FC752 and 0x007FC7A2).
+
+**Derived** from those writes and the comparisons below. Plane zero can then clip later reflected
+terrain to a shadow boundary that moves across the water as the camera turns. Filter at submission
+because the builder's cached records serve both views. The 33-byte replacement at 0x007ADA11 adds
+only the four Lighting30 shadows to the reflection exclusions. The main view keeps its original
+jump. If the code or either exit fails the byte check or the write fails, OBNG leaves the added
+shadow records off and logs why. The existing Lighting30Kinds and Lighting30Shadows switches apply.
+
+**Measured** with Lighting30ReflectionTest on Linux x86. The game's filter failed the new expectation
+first at 0x14E. The replacement agreed exactly with the corrected rule on all 65,536 IDs in both
+views. Only four reflection decisions changed. The test also covers both byte check failures and
+a refused write.
+
+**Measured** with `tools/hand-scripts/obng-lighting-bawn.txt` on Steam, xOBSE 22.13, Proton/DXVK.
+Each run used `--headless --parallel --exclusive --no-steamvr` with the Dream Air stand-in at 72 Hz,
+the 0.1.4 player INI, HDR, no bloom or MSAA, WaterAA off and water reflections enabled for statics,
+trees, actors and misc. The script uses the game's reflection camera and captures the back buffer.
+A harness PASS checks capture and completion. Compare the pictures separately.
+
+At `right` (215 degrees), sample the water below the wall, free of foreground actors, in
+`OBVR-Eye-Right-right-f00.png` (2018 x 1688). The rectangle from (1820, 915) inclusive to
+(2000, 995) exclusive has 14,400 pixels. Dark means all three channels below 40. Compare mean
+absolute error per channel on the 0..255 scale against 0.1.4 with Lighting30Kinds off.
+Allow 15 per channel for ripples and the small differences in arrival position. The 0.1.4
+test DLL landed at X 88960, the other three runs at X 88984. The near view alone is unreliable.
+In an earlier capture at X 88943 (20261220-193020-slot1) a blue wedge cut through the bank
+there. At X 88984 the wedge was gone, but turning right still lost the reflection.
+
+| Run under obng-lighting-bawn | DLL | Lighting30Kinds | Dark | Mean absolute error R / G / B | Shadow records added |
+| --- | --- | ---: | ---: | --- | ---: |
+| 20261220-193806-slot2 | 0.1.4 (4ad7183) | 0 | 0.01% | reference | off |
+| 20261220-194421-slot2 | 0.1.4 (4ad7183) | 1 | 99.99% | 47.15 / 51.22 / 47.55 | 94 |
+| 20261220-195019-slot2 | 0.1.4 + 543d0d5 plugin changes | 1 | 0.01% | 2.68 / 2.90 / 3.01 | 128 |
+| 20261220-201311-slot2 | 543d0d5 | 1 | 0.08% | 4.31 / 4.98 / 5.15 | 156 |
+
+All four runs completed. Both patched builds logged the filter at 0x007ADA11 and showed the
+reflected bank while turning and moving. Each stayed inside the per-channel tolerance.
+
+**Unverified** on the reporter's GOG / MO2 / xOBSE 22.15 setup and on native Windows D3D9.
+The measurements are of the game image. Earlier flat pilots lacked the expected eye captures
+and the two obng-bawn-map pilots failed their raw map expectation. The game's camera produced
+back buffers in those two runs but no internal reflection texture dump.
