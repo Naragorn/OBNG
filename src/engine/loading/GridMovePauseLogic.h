@@ -3,7 +3,8 @@
 // the main thread does not stand waiting for the loader's running task (the plugin's GridMovePauseAhead.cpp).
 //
 // Read 2026-12-09 (tes4decomp TES.cpp:2046, IOManager.cpp:882 / :995; Oblivion.exe 1.2.416):
-// TES::UpdateCurrentGridCell 0x00444FB0, __thiscall(tes, const NiPoint3* position, bool), RET 8, runs once a frame.
+// TES::UpdateCurrentGridCell 0x00444FB0, __thiscall(tes, const NiPoint3* position, bool), RET 8, runs once a frame
+// from the game's loop (the call at 0x0040DD98, the player's position; see "Only the frame's own update" below).
 // With the position still inside the load distance of the grid's centre cell - |x - 4096 * gridX - 2048| under 4096
 // (3072 with uGridsToLoad 3) on both axes, the position's parts rounded to integers first - it queues the next row
 // and returns. Past it, it pauses the IO manager (IOManager::Pause 0x00432860 -> BSTaskManager::Pause 0x004322B0),
@@ -26,6 +27,23 @@
 // with every move held a frame (55 a flight, all taken over after one frame, none waited) the flight had 9 / 5 / 4
 // frames of 33 ms or more against 3 / 3 / 2 without the route - why is not known -, so the common case stays the
 // game's.
+//
+// Only the frame's own update is held (2026-12-20, GitHub issue 1: a fast travel that never ended). The function
+// has six call sites (read in the bytes of Oblivion.exe 1.2.416, every E8 to 0x00444FB0; names from tes4decomp):
+//   0x0040DD98  the game's loop, once a frame outside menus, the player's position (Main.cpp:2543) - the one held
+//   0x0040DD31  the game's loop, the player stepped into a cell that is not loaded (Main.cpp:2531)
+//   0x00445641  TES::LoadInterior 0x004455E0          0x00445BA2  TES::LeaveInterior 0x00445A10
+//   0x00446238  TES::TestAllCells 0x00445DF0          0x00462F89  the save load 0x00462B20
+// The other five place the player somewhere and go on as if the grid stood there when the call returns: a fast
+// travel (PlayerCharacter::FastTravel 0x0066F420 -> PositionPlayer 0x0066EAF0 -> LeaveInterior) then loads the
+// queued models, starts the fade that closes its Loading menu and returns. Held with the old position, that call
+// moved nothing; the frame's update moved the grid some frames later, a move of many cells, whose
+// TES::InitModelsToLoad 0x004430F0 opened a Loading menu that nothing closes (no fade follows it). Measured with
+// 0.1.3's OBNG.dll (artifacts/shadow/win/obng-fast-travel-busy/20261220-075659, people placed in the travel's frame
+// so that the loader is in a task): one move held, the travel's; after it a second load whose Loading menu stayed
+// up for the 30 s to the next travel.
+// A kept position is from before a crossing only until the grid moves: after a move it is dropped and the next
+// update inside the grid's centre cell keeps a new one.
 // 64-bit clean: plain values.
 #include <cstdint>
 
@@ -35,6 +53,13 @@ constexpr std::int32_t kNoGrid = 0x7FFFFFFF;
 constexpr std::uint32_t kMostFramesHeld = 6;   // 67 ms at 90 Hz: a loader task is 20 - 35 ms at the worst measured
 constexpr std::uint32_t kOrphanMs = 150;       // the next frame's update takes the pause over; a long frame is 45 ms
 constexpr std::uint32_t kMostOrphans = 3;
+
+// The return address of the frame's own update: the instruction after the call at 0x0040DD98 (read: mov ecx,
+// [0x00B333A0]; push 1; add eax,0x2C; push eax; call 0x00444FB0, after the menu-mode test 0x00578F60 and the player's
+// byte +0x7F8; tes4decomp Main.cpp:2541 - 2543). A caller reached through another plugin's detour of the entry has
+// another return address and is left to the game.
+constexpr std::uint32_t kFrameUpdateReturn = 0x0040DD9D;
+constexpr bool IsFrameUpdate(std::uint32_t returnAddress) { return returnAddress == kFrameUpdateReturn; }
 
 // The game's own test, the position already rounded as it rounds it.
 constexpr bool Crossed(std::int32_t x, std::int32_t y, std::int32_t gridX, std::int32_t gridY, std::uint32_t gridsToLoad) {
@@ -80,11 +105,12 @@ struct Facts {
 	bool loaderBusy = false;    // an IO thread is in a task: the game's pause would wait
 	bool havePosition = false;  // a position from before the crossing is kept
 	std::uint32_t framesHeld = 0;
+	bool frameUpdate = false;   // the call is the frame's own update (IsFrameUpdate), not a travel's, a door's, a load's
 };
 
 // What this frame's update gets.
 constexpr Update Decide(const Facts& f) {
-	if (!f.on || !f.crossed || !f.havePosition) {
+	if (!f.on || !f.crossed || !f.havePosition || !f.frameUpdate) {
 		return Update::Real;
 	}
 	switch (f.state) {
@@ -93,6 +119,16 @@ constexpr Update Decide(const Facts& f) {
 	case State::Acquired: return Update::Real;
 	}
 	return Update::Real;
+}
+
+// Whether the old rule, which looked at no caller, would have held this move of another caller: the case that left
+// a fast travel in its Loading menu. Counted for the summary; such a move always runs the game's way.
+constexpr bool OtherCallerWouldHaveHeld(Facts f) {
+	if (f.frameUpdate) {
+		return false;
+	}
+	f.frameUpdate = true;
+	return Decide(f) != Update::Real;
 }
 
 // Whether the route keeps asking after a pause nobody took over (`orphansInARow` with this one).

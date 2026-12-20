@@ -1,0 +1,101 @@
+# A fast travel while the loader is in a task (GitHub issue 1, 2026-12-20: with [Route] GridMovePauseAhead=2 a
+# player's fast travel from the map ended in a Loading menu that never closed). The travel is OBVR's
+# `fast-travel <marker>` line (PlayerCharacter::FastTravel 0x0066F420 on the game's loop, without the map menu);
+# 24 people placed in the same frame keep the IO thread loading their bodies and heads while the travel runs, so
+# the travel's own grid move (TES::LeaveInterior 0x00445A10 -> UpdateCurrentGridCell) meets a busy loader. Two
+# travels: Weynon Priory -> the Imperial City Waterfront -> Anvil Lighthouse. Then a flight of 40 s east from the
+# lighthouse without collision (the release flight's speed, make-flight-script.py), for the moves the route is for:
+# the frame's own update crossing a cell with the loader in a task (twelve people placed every 5 s keep it in one).
+# Read in OBVR.log: every "Load: the game loads" has its "Load: the load is done", and no Loading menu (top of the
+# stack 0x3EF) opens after a travel has returned. In OBNG.log: the grid move route's summary - the travels' moves
+# never held and in how many the rule before the fix would have held, the flight's moves asked for ahead and taken
+# over, the frame's own update seen.
+# Windows, from an OBVR checkout with build\openvr_mock.dll:
+#   powershell -NoProfile -ExecutionPolicy Bypass -File tools\hand-script-run.ps1 `
+#     -Script <OBNG>\tools\hand-scripts\obng-fast-travel-busy.txt -Direct -NoSteamVR -StandInDll build\openvr_mock.dll
+ini Hands Enabled=1
+ini Hands ReachOpens=0
+ini SelfCheck ShowPanel=0
+ini Hands WalkDirection=head
+console-at ready tgm
+console-at ready player.moveto 0001E6ED
+console-at waterfront player.placeatme 00023F2A 6 300 0
+console-at waterfront player.placeatme 00023F2B 6 300 1
+console-at waterfront player.placeatme 00023F2E 6 300 2
+console-at waterfront player.placeatme 00025200 6 300 3
+console-at waterfront fast-travel 00047388
+console-at anvil player.placeatme 00023F2A 6 300 0
+console-at anvil player.placeatme 00023F2B 6 300 1
+console-at anvil player.placeatme 00023F2E 6 300 2
+console-at anvil player.placeatme 00025200 6 300 3
+console-at anvil fast-travel 0005402D
+console-at fly CloseAllMenus
+console-at fly tcl
+console-at fly player.setangle z 90
+console-at fly setgs fMoveCharWalkMax 90
+console-at fly setgs fMoveRunAthleticsMult 0
+console-at fly setgs fMoveEncumEffect 0
+console-at fly setgs fMoveEncumEffectNoWea 0
+console-at fly setgs fMoveRunMult 22.4
+console-at fly-1 player.placeatme 00023F2A 6 300 0
+console-at fly-1 player.placeatme 00023F2B 6 300 1
+console-at fly-2 player.placeatme 00023F2A 6 300 0
+console-at fly-2 player.placeatme 00023F2B 6 300 1
+console-at fly-3 player.placeatme 00023F2A 6 300 0
+console-at fly-3 player.placeatme 00023F2B 6 300 1
+console-at fly-4 player.placeatme 00023F2A 6 300 0
+console-at fly-4 player.placeatme 00023F2B 6 300 1
+console-at fly-5 player.placeatme 00023F2A 6 300 0
+console-at fly-5 player.placeatme 00023F2B 6 300 1
+console-at fly-6 player.placeatme 00023F2A 6 300 0
+console-at fly-6 player.placeatme 00023F2B 6 300 1
+console-at fly-7 player.placeatme 00023F2A 6 300 0
+console-at fly-7 player.placeatme 00023F2B 6 300 1
+
+expect HandScript: finished
+count 2 Fast travel: to the map marker
+expect Fast travel: the game's travel to 00047388 has returned
+expect Fast travel: the game's travel to 0005402D has returned
+reject the game does not let the player travel now
+reject HandScript: WARNING
+
+wait 6
+mark ready
+wait 16
+mark waterfront
+wait 30
+mark at_waterfront
+wait 2
+mark anvil
+wait 30
+mark at_anvil
+wait 2
+mark fly
+wait 3
+head yaw 0
+left stick 0 1
+wait 5
+mark fly-1
+left stick 0 1
+wait 5
+mark fly-2
+left stick 0 1
+wait 5
+mark fly-3
+left stick 0 1
+wait 5
+mark fly-4
+left stick 0 1
+wait 5
+mark fly-5
+left stick 0 1
+wait 5
+mark fly-6
+left stick 0 1
+wait 5
+mark fly-7
+left stick 0 1
+wait 5
+left stick 0 0
+mark flown
+wait 4
