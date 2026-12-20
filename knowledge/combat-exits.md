@@ -1,5 +1,8 @@
 # Guard joins, scripted movement and combat exits (2026-12-20)
 
+For whole-frame measurements with the player packages, see
+[0.2.0 Beta 1 against 0.1.5](combat-beta1.md).
+
 **Read.** Both the slot EXE and native `bb00a7d` (TESScriptFunctions.cpp:350,
 6987, ProcessLists.cpp:3073, Actor.cpp:3132) include a broad sweep
 when moving an actor (0x00512540) or clearing an alarm (0x00501D80).

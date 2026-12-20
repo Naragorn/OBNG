@@ -105,7 +105,7 @@ def check_classic_commands(log, mode):
     )
 
 
-def classic_windows(folder, mode):
+def classic_capture(folder, mode):
     log = (folder / 'OBVR.log').read_text(errors='replace')
     status = flat_status((folder / 'summary.md').read_text(), log)
     print(status, file=sys.stderr)
@@ -115,13 +115,22 @@ def classic_windows(folder, mode):
     frames = [(t, ms, 1) for t, ms in mangohud.rows(path.read_text())]
     offset = float((folder / 'clock.txt').read_text())
     marks = {name: int(t) / 1e7 + offset for name, t in re.findall(r'HandScript: mark (\S+) .*?tick (\d+)\)', log)}
+    return log, frames, {name: at - base for name, at in marks.items()}
+
+
+def classic_windows(folder, mode, *, capture=None, covering=None):
+    log, frames, marks = capture if capture is not None else classic_capture(folder, mode)
     print('Read counts from check pictures.', file=sys.stderr)
     for count in combat.COUNTS:
         check_classic_play(log, count)
-        at = marks[f'wave{count}'] - base
-        if marks[f'check{count}'] - base - at < 15.5:
+        at = marks[f'wave{count}']
+        if marks[f'check{count}'] - at < 15.5:
             raise ValueError('debug text overlaps measurement')
-        yield count, combat.summary(frames, at + 5, at + 15), ''
+        if covering is None:
+            stats = combat.summary(frames, at + 5, at + 15)
+        else:
+            stats = covering(frames, at + 5, at + 15, marks[f'check{count}'])
+        yield count, stats, ''
 
 
 def phase_details(phases, start, end, frame_count):
