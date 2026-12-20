@@ -5,6 +5,22 @@ import combat_probe as probe
 
 
 class ProbeTest(unittest.TestCase):
+    def test_lookup_preserves_native_cleanup_and_checks_revision(self):
+        src = Path(__file__).resolve().parents[3] / 'viblivion/src'
+        if not src.exists():
+            self.skipTest('private fork is absent')
+        name = 'Oblivion/AI/SpectatorPackage.cpp'
+        data = (src / name).read_bytes()
+        with self.assertRaises(ValueError):
+            probe.checked_source(data + b' ', name, lookup=True)
+        code = probe.checked_source(data, name, lookup=True)
+        self.assertEqual(code.count('oblookup::Scope '), 1)
+        self.assertEqual(code.count('oblookup::Inspect('), 1)
+        self.assertIn('RemoveEvent(pevent)', code)
+        self.assertIn('NativeCombatLookup.h', code)
+        fps = (src / 'FpsUnlock.cpp').read_bytes()
+        self.assertIn('iCombatLookup', probe.checked_source(fps, 'FpsUnlock.cpp', lookup=True))
+
     def test_breakdown_is_separate_and_pinned(self):
         src = Path(__file__).resolve().parents[3] / 'viblivion/src'
         if not src.exists():
@@ -56,9 +72,7 @@ class ProbeTest(unittest.TestCase):
         self.assertIn('detection_probe::Observe(', instrumented.split('    return pState;', 1)[0])
         fps = (src / 'FpsUnlock.cpp').read_bytes()
         self.assertNotIn('detection_probe', probe.checked_source(fps, 'FpsUnlock.cpp'))
-        self.assertEqual(
-            probe.checked_source(fps, 'FpsUnlock.cpp', detection=True).count('detection_probe::Step('), 1
-        )
+        self.assertEqual(probe.checked_source(fps, 'FpsUnlock.cpp', detection=True).count('detection_probe::Step('), 1)
 
     def test_pinned_capture_columns(self):
         source = Path(__file__).resolve().parents[3] / 'viblivion/src/FpsUnlock.cpp'
@@ -74,10 +88,7 @@ class ProbeTest(unittest.TestCase):
             probe.checked_source(b'unrelated file', 'FpsUnlock.cpp')
 
     def test_keep_build_and_post_build_steps_untouched(self):
-        cmd = (
-            ': && clang++ -Xlinker --dependency-file=link.d first.o second.o '
-            '-o Oblivion -Xlinker --foo && sh post.sh'
-        )
+        cmd = ': && clang++ -Xlinker --dependency-file=link.d first.o second.o -o Oblivion -Xlinker --foo && sh post.sh'
         flags = probe.link_args(cmd, {'first.o': 'frames.o', 'second.o': 'settings.o'}, '/tmp/probe')
         self.assertEqual(flags, ['clang++', 'frames.o', 'settings.o', '-o', '/tmp/probe', '-Xlinker', '--foo'])
 

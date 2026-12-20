@@ -6,6 +6,7 @@
 #include <cstring>
 
 #include "CombatActorPort.h"
+#include "CombatTrace.h"
 #include "Memory.h"
 #include "StepHooks.h"
 #include "engine/diagnostics/AllyCensus.h"
@@ -88,6 +89,7 @@ void Seed(origins::Stats& stats, Id event, Id first, Id second) {
 		const auto b = ReadClassicActor(second, Word);
 		logger("CombatSeed %s %08X %08X %08X %08X %u", &stats == &combatSeeds ? "combat" : "detect",
 		       a.ref, a.base, b.ref, b.base, stats.oldFirst - prior);
+		TraceCombatSeed(entrant, second);
 	}
 }
 
@@ -220,6 +222,8 @@ void InstallAllyProbe(const char* iniPath, LogFn log) {
 	    !InstallEntryDetour("AddActorToEvent", 0x0067CDB0, c, sizeof(c), reinterpret_cast<const void*>(&Join), &join, log) ||
 	    !AddStepHook(Step, "ally census", log)) {
 		log("AllyCensus unavailable");
+		return;
 	}
+	if (tracePairs) InstallCombatTrace(iniPath, log);
 }
 }  // namespace obng::plugin

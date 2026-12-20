@@ -12,6 +12,10 @@ case "$engine" in
     *) exit 2 ;;
 esac
 overrides=()
+if [[ -n ${COMBAT_LOOKUP:-} ]]; then
+    [[ $engine == native && $COMBAT_LOOKUP =~ ^[01234]$ ]] || exit 2
+    overrides+=("General:iCombatLookup=$COMBAT_LOOKUP")
+fi
 if [[ -n ${DETECTION_CACHE:-} ]]; then
     [[ $engine == native && $DETECTION_CACHE =~ ^[012]$ ]] || exit 2
     overrides+=("General:iDetectionCache=$DETECTION_CACHE")

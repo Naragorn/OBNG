@@ -105,6 +105,25 @@ def add_trial(lines, name):
         lines.append('\n#include "NativeEventTrial.h"\n')
 
 
+def add_lookup(lines, name):
+    if name == 'FpsUnlock.cpp':
+        lines[72] += (
+            'SettingT<INISettingCollection> iCombatLookup("iCombatLookup:General", 0);\n'
+            'int ObngLookupMode() { return iCombatLookup.uValue.i; }\n'
+            'void ObngLookupStep(unsigned long long);\n'
+        )
+        lines[482] += '    if (!aiMark) ObngLookupStep(s_aiMarks[0] * 1000000ULL / s_kFreq.QuadPart);\n'
+    elif name.endswith('/SpectatorPackage.cpp'):
+        lines[765] += '#include "NativeCombatLookup.h"\n'
+        lines[767] += '    oblookup::Scope scope(aetype == 12, apActor);\n'
+        lines[779] = (
+            '        const auto choice = oblookup::Inspect(pevent, apActor);\n'
+            '        if (choice == oblookup::lk::Decision::Hit) { pretList->AddHead(pevent); continue; }\n'
+            '        if (choice == oblookup::lk::Decision::Miss) continue;\n'
+            '        if (choice == oblookup::lk::Decision::Inactive)\n'
+        )
+
+
 def add_scopes(lines, name):
     if name == 'FpsUnlock.cpp':
         lines[482] += '    if (!aiMark) obscope::Step();\n'
@@ -186,6 +205,7 @@ def checked_source(
     overlap=False,
     scoped=False,
     trial=False,
+    lookup=False,
     scene=False,
 ):
     if hashlib.sha256(data).hexdigest() != (SOURCES | EXTRA | ANIM_SOURCE | SCOPE_SOURCE | SCENE_SOURCE)[name]:
@@ -214,6 +234,8 @@ def checked_source(
         add_breakdown(lines, name)
     if scoped:
         add_scopes(lines, name)
+    if lookup:
+        add_lookup(lines, name)
     if trial:
         add_trial(lines, name)
     if scene:
@@ -295,6 +317,7 @@ def build(
     overlap=False,
     scoped=False,
     trial=False,
+    lookup=False,
     scene=False,
 ):
     repo = Path(__file__).resolve().parents[2]
@@ -307,6 +330,9 @@ def build(
     commands = subprocess.check_output(['ninja', '-t', 'commands', 'Oblivion'], cwd=root, text=True).splitlines()
     replacements = {}
     extra = EXTRA if breakdown else ANIM_SOURCE if animation else scene_inputs(scoped, scene, trial, allies)
+    if lookup:
+        spectator = 'Oblivion/AI/SpectatorPackage.cpp'
+        extra = {spectator: EXTRA[spectator]}
     for name in SOURCES | extra:
         if (name == PROCESS and not (detection or cache or breakdown or scoped or scene)) or (
             game and name.startswith('TESShared/')
@@ -325,6 +351,7 @@ def build(
             overlap=overlap,
             scoped=scoped,
             trial=trial,
+            lookup=lookup,
             scene=scene,
         )
         (cmd,) = (c for c in commands if c.endswith(f' -c {src}'))
@@ -337,7 +364,7 @@ def build(
             args[1:1] = ['-I', str(repo / 'src'), '-I', str(headers), '-include', str(headers / 'CombatScene.h')]
         elif scoped and (name in SCOPES or name == 'FpsUnlock.cpp'):
             args[1:1] = ['-include', str(repo / 'tools/viblivion/CombatScope.h')]
-        elif (allies or trial) and name.endswith('/SpectatorPackage.cpp'):
+        elif (allies or trial or lookup) and name.endswith('/SpectatorPackage.cpp'):
             args[1:1] = ['-I', str(repo / 'src'), '-I', str(repo / 'tools/viblivion')]
         elif animation and name in (ANIMATION, 'FpsUnlock.cpp'):
             args[1:1] = ['-include', str(repo / 'tools/viblivion/CombatAnimation.h')]
@@ -356,6 +383,8 @@ def build(
     exe = work / ('OblivionDetection' if detection else 'OblivionProbe')
     if scoped:
         exe = work / 'OblivionScoped'
+    if lookup:
+        exe = work / 'OblivionLookup'
     if trial:
         exe = work / 'OblivionEventTrial'
     if scene:
@@ -383,6 +412,7 @@ if __name__ == '__main__':
     modes.add_argument('--game-cache', action='store_true', help='cache support without timing or script edits')
     modes.add_argument('--breakdown', action='store_true', help='time actor work and count lock callers')
     modes.add_argument('--scoped', action='store_true', help='split time inside and outside RunDetection')
+    modes.add_argument('--lookup', action='store_true', help='fused active event and target query')
     modes.add_argument('--event-trial', action='store_true', help='compare predicted joins with the original')
     modes.add_argument('--scene', action='store_true', help='trace skeleton dependencies and combat event creation')
     modes.add_argument(
@@ -401,6 +431,7 @@ if __name__ == '__main__':
         breakdown=args.breakdown,
         scoped=args.scoped,
         trial=args.event_trial,
+        lookup=args.lookup,
         scene=args.scene,
         animation=args.animation,
     )

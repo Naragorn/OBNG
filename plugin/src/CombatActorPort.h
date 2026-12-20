@@ -1,8 +1,36 @@
 #pragma once
 
 #include <cstdint>
+#include <cstring>
 
 namespace obng::plugin {
+struct CombatContext {
+	std::uint32_t script{}, owner{};
+};
+
+struct CombatScope {
+	CombatContext& current;
+	CombatContext saved;
+	CombatScope(CombatContext& slot, CombatContext value) : current(slot), saved(slot) { slot = value; }
+	~CombatScope() { current = saved; }
+};
+
+inline std::uint32_t PlacedReference(const double* value) {
+	std::uint32_t id{};
+	if (value) std::memcpy(&id, value, sizeof(id));
+	return id;
+}
+
+template<unsigned N>
+void CombatName(char (&out)[N], const char* text) {
+	unsigned i{};
+	while (text && i + 1 < N && text[i]) {
+		out[i] = static_cast<unsigned char>(text[i]) < 32 ? ' ' : text[i];
+		++i;
+	}
+	out[i] = 0;
+}
+
 struct CombatActorId {
 	std::uint32_t ref, base;
 };

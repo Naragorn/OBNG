@@ -10,6 +10,19 @@ import combat
 
 
 class RunnerTest(unittest.TestCase):
+    def test_lookup_is_native_only(self):
+        for variant, value, status in (('native', '3', 0), ('classic', '1', 2), ('native', '5', 2)):
+            run = subprocess.run(
+                ['bash', str(Path(__file__).with_name('combat-run.sh')), variant, 'stress', '--plan'],
+                env=dict(os.environ, COMBAT_LOOKUP=value),
+                check=False,
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(run.returncode, status)
+            if not status:
+                self.assertIn('General:iCombatLookup=3', run.stderr)
+
     def test_mod_arms_preserve_schedule(self):
         baseline = self.plan('classic-player', 'stress')
         for variant in ('classic-no-walkers', 'classic-walkers', 'classic-no-moo', 'classic-moo'):

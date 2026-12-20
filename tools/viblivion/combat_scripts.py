@@ -1,0 +1,127 @@
+"""Correlate Classic creation sites with observed commands, clone sources and names."""
+
+import argparse
+import sys
+from collections import Counter, defaultdict
+from pathlib import Path
+
+import combat_actors as actors
+import combat_report as report
+import combat_scene as scene
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 're' / 'moo'))
+import audit
+
+
+class Evidence:
+    def __init__(self):
+        self.names = defaultdict(set)
+        self.placements = defaultdict(set)
+        self.copies = defaultdict(set)
+        self.starts = Counter()
+        self.contexts = defaultdict(list)
+
+
+def collect(lines):
+    evidence = Evidence()
+    pending = None
+    for line in lines:
+        if line.startswith('CombatSeed '):
+            if pending is not None:
+                raise ValueError('missing seed context')
+            _, path, first, _, second, _, _ = line.split()
+            pending = path, first, second
+        elif line.startswith('CombatContext '):
+            _, first, second, script, _, command, caller = line.split()
+            if pending is None or pending[1:] != (first, second):
+                raise ValueError('seed context does not match')
+            if pending[0] == 'combat':
+                evidence.contexts[int(first, 16)].append(tuple(int(x, 16) for x in (script, command, caller)))
+            pending = None
+        elif line.startswith('CombatPlace '):
+            _, ref, script, _, _ = line.split()
+            evidence.placements[int(ref, 16)].add(int(script, 16))
+        elif line.startswith('CombatCopy '):
+            _, dst, src, _ = line.split()
+            if dst != '00000000':
+                evidence.copies[int(dst, 16)].add(int(src, 16))
+        elif line.startswith('CombatStart '):
+            _, script, _, _ = line.split()
+            evidence.starts[int(script, 16)] += 1
+        elif line.startswith('CombatName '):
+            _, ref, _, _, *name = line.split(maxsplit=4)
+            evidence.names[int(ref, 16)].add(name[0] if name else '?')
+    if pending is not None:
+        raise ValueError('truncated context')
+    return evidence
+
+
+def label(form, slot, names):
+    key = form & 0xFFFFFF
+    if form >> 24 == slot and key in names:
+        return f'{form:08X}/{names[key]}'
+    return f'{form:08X}'
+
+
+def editor_ids(esp):
+    names = {}
+    for _, form, body in audit.records(esp.read_bytes()):
+        if form >> 24 == 1:  # Maskar has one master, Oblivion.esm
+            for key, value in audit.fields(body):
+                if key == b'EDID':
+                    names[form & 0xFFFFFF] = value.rstrip(b'\0').decode('latin1')
+                    break
+    return names
+
+
+def summarize(folder, esp):
+    list(report.classic_windows(folder, 'stress'))
+    logs = folder / 'plugin-logs'
+    slot = actors.moo_id((logs / 'OblivionWalkers.log').read_text(errors='replace'))
+    lines = (logs / 'OBNG.log').read_text(errors='replace').splitlines()
+    if 'CombatScripts runner=1 start=1 place=1 npc=1 creature=1' not in lines:
+        raise ValueError('incomplete script probe')
+    data = collect(lines)
+    stats = scene.aggregate(lines)
+    seeds = actors.parse(lines, {key: (stats[key]['new'], stats[key]['old1']) for key in ('combat', 'detect')})
+    names = editor_ids(esp)
+
+    def show(items):
+        return [label(x, slot, names) for x in sorted(items)]
+
+    print('StartCombat calls', [(label(x, slot, names), n) for x, n in data.starts.most_common(12)])
+    print(
+        'Placements by script',
+        [
+            (label(x, slot, names), n)
+            for x, n in Counter(s for entries in data.placements.values() for s in entries).most_common(10)
+        ],
+    )
+    print(
+        'Combat contexts',
+        Counter((s, c, bool(owner)) for entries in data.contexts.values() for s, c, owner in entries).most_common(12),
+    )
+    rows = [r for r in seeds if r.path == 'combat']
+    for actor, n, prior, distinct in actors.entrants(rows):
+        if n < 2 and actor.base >> 24 != 255:
+            continue
+        print(
+            f'{actor.ref:08X}',
+            label(actor.base, slot, names),
+            sorted(data.names[actor.ref]),
+            n,
+            prior,
+            distinct,
+            'placed',
+            show(data.placements[actor.ref]),
+            'copied',
+            show(data.copies[actor.base]),
+        )
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('folder', type=Path)
+    parser.add_argument('esp', type=Path)
+    args = parser.parse_args()
+    summarize(args.folder, args.esp)

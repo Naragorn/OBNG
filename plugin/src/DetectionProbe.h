@@ -10,4 +10,5 @@ void InstallAllyProbe(const char* iniPath, LogFn log);
 void InstallPeriodicAllies(const char* iniPath, LogFn log);
 void InstallCombatEventTrial(const char* iniPath, LogFn log);
 void InstallCombatEvents(const char* iniPath, LogFn log);
+void InstallCombatLookup(const char* iniPath, LogFn log);
 }
