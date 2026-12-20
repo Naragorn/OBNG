@@ -287,7 +287,13 @@ are Anvil and the Imperial City Market District in that order. All times
 are milliseconds. Both configurations with Proto use Engine Refinements only
 from that suite.
 
-Monitor, 2560×1440, presentation interval zero. MangoHud sampled every
+**Measured, monitor resolution correction, 2026-12-20.** All nine flat
+OBVR.log files show a request for 2560×1440 fullscreen and an actual
+4036×3376 windowed D3D9 back buffer with two samples. OBVR rendering was
+disabled, but the resolution override was still active. The previous label
+used the requested dimensions. All flat runs used the same actual size and
+immediate presentation. These numbers do not describe native 1440p.
+MangoHUD sampled every
 frame. The 1% low is 1000 divided by the mean duration of the slowest
 1% of frames. The harness flags a missing headset on every flat launch
 because OBVR rendering is off. That is the only failed check. All marks,
