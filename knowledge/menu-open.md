@@ -123,9 +123,9 @@ procedure compared; every folder listed again and compared).
   (pointer-cancel), so a touch UI can show the press at once and still turn it into a scroll.
 
 
-## Menu XML: read, stripped and scanned at every open - `[Route] MenuFileCache` (2026-12-07, built, not run)
+## Menu XML: read, stripped and scanned at every open - `[Route] MenuFileCache` (2026-12-07)
 
-Status: built from the binary, never run in the game. Marks as above. Prior art: `remastered-perf-fix-prior-art.md` section 3.
+Status: class A, check and served paths exercised on Windows below. Prior art in `remastered-perf-fix-prior-art.md` section 3.
 
 - **Read** (Oblivion.exe.Backup, md5 cdd2f0c5eff198d4f26b7b5b54ce4930; tes4decomp `Oblivion/Interface/Menu.cpp`:380,
   `Tile.cpp`:410 and :2388): `Tile::ParseFile` 0x0058DBD0 -> `Menu::GetXML(name, abAdd)` 0x00585220 (cdecl, `push esi; push
@@ -157,3 +157,36 @@ Status: built from the binary, never run in the game. Marks as above. Prior art:
   time, 3.9 - 5.2 ms warm): the summary line gives ParseFile, read-and-strip and include-scan time per file. If read + scan
   together are under about 0.3 ms an open, stop there. Then `=3` through a play session: it must show 0 different, then `=2`
   and the same summary, and the open time against the `=1` run.
+
+### Failed reads and copies (2026-12-20, 19a47bd)
+
+- **Read.** In 0.1.4, a hit in check mode followed by no XML storage or a null
+  data pointer returned before the comparison in `plugin/src/MenuFileCache.cpp`.
+  This missed a difference between the cache predicting success and the game
+  returning no data. In mode 2 a failed allocation for the text leaked the
+  8-byte storage block before falling back to the original read. In the Steam
+  1.2.0.416 EXE both 0x0058E22A (ParseFile) and 0x00589349 (AddIncludeDirectives)
+  call 0x00401F20 to release that block.
+- **Derived.** The copy now releases its unfinished block. The check counts
+  failed reads on hits as differences, reports them by path, drops entries
+  it cannot refresh and returns the game's result. A miss has no prediction
+  to compare. The player default remains 0. No work was added to the frame loop.
+- **Measured, tests.** `MenuFileCacheLogicTest` passed on Windows x86, including
+  failures of either allocation, a complete copy with an embedded zero, both
+  missing results on hits and misses, changed, empty and matching reads,
+  invalidation and counter checks.
+- **Measured, Windows Steam.** DLL MD5 c8e0f80969a5e515db7f2f5ad482e730 from
+  19a47bd, `artifacts/evidence/menu-check-20261220-090820/`, OBVRHarness,
+  Dream Air stand-in at 72 Hz. Two inventory opens and closes per start
+  (first two cycles of `tools/hand-scripts/obng-menu-open-check.txt` with
+  a five-second tail). Player INI with `SummaryTimer=1`, five-second
+  summaries and the indicated cache mode. The local Windows PowerShell copy
+  of the runner changed only the headset error text at line 841 to parse.
+  - Mode 3, 20261220-090821, PASS. 57 reads, 33 comparisons with zero
+    differences, 16 include checks with zero differences.
+  - Mode 2, 20261220-090946, PASS. 33 copies (66,750 bytes), 24 original
+    reads, nine scans skipped and seven performed. Both runs held 24 files
+    totaling 267,916 bytes.
+- **Unverified.** The failure inputs occurred only in unit tests. No evidence
+  ties them to the reported GOG/MO2 startup crash (`other-plugins-code-patches.md`).
+  No timing comparison, SteamVR, GOG or MO2 in these runs.

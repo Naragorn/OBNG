@@ -56,6 +56,13 @@ many objects with the game's Lighting30 shader, so Reloaded's replaced SLS progr
 the picture with any of the three together, and Oblivion Reloaded Combined's hooks (no source).
 Oblivion Display Tweaks is in the load order of every measurement and of both games: no conflict seen.
 
+**Measured, Windows Steam, 2026-12-20.** The two menu runs of 19a47bd in
+`menu-open.md` passed. The second run's xOBSE log (lines 26, 28, 56, 163, 174,
+176 and 178) reports AveSithisEngineFixes, BA_EngineFixes, EngineBugFixes,
+Modern Engine Fixes, OblivionPerformanceRuntime, oblivion_display_tweaks and
+OBNG loaded correctly. **Unverified.** Other mod versions, the exact INI tweaks
+in the Nexus question and play beyond this scenario.
+
 ### Run together: Oblivion Reloaded E3 3.6.0mc beside OBNG 0.1.2 (2026-12-19 evening, measured and read)
 
 A player's report for 0.1.x (Reloaded E3 and ENB/SweetFX): "randomly a weird texture/artifact, which may come from
@@ -94,9 +101,17 @@ game (OBVR drawing nothing), HDR on and bloom off as its readme asks, the player
   installed" as in the runs here, and `Menu::GetXML` left alone (its entry reads E9 .. CC E9 ..: two jumps of other
   plugins). The title music there: built in 66.2 ms, given 77.2 ms after its RenderFile - 0.1.2's music fix measured
   on a player's Windows (0.1.1 on another player's: 3.0 s).
-- **Open**: whether this was the player's fault (no screenshot yet); ENB; Oblivion Reloaded Combined (same DLL name
-  assumed, not checked); a general test instead of a name (the instancing could compare the bound pixel program's
-  inputs with what its vertex program writes).
+- **Read, follow-up on 2026-12-20.** The [screenshot](https://www.pasteboard.co/cclyaCymxK1b.jpg)
+  shows broad diagonal brown bands across the view with fine bright streaks still visible.
+  The player [reported the artifact again](https://www.nexusmods.com/oblivion/mods/56922?tab=posts&BH=0#comment-182077206)
+  after being asked to switch both routes off. The [available log](https://pastebin.com/Lg7xp1NS)
+  shows both on (lines 25 and 84) and predates that reply. A second player reports the same
+  picture with ENB and Reloaded. **Unverified.** Which settings were active for the screenshot,
+  whether the same scene shows it without OBNG, and what drew it. The two shader conflicts
+  above do not establish its cause. A separate report of red and white flashing rectangles
+  has no picture or log yet. Keep the two reports separate.
+- **Open**: ENB, Oblivion Reloaded Combined (same DLL name assumed, not checked), and a
+  general test instead of a name (compare the bound pixel program's inputs with the vertex outputs).
 
 ## Mod Organizer 2's virtual folders beside OBNG 0.1.0 (2026-12-19)
 
@@ -149,9 +164,9 @@ answers are used, and OBNG.log names every file whose kept answer differs.
 
 **The check run's log (2026-12-19 19:08, artifacts/reports/2026-12-19-falloutnut/third/OBNG.log)**: with
 `MenuFileCache=3` and `FileFindCache=2` the game loaded and played (four music tracks, a town) and the log holds no
-"MISMATCH" and no "the kept bytes differ" line, and no include disagreement. So in that session neither cache would
-have answered differently from the game: the stale `MenuQue_Dummy.xml` (the hole derived above) did not happen, or
-it would show. What is left: something that depends on the cached answer being handed out instead of the game's
+"MISMATCH" and no "the kept bytes differ" line, and no include disagreement. This covers successful reads only.
+The check at that time silently skipped a missing XML result after a hit (fixed in 19a47bd, `menu-open.md`).
+One possibility is something that depends on the cached answer being handed out instead of the game's
 function running - a plugin's code inside the skipped function (53 plugin DLLs there, SkyBSA and MenuQue among
 them), or the block the menu text comes in (the game's is the file's size, OBNG's copy the stripped text's plus
 one; MenuQue patches Tile::ParseFile right behind the read - unread whether it writes there). Which of the two
@@ -159,8 +174,8 @@ switches it is, is still not known; asked next: each switch alone, and the crash
 
 **Option A's log (2026-12-19 20:33, artifacts/reports/2026-12-19-falloutnut/fourth/OBNG.log)**: `FileFindCache=1`,
 `MenuFileCache=0`, 0.1.1 - the session runs through the title, a dungeon, the open world and a town (five music
-tracks) and the log has no fault. So the file find cache alone does not crash there, and the crash needs
-`MenuFileCache=2` (derived; the player has not posted option B yet). Read the same evening and ruled out: MenuQue's
+tracks) and the log has no fault. This one session suggested `MenuFileCache=2` as a candidate.
+The next log below shows why that inference was too strong. Read the same evening and ruled out: MenuQue's
 patch behind the read in Tile::ParseFile (0x0058DC7C: a jump to its 0x10010220, which only takes the storage's size
 and bytes or, for a null storage, sets the byte 0x00B3B0A0 - it writes nothing into the text); a patch of MenuQue's
 inside AddIncludeDirectives (0x005895E0 is Tile::FadeControl::Terminate, another function);
@@ -170,6 +185,20 @@ plugin's change of the input storage in place would not show. Still open, a gues
 allocated by OBNG through the game's allocator's address and freed by the game's code - a plugin that redirects the
 game's allocation at its call sites instead of its entry would free it into another heap; only the served path
 allocates.
+
+**Measured, [the player's next OBNG.log](https://pastebin.com/xPi3zGv5) (19 Dec 2026, 21:36).**
+Lines 42–43, 117–119 show both routes running, matching the reported `FileFindCache=1` and
+`MenuFileCache=2`. This was not B (0/2). Title, dungeon and exploration tracks start (169–172).
+The watchdog reports ten seconds without an update at step 256 (173). The session then continues
+with dungeon and town music, a menu texture and a grass shader (208–211). No missing-font line,
+exception report or indication of how the session ended. **Derived.** Both caches active is
+insufficient to reproduce a startup crash. Neither cache has been isolated as the cause.
+
+**Read.** Line 174 places a thread in d3dx9_27.dll. One stack word, 0x007610D8, immediately
+follows the call at 0x007610D3 to the texture creation import via 0x009A1AC8 (IAT 0x00A28364).
+**Unverified.** A scan can include stale words. It cannot attribute the whole pause to texture
+creation or identify the cause of the earlier crash. The next useful evidence is a crash report
+paired with OBNG.log from the same failed start. The 0.1.4 player INI ships 1/0.
 
 ### A crash at every fast travel, reported for 0.1.1 (2026-12-19, not reproduced)
 

@@ -9,10 +9,9 @@ tools/re/sampler-phases.py.
 
 ## The INI's threading switches: which the exe reads at all (read)
 
-Every setting is a static object (value at +0, name pointer at +4); a
-setting whose value address is referenced only by its registration code
-(the 0x009Dxxxx initialisers, the list at 0x009A9D44 and the 0x00A1xxxx exit
-handlers) is read by nothing.
+Each setting below has its value at +0 and name pointer at +4. Here
+"dead" means no engine feature was found using the value beyond registration
+and cleanup. Generic INI code and scripts can still access registered settings.
 
 | Setting | Object | Readers besides registration | Verdict |
 |---|---|---|---|
@@ -29,6 +28,33 @@ handlers) is read by nothing.
 | bBackgroundCellLoads:BackgroundLoad | 0x00B08960 | 0x00444FB0 (the grid's move with the player) | live |
 | bLoadHelmetsInBackground, bBackgroundLoadLipFiles, iAnimationClonePerLoop, iPostProcessMilliseconds* | | 0x004788E0 / 0x0047BC40; the actor update 0x00603CA0 and three more; 0x00475D80..; the IO manager's 0x00433590 | live (the loader side) |
 | bUseBackgroundPathing:PathFinding | 0x00B15800 | ten pathing functions (0x0063A020 ... 0x00658DF0) | live |
+
+### The eight multicore tweaks in the Nexus question (2026-12-20)
+
+**Read** against the Steam PC 1.2.0.416 backup (MD5 cdd2f0c5eff198d4f26b7b5b54ce4930),
+`tools/re/setting-refs.py`, the instructions and the local matching decompilation.
+The [guide linked in the question](https://en.uesp.net/wiki/Oblivion:Ini_Settings#Multi-core_CPU_tweaks)
+lists the eight values. The executable determines which apply to this build.
+
+- **Read.** The shipped `Oblivion_default.ini` includes `bUseThreadedBlood=0` (line 61).
+  Its name is absent from the EXE in both ASCII and UTF-16. The same file has
+  `bBackgroundPathing=0` (line 283), the older name without "Use".
+- **Read.** The current `bUseBackgroundPathing` byte at 0x00B15800 starts at **1**.
+  At 0x0064CECC a zero branches to 0x0064CF3A. With the flag set the path goes
+  through the path builder (call at 0x0064CF07 to 0x006836E0). See
+  `re/tes4decomp-public/src/Oblivion/Pathfinding/PathBuilder.cpp:100-108` and
+  `Oblivion/AI/MiddleHighProcess.cpp:3195`. **Derived.** The guide's zero default
+  does not describe this build. Setting it to 1 can undo a user override.
+- **Read.** The apparent file loader reader in `TESShared/FileIO/FileFinder.cpp:432-445`
+  is guarded by `OBLIVION_VERSION < OBLIVION_1_2_0214`. No corresponding read in .416.
+  For `iThreads` (0x00B05254), the references at 0x009AD5A0, 0x009DB590 and
+  0x00A18010 are registration and cleanup. The three registered `bUseThreaded*`
+  entries above have the same pattern. Generic access includes the script command
+  at 0x00514230 (`TESShared/TESScriptFunctions.cpp`).
+- **Derived.** None of those five registered values sets a worker count here.
+  For `iNumHavokThreads` the branch at 0x0088AFF7 matters (below). This is
+  independent of the executable's large-address-aware flag. **Unverified.**
+  Other builds and plugins that might choose to interpret these names themselves.
 
 ## The threads the exe creates (read: every code reference to the imports)
 
