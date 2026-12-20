@@ -20,7 +20,7 @@ namespace gmp = obng::engine::loading::grid_move_pause;
 //   TES::UpdateCurrentGridCell 0x00444FB0: sub esp,0x10; push ebx; push ebp (five bytes); ESI = the TES; the data
 //     handler [0x00B33A98]; iCurrentGridX [esi+0x20], iCurrentGridY [esi+0x24] against 0x7FFFFFFF; the position's
 //     x and y through fistp; uGridsToLoad [0x00B06A2C] against 3; RET 8 (0x004451F9); its pause call at 0x0044522E
-//     with ECX = [0x00B33A10].
+//     with ECX = [0x00B33A10]. Its six call sites and the one that is held: GridMovePauseLogic.h.
 //   BSTaskManager::Pause 0x004322B0, __thiscall(manager) -> bool: push ebp; mov ebp,ecx; lea eax,[ebp+0x20] (six
 //     bytes); InterlockedIncrement of [manager+0x20] (the pause count), at 1 it waits for every thread.
 //   BSTaskManager::Resume 0x00432350, __thiscall(manager) -> bool.
@@ -64,6 +64,8 @@ LARGE_INTEGER g_requestedAt = {};
 bool g_asking = true;
 UInt32 g_orphansInARow = 0;
 unsigned long long g_requests = 0, g_takenByMove = 0, g_takenByOther = 0, g_orphans = 0, g_waited = 0, g_framesHeldSum = 0, g_ownWay = 0;
+unsigned long long g_otherCallers = 0, g_otherCallersBusy = 0;  // moves of a travel, a door, a load; of them those the rule before 2026-12-20 held
+unsigned long long g_frameUpdates = 0;  // calls from the loop's own site: 0 in a long session says another plugin holds the entry
 double g_waitedMs = 0.0, g_longestWaitMs = 0.0, g_aheadMs = 0.0, g_ticksPerMs = 1.0;
 
 // Whether an IO thread is in a task now: its pause semaphore is not to be had at once. One that is had is given
@@ -203,6 +205,7 @@ bool __fastcall Pause(void* manager, void* /*edx*/) {
 
 SInt32 __fastcall UpdateGrid(UInt8* tes, void* /*edx*/, const float* position, UInt32 allowPartial) {
 	const UpdateGridFn original = reinterpret_cast<UpdateGridFn>(g_originalUpdateGrid);
+	const UInt32 caller = reinterpret_cast<UInt32>(_ReturnAddress());
 	if (g_mainThread == 0) {
 		g_mainThread = GetCurrentThreadId();
 	}
@@ -224,6 +227,7 @@ SInt32 __fastcall UpdateGrid(UInt8* tes, void* /*edx*/, const float* position, U
 	g_near = gmp::Near(gmp::RoomLeft(x, y, gridX, gridY, At(kGridsToLoad)), moved < 2048 ? moved : 0) ? 1 : 0;  // a jump is not a speed
 	facts.crossed = gmp::Crossed(x, y, gridX, gridY, At(kGridsToLoad));
 	facts.havePosition = g_haveBefore;
+	facts.frameUpdate = gmp::IsFrameUpdate(caller);
 	facts.framesHeld = g_framesHeld;
 	LONG pauseCount;
 	std::memcpy(&pauseCount, static_cast<const UInt8*>(manager) + kPauseCount, sizeof(pauseCount));
@@ -233,6 +237,11 @@ SInt32 __fastcall UpdateGrid(UInt8* tes, void* /*edx*/, const float* position, U
 	facts.state = g_state;
 	facts.on = g_asking;
 	const gmp::Update update = gmp::Decide(facts);
+	g_frameUpdates += facts.frameUpdate ? 1u : 0u;
+	if (facts.crossed && !facts.frameUpdate) {
+		++g_otherCallers;
+		g_otherCallersBusy += gmp::OtherCallerWouldHaveHeld(facts) ? 1u : 0u;
+	}
 	if (update == gmp::Update::RequestAndHold) {
 		g_state = gmp::State::Requested;
 		ResetEvent(g_consumed);
@@ -256,6 +265,8 @@ SInt32 __fastcall UpdateGrid(UInt8* tes, void* /*edx*/, const float* position, U
 	if (!facts.crossed) {
 		std::memcpy(g_before, position, sizeof(g_before));
 		g_haveBefore = true;
+	} else {
+		g_haveBefore = false;  // the grid moves now: the kept position is no longer one from before a crossing
 	}
 	return original(tes, position, allowPartial);
 }
@@ -307,7 +318,8 @@ void LogGridMovePauseAheadSummary() {
 	}
 	EnterCriticalSection(&g_cs);
 	const unsigned long long requests = g_requests, byMove = g_takenByMove, byOther = g_takenByOther, orphans = g_orphans, waited = g_waited,
-	                         held = g_framesHeldSum, ownWay = g_ownWay;
+	                         held = g_framesHeldSum, ownWay = g_ownWay, others = g_otherCallers, othersBusy = g_otherCallersBusy,
+	                         frameUpdates = g_frameUpdates;
 	const double waitedMs = g_waitedMs, longest = g_longestWaitMs, ahead = g_aheadMs;
 	const bool asking = g_asking;
 	const unsigned long long own = g_ownPauses, over1 = g_ownPausesOver1, over4 = g_ownPausesOver4, over16 = g_ownPausesOver16;
@@ -318,9 +330,10 @@ void LogGridMovePauseAheadSummary() {
 	      own, ownMs, ownLongest, over1, over4, over16);
 	g_log("Route: grid move pause ahead (%s) - since the start %llu pauses asked for ahead of a move: %llu taken over on the main thread (%.1f frames held and "
 	      "%.1f ms ahead a move), %llu by another thread, %llu given back untaken; %llu of the take-overs still waited (%.1f ms in all, the longest %.1f); "
-	      "%llu moves the game's own way",
+	      "%llu moves the game's own way; %llu moves of a travel, a door or a load (never held; in %llu of them the old rule would have held); the frame's own "
+	      "update seen %llu times",
 	      asking ? "on" : "stopped", requests, byMove, byMove != 0 ? static_cast<double>(held) / static_cast<double>(byMove) : 0.0,
-	      byMove != 0 ? ahead / static_cast<double>(byMove) : 0.0, byOther, orphans, waited, waitedMs, longest, ownWay);
+	      byMove != 0 ? ahead / static_cast<double>(byMove) : 0.0, byOther, orphans, waited, waitedMs, longest, ownWay, others, othersBusy, frameUpdates);
 }
 
 }  // namespace obng::plugin

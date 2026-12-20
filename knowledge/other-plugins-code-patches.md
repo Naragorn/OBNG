@@ -184,3 +184,7 @@ Run with OBNG 0.1.2 (7a574594), one run each, both PASS, four travels returned, 
   (`SCENARIO=<OBVR>/tools/hand-scripts/fast-travel.txt SAVE=OBVRHarness tools/measure-fight.sh`).
 Not covered: the map menu itself (opened, clicked, closed), a travel on a horse, the travel's autosave, 0.1.1's
 own DLL, Windows, the player's mods.
+
+2026-12-20: a fast travel that hangs in its Loading menu (no crash) is found and fixed - GridMovePauseAhead held the
+travel's own grid move when the loader was in a task (`cell-change-hitches.md`, the section of that day). The two
+runs above would have passed with the menu up: `fast-travel.txt` asks only that the travel returned.
