@@ -2,8 +2,8 @@
 # Use OBVRHarness and the game's reflection camera, no --light. Enable the
 # Water:bUseWaterReflections* options, especially Statics, and actor shadows.
 # Stereo=none gives the back buffer at the mark in OBVR-Eye-Right-<mark>-f00.png.
-# Compare the reflected bank at left and near with Lighting30Kinds=0. A completed
-# script checks the views were captured. Inspect the water to judge the result.
+# Compare the water under the wall at right with Lighting30Kinds=0. At near the
+# blue wedge can depend on where the player landed. See knowledge/water-reflections.md.
 ini Hands Enabled=1
 ini Hands ReachOpens=0
 ini Render Enabled=1
@@ -34,6 +34,7 @@ console-at closer player.setpos z 650
 console-at closer player.setpos y -34700
 expect HandScript: finished
 expect the right eye's frames in a row written up to left-f00
+expect the right eye's frames in a row written up to right-f00
 expect the right eye's frames in a row written up to near-f00
 expect HandScript: mark back
 reject HandScript: WARNING
