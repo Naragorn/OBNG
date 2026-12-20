@@ -4,6 +4,7 @@
 // the per-file timings of the observe mode, and the summary lines.
 
 #include "Check.h"
+#include "MenuFileCache.h"
 #include "MenuFileCacheLogic.h"
 
 #include <cstdint>
@@ -56,9 +57,64 @@ mfc::Stamp Loose(std::uint64_t size, std::uint64_t time) {
 	return mfc::Stamp{true, size, time};
 }
 
-}  // namespace
+void TestCopy() {
+	Section("The two blocks of a cache hit");
+	const std::string text("a\0b", 3);
+	for (int failAt = 0; failAt <= 2; ++failAt) {
+		mfc::Storage storage{};
+		char data[4] = {'?', '?', '?', '?'};
+		int calls = 0, frees = 0;
+		auto alloc = [&](UInt32 size) -> void* {
+			++calls;
+			Check(size == (calls == 1 ? sizeof(storage) : sizeof(data)), "header then text including its terminator");
+			if (calls == failAt) {
+				return nullptr;
+			}
+			return calls == 1 ? static_cast<void*>(&storage) : data;
+		};
+		auto release = [&](void* ptr) {
+			Check(ptr == &storage, "only the unfinished header belongs to the cache");
+			++frees;
+		};
+		const auto* result = mfc::Copy(text, alloc, release);
+		if (failAt == 0) {
+			Check(result == &storage && calls == 2 && frees == 0, "the game owns both blocks");
+			Check(storage.size == 3 && storage.bytes == data && std::memcmp(data, "a\0b", 4) == 0, "embedded zero preserved, terminator appended");
+		} else {
+			Check(result == nullptr && calls == failAt && frees == failAt - 1, "fall back to the game without leaking either block");
+		}
+	}
+}
 
-int main() {
+void TestReadResults() {
+	Section("The game's answer after a cache lookup");
+	mfc::Cache cache;
+	const auto stamp = Loose(5, 1);
+	const auto& counts = cache.Totals();
+	const mfc::Entry* entry = nullptr;
+	char data[] = "abc";
+	mfc::Storage good{3, data}, noBytes{37, nullptr}, empty{0, data};
+	const auto read = [&](const mfc::Storage* result, bool checkHit) {
+		return cache.NoteRead("a", stamp, mfc::TextOf(result), mfc::SizeOf(result), checkHit);
+	};
+	for (const mfc::Storage* absent : {static_cast<mfc::Storage*>(nullptr), &noBytes}) {
+		Check(mfc::SizeOf(absent) == 0, "missing header or data has no readable bytes");
+		Check(read(absent, false) == mfc::Difference::kNone && counts.entries == 0, "failed miss has no prediction to check");
+		Check(read(&good, false) == mfc::Difference::kNone && cache.Equals("a", "abc", 3), "successful miss is kept");
+		Check(read(absent, true) == mfc::Difference::kMissing && counts.entries == 0 && counts.bytes == 0, "failed hit reports and drops the stale prediction");
+		Check(cache.Find("a", stamp, &entry) == mfc::Lookup::kMiss, "next lookup reads again");
+	}
+	Check(counts.reads == 6 && counts.compared == 2 && counts.mismatches == 2 && counts.refused == 4, "failed hits counted once each");
+	read(&good, false);
+	Check(read(&good, true) == mfc::Difference::kNone && counts.compared == 3 && counts.mismatches == 2, "same text agrees");
+	data[1] = 'x';
+	Check(read(&good, true) == mfc::Difference::kChanged && cache.Equals("a", "axc", 3), "changed text refreshes the entry");
+	Check(read(&empty, true) == mfc::Difference::kChanged && counts.entries == 0, "empty text differs and cannot be kept");
+	Check(read(nullptr, true) == mfc::Difference::kMissing && counts.entries == 0, "entry already removed during the read");
+	Check(counts.compared == 6 && counts.mismatches == 5 && counts.bytes == 0, "summary includes every comparison and no lost bytes");
+}
+
+void TestCache() {
 	Section("The mode from the INI");
 	Check(mfc::ModeFromIni(0) == mfc::Mode::kOff && mfc::ModeFromIni(1) == mfc::Mode::kObserve && mfc::ModeFromIni(2) == mfc::Mode::kOn &&
 	          mfc::ModeFromIni(3) == mfc::Mode::kCheck,
@@ -144,6 +200,9 @@ int main() {
 		Check(cache.Totals().refused == 5, "five refusals counted: no key, no bytes twice, too big, budget");
 	}
 
+}
+
+void TestReadDecisions() {
 	Section("GetXML: what is done in each mode");
 	Check(mfc::DecideRead(mfc::Mode::kOn, false, mfc::Lookup::kHit) == mfc::ReadAction::kServe, "on, hit: serve a copy");
 	Check(mfc::DecideRead(mfc::Mode::kOn, false, mfc::Lookup::kMiss) == mfc::ReadAction::kReadAndStore, "on, miss: the game reads, the result is kept");
@@ -168,6 +227,9 @@ int main() {
 		Check(mfc::SameBytes(std::string(), "", 0), "two empty ones");
 	}
 
+}
+
+void TestIncludes() {
 	Section("The include scan against the game's own window");
 	{
 		const char* cases[] = {"",
@@ -245,6 +307,9 @@ int main() {
 	Check(mfc::IncludeAgrees(false, false) && mfc::IncludeAgrees(true, true), "no include and the input returned, an include and a new storage returned");
 	Check(!mfc::IncludeAgrees(false, true) && !mfc::IncludeAgrees(true, false), "a disagreement either way");
 
+}
+
+void TestSummaries() {
 	Section("The observe mode's per-file timings");
 	{
 		mfc::Observer obs;
@@ -302,5 +367,16 @@ int main() {
 		          s.find("5 compared, 1 different") != std::string::npos && s.find("70 skipped") != std::string::npos && s.find("3 files") != std::string::npos,
 		      "the counts");
 	}
+}
+
+}  // namespace
+
+int main() {
+	TestCache();
+	TestReadDecisions();
+	TestCopy();
+	TestReadResults();
+	TestIncludes();
+	TestSummaries();
 	return Failures();
 }

@@ -2,7 +2,6 @@
 
 #include <windows.h>
 
-#include <cstring>
 #include <string>
 
 #include "MenuFileCacheLogic.h"
@@ -32,17 +31,17 @@ constexpr UInt8 kAddIncludesBytes[] = {0x81, 0xEC, 0x38, 0x02, 0x00, 0x00};
 constexpr UInt32 kParseFile = 0x0058DBD0;
 constexpr UInt8 kParseFileBytes[] = {0x6A, 0xFF, 0x68, 0x3E, 0xF9, 0x9B, 0x00};
 constexpr UInt32 kAlloc = 0x00401F00;  // __cdecl(size) -> the game's heap block
+constexpr UInt32 kFree = 0x00401F20;   // ParseFile 0x0058E22A and AddIncludeDirectives 0x00589349 free the storage
 constexpr unsigned kMaxLines = 20;
 
-struct Storage {
-	UInt32 size;
-	char* bytes;
-};
+using mfc::Storage;
+static_assert(sizeof(Storage) == 8 && offsetof(Storage, bytes) == 4);
 
 using GetXmlFn = Storage*(__cdecl*)(const char* name, UInt32 add);
 using IncludesFn = Storage*(__cdecl*)(Storage* storage, UInt32 remove);
 using ParseFn = void*(__cdecl*)(const char* name, char* data, UInt32 size);
 using AllocFn = void*(__cdecl*)(UInt32 size);
+using FreeFn = void(__cdecl*)(void* block);
 
 GetXmlFn g_getXml = nullptr;
 IncludesFn g_includes = nullptr;
@@ -81,24 +80,6 @@ mfc::Stamp StampOf(const char* path) {
 	return stamp;
 }
 
-// A copy of the kept bytes the game may delete as its own: the storage and the bytes from its heap, the bytes ended by a 0.
-Storage* Copy(const mfc::Entry& entry) {
-	const AllocFn alloc = reinterpret_cast<AllocFn>(kAlloc);
-	Storage* const storage = static_cast<Storage*>(alloc(sizeof(Storage)));
-	if (storage == nullptr) {
-		return nullptr;
-	}
-	char* const bytes = static_cast<char*>(alloc(static_cast<UInt32>(entry.bytes.size()) + 1));
-	if (bytes == nullptr) {
-		return nullptr;  // the storage block is left to the heap: a failed allocation is the game's problem next
-	}
-	std::memcpy(bytes, entry.bytes.data(), entry.bytes.size());
-	bytes[entry.bytes.size()] = '\0';
-	storage->size = static_cast<UInt32>(entry.bytes.size());
-	storage->bytes = bytes;
-	return storage;
-}
-
 void Line(const char* what, const std::string& key, UInt32 gameBytes) {
 	if (g_lines < kMaxLines) {
 		++g_lines;
@@ -127,7 +108,7 @@ Storage* __cdecl GetXmlReplacement(const char* name, UInt32 add) {
 		const mfc::Lookup lookup = g_cache.Find(key, stamp, &kept);
 		action = mfc::DecideRead(g_mode, false, lookup);
 		if (action == mfc::ReadAction::kServe) {
-			Storage* const copy = Copy(*kept);
+			Storage* const copy = mfc::Copy(kept->bytes, reinterpret_cast<AllocFn>(kAlloc), reinterpret_cast<FreeFn>(kFree));
 			if (copy != nullptr) {
 				mfc::Counts& c = g_cache.Mutable();
 				++c.served;
@@ -138,21 +119,12 @@ Storage* __cdecl GetXmlReplacement(const char* name, UInt32 add) {
 		}
 	}
 	Storage* const result = g_getXml(name, add);
-	if (result == nullptr || result->bytes == nullptr) {
-		return result;  // the game's error path: nothing to keep
-	}
+	const UInt32 size = mfc::SizeOf(result);
 	Lock lock;
-	mfc::Counts& c = g_cache.Mutable();
-	++c.reads;
-	if (action == mfc::ReadAction::kReadAndCompare) {
-		++c.compared;
-		if (g_cache.Equals(key, result->bytes, result->size)) {
-			return result;
-		}
-		++c.mismatches;
-		Line("the kept bytes differ from the game's read", key, result->size);
+	const auto difference = g_cache.NoteRead(key, stamp, mfc::TextOf(result), size, action == mfc::ReadAction::kReadAndCompare);
+	if (difference != mfc::Difference::kNone) {
+		Line(difference == mfc::Difference::kMissing ? "cache hit but the game returned no XML" : "the kept bytes differ from the game's read", key, size);
 	}
-	g_cache.Store(key, result->bytes, result->size, stamp);
 	return result;
 }
 
