@@ -580,6 +580,30 @@ HighProcess.h:759 and BaseProcess.h. See [measurements and return addresses](vib
   Neither the previous timing trace nor the census identifies each entrant's target
   or proves which branch originally created each overlap.
 
+- **Read.** Periodic route, slot EXE MD5 `12ce4840e11c64820943925f932d488f`,
+  disassembly checked against tes4decomp SpectatorPackage.cpp:864–943.
+  At 0x00624323 the relative call bytes are E8 58 85 05 00. At 0x0067C8DA the
+  search compares the member's actor with the attacker. If absent, the path
+  at 0x0067C910 uses the process at actor +0x58 and virtual +0x3D0 for the
+  commander in either direction. No shared-event team write on this path.
+  See MobileObject.h, BaseProcess.h:1096.
+- **Read.** With the attacker present, 0x0067C9C1..0x0067C9C7 compares sides.
+  0x0067C9E0 checks process level (virtual +8). 0x0067C9EF..0x0067CA78 resolve
+  command relationships. The player comparison at 0x0067CA7A (0x00B333C4)
+  can reverse the query. Cross-check BaseProcess.h:159 and Actor.h:142.
+  Creature test 0x005E3270 at 0x0067CA8C, combat status at 0x0067CA96
+  (+0x334), distance 0x004D7E90 at 0x0067CAA5 (float store at 0x0067CAB3),
+  aggression at 0x0067CAAC (+0x284, 33), disposition at 0x0067CABF (+0x224).
+  0x00546190 at 0x0067CACC qualifies a result at or below zero.
+  See Actor.cpp:2382, Actor.h:1396,1240,1144, TESObjectREFR.cpp:4224
+  and AIFormulas.cpp:1067.
+- **Read.** Form heap entry points 0x00401F00 and 0x00401F20 agree with
+  xOBSE GameAPI.cpp:111–112. Each temporary node is an item and next pointer
+  (eight bytes on Classic, BSSimpleList.inl:38). The original caller frees
+  the list. **Derived.** The [periodic route](viblivion.md#periodic-combat-allies-on-classic-and-x64-2026-12-20)
+  can omit later occurrences from this list alone. Existing actor checks
+  return false and skip the only conditional strategy read.
+
 ### Package update 0x0063A210
 - Allows: its own instructions write no global (R claim 2); most writes are this process's fields (R).
 - Blocks: [[tgt+0x58]+4] = 1 into another actor's process (R 0x0063B0F3); [EAX+4] = 3 into vt+0x3B0(tgt)'s object

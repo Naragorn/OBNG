@@ -624,6 +624,189 @@ VIBLIVION_EXE="$PWD/artifacts/combat/OblivionAnimationBA" tools/viblivion/combat
 python3 -B tools/viblivion/combat_animation.py "$native_run_folder"
 ```
 
+### Periodic combat allies on Classic and x64 (2026-12-20)
+
+**Read.** OBNG bb3776a, reporting tools e20a63c, Viblivion bb00a7d.
+Class A, restricted to the periodic refresh. [Original call sequence](actor-frame-map.md#periodic-ally-checks-2026-12-20).
+[Shared collector](../src/engine/world/PeriodicAllies.h),
+[Classic call adapter](../plugin/src/PeriodicAllies.cpp) and
+[native adapter](../tools/viblivion/NativeAllies.h). The game still clears and
+populates its own current allies, updates area and ranged flags and owns the
+returned nodes. Other callers of GetActorsOnTeam are untouched.
+
+- One refresh of one attacker owns the table. The decision is keyed by actor
+  and whether the attacker belongs to the event. In shared events the side
+  filter runs for each record before consulting the table. Outside the event,
+  direct command relationships can qualify even at a lower process level.
+- Record each qualifying member in visit order, including each team assignment.
+  Only the last qualifying member per actor is prepended to the result. In
+  the list read by CheckAddAlly this is the first occurrence. Deferred writes
+  preserve all eligible members' team fields, including those omitted from the
+  temporary list. Nothing merges events or changes their lifetimes.
+- Use the original on fewer than two events, re-entry, missing keys, table
+  exhaustion (1,024 actor keys), or more than 32,768 hits. No team field has
+  changed when the route falls back. Classic checks the caller and consumer
+  bytes and yields to CombatAllies. No deployment.
+
+**Unverified.** Plugins can override a virtual getter with side effects or
+change dispositions within one synchronous query. The shared decision assumes
+query inputs stay stable during that call. Such overrides, Windows/GOG and VR remain untested.
+
+**Read.** Check mode compares the full sequence of qualifying member
+identities in reverse order and their assigned
+teams before returning the original list. The [previous census](#overlapping-combat-events-and-animation-locks-2026-12-20)
+checked ignored repeats. The C++ tests compare the surviving member and
+all writes on 46,656 generated sequences against a first-occurrence oracle.
+
+**Measured.** Exclusive Gold Road flat Linux stress runs,
+without sound or SteamVR. Same protocol as [above](#procedure), Classic player
+plugins in a slot, native official list. Run names omit
+`combat-road-stress-20261220-`. Classic's harness reported FAIL solely on
+stand-in headset metadata with stereo disabled. The script finished, console
+commands matched and all reported Classic timing windows passed playable mark
+and screenshot checks. Native counts use the frame log. No VR performance conclusions.
+
+#### Validation and timings
+
+**Measured.** Classic DLL SHA-256 prefix `cd66139ffbe1bfcd`. Run 142951-player
+compared 6,665 of 9,057 calls with zero mismatches (144,837 qualifying records,
+119,487 after compaction). The later picture showed 149 targeting the player
+out of 158 in combat. Native overlap build `dcb967a11c1b6e5a` in 143926 matched
+on all 5,194 calls (11,603,488 records, 274,880 after compaction).
+**Unverified.** Neither check independently compared the final controller's
+area or ranged flags. The game computed them with its original consumer.
+
+**Measured.** 143323 (normal registry) and 144629 (overlap) with the
+Vulkan worker enabled and 145401 (overlap) with the worker disabled
+reported VK_ERROR_DEVICE_LOST and driver Xid 31. Discarded all three.
+All 1,431 logged calls in 143323 had used the original.
+144629 returned status 0 despite the error. The updated runner rejected
+145401 despite a normal exit. **Unverified.** Cause of device loss.
+
+**Read.** A and B alternate within one fight. A calls the original. B attempts
+compaction and otherwise calls the original. Retain complete groups of four
+consecutive steps within [5,15) seconds of each wave. At least 90% of this
+window must be covered. Step time includes the rest of the game. The timed
+collection alone excludes CheckAddAlly and freeing the list. Times are in
+ms per step unless marked µs per call. Call counts include bypasses.
+In all paired columns the original is first.
+
+**Measured.** Classic 143553-player ABBA started with another Gamescope session active.
+The last picture showed 98/100. Omit the 25-actor wave because
+the check picture lacks combat counts. Treat this run as secondary. Classic
+144246-player BAAB had no such warning. Later pictures showed 10/14,
+23/35, 47/47, 100/100 and 100/101 targeting the player / in combat. Combat loads
+differ even in adjacent steps. Compare within each row only.
+
+| Run | Requested | Steps each | Mean | p99 | Worst | Collection µs/call | Calls | Faster groups |
+|---|---:|---:|---|---|---|---|---|---|
+| 143553-player | 10 | 430 | 11.6919 → 11.4750 | 22.500 → 23.493 | 26.449 → 27.296 | 3.12 → 2.69 | 50 → 62 | 133/215 |
+| 143553-player | 50 | 170 | 29.1894 → 29.1700 | 49.197 → 45.678 | 49.356 → 46.154 | 0.95 → 0.88 | 209 → 205 | 41/85 |
+| 143553-player | 100 | 96 | 51.6661 → 51.1750 | 77.055 → 80.377 | 77.055 → 80.377 | 10.55 → 10.07 | 444 → 378 | 27/48 |
+| 143553-player | 150 | 70 | 71.6442 → 67.4884 | 154.555 → 110.883 | 154.555 → 110.883 | 135.36 → 46.03 | 1245 → 890 | 24/35 |
+| 144246-player | 10 | 566 | 9.0564 → 8.5535 | 11.871 → 11.210 | 13.967 → 14.799 | 1.72 → 1.76 | 58 → 58 | 248/283 |
+| 144246-player | 25 | 374 | 13.5987 → 12.9100 | 21.872 → 20.149 | 28.221 → 25.797 | 4.59 → 3.14 | 194 → 222 | 145/187 |
+| 144246-player | 50 | 266 | 18.6632 → 18.7259 | 28.106 → 29.669 | 30.646 → 34.847 | 0.81 → 1.15 | 193 → 213 | 64/133 |
+| 144246-player | 100 | 150 | 32.9351 → 32.7731 | 41.783 → 42.371 | 42.700 → 48.563 | 1.68 → 2.15 | 457 → 452 | 40/75 |
+| 144246-player | 150 | 102 | 49.1764 → 48.5755 | 63.927 → 60.421 | 73.034 → 64.653 | 112.67 → 24.39 | 864 → 833 | 30/51 |
+
+**Measured.** At 150 requested, 143553-player compacted 336,527 qualifying
+records to 55,603. In 144246-player 378,064 became 25,098. Collection time
+per step fell from 2.4075 to 0.5853 ms and from 0.9544 to 0.1991 ms.
+Discarding the entire group containing the slowest step in each run, the
+mean step differences were 3.5920 and 0.4441 ms. The latter run's first
+25 groups averaged a 0.9831 ms regression and its last 26 a 2.1241 ms gain.
+Only 0.067 ms of its worst original step went into collecting allies.
+
+**Derived.** The optimized query is cheaper under heavy duplication. The
+whole-step improvement is variable. A shorter maximum alone does not establish
+a fix for stalls. Even the smaller waves can show differences larger than
+all time spent collecting allies. No stable FPS uplift follows from this test.
+
+#### Late Classic spikes
+
+**Measured.** The earlier [126,609 checks](#classic-step-timings) were in
+[+21,+24) s after the last wave. Inspect this separately with `--late`.
+Use only complete groups even when they cover less than 90% of these three
+seconds. Exclude the earlier debug display. This is a small exploratory sample.
+
+| Run | Seconds covered | Steps each | Mean | Worst | Collection ms/step | Calls | Faster groups |
+|---|---:|---:|---|---|---|---|---|
+| 143553-player | 2.293 | 8 | 156.3067 → 130.3305 | 193.794 → 174.873 | 28.2060 → 3.8857 | 143 → 184 | 4/4 |
+| 144246-player | 2.829 | 14 | 104.5777 → 97.4932 | 292.351 → 247.424 | 22.0326 → 2.9155 | 325 → 530 | 4/7 |
+
+**Measured.** On compact steps, 857,973 qualifying records yielded 23,839
+candidates in the first run, 1,217,734 yielded 28,366 in the second.
+On the step with the most qualifying records in each compact arm, 246,440
+yielded 6,397 candidates across 48 collections and 202,363 yielded 4,562
+across 33. These counts come from the same input on each optimized step.
+They describe work prevented in that step. The earlier 126,609-check step
+was a different fight.
+
+#### Native Linux x64
+
+**Read.** The synthetic probe builds a temporary event registry for each
+collection. With 1–31 active events each appears floor(63 / count) times,
+adjacent, in the same relative order. Both arms pay for that setup outside
+the collection timer. Only this test binary repeats references. It models
+extreme duplication, without creating new combat events in the game.
+
+**Measured.** The live timing run used ABBA with `[Display] iRHIWorkerThreads=0`
+in the test copy. The log confirmed inline commands. Do not compare its
+absolute times to earlier runs with the Vulkan worker. SHA-256 prefixes
+`3e13198668fd3dd4` for the live probe and `dcb967a11c1b6e5a` for the overlap probe.
+The separate game build `c1821e570a3b2a1e` compiled without the harness edits.
+**Unverified.** No run of that uninstrumented executable.
+
+| Run | Requested | Steps each | Mean | p99 | Worst | Collection µs/call | Calls | Faster groups |
+|---|---:|---:|---|---|---|---|---|---|
+| 145125 live | 10 | 762 | 6.5567 → 6.5500 | 12.812 → 11.907 | 15.598 → 12.730 | 2.62 → 2.70 | 26 → 30 | 200/381 |
+| 145125 live | 25 | 594 | 8.4292 → 8.3603 | 16.970 → 16.041 | 20.707 → 17.592 | 6.84 → 9.08 | 101 → 95 | 151/297 |
+| 145125 live | 50 | 398 | 12.4572 → 12.5516 | 25.434 → 23.371 | 27.215 → 28.708 | 11.58 → 11.85 | 159 → 150 | 88/199 |
+| 145125 live | 100 | 296 | 16.7002 → 16.7032 | 27.280 → 28.169 | 29.552 → 30.232 | 16.32 → 16.59 | 256 → 271 | 79/148 |
+| 145125 live | 150 | 238 | 20.9209 → 20.8656 | 35.968 → 32.114 | 36.621 → 37.991 | 20.55 → 20.91 | 326 → 371 | 71/119 |
+
+**Measured.** 145125 had 83–91 targeting the player out of 83–92 in combat
+in the last window. On 59 of 371 B calls the route built the list, retaining
+all 5,204 records. All other B calls used the original. The collection averaged
+0.0281 → 0.0326 ms per step. No qualifying repetition was removed in any
+standard window. The full last window averaged 11.609 ms in the AI phase
+and 8.078 ms in rendering, both arms together.
+
+**Derived.** No demonstrated improvement for native live combat. Keep this
+route opt-in on native. The synthetic shadow established matching results
+under repeated membership. Neither synthetic timing run was valid. No speed
+claim for such a native fight. Investigate the renderer faults separately.
+For the next regular combat measurement, separate skeleton transforms and
+bounds from the [time memo](#native-animation-time). On Classic, measure the
+remaining detection and active event work during the late spikes.
+
+#### Repeating the periodic ally runs
+
+**Read.** Use a copy of the player INI and matching DLL in a test directory.
+Classic reads `[Route] PeriodicAllies`, native reads `[General] iPeriodicAllies`.
+Missing or 0 selects the original. Mode 1 compacts lists with no trace. The
+Classic player preset sets 1. The native game build only recognizes 1 and
+defaults to 0. Comparison (2), ABBA (3) and BAAB (4) are diagnostic modes.
+Build the fork at the pinned revision before building the variants below.
+They are local executables built by substituting checked translation units
+in the existing native link. The sibling checkout stays unchanged.
+
+```sh
+tools/build-plugin.sh --no-deploy
+# Put OBNG.dll and OBNG.ini with the selected mode in "$stage".
+COMBAT_PLUGIN_DIR="$stage" tools/viblivion/combat-run.sh classic-player stress
+python3 -B tools/viblivion/combat_probe.py --game-allies
+python3 -B tools/viblivion/combat_probe.py --allies
+python3 -B tools/viblivion/combat_probe.py --allies-overlap
+COMBAT_RHI_WORKERS=0 PERIODIC_ALLIES=3 VIBLIVION_EXE="$PWD/artifacts/combat/OblivionAlliesProbe" tools/viblivion/combat-run.sh native stress
+# 143926 used OblivionAlliesOverlap in mode 2 without the RHI override.
+# Synthetic timing in mode 3 lost the Vulkan device on both worker settings.
+# Add --late for the extra Classic alternating sample.
+python3 -B tools/viblivion/combat_periodic.py "$run_folder"
+python3 -B tools/viblivion/combat_report.py "$run_folder" stress
+```
+
 ## Earlier comparisons
 
 Status: measured 2026-12-16, upstream 30628bd6 (2026-12-14), built on Linux with clang from the local clone

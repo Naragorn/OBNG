@@ -71,9 +71,10 @@ preserve the typed callbacks and pending state without maintaining two live worl
    gives no reason to switch the index on by default. The [detection cache](../../knowledge/viblivion.md#detection-cache-and-combat-bottlenecks-2026-12-20)
    matched both originals in the differential runs. Leave it off pending a measured gain.
    The [ally census and animation comparison](../../knowledge/viblivion.md#overlapping-combat-events-and-animation-locks-2026-12-20)
-   put the Classic periodic ally list first. Test compacting the result for this caller
-   while keeping team writes and the order seen by combat code. Profile skeleton updates
-   separately from the native animation time lock.
+   put the Classic periodic ally list first. The [shared ally collector](../../knowledge/viblivion.md#periodic-combat-allies-on-classic-and-x64-2026-12-20)
+   now preserves team writes and the first occurrence seen by this caller. Keep the
+   native overlap experiment separate from regular combat measurements. Profile
+   skeleton updates separately from the native animation time lock.
    Keep world mutations on the main thread.
 2. Share independently written, tested calculations where both callers have the same inputs.
    Keep Classic hooks and 32-bit handles in its adapter. Keep native types and ownership in
