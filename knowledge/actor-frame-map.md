@@ -530,6 +530,31 @@ HighProcess.h:759 and BaseProcess.h. See [measurements and return addresses](vib
   The shared counter at 0x005F65D6 and live actor reads above still block moving the whole
   calculation to worker threads.
 
+- **Read.** The Classic adapter in 50719be checks the entry instructions of the lookup,
+  pass and five invalidation paths against the same executable. Independent names from
+  tes4decomp HighProcess.cpp:504,518,1647,1961,4570,7700,10658. RemoveDetectionActor
+  (0x00631C80), HighCopy (0x006299F0), InitLoadGame (0x00632C30), LoadGame (0x0063ED20)
+  and ~HighProcess (0x00634A30) end reuse. The three return sites above refresh the target,
+  allow observer reuse and invalidate before insertion on a miss, respectively.
+  See the [differential checks](viblivion.md#detection-cache-and-combat-bottlenecks-2026-12-20).
+
+#### Periodic ally checks (2026-12-20)
+
+- **Read.** Same slot executable, objdump, compared with tes4decomp CombatController.cpp:1692,6100–6124
+  and SpectatorPackage.cpp:864–943. CombatController::UpdatePeriodicItems (0x00624030)
+  calls AllSpectatorEvents::GetActorsOnTeam (0x0067C880) at 0x00624323. A loop calls
+  CombatController::CheckAddAlly (0x00614F80) at 0x0062433E and branches back at
+  0x00624377. The latter walks existing allies at 0x00614FA0..0x00614FA9 before
+  the insertion path at 0x00614FAD.
+- **Read.** GetActorsOnTeam iterates events and their members. The team decision can
+  update team fields, call 0x00546190 at 0x0067CACC and add a candidate at 0x0067CB0D.
+  AllSpectatorEvents::IsEventinSpectatorList (0x0067CF50) calls
+  SpectatorEvent::IsEventStillActive (0x0067CC60) at 0x0067CFC7.
+- **Derived.** The [late combat spike](viblivion.md#detection-cache-and-combat-bottlenecks-2026-12-20)
+  makes repeated membership checks worth counting by controller, event and candidate.
+  Call counts alone cannot distinguish duplicates from independent decisions. Preserve
+  insertion order, team writes and the original evaluation of active events.
+
 ### Package update 0x0063A210
 - Allows: its own instructions write no global (R claim 2); most writes are this process's fields (R).
 - Blocks: [[tgt+0x58]+4] = 1 into another actor's process (R 0x0063B0F3); [EAX+4] = 3 into vt+0x3B0(tgt)'s object

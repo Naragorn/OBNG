@@ -68,9 +68,10 @@ preserve the typed callbacks and pending state without maintaining two live worl
    The [Gold Road runs](../../knowledge/viblivion.md#gold-road-combat-2026-12-20)
    cover the flat workload. Check actual player targets before interpreting a wave.
    The [light list test with the player's plugins](../../knowledge/shadow-light-list-remove.md#gold-road-combat-2026-12-20)
-   gives no reason to switch the index on by default. The [detection probe](../../knowledge/viblivion.md#detection-lookup-2026-12-20)
-   found repeated searches in both games. Test invalidation before routing any result.
-   Measure node-name lookups with fixed lighting and per-frame combat counts on Classic.
+   gives no reason to switch the index on by default. The [detection cache](../../knowledge/viblivion.md#detection-cache-and-combat-bottlenecks-2026-12-20)
+   matched both originals in the differential runs. Leave it off pending a measured gain.
+   Count repeated ally candidates during late Classic spikes. Profile skeleton updates in
+   both games and compare a thread-local animation time cache with the native shared one.
    Keep world mutations on the main thread.
 2. Share independently written, tested calculations where both callers have the same inputs.
    Keep Classic hooks and 32-bit handles in its adapter. Keep native types and ownership in

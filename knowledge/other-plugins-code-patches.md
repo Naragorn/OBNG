@@ -106,10 +106,14 @@ game (OBVR drawing nothing), HDR on and bloom off as its readme asks, the player
   The player [reported the artifact again](https://www.nexusmods.com/oblivion/mods/56922?tab=posts&BH=0#comment-182077206)
   after being asked to switch both routes off. The [available log](https://pastebin.com/Lg7xp1NS)
   shows both on (lines 25 and 84) and predates that reply. A second player reports the same
-  picture with ENB and Reloaded. **Unverified.** Which settings were active for the screenshot,
-  whether the same scene shows it without OBNG, and what drew it. The two shader conflicts
+  picture with ENB and Reloaded. **Unverified.** Which settings were active for the screenshot
+  and what drew it. The two shader conflicts
   above do not establish its cause. A separate report of red and white flashing rectangles
   has no picture or log yet. Keep the two reports separate.
+- **Unverified player report, Nexus 2026-12-20 10:31.** The first player could not
+  reproduce the intermittent streaks with OBNG disabled. They appeared in both views
+  and seemed to originate at the player's or an NPC's head. A nearby save and a log
+  from an affected session would help isolate the responsible route.
 - **Open**: ENB, Oblivion Reloaded Combined (same DLL name assumed, not checked), and a
   general test instead of a name (compare the bound pixel program's inputs with the vertex outputs).
 
@@ -200,6 +204,10 @@ follows the call at 0x007610D3 to the texture creation import via 0x009A1AC8 (IA
 creation or identify the cause of the earlier crash. The next useful evidence is a crash report
 paired with OBNG.log from the same failed start. The 0.1.4 player INI ships 1/0.
 
+**Unverified player report, Nexus 2026-12-20 12:37.** The GOG/MO2 player could no
+longer reproduce the startup crash with both the 0.1.4 DLL and its default INI.
+The cause of the earlier crash remains open.
+
 ### A crash at every fast travel, reported for 0.1.1 (2026-12-19, not reproduced)
 
 A second player (no logs yet, setup unknown): "a CTD any time I fast travel". No scenario of OBNG's or OBVR's had
@@ -217,3 +225,7 @@ own DLL, Windows, the player's mods.
 2026-12-20: a fast travel that hangs in its Loading menu (no crash) is found and fixed - GridMovePauseAhead held the
 travel's own grid move when the loader was in a task (`cell-change-hitches.md`, the section of that day). The two
 runs above would have passed with the menu up: `fast-travel.txt` asks only that the travel returned.
+
+**Unverified player report, Nexus 2026-12-20 10:46.** After the 0.1.4 retest request
+the player reported fast travel working again on the latest release. No crash log
+connects the original crash to the loading menu hang.

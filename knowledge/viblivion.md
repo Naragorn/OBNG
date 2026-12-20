@@ -269,7 +269,8 @@ within a step, eight on return to 0x006285BF (sight) and one to 0x006285DF (leve
 The small model forgets its three most recent distinct keys on a change of observer,
 first state address or simulation step. Neither model dereferences saved results.
 
-**Derived next test, class A.** Reject unconditional per-step reuse. Start with the
+**Derived next test, class A** (followed by the [cache checks](#detection-cache-and-combat-bottlenecks-2026-12-20) below).
+Reject unconditional per-step reuse. Start with the
 two repeat sites, DetectActor's observer miss and InsertIntoDetectionList's target.
 Preserve the first match, current sight and level, and the original writes. Scope
 reuse to one observer's pass. In the fork guard entries with a list revision.
@@ -294,6 +295,170 @@ python3 -B tools/viblivion/combat_probe.py --detection
 COMBAT_PLUGIN_DIR="$PWD/artifacts/combat/detection" tools/viblivion/combat-run.sh classic-player stress
 VIBLIVION_EXE="$PWD/artifacts/combat/OblivionDetection" tools/viblivion/combat-run.sh native stress
 python3 -B tools/viblivion/combat_detection.py "$run_folder" stress
+```
+
+### Detection cache and combat bottlenecks (2026-12-20)
+
+**Measured.** OBNG 50719be on the [Gold Road protocol](#procedure), stress setting
+200. Runs below use the prefix `combat-road-stress-20261220-`. Classic used the
+player load order in slot 1 except for 132545. All Classic scripts finished with
+the same flat-only headset metadata failure described above. Native used the
+official list on bb00a7d. The runs were exclusive, flat and silent. Counts at
+150 requested are player targets / total combatants. Classic shows the later
+debug snapshot, native the range during the timed window. Each fight evolved
+independently. No VR or isolated mod cost follows from these runs.
+
+#### Cache check and frame times
+
+**Read.** Class A. [Three identities](../src/engine/world/DetectionCache.h) per
+observer pass, including misses. Sight and level remain live. A different list or
+first state clears the entries. Re-entry drops the outer pass. The [Classic
+adapter](../plugin/src/DetectionCache.cpp) restricts reuse to the
+[checked sites](actor-frame-map.md#detection-list-on-a-high-process-2026-12-20),
+falls back on unknown calls and installs the lookup last. A conflicting hook on
+a required entry prevents routing. The native adapter invalidates on edits in
+HighProcess.cpp:519,1178,1648,1962,4600,7782 and permits reuse for the current
+owner within the pass. Direct edits inside a list by third-party DLLs remain
+**unverified**. Neither installed game nor the fork checkout changed.
+
+**Measured.** Through the last periodic log in compare mode, Classic 130059-player
+(145/151) checked 1,496,287 hits in 2,370,588 eligible queries. Native 125743
+(107–115/108–117) checked 2,088,395 in 3,846,302. Zero differences in 3,584,682
+comparisons with the original address or null. Compare mode always returned the
+original. In route mode the logs counted 1,206,954 of 1,976,832 queries served
+from cache on Classic and 2,063,911 of 3,757,049 on native across the runs.
+
+**Measured.** Frame times in ms for seconds [5,15) after the last wave, with
+999 Hz main-thread profiling. Same build within each pair, mode 0 or 1.
+
+| Engine | Run | Cache | PC/total | Frames | Mean | p99 | Worst |
+|---|---|---|---|---:|---:|---:|---:|
+| Classic | 130959-player | off | 100/100 | 199 | 50.168 | 85.150 | 116.510 |
+| Classic | 131315-player | on | 97/100 | 205 | 48.769 | 72.014 | 119.824 |
+| Native | 130411 | off | 109–126/118–130 | 620 | 16.150 | 20.945 | 22.669 |
+| Native | 130652 | on | 112–115/112–115 | 598 | 16.724 | 19.372 | 21.814 |
+
+**Measured.** Weighted user cycles in the original Classic 0x00631C50 bucket
+fell from 0.77% to 0.54%, excluding the DLL detour. The native GetDetectionState
+symbol including inline cache work went from 2.50% to 2.37%. **Derived.** Small
+shares, changing combatants and opposing mean/worst movements leave the frame
+benefit unresolved. Keep both switches off by default.
+
+#### Classic step timings
+
+**Measured.** Separate runs with the cache off. Timers include callees and add
+overhead, especially in the inner loops. Do not sum overlapping times. In
+132208-player (89/89), Main::OnIdle (0x0040D800) averaged 10.002 ms at 10
+requested and 40.690 ms at 150. Means in ms per step in the standard window
+and an exploratory window [+21,+24) after the last wave follow. The debug
+picture preceded this late window.
+
+| Run | Window | Steps | Step | Swap | Process lists | Skeleton | RunDetection | GetActorsOnTeam |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| 132208-player | 10 requested | 992 | 10.002 | 6.125 | 2.341 | 0.662 | 0.163 | 0.001 |
+| 132208-player | 150 requested | 245 | 40.690 | 18.008 | 18.037 | 6.183 | 1.388 | 0.100 |
+| 132208-player | late | 33 | 86.958 | 21.220 | 60.343 | 6.480 | 16.678 | 21.471 |
+| 132545 | 150 requested | 322 | 30.97 | 13.73 | 14.30 | 5.40 | 1.31 | 0.10 |
+| 132545 | late | 72 | 41.15 | 18.37 | 18.96 | 6.56 | 1.36 | 0.41 |
+
+**Measured.** 132208-player spent 17.910 ms in UpdateHighList at 150 during the
+standard window. UpdatePeriodicItems averaged 0.264 ms then and 31.491 ms late.
+The late window contained 2,905,707 CheckAddAlly calls. In the **158.668 ms**
+step at +23.65 s, ProcessLists took 127.994 ms and Main::Swap 25.376 ms.
+These inclusive totals cover all calls in that step, including nested work.
+
+| Function | Calls | ms |
+|---|---:|---:|
+| RunDetection 0x006411E0 | 5 | 68.745 |
+| DetectActor 0x00640900 | 622 | 68.119 |
+| GetDetectionLevelAgainstActor 0x005F6540 | 765 | 1.062 |
+| UpdatePeriodicItems 0x00624030 | 151 | 61.980 |
+| GetActorsOnTeam 0x0067C880 | 22 | 47.166 |
+| CheckAddAlly 0x00614F80 | 126609 | 9.924 |
+| IsEventinSpectatorList 0x0067CF50 | 179 | 21.311 |
+| IsEventStillActive 0x0067CC60 | 14678 | 18.096 |
+
+**Measured.** 131743-player (92/96, fewer inner timers) averaged 40.51 ms in
+246 standard steps and 82.05 ms in 36 late steps. The worst late step took
+154.443 ms, including 82.193 in RunDetection and 24.239 in GetActorsOnTeam.
+In 132545 (official list, Walkers features off, other DLLs still present, 79/79)
+the worst late step took 55.780 ms with 7,263 ally checks. **Derived.** The
+steady cost includes drawing and skeleton updates. During the spikes, investigate
+the [event and ally loops](actor-frame-map.md#periodic-ally-checks-2026-12-20)
+and work triggered inside DetectActor beyond the level calculation. Count unique
+controller/event/candidate combinations before indexing membership. Neither the
+number of duplicates nor a particular mod as the cause is established.
+
+#### Native step timings and lock callers
+
+**Measured.** In 130411 the broad AI phase including scripts and calendar grew
+from 1.054 to 9.839 ms per frame and rendering from 1.852 to 5.621. In the
+separate main-thread timer build 133410 (99–103/102–108), AI averaged 11.172 ms
+and rendering 5.669 over the full last window. Complete one-second intervals
+within each window gave these inclusive means in ms per step.
+
+| Function | 10 requested, 2494 steps | 150 requested, 509 steps |
+|---|---:|---:|
+| UpdateProcessLists | 0.715 | 10.379 |
+| UpdateHighList | 0.638 | 10.245 |
+| Animation::UpdateSceneGraphNoController | 0.286 | 3.589 |
+| RunDetection | 0.008 | 1.168 |
+| CombatController::Update | 0.014 | 0.469 |
+| TES::RunScripts | 0.128 | 0.198 |
+
+**Measured.** At 150, UpdatePeriodicItems and GetActorsOnTeam averaged 0.172 and
+0.035 ms. Main-thread EnterCriticalSection calls per step grew from 9,906 to
+51,138. Of those at 150, 34,935 (68.31%) returned to ELF offset 0xA21749 in
+this build, 5,521 to 0x63489D (allocation) and 3,087 to 0x9F3741 (GetExtraData).
+**Read.** The first caller is NiFastCriticalSection::Lock inlined into
+NiTimeController::ComputeScaledTime (NiTimeController.cpp:159, shared memo,
+Win32Posix.cpp:839). **Unverified.** Time waiting for other threads. The call
+count alone cannot show contention. The earlier stack runs were unsuitable.
+132852 had no capture and 132933 lacked callers on 223 of 231 lock samples.
+
+**Measured.** In 130411, pthread_mutex_lock held 4.80% of sampled self cycles,
+NiBound::Merge 3.18%, NiMatrix3::operator* 2.95%, Havok supporting vertex 2.60%,
+NiAVObject::UpdateWorldData 2.57% and NiNode::GetObjectByName 2.40%. In
+130959-player the approximate Classic buckets included GetActorValue 0x00643340
+at 2.56%, Merge 0x0072A6B0 at 2.39%, CheckAddAlly 0x00614F80 at 2.23% and the
+two name searches 0x0070AC00 and 0x007073F0 at 1.72% each. Unresolved samples
+accounted for 7.51% native and 30.42% Classic. **Derived.** Profile transforms,
+bounds and node lookups in both. On native, compare a thread-local time memo
+with the shared one first (Classic reference [ScaledTime.cpp](../plugin/src/ScaledTime.cpp),
+0x007155A0). Keep actor decisions and event writes on the main thread.
+
+#### Repeating the checks
+
+**Read.** Classic DLL SHA-256 prefix `bac09c3b10e98337`. Stage it with the release
+INI and `[Route] DetectionCache=N` under `artifacts/combat/cache-N`. Disable
+`[Probe] DetectionLookup`, which takes priority. Native reads `[General] iDetectionCache`.
+Use 0 for original, 1 for reuse and 2 for comparison. The native build options
+produce OblivionCacheProbe (`15dd0229a8626c15`), OblivionBreakdown
+(`0a06decd2c64c78a`, timers only) and OblivionCache (`154c5db61516b31b`,
+standalone, build checked only). Validate each flat run as above before continuing.
+
+```sh
+python3 -B tools/viblivion/combat_probe.py --cache
+python3 -B tools/viblivion/combat_probe.py --breakdown
+python3 -B tools/viblivion/combat_probe.py --game-cache
+N=0
+COMBAT_PLUGIN_DIR="$PWD/artifacts/combat/cache-$N" tools/viblivion/combat-run.sh classic-player stress
+DETECTION_CACHE=$N PERF=1 VIBLIVION_EXE="$PWD/artifacts/combat/OblivionCacheProbe" tools/viblivion/combat-run.sh native stress
+VIBLIVION_EXE="$PWD/artifacts/combat/OblivionBreakdown" tools/viblivion/combat-run.sh native stress
+python3 -B tools/viblivion/combat_report.py "$run_folder" stress
+python3 -B tools/viblivion/combat_cost.py "$perf_folder" stress
+python3 -B tools/viblivion/combat_breakdown.py "$timed_folder"
+```
+
+For 132208-player and 132545 use mode 0 with `[Log]` SummaryEverySeconds=2 and
+SummaryTimer=1. In `[Timed]` set SpikeName=step, SpikeMs=1, SpikeLines=1000,
+SpikeLeastPercent=0 and add the entries produced by this command.
+
+```sh
+python3 tools/re/timed-spec.py "$exe" \
+    0040D800=step 0040D4D0=swap 00678510=process 00677EC0=high 006245B0=combat \
+    00624030=periodic 006411E0=detect 0067C880=team 00440400=anim 00471F20=skeleton \
+    00640900=pair 00614F80=ally 005F6540=level 0067CF50=events 0067CC60=active
 ```
 
 ## Earlier comparisons
