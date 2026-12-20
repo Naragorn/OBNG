@@ -76,6 +76,7 @@ inline bool SameStamp(const Stamp& a, const Stamp& b) {
 
 enum class Lookup { kMiss, kHit, kStale };
 enum class StoreResult { kStored, kNoKey, kNoBytes, kTooBig, kBudget };
+enum class Difference { kNone, kMissing, kChanged };
 
 struct Entry {
 	std::string bytes;
@@ -117,9 +118,7 @@ public:
 			return Lookup::kMiss;
 		}
 		if (!SameStamp(it->second.stamp, now)) {
-			counts_.bytes -= it->second.bytes.size();
-			--counts_.entries;
-			map_.erase(it);
+			Drop(it);
 			++counts_.stale;
 			return Lookup::kStale;
 		}
@@ -163,12 +162,39 @@ public:
 		return it != map_.end() && SameBytes(it->second.bytes, bytes, size);
 	}
 
+	// A check hit predicts a successful read. Compare even if the game returned no storage or no data.
+	Difference NoteRead(const std::string& key, const Stamp& stamp, const char* bytes, std::uint32_t size, bool compare) {
+		++counts_.reads;
+		if (!compare) {
+			Store(key, bytes, size, stamp);
+			return Difference::kNone;
+		}
+		++counts_.compared;
+		if (Equals(key, bytes, size)) {
+			return Difference::kNone;
+		}
+		++counts_.mismatches;
+		if (Store(key, bytes, size, stamp) != StoreResult::kStored) {
+			const auto it = map_.find(key);
+			if (it != map_.end()) {
+				Drop(it);
+			}
+		}
+		return bytes == nullptr ? Difference::kMissing : Difference::kChanged;
+	}
+
 	const Counts& Totals() const { return counts_; }
 	Counts& Mutable() { return counts_; }
 
 private:
 	std::unordered_map<std::string, Entry> map_;
 	Counts counts_;
+
+	void Drop(decltype(map_)::iterator it) {
+		counts_.bytes -= it->second.bytes.size();
+		--counts_.entries;
+		map_.erase(it);
+	}
 };
 
 enum class ReadAction { kRead, kReadTimed, kServe, kReadAndStore, kReadAndCompare };

@@ -6,7 +6,42 @@
 
 #include "ShadowTimeInfo.h"
 
+#include <cstring>
+#include <string>
+
 namespace obng::plugin {
+
+namespace menu_file_cache {
+
+// The game takes ownership of both heap blocks only after a successful copy.
+struct Storage {
+	UInt32 size;
+	char* bytes;
+};
+
+inline const char* TextOf(const Storage* result) { return result != nullptr ? result->bytes : nullptr; }
+inline UInt32 SizeOf(const Storage* result) { return TextOf(result) != nullptr ? result->size : 0; }
+
+template <class Allocate, class Release>
+Storage* Copy(const std::string& text, Allocate alloc, Release release) {
+	Storage* const storage = static_cast<Storage*>(alloc(sizeof(Storage)));
+	if (storage == nullptr) {
+		return nullptr;
+	}
+	const auto size = static_cast<UInt32>(text.size());  // bounded by Cache::Store
+	char* const bytes = static_cast<char*>(alloc(size + 1));
+	if (bytes == nullptr) {
+		release(storage);
+		return nullptr;
+	}
+	std::memcpy(bytes, text.data(), size);
+	bytes[size] = '\0';
+	storage->size = size;
+	storage->bytes = bytes;
+	return storage;
+}
+
+}  // namespace menu_file_cache
 
 void InstallMenuFileCache(const char* iniPath, LogFn log);
 void LogMenuFileCacheSummary();
