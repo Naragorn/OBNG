@@ -43,6 +43,20 @@ def parse(lines):
     return steps, by_step
 
 
+def extensions(lines, steps):
+    results = {}
+    for line in lines:
+        if not line.startswith('EventExtended '):
+            continue
+        i, later, pending = map(int, line.split()[1:])
+        if not 0 <= i < len(steps) or i in results or steps[i].mode < 6 or not steps[i].fast:
+            raise ValueError('unexpected extended search')
+        if min(later, pending) < 0 or max(later, pending) > steps[i].hits + steps[i].misses:
+            raise ValueError('invalid extended counts')
+        results[i] = later, pending
+    return results
+
+
 def align(steps, parts):
     """Match a phase end to (previous step tick, current step tick]."""
     times = [t for t, _ in parts]
@@ -77,7 +91,15 @@ def read(folder):
                 for r in csv.DictReader(stream)
                 if r['in_world'] == '1'
             ]
-    return start, *parse(lines), parts
+    steps, reasons = parse(lines)
+    if steps[0].mode >= 6:
+        expanded = extensions(lines, steps)
+        print(
+            'accepted with later fighter, pending flight (lower bound)',
+            sum(n for n, _ in expanded.values()),
+            sum(n for _, n in expanded.values()),
+        )
+    return start, steps, reasons, parts
 
 
 def describe(rows, by_step):
@@ -133,13 +155,19 @@ def phases(rows, parts):
 def summarize(folder):
     start, steps, reasons, parts = read(folder)
     describe(steps, reasons)
-    for lo, hi in [(5, 15), (21, 24)]:
+    windows = [(5, 15), (21, 24)]
+    if steps[-1].end >= start + 60000000:
+        windows.append((24, 60))
+    for lo, hi in windows:
         rows = [s for s in steps if s.end - s.us >= start + lo * 1000000 and s.end <= start + hi * 1000000]
         if not rows:
             raise ValueError('empty window')
         print('wave 150', lo, hi, 'coverage', round(sum(s.us for s in rows) / (hi - lo) / 1e6, 3))
         describe(rows, reasons)
-        phases(rows, parts)
+        if steps[0].mode != 6:
+            phases(rows, parts)
+        if steps[0].mode in (7, 8):
+            lookup.compare(steps, start + lo * 1000000, start + hi * 1000000)
 
 
 if __name__ == '__main__':

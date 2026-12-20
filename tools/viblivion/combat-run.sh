@@ -13,7 +13,7 @@ case "$engine" in
 esac
 overrides=()
 if [[ -n ${COMBAT_LOOKUP:-} ]]; then
-    [[ $engine == native && $COMBAT_LOOKUP =~ ^[012345]$ ]] || exit 2
+    [[ $engine == native && $COMBAT_LOOKUP =~ ^[0-8]$ ]] || exit 2
     overrides+=("General:iCombatLookup=$COMBAT_LOOKUP")
 fi
 if [[ -n ${DETECTION_CACHE:-} ]]; then
@@ -29,8 +29,15 @@ if [[ -n ${COMBAT_RHI_WORKERS:-} ]]; then
     overrides+=("Display:iRHIWorkerThreads=$COMBAT_RHI_WORKERS")
 fi
 plan=$(python3 -B tools/viblivion/combat.py "${engine%%-*}" "$mode")
+duration=144
+if [[ ${COMBAT_LONG:-0} == 1 ]]; then
+    [[ $mode == stress ]] || exit 2
+    duration=184
+    if [[ $engine != native ]]; then plan+=$'\nwait 40'; fi
+fi
 pair=${COMBAT_PLUGIN_DIR:-"$PWD/artifacts/combat"}
 if [[ ${3:-} == --plan ]]; then
+    if [[ $duration != 144 ]]; then printf 'duration=%s\n' "$duration" >&2; fi
     if ((${#overrides[@]})); then printf '%s\n' "${overrides[@]}" >&2; fi
     if [[ "$engine" != native ]]; then printf '%s\n' "$pair/OBNG.dll" "$pair/OBNG.ini" >&2; fi
     printf '%s\n' "$plan"
@@ -54,7 +61,7 @@ run_native() {
     export VIBLIVION_PLUGINS="$list"
     local shots
     shots=$(python3 -B tools/viblivion/combat.py shots "$mode")
-    powerprofilesctl launch -p performance -- tools/viblivion-run.sh "$name" 144 "$plan" \
+    powerprofilesctl launch -p performance -- tools/viblivion-run.sh "$name" "$duration" "$plan" \
         General:bDisplayMissingContentDialogue=0 General:bProfilePhases=1 General:iHarnessShotMethod=1 \
         "General:sHarnessShots=$shots" Audio:bSoundEnabled=0 "${overrides[@]}"
     local result="artifacts/viblivion/$name" capture="$HOME/.local/share/viblivion-run/bin/perf.data"

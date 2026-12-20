@@ -10,8 +10,30 @@ import combat
 
 
 class RunnerTest(unittest.TestCase):
+    def test_observe_late_reactions_without_extra_spawns(self):
+        for variant in ('native', 'classic-player'):
+            run = subprocess.run(
+                ['bash', str(Path(__file__).with_name('combat-run.sh')), variant, 'stress', '--plan'],
+                env=dict(os.environ, COMBAT_LONG='1'),
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+            if variant == 'native':
+                self.assertIn('duration=184', run.stderr)
+                self.assertEqual(run.stdout.strip(), combat.native(False, True))
+            else:
+                self.assertEqual(run.stdout.strip(), combat.classic(False, True).strip() + '\nwait 40')
+
     def test_lookup_is_native_only(self):
-        for variant, value, status in (('native', '3', 0), ('classic', '1', 2), ('native', '5', 0), ('native', '6', 2)):
+        for variant, value, status in (
+            ('native', '3', 0),
+            ('classic', '1', 2),
+            ('native', '5', 0),
+            ('native', '6', 0),
+            ('native', '8', 0),
+            ('native', '9', 2),
+        ):
             run = subprocess.run(
                 ['bash', str(Path(__file__).with_name('combat-run.sh')), variant, 'stress', '--plan'],
                 env=dict(os.environ, COMBAT_LOOKUP=value),

@@ -34,19 +34,23 @@ public:
 		}
 	}
 
-	template<class Port>
+	template<bool Expanded = false, class Port>
 	Result Check(Port& p, Id head, Id target) {
 		if (!enabled || !head || !target) return Result::Original;
-		const Id first = p.Actor(head);
-		if (!first || !p.Fighting(first)) return Result::Original;
+		bool fighting = false;
 		bool found = false;
 		unsigned count = 0;
 		for (Id n = head; n; n = p.Next(n)) {
 			const Id actor = p.Actor(n);
 			if (!actor) break;
-			if (++count > Limit || !Stable(p, actor)) return Result::Original;
+			if (++count > Limit) return Result::Original;
+			if constexpr (Expanded) {
+				if (!fighting && !(fighting = p.Fighting(actor)) && !p.CanContinue()) return Result::Original;
+			} else if (count == 1 && !p.Fighting(actor)) return Result::Original;
+			if (!Stable(p, actor)) return Result::Original;
 			found |= actor == target;
 		}
+		if constexpr (Expanded) if (!fighting) return Result::Original;
 		if (count < 2 || !enabled) return Result::Original;
 		return found ? Result::Hit : Result::Miss;
 	}

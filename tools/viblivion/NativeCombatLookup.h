@@ -43,6 +43,13 @@ struct Native {
 	}
 	static bool Fighting(Id id) { return CombatState(id) == Why::Clear; }
 	static bool Stable(Id id) { return MemberState(id) == Why::Clear; }
+	static bool FlightPending(Id id) {
+		auto* a = reinterpret_cast<::Actor*>(id);
+		if (a == pPlayer) return false;
+		auto* proc = a->GetCurrentAIProcess();
+		auto* pack = proc ? proc->GetPackageThatIsRunning() : nullptr;
+		return pack && pack->GetPackType() == 16 && !static_cast<FleePackage*>(pack)->GetFleeSucceeded();
+	}
 };
 
 static Tick Now() {
@@ -70,7 +77,9 @@ static lk::Decision Inspect(SpectatorEvent* event, ::Actor* actor) {
 		return false;
 	};
 	auto original = [&] { return event->IsEventStillActive(); };
-	if (route.mode == 5)
+	if (route.mode >= 6 && route.Fast())
+		return lk::Diagnose<Native, true>(route, failures, Key(event->GetActorList()), event->eEventType == 12, original, match);
+	if (route.mode >= 5)
 		return lk::Diagnose<Native>(route, failures, Key(event->GetActorList()), event->eEventType == 12, original, match);
 	return route.Visit(p, Key(event->GetActorList()), event->eEventType == 12, original, match);
 }
@@ -79,12 +88,14 @@ static lk::Decision Inspect(SpectatorEvent* event, ::Actor* actor) {
 void ObngLookupStep(unsigned long long us) {
 	using namespace oblookup;
 	const unsigned mode = ObngLookupMode();
-	route.mode = mode <= 5 ? mode : 0;
+	route.mode = mode <= 8 ? mode : 0;
 	if (route.mode < 2) return;
 	const auto& f = route.frame;
 	std::fprintf(stderr, "EventLookup %u %u %llu %u %u %u %u %u %u %llu\n", mode, route.serial, us,
 	             unsigned(route.Fast()), f.queries, f.events, f.hits, f.misses, f.wrong, f.ticks);
-	if (mode == 5) {
+	if (mode >= 5) {
+		if (failures.later || failures.pending)
+			std::fprintf(stderr, "EventExtended %u %u %u\n", route.serial, failures.later, failures.pending);
 		failures.Report([](const char* reason, const lk::Fallbacks::Row& r) {
 			std::fprintf(stderr, "EventReject %u %s %u %u %08X %u\n", route.serial, reason, r.count, r.first, r.form, r.same);
 		});

@@ -13,6 +13,7 @@ enum class Reason : unsigned {
 struct Fallbacks {
 	struct Row { unsigned count{}, first{}, form{}, same{}; };
 	Row rows[unsigned(Reason::Count)]{};
+	unsigned later{}, pending{};
 	Row& operator[](Reason why) { return rows[unsigned(why)]; }
 	void Add(Reason why, bool first, unsigned form) {
 		auto& r = (*this)[why];
@@ -35,11 +36,11 @@ struct Fallbacks {
 	}
 };
 
-template<class Port, class Id> struct Observed : Port {
+template<class Port, class Id, bool Expanded> struct Observed : Port {
 	Id head{};
 	Reason why{Reason::Structure};
 	unsigned form{};
-	bool first{};
+	bool first{}, later{}, pending{};
 	bool Record(Reason state, Id actor) {
 		if (state == Reason::Clear) return true;
 		why = state;
@@ -48,20 +49,40 @@ template<class Port, class Id> struct Observed : Port {
 		return false;
 	}
 	bool Fighting(Id actor) {
-		head = actor;
+		if (!head) head = actor;
 		return Record(Port::CombatState(actor), actor);
 	}
-	bool Stable(Id actor) { return Record(Port::MemberState(actor), actor); }
+	bool CanContinue() {
+		later = true;
+		return why == Reason::NotFighting;
+	}
+	bool Stable(Id actor) {
+		const auto state = Port::MemberState(actor);
+		if constexpr (Expanded) {
+			if (state == Reason::Flee && Port::FlightPending(actor)) {
+				pending = true;
+				return true;
+			}
+		}
+		return Record(state, actor);
+	}
 };
 
-template<class Port, class Id, class Original, class Match>
+template<class Port, bool Expanded = false, class Id, class Original, class Match>
 Decision Diagnose(Route<Id>& route, Fallbacks& totals, Id head, bool sameKind, Original original, Match match) {
-	Observed<Port, Id> p;
+	Observed<Port, Id, Expanded> p;
 	const bool counted = route.Outer() && sameKind;
 	if (!route.Searching()) p.why = Reason::Bypass;
-	const auto answer = route.Visit(p, head, sameKind, original, match);
-	if (counted && (answer == Decision::Active || answer == Decision::Inactive))
-		totals.Add(p.why, p.first, p.form);
+	const auto before = route.frame.hits + route.frame.misses;
+	const auto answer = route.template Visit<Expanded>(p, head, sameKind, original, match);
+	if (counted) {
+		if (before == route.frame.hits + route.frame.misses) totals.Add(p.why, p.first, p.form);
+		else {
+			totals.later += p.later;
+			// Cache hits need no package inspection. This is a lower bound.
+			totals.pending += p.pending;
+		}
+	}
 	return answer;
 }
 }

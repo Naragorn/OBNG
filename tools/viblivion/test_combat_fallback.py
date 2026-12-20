@@ -5,6 +5,22 @@ import combat_scoped as scoped
 
 
 class ReasonsTest(unittest.TestCase):
+    def test_expanded_comparison_is_counted_only_on_accepted_events(self):
+        shadow = 'EventLookup 6 0 1000 1 1 2 1 1 0 0'
+        extra = 'EventExtended 0 1 2'
+        steps, _ = f.parse([shadow])
+        self.assertEqual(f.extensions([shadow, extra], steps), {0: (1, 2)})
+        for bad in [[extra, extra], [extra + '0'], ['EventExtended 1 0 1']]:
+            with self.assertRaises(ValueError):
+                f.extensions(bad, steps)
+        with self.assertRaises(ValueError):
+            f.parse([shadow.replace('1 1 0 0', '1 1 1 0')])
+        for mode, pattern in [(7, '0110'), (8, '1001')]:
+            rows = [f'EventLookup {mode} {i} {i * 100} {arm} 1 2 1 1 0 300' for i, arm in enumerate(pattern)]
+            steps, _ = f.parse(rows)
+            with self.assertRaises(ValueError):
+                f.extensions([f'EventExtended {pattern.index("0")} 1 0'], steps)
+
     def test_exact_coverage(self):
         rows = ['EventLookup 5 0 1000 1 1 1 1 0 0 300', 'EventLookup 5 1 2000 1 3 6 1 2 0 2750']
         reject = 'EventReject 1 flee 3 1 FF000020 2'

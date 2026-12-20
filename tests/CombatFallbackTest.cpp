@@ -8,13 +8,61 @@ using Why = lk::Reason;
 
 template<class Id> struct Port {
 	static inline Why head{}, member{};
+	static inline bool pending{}, later{};
+	static inline unsigned flightChecks{};
 	static constexpr Id offset = sizeof(Id) == 8 ? Id(0x100000000ULL) : Id(0);
 	static Id Actor(Id n) { return offset + n; }
 	static Id Next(Id n) { return n < 3 ? n + 1 : 0; }
 	static unsigned Form(Id id) { assert(id > offset); return unsigned(id - offset); }
-	static Why CombatState(Id) { return head; }
+	static Why CombatState(Id id) { return later && id == offset + 3 ? Why::Clear : head; }
+	static bool FlightPending(Id id) { ++flightChecks; assert(id == offset + 2); return pending; }
 	static Why MemberState(Id id) { return id == offset + 2 ? member : Why::Clear; }
 };
+
+template<class Id> void Compare() {
+	using P = Port<Id>;
+	lk::Route<Id> route;
+	lk::Fallbacks log{};
+	route.mode = 6;
+	const Id target = P::offset + 2;
+	auto check = [&](bool match = true) {
+		route.Begin(target);
+		auto result = lk::Diagnose<P, true>(route, log, Id(1), true, [] { return true; }, [=] { return match; });
+		route.End();
+		return result;
+	};
+	P::head = Why::NotFighting;
+	P::member = Why::Flee;
+	P::later = P::pending = true;
+	assert(check() == lk::Decision::Active && !route.frame.wrong);
+	assert(log.later == 1 && log.pending == 1 && route.frame.hits == 1);
+	check(false);
+	assert(route.frame.wrong == 1);
+	P::pending = false;
+	check();
+	assert(log[Why::Flee].count == 1 && route.frame.hits == 2);
+	P::member = Why::Dead;
+	check();
+	assert(log[Why::Dead].count == 1 && P::flightChecks == 3);
+	P::member = Why::Clear;
+	P::later = false;
+	check();
+	assert(log[Why::NotFighting].count == 1);
+	P::later = true;
+	P::head = Why::CombatMethod;
+	check();
+	assert(log[Why::CombatMethod].count == 1);
+	P::head = Why::NotFighting;
+	route.mode = 7;
+	for (unsigned i = 0; i < 4; ++i) {
+		route.serial = i;
+		assert(route.Timed() && route.Fast() == (i == 1 || i == 2));
+		if (route.Fast()) assert(check() == lk::Decision::Hit);
+		route.mode = 8;
+		assert(route.Fast() == (i == 0 || i == 3));
+		route.mode = 7;
+	}
+}
 
 template<class Id> void Diagnose() {
 	using P = Port<Id>;
@@ -57,4 +105,6 @@ template<class Id> void Diagnose() {
 int main() {
 	Diagnose<std::uint32_t>();
 	Diagnose<std::uint64_t>();
+	Compare<std::uint32_t>();
+	Compare<std::uint64_t>();
 }

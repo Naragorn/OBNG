@@ -51,6 +51,16 @@ struct Classic : combat::Classic {
 	}
 	static bool Fighting(Id actor) { return CombatState(actor) == Why::Clear; }
 	static bool Stable(Id actor) { return MemberState(actor) == Why::Clear; }
+	// Only after MemberState identified a running flee package. At 0x0067CCC5
+	// a zero flag skips the pursuit and distance calls (FleePackage.h:95).
+	static bool FlightPending(Id actor) {
+		if (actor == Item(0x00B333C4)) return false;
+		const Id process = Item(actor + 0x58);
+		if (!process || Item(Item(process) + 0x184) != 0x0064B040) return false;
+		const Id once = Item(process + 0xC0);
+		const Id package = once ? once : Item(process + 8);
+		return Type(package) == 16 && !*reinterpret_cast<const UInt8*>(package + 0x50);
+	}
 };
 
 Tick Now() {
@@ -77,7 +87,9 @@ lk::Decision __fastcall Visit(Id event, Id actor) {
 			if (p.Actor(n) == actor) return true;
 		return false;
 	};
-	if (route.mode == 5)
+	if (route.mode >= 6 && route.Fast())
+		return lk::Diagnose<Classic, true>(route, failures, p.Item(event), p.Item(event + 12) == 12, original, match);
+	if (route.mode >= 5)
 		return lk::Diagnose<Classic>(route, failures, p.Item(event), p.Item(event + 12) == 12, original, match);
 	return route.Visit(p, p.Item(event), p.Item(event + 12) == 12, original, match);
 }
@@ -107,7 +119,9 @@ void Step() {
 	const auto& f = route.frame;
 	logger("EventLookup %u %u %llu %u %u %u %u %u %u %llu", setting, route.serial, Now() * 1000000 / frequency,
 	       unsigned(route.Fast()), f.queries, f.events, f.hits, f.misses, f.wrong, f.ticks * 1000000000 / frequency);
-	if (setting == 5) {
+	if (setting >= 5) {
+		if (failures.later || failures.pending)
+			logger("EventExtended %u %u %u", route.serial, failures.later, failures.pending);
 		failures.Report([](const char* reason, const lk::Fallbacks::Row& r) {
 			logger("EventReject %u %s %u %u %08X %u", route.serial, reason, r.count, r.first, r.form, r.same);
 		});
@@ -137,11 +151,12 @@ bool Supported() {
 
 void InstallCombatLookup(const char* ini, LogFn log) {
 	setting = GetPrivateProfileIntA("Route", "CombatLookup", 0, ini);
-	if (!setting || setting > 5) return;
+	if (!setting || setting > 8) return;
 	LARGE_INTEGER freq;
 	if (GetPrivateProfileIntA("Probe", "EventTrial", 0, ini) ||
 	    GetPrivateProfileIntA("Probe", "CombatAllies", 0, ini) ||
-	    !Supported() || !QueryPerformanceFrequency(&freq) || freq.QuadPart <= 0) {
+	    !Supported() || (setting >= 6 && !Same(0x0067CCC5, {0x38,0x58,0x50,0x74,0x23})) ||
+	    !QueryPerformanceFrequency(&freq) || freq.QuadPart <= 0) {
 		log("CombatLookup refused (probe, timer or incompatible code)");
 		return;
 	}
