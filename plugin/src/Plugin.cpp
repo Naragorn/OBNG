@@ -492,6 +492,7 @@ void InstallLateProbes(const char* path) {
 	obng::plugin::InstallDetectionProbe(path, &Log);
 	obng::plugin::InstallAllyProbe(path, &Log);
 	obng::plugin::InstallPeriodicAllies(path, &Log);
+	obng::plugin::InstallCombatEventTrial(path, &Log);
 }
 
 uint32_t InstallProbesSideEffect(const obng::plugin::ShadowSettings& settings) {

@@ -27,6 +27,8 @@
 #include <cstdio>
 #include <cstring>
 
+#include "TimedScope.h"
+
 namespace obng::plugin::timed {
 
 constexpr std::size_t kFunctionsAtMost = 48;
@@ -57,6 +59,7 @@ struct Spike {
 	std::uint64_t rootTicks = 0;
 	std::uint64_t endTicks = 0;  // the clock at the watched call's return
 	SpikePart of[kFunctionsAtMost] = {};
+	ScopeCosts<kFunctionsAtMost> costs{};
 };
 
 class Calls {
@@ -64,8 +67,9 @@ public:
 	// From now on a call of function `root` (its outermost one) that takes
 	// more than `thresholdTicks` is kept as a spike with what ran inside it;
 	// an index out of range watches nothing.
-	void Watch(std::size_t root, std::uint64_t thresholdTicks) {
+	void Watch(std::size_t root, std::uint64_t thresholdTicks, std::size_t scope = kFunctionsAtMost) {
 		watch_ = root < kFunctionsAtMost ? root : kFunctionsAtMost;
+		scope_ = scope;
 		threshold_ = thresholdTicks;
 		open_ = false;
 	}
@@ -103,6 +107,7 @@ public:
 			DropBelow(slot);
 			if (depth_ == 0 || frames_[depth_ - 1].slot != slot) {
 				++totals_[index].refused;
+				if (open_) costs_.invalid = true;
 				return false;
 			}
 			const std::uint32_t real = frames_[depth_ - 1].returnAddress;
@@ -114,6 +119,7 @@ public:
 		DropBelow(slot + 1);  // a frame at this slot or below it is gone
 		if (depth_ >= kDepthAtMost) {
 			++totals_[index].refused;
+			if (open_) costs_.invalid = true;
 			return false;
 		}
 		frames_[depth_++] = Frame{index, slot, returnAddress, now, 0, tagA, tagB};
@@ -181,10 +187,15 @@ private:
 	// The frame just pushed is the watched function's and none of its is
 	// open: what runs from here counts as inside it.
 	void OpenWatch(std::size_t index) {
+		if (open_ && scope_ < kFunctionsAtMost) costs_.Begin(index, scope_);
 		if (open_ || index != watch_) {
 			return;
 		}
 		open_ = true;
+		if (scope_ < kFunctionsAtMost) {
+			costs_ = {};
+			costs_.Begin(index, scope_);
+		}
 		openAt_ = depth_ - 1;
 		for (SpikePart& part : inside_) {
 			part = SpikePart{};
@@ -195,6 +206,7 @@ private:
 	// call itself, the watch ends and a long one is kept (the longest waits).
 	void NoteInside(const Frame& frame, std::uint64_t inclusive, std::uint64_t now) {
 		const std::size_t index = frame.index;
+		if (scope_ < kFunctionsAtMost) costs_.End(index, scope_, inclusive, frame.childTicks);
 		SpikePart& part = inside_[index];
 		++part.calls;
 		part.ticks += inclusive;
@@ -215,6 +227,7 @@ private:
 			pending_.root = index;
 			pending_.rootTicks = inclusive;
 			pending_.endTicks = now;
+			if (scope_ < kFunctionsAtMost) pending_.costs = costs_;
 			for (std::size_t i = 0; i < kFunctionsAtMost; ++i) {
 				pending_.of[i] = inside_[i];
 			}
@@ -233,6 +246,7 @@ private:
 	void Drop() {
 		const Frame frame = frames_[--depth_];
 		++totals_[frame.index].dropped;
+		if (open_) costs_.invalid = true;
 		if (open_ && depth_ == openAt_) {
 			open_ = false;  // the watched call is gone without a return
 		}
@@ -245,6 +259,8 @@ private:
 	std::size_t depth_ = 0;
 	Totals totals_[kFunctionsAtMost] = {};
 	std::size_t watch_ = kFunctionsAtMost;
+	std::size_t scope_ = kFunctionsAtMost;
+	ScopeCosts<kFunctionsAtMost> costs_{};
 	std::uint64_t threshold_ = 0;
 	bool open_ = false;
 	std::size_t openAt_ = 0;

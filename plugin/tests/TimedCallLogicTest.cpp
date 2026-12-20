@@ -300,7 +300,45 @@ void TestSpikes() {
 	}
 }
 
+void TestNestedCosts() {
+	Section("Charge only work below a selected function in the watched step");
+	Calls c;
+	Spike spike;
+	c.Watch(0, 1, 1);
+	c.Enter(0, 0x9000, 1, kStub, 10);
+	c.Enter(2, 0x8000, 2, kStub, 11);
+	c.Exit(0x8004, 16);
+	c.Enter(1, 0x8000, 1, kStub, 20);
+	c.Enter(2, 0x7000, 2, kStub, 23);
+	c.Enter(3, 0x6000, 3, kStub, 25);
+	c.Exit(0x6004, 29);
+	c.Exit(0x7004, 33);
+	c.Exit(0x8004, 39);
+	c.Enter(1, 0x8000, 1, kStub, 40);
+	c.Exit(0x8004, 43);
+	c.Enter(2, 0x8000, 2, kStub, 44);
+	c.Exit(0x8004, 49);
+	c.Exit(0x9004, 50);
+	Check(c.TakeSpike(&spike) && !spike.costs.invalid, "valid sample");
+	const char* names[] = {"step", "detect", "events", "active"};
+	char buf[512];
+	Check(spike.costs.Format(buf, sizeof(buf), 700, 1000, names, 4), "format complete");
+	Check(std::string(buf) == "Scoped 700 1000 0 step=1/40/0/0/0 detect=2/22/2/22/12 events=3/20/1/10/6 active=1/4/1/4/4",
+	      "counts and inclusive ticks for all calls, then calls, inclusive and exclusive ticks in scope");
+	Check(!spike.costs.Format(buf, 52, 700, 1000, names, 4), "never report a truncated trace");
+	c.Enter(0, 0x9000, 1, kStub, 50);
+	c.Enter(1, 0x8000, 1, kStub, 55);
+	c.Exit(0x9004, 60);
+	Check(c.TakeSpike(&spike) && spike.costs.invalid, "unwound stack invalidates a step");
+	c.Enter(0, 0x9000, 1, kStub, 60);
+	c.Enter(2, 0x8000, 2, kStub, 65);
+	c.Exit(0x8004, 67);
+	c.Exit(0x9004, 70);
+	Check(c.TakeSpike(&spike) && !spike.costs.invalid && !spike.costs.rows[2].inside, "no stale scope next step");
+}
+
 int main() {
+	TestNestedCosts();
 	TestCalls();
 	TestSpikes();
 	TestWindowAndFormat();

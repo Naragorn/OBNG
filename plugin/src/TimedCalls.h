@@ -17,6 +17,9 @@
 //
 // WritesOf=<name>[,<name>...] and WritesEvery=<n>: which statics of the EXE
 // the named functions' calls write (TimedWrites.h).
+// With SpikeName and SpikeScope=<name>, write compact rows for the watched
+// call. Each part records calls and ticks overall, followed by calls, ticks
+// and exclusive ticks in the selected subtree. See TimedScope.h.
 
 #include "ShadowTimeInfo.h"
 #include "Types.h"

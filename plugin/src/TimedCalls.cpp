@@ -31,6 +31,7 @@ LARGE_INTEGER g_frequency{};
 // The spike watch ([Timed] SpikeName, SpikeMs, SpikeLines): a long call of one listed function, written at once by
 // the timed thread with what the other listed functions did inside it.
 bool g_spikes = false;
+bool g_scoped = false;
 double g_ticksPerMs = 0.0;       // measured once at install
 volatile LONG g_spikeLines = 0;  // lines written in this summary window
 LONG g_spikeLinesAtMost = 20;
@@ -56,6 +57,13 @@ void WriteSpike(const timed::Spike& spike) {
 	const double sinceMs = stamp > spike.endTicks ? static_cast<double>(stamp - spike.endTicks) / g_ticksPerMs : 0.0;
 	const double since = sinceMs * static_cast<double>(g_frequency.QuadPart) / 1000.0;
 	const unsigned long long end = static_cast<unsigned long long>(clock.QuadPart) - static_cast<unsigned long long>(since);
+	if (g_scoped) {
+		char scoped[2000];
+		const auto perMs = static_cast<unsigned long long>(g_ticksPerMs + 0.5);
+		const bool ok = spike.costs.Format(scoped, sizeof(scoped), end, perMs, names, g_count);
+		g_log("%s", ok ? scoped : "Scoped overflow");
+		return;
+	}
 	char line[900];
 	timed::FormatSpike(spike, names, g_count, g_ticksPerMs, g_spikeLeastShare, line, sizeof(line), end);
 	g_log("%s", line);
@@ -116,7 +124,20 @@ void InstallSpikeWatch(const char* iniPath, LogFn log) {
 	if (actor[0] != 0 && g_tagIndex == timed::kFunctionsAtMost) {
 		log("Timed: SpikeActor \"%s\" is not a timed function's name; the spikes name no one", actor);
 	}
-	g_calls.Watch(root, static_cast<unsigned long long>(ms * g_ticksPerMs));
+	UInt32 scope = timed::kFunctionsAtMost;
+	char within[96]{};
+	if (GetPrivateProfileStringA("Timed", "SpikeScope", "", within, sizeof(within), iniPath)) {
+		for (UInt32 i = 0; i < g_count; ++i) {
+			if (std::strcmp(g_spec[i].name, within) == 0) scope = i;
+		}
+		if (scope == timed::kFunctionsAtMost) {
+			log("Timed: unknown SpikeScope %s, skipping spike watch", within);
+			return;
+		}
+		g_scoped = true;
+		log("Timed: Scoped totals and exclusive ticks within %s", within);
+	}
+	g_calls.Watch(root, static_cast<unsigned long long>(ms * g_ticksPerMs), scope);
 	g_spikes = true;
 	log("Timed: spike watch - a call of %s over %.1f ms is written with what the timed functions did inside it, at most %ld lines a window",
 	    name, ms, g_spikeLinesAtMost);

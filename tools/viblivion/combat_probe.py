@@ -10,6 +10,25 @@ REVISION = 'bb00a7d295f86ac406abb7b3680ed41965ed2f46'
 PROCESS = 'Oblivion/AI/HighProcess.cpp'
 POSIX = 'Port/Posix/Win32Posix.cpp'
 ANIMATION = 'Gamebryo2.0/CORELIBS/NiMain/NiTimeController.cpp'
+SCOPES = {
+    PROCESS: {10739: 'detect', 10531: 'pair', 1612: 'enter', 10341: 'react', 1174: 'insert', 504: 'lookup'},
+    'Oblivion/AI/MiddleHighProcess.cpp': {2152: 'middle'},
+    'Oblivion/AI/Actor.cpp': {13962: 'level', 5217: 'start', 12085: 'help', 14528: 'los'},
+    'Oblivion/AI/CombatController.cpp': {4723: 'highest', 6025: 'periodic'},
+    'Oblivion/AI/SpectatorPackage.cpp': {
+        767: 'events',
+        169: 'active',
+        660: 'join',
+        714: 'member',
+        641: 'bad',
+        864: 'team',
+        529: 'remove',
+    },
+}
+SCOPE_SOURCE = {
+    'Oblivion/AI/Actor.cpp': '734dbc68f2ec58a2b88daca9aa1bfc84881fc9bb42d70de2800fd365a96f404f',
+    'Oblivion/AI/MiddleHighProcess.cpp': '5287f7cb74f9877fd9daa27dea1f3a557e7393a65863c3ed5f1f65fca597b407',
+}
 ANIM_SOURCE = {ANIMATION: '693052019652a2fabf12a8b7dac0ca8b15bb6768716583b43c2633b9a918af24'}
 POINTS = {
     'Oblivion/AI/ProcessLists.cpp': {573: 'process', 3814: 'high'},
@@ -47,6 +66,30 @@ def add_cache(lines, name, game):
         # Remove, insert, copy, link resolution, load, destruction.
         for at in (519, 1178, 1648, 1962, 4600, 7782):
             lines[at - 1] += '    dc64::Invalidate();\n'
+
+
+def add_trial(lines, name):
+    if name == 'FpsUnlock.cpp':
+        lines[72] += 'void ObngTrialStep(unsigned long long);\n'
+        # Win32Posix.cpp uses 100 ns ticks. Keep the timer intact across long uptimes.
+        lines[482] += '    if (!aiMark) ObngTrialStep(s_aiMarks[0]);\n'
+    elif name.endswith('/MiddleHighProcess.cpp'):
+        lines[2242] += '        extern void ObngTrialJoin(SpectatorEvent*, Actor*, bool);\n'
+        lines[2251] = '                ObngTrialJoin(pevent, apActor, abIsAggressor);\n'
+    elif name.endswith('/SpectatorPackage.cpp'):
+        lines[779] = '        extern bool ObngTrialActive(SpectatorEvent*);\n        if (!ObngTrialActive(pevent))\n'
+        lines.append('\n#include "NativeEventTrial.h"\n')
+
+
+def add_scopes(lines, name):
+    if name == 'FpsUnlock.cpp':
+        lines[482] += '    if (!aiMark) obscope::Step();\n'
+    tags = [tag for points in SCOPES.values() for tag in points.values()]
+    for line, tag in SCOPES.get(name, {}).items():
+        index = 1 + tags.index(tag)
+        if lines[line].strip() != '{' or index >= 32 or tags[0] != 'detect':
+            raise ValueError(f'bad scope at {name}:{line}')
+        lines[line] += f'    obscope::Call scopedCall({index}, "{tag}");\n'
 
 
 def add_breakdown(lines, name):
@@ -94,9 +137,7 @@ def add_allies(lines, name, game):
         )
         if not game:
             lines[72] += 'void ObngAllyStep(unsigned long long);\n'
-            lines[482] += (
-                '    if (!aiMark) ObngAllyStep(s_aiMarks[0] * 1000000ULL / s_kFreq.QuadPart);\n'
-            )
+            lines[482] += '    if (!aiMark) ObngAllyStep(s_aiMarks[0] * 1000000ULL / s_kFreq.QuadPart);\n'
     elif name.endswith('/CombatController.cpp'):
         lines[6108] = (
             '        extern BSSimpleList<SpectatorEventActor*>* ObngPeriodicAllies(AllSpectatorEvents&, Actor*);\n'
@@ -119,8 +160,10 @@ def checked_source(
     animation=None,
     allies=False,
     overlap=False,
+    scoped=False,
+    trial=False,
 ):
-    if hashlib.sha256(data).hexdigest() != (SOURCES | EXTRA | ANIM_SOURCE)[name]:
+    if hashlib.sha256(data).hexdigest() != (SOURCES | EXTRA | ANIM_SOURCE | SCOPE_SOURCE)[name]:
         raise ValueError(f'Check the instrumentation against the changed {name} first')
     lines = data.decode().splitlines(keepends=True)
     if animation and name == ANIMATION:
@@ -128,7 +171,9 @@ def checked_source(
     if animation and name == 'FpsUnlock.cpp':
         alternate = 'false' if animation == 'check' else 'true'
         order = '<true>' if animation == 'reverse' else ''
-        lines[482] += f'    if (!aiMark) animprobe::Step{order}(s_aiMarks[0] * 1000000ULL / s_kFreq.QuadPart, {alternate});\n'
+        lines[482] += (
+            f'    if (!aiMark) animprobe::Step{order}(s_aiMarks[0] * 1000000ULL / s_kFreq.QuadPart, {alternate});\n'
+        )
     if overlap:
         if game or not allies:
             raise ValueError('synthetic overlap only belongs in an ally probe')
@@ -142,7 +187,11 @@ def checked_source(
         add_cache(lines, name, game)
     if breakdown:
         add_breakdown(lines, name)
-    if game or name in EXTRA:
+    if scoped:
+        add_scopes(lines, name)
+    if trial:
+        add_trial(lines, name)
+    if game or name in EXTRA or name in SCOPE_SOURCE:
         return ''.join(lines)
     if name == 'FpsUnlock.cpp':
         if detection:
@@ -194,7 +243,18 @@ def link_args(command, replacements, out):
     return args
 
 
-def build(*, detection=False, cache=False, game=False, breakdown=False, animation=None, allies=False, overlap=False):
+def build(
+    *,
+    detection=False,
+    cache=False,
+    game=False,
+    breakdown=False,
+    animation=None,
+    allies=False,
+    overlap=False,
+    scoped=False,
+    trial=False,
+):
     repo = Path(__file__).resolve().parents[2]
     fork = repo.parent / 'viblivion'
     root = fork / 'build/linux'
@@ -205,10 +265,20 @@ def build(*, detection=False, cache=False, game=False, breakdown=False, animatio
     commands = subprocess.check_output(['ninja', '-t', 'commands', 'Oblivion'], cwd=root, text=True).splitlines()
     replacements = {}
     extra = EXTRA if breakdown else ANIM_SOURCE if animation else {}
+    if scoped:
+        extra = {name: (SOURCES | EXTRA | SCOPE_SOURCE)[name] for name in SCOPES}
+    if trial:
+        extra = {
+            k: v
+            for k, v in (EXTRA | SCOPE_SOURCE).items()
+            if k.endswith(('/MiddleHighProcess.cpp', '/SpectatorPackage.cpp'))
+        }
     if allies:
         extra = {k: v for k, v in EXTRA.items() if k.endswith(('/CombatController.cpp', '/SpectatorPackage.cpp'))}
     for name in SOURCES | extra:
-        if (name == PROCESS and not (detection or cache or breakdown)) or (game and name.startswith('TESShared/')):
+        if (name == PROCESS and not (detection or cache or breakdown or scoped)) or (
+            game and name.startswith('TESShared/')
+        ):
             continue
         src = fork / 'src' / name
         code = checked_source(
@@ -221,13 +291,17 @@ def build(*, detection=False, cache=False, game=False, breakdown=False, animatio
             animation=animation,
             allies=allies,
             overlap=overlap,
+            scoped=scoped,
+            trial=trial,
         )
         (cmd,) = (c for c in commands if c.endswith(f' -c {src}'))
         obj = work / (src.stem + '.o')
         args, original = compile_args(cmd, str(obj))
         if '/' in name:
             args[1:1] = ['-I', str(src.parent)]
-        if allies and name.endswith('/SpectatorPackage.cpp'):
+        if scoped and (name in SCOPES or name == 'FpsUnlock.cpp'):
+            args[1:1] = ['-include', str(repo / 'tools/viblivion/CombatScope.h')]
+        elif (allies or trial) and name.endswith('/SpectatorPackage.cpp'):
             args[1:1] = ['-I', str(repo / 'src'), '-I', str(repo / 'tools/viblivion')]
         elif animation and name in (ANIMATION, 'FpsUnlock.cpp'):
             args[1:1] = ['-include', str(repo / 'tools/viblivion/CombatAnimation.h')]
@@ -244,6 +318,10 @@ def build(*, detection=False, cache=False, game=False, breakdown=False, animatio
         subprocess.run(args, cwd=root, input=code, text=True, check=True)
         replacements[original] = str(obj)
     exe = work / ('OblivionDetection' if detection else 'OblivionProbe')
+    if scoped:
+        exe = work / 'OblivionScoped'
+    if trial:
+        exe = work / 'OblivionEventTrial'
     if cache:
         exe = work / ('OblivionCache' if game else 'OblivionCacheProbe')
     if allies:
@@ -266,7 +344,11 @@ if __name__ == '__main__':
     modes.add_argument('--cache', action='store_true', help='enable INI-controlled cache in the timing build')
     modes.add_argument('--game-cache', action='store_true', help='cache support without timing or script edits')
     modes.add_argument('--breakdown', action='store_true', help='time actor work and count lock callers')
-    modes.add_argument('--animation', choices=('check', 'alternate', 'reverse'), help='compare shared and thread-local time')
+    modes.add_argument('--scoped', action='store_true', help='split time inside and outside RunDetection')
+    modes.add_argument('--event-trial', action='store_true', help='compare predicted joins with the original')
+    modes.add_argument(
+        '--animation', choices=('check', 'alternate', 'reverse'), help='compare shared and thread-local time'
+    )
     modes.add_argument('--allies', action='store_true', help='periodic allies comparison and timing')
     modes.add_argument('--game-allies', action='store_true', help='periodic allies without timing or script edits')
     modes.add_argument('--allies-overlap', action='store_true', help='test-only repeated event list')
@@ -278,5 +360,7 @@ if __name__ == '__main__':
         allies=args.allies or args.game_allies or args.allies_overlap,
         overlap=args.allies_overlap,
         breakdown=args.breakdown,
+        scoped=args.scoped,
+        trial=args.event_trial,
         animation=args.animation,
     )
