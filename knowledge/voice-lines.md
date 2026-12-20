@@ -160,3 +160,85 @@ frame in the mean, 41 530 samples). The samples outside the EXE by the nearest e
   making is 0.12 ms a frame here, the two commits 0.96 ms. A cache of buffers gains a tenth of a millisecond on
   Windows; what costs is the commit.
 
+
+## Vilverin gate sound keys (2026-12-20)
+
+**Unverified player report.** TheDragonborn99 reported intermittent silence
+when repeatedly opening and closing iron gates in Vilverin with OBNG enabled.
+
+**Read** in Oblivion.esm and Oblivion - Meshes.bsa. Vilverin (0001663A)
+contains gates 00066EC0 and 0006BFF3, both ARNHallGateDoor01 (000228CC).
+The Open and Close sequences in ARNHallGateDoor01.NIF last 1.367 s.
+Their DRSMetalOpen02 and DRSMetalClose02 keys are about 0.000010 s in.
+
+**Read** in the Steam 1.2.0.416 backup (MD5 cdd2f0c5eff198d4f26b7b5b54ce4930,
+objdump, names checked against tes4decomp).
+
+- TESObjectDOOR::Activate (0x004B8A60) sets bit 3 at manager +0x08
+  (0x004B948D). NiControllerSequence::Update (0x006CA950) copies the last
+  scaled time from +0x3C to +0x4C at 0x006CAB73–0x006CAB76 on each
+  animating step.
+- TESObjectCELL::RunAnimations (0x004CCC50) calls slot +0x160 at
+  0x004CCCA8. TESObjectREFR::UpdateAnimation (0x004E3F30) checks the active
+  bit at 0x004E3FC8, reads the sequence count at manager +0x46
+  (0x004E3FD3, also 0x006C4A39) and calls BSAnimGroupSequence::PlaySounds
+  (0x0049F950) at 0x004E3FF2. When none remain active it clears bit 3 at
+  0x004E403A.
+- For forward playback, 0x0049F96F–0x0049FA68 tests the key against
+  [previous, current). The sound path calls TESDataHandler::GetSound
+  (0x00447490) at 0x0049FB2C and TESGameSoundHandle::Play (0x006B7190)
+  at 0x0049FC9E.
+
+**Derived.** With ReferenceAnimEvery=4 the old idle decision could skip
+the only interval containing the key. A subsequent call cannot recover
+it. Keep the existing class C route, but require every frame for an
+active manager or one with a nonempty sequence array. No change to
+ambient loop scheduling or DirectSound. A newly attached controller on
+a previously idle object can still be noticed up to n − 1 frames late.
+
+**Replay.** Append tools/hand-scripts/obng-vilverin-gate.ini to a copy of
+the player INI named OBNG-test.ini. In [Log] set SummaryTimer=1 and
+SummaryEverySeconds=1. Run tools/hand-scripts/obng-vilverin-gate.txt
+with OBVRHarness, --headless --no-steamvr --parallel --exclusive
+--game-ini Audio:bSoundEnabled=1 and the DLL and test INI via --plugin. The
+instrumented runs omit --light because they use the timing probes.
+Run `python3 tools/vilverin-gate-test.py <run-folder>` separately. The
+test requires one lookup and one play in the same early cell update,
+then one sequence end tagged 00066EC0, per activation. The end carries
+the reference ID. The sound calls are correlated by time within the cell.
+
+**Measured** on Linux with the stand-in runtime at 72 Hz. Each row
+covers 12 activations of 00066EC0, 1.51 to 1.56 seconds apart, with
+12 tagged sequence ends. Runs are under
+`artifacts/gate-sound/<label>/obng-vilverin-gate/<run>`.
+The old builds use 4ad7183. The fix is b1fa4cb on main and 93449e2
+on release-0.1.5. Both fixed runs use the DLL extracted from the ZIP.
+
+| Label | Run | DLL (SHA-256 prefix) | ReferenceAnimEvery | Early plays | Missing at |
+|---|---|---|---:|---:|---|
+| before | 20261220-204937-slot3 | 0.1.4 rebuilt ac2f70af | 4 | 9/12 | 02, 06, 07 |
+| control | 20261220-205203-slot3 | 0.1.4 rebuilt ac2f70af | 1 | 12/12 | none |
+| fixed-flat | 20261220-210104-slot2 | 0.1.5 75457489 | 4 | 12/12 | none |
+| vr-old | 20261220-210319-slot2 | 0.1.4 published cd20d1d6 | 4 | 9/12 | 01, 04, 08 |
+| vr-control | 20261220-210453-slot3 | 0.1.4 published cd20d1d6 | 1 | 12/12 | none |
+| vr-fixed | 20261220-210213-slot2 | 0.1.5 75457489 | 4 | 12/12 | none |
+
+The first three runs used the same inputs with the VR renderer off.
+Their harness reports say FAIL solely because the eye texture and IPD
+lines were absent. All marks completed. The table uses the separate
+sound check. With the VR renderer on (4036×3376 per eye), the scene
+checks passed even when the old DLL missed three sound calls.
+
+**Derived.** The two controls differ from their 0.1.4 baselines only in
+ReferenceAnimEvery=1, which leaves this update to the game. With the
+default of 4 the corrected decision matched both controls exactly.
+The class C tolerance for this case is zero missing or duplicate plays.
+
+**Measured** with the untouched ZIP DLL and player INI, no probes,
+`smoke/obng-vilverin-gate/20261220-210428-slot2` passed the same
+scenario in light mode. This checks package startup and completion only.
+
+**Unverified.** Actual speaker or headset output, SteamVR and native
+Windows playback. The sound calls themselves carry no reference tag
+in these logs. The test rejects extra lookup, play or end calls in a
+window to avoid counting an unrelated busy scene as a pass.

@@ -5,6 +5,36 @@ import combat_probe as probe
 
 
 class ProbeTest(unittest.TestCase):
+    def test_combat_stop_uses_only_the_actor_ally_phase(self):
+        src = Path(__file__).resolve().parents[3] / 'viblivion/src'
+        if not src.exists():
+            self.skipTest('private fork is absent')
+        name = 'Oblivion/AI/Actor.cpp'
+        data = (src / name).read_bytes()
+        code = probe.checked_source(data, name, stop=True)
+        self.assertIn('ObngStopBegin(SpectatorEventsRunning, this)', code)
+        self.assertIn('ObngStopObserve(', code)
+        self.assertIn('if (pallies && ObngStopChecking())', code)
+        self.assertIn('else if (pallies)', code)
+        self.assertEqual(code.count('->CheckRemoveAlly(this);'), data.count(b'->CheckRemoveAlly(this);'))
+        self.assertIn('ObngStopEnd();', code)
+        self.assertEqual(
+            code.rsplit('delete palliesHead;', 1)[1].split('peventlist =', 1)[1],
+            data.decode().split('delete palliesHead;')[1].split('peventlist =', 1)[1],
+        )
+        live = probe.checked_source(data, name, stop=True, game=True)
+        self.assertIn('ObngStopBegin(', live)
+        self.assertNotIn('ObngStopObserve', live)
+        self.assertNotIn('ObngStopEnd', live)
+        with self.assertRaises(ValueError):
+            probe.checked_source(data + b' ', name, stop=True)
+        fps = (src / 'FpsUnlock.cpp').read_bytes()
+        self.assertIn('iCombatStop:General', probe.checked_source(fps, 'FpsUnlock.cpp', stop=True))
+        live_fps = probe.checked_source(fps, 'FpsUnlock.cpp', stop=True, game=True)
+        mark = live_fps.split('void FpsUnlock::ProfMark(int aiMark)')[1]
+        self.assertLess(mark.index('ObngStopStep('), mark.index('!bProfilePhases'))
+        self.assertIn('iCombatStop("iCombatStop:General", 1)', live_fps)
+
     def test_lookup_preserves_native_cleanup_and_checks_revision(self):
         src = Path(__file__).resolve().parents[3] / 'viblivion/src'
         if not src.exists():

@@ -10,6 +10,25 @@ import combat
 
 
 class RunnerTest(unittest.TestCase):
+    def test_exit_sweep_follows_the_last_checkpoint(self):
+        classic = self.plan('classic-no-walkers', 'exits')
+        self.assertIn('console-at sweep player.StopCombatAlarmOnActor', classic)
+        self.assertTrue(classic.endswith('mark end150\nwait 2\nmark sweep\nwait 2'))
+        self.assertEqual(
+            self.plan('native', 'exits'), self.plan('native', 'guards') + ';142:player.StopCombatAlarmOnActor'
+        )
+        for variant, value, status in (('native', '2', 0), ('classic', '1', 2), ('native', '5', 2)):
+            run = subprocess.run(
+                ['bash', str(Path(__file__).with_name('combat-run.sh')), variant, 'exits', '--plan'],
+                env=dict(os.environ, COMBAT_STOP=value),
+                check=False,
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(run.returncode, status)
+            if not status:
+                self.assertIn(f'General:iCombatStop={value}', run.stderr)
+
     def test_guard_scenario_replaces_one_group_in_each_of_the_two_largest_waves(self):
         for variant in ('native', 'classic-no-walkers'):
             baseline = self.plan(variant, 'stress')

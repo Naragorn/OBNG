@@ -1,0 +1,51 @@
+# Isolated OBVRHarnessTall slot. Check the same fighter before and after the
+# alarm is cleared. Count blows per interval in OBVR.log after the run.
+ini Hands Enabled=1
+ini Hands Yield=0
+ini Hands WeaponParries=1
+ini Hands ParryStopsAll=1
+ini Hands WeaponBlockByContact=1
+ini Hands CombatReach=100
+ini Hands LivingPhysics=1
+ini Hands StaggerSides=0
+console-at ready tgm
+console-at ready player.placeatme 0001C45B 1 120 0
+console-at engage {actor}.setav health 1000
+console-at engage {actor}.setav confidence 100
+console-at engage {actor}.setav aggression 0
+console-at engage {actor}.additem 00000C0C 1
+console-at engage {actor}.equipitem 00000C0C
+console-at engage {actor}.setalert 1
+console-at engage {actor}.startcombat player
+console-at clear player.StopCombatAlarmOnActor
+console-at clear {actor}.stopcombat
+console-at restart {actor}.startcombat player
+console-at reload load OBVRHarnessTall
+
+expect HandScript: finished
+expect Parry: a blow at the player
+expect Console line: "load OBVRHarnessTall" run
+expect Refs: a load runs - every reference remembered from the world before is gone
+reject HandScript: WARNING
+reject HandScript: console line dropped
+
+wait 12
+right rot 0 0 0
+right pos 0.20 -0.40 -0.30
+left pos -0.20 -0.45 -0.25
+mark ready
+wait 4
+mark engage
+wait 1
+head face 1
+wait 15
+mark clear
+wait 3
+mark quiet
+wait 6
+mark restart
+wait 16
+mark reload
+wait 20
+mark back
+wait 3

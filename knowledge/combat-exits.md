@@ -1,5 +1,8 @@
 # Guard joins, scripted movement and combat exits (2026-12-20)
 
+For whole-frame measurements with the player packages, see
+[0.2.0 Beta 1 against 0.1.5](combat-beta1.md).
+
 **Read.** Both the slot EXE and native `bb00a7d` (TESScriptFunctions.cpp:350,
 6987, ProcessLists.cpp:3073, Actor.cpp:3132) include a broad sweep
 when moving an actor (0x00512540) or clearing an alarm (0x00501D80).
@@ -141,7 +144,7 @@ followed by a recount (+0x178), even after an unsuccessful removal.
 0x0065C620 removes only the first matching node. Native `bb00a7d`
 has the same operations in CombatController.cpp:1714.
 
-**Derived.** First test a cache confined to a single StopCombat
+**Derived.** The initial proposal was a cache confined to a single StopCombat
 team-consumption loop. Retain the original group collection and
 ordered team writes. Only suppress a repeated controller/actor
 removal after proving absence and the same count. More than one
@@ -150,11 +153,185 @@ the cache at loop end, re-entry, unknown virtual calls or mutation.
 The periodic high-process filter and unconditional deduplication
 would be wrong here. Compare resulting lists and counts, including
 sparse lists and repeated actors, before routing. This applies to
-both engines. **Unverified.** The savings after the necessary checks,
-the safety of changing a marker's type, and the frequency of these
-episodes in native play. No scripts or game records were changed.
+both engines. **Unverified.** The safety of changing a marker's
+type and the frequency of these episodes in native play. No scripts
+or game records were changed.
+
+## StopCombat ally route
+
+**Read.** Class A. [Shared code](../src/engine/world/CombatStop.h),
+[Classic port](../plugin/src/CombatStop.cpp),
+[native port](../tools/viblivion/NativeCombatStop.h). The route is
+limited to the ally phase of Actor::StopCombat (0x005F6330). The game
+keeps guard and pursuit changes, the player's combat list, event
+removal, packages and controller shutdown. The following three changes
+run together on the game thread.
+
+1. CheckRemoveAlly (0x00615010). Call the original on the first
+   occurrence of a controller. On repeats check for the owner in the
+   controller's entire CurrentAllies chain (+0x15C). Walk past holes.
+   Run the engine again if another occurrence remains. Only remember
+   absence for this controller in this one consumption loop. A collision
+   or re-entry can cause extra original calls. The engine just recomputed
+   the count (+0x178) or took its self exclusion (+0x3C). No other
+   controller's removal changes that list. See CombatController.cpp:1711
+   and BSSimpleList::Remove (0x0065C620).
+2. GetActorsOnTeam (0x0067C880). The caller pushes 4 at 0x005F63B5.
+   The comparison at 0x0067C88F disables the level filter. Reuse the
+   periodic collector's per-actor relationship cache with separate keys
+   for events containing the owner and events without it. Preserve
+   command relationships, side, query direction, and ordered team
+   writes. Check the controller dispatch at +0x330 against 0x005E6190
+   or the player's null getter 0x006F7070 on Classic. Single-event
+   registries, unknown Classic getters, a missing process for a same-side
+   participant and scratch overflow fall back before any team writes.
+3. Actor::StopCombat (0x005F63BD). Use fixed storage for up to 1,024
+   identities and 32,768 hits. Apply the team writes, then visit the
+   full hit sequence backwards to reproduce AddHead order. Return a
+   null list after consumption so 0x005F63C8 skips the old temporary
+   list and its deallocation. No temporary list allocation in this
+   path. Cross-check Actor.cpp:3117–3147, SpectatorPackage.cpp:864–948
+   and the local slot disassembly. On native use the fork's actual
+   getters and virtual dispatch, Actor.cpp:3141–3155 in bb00a7d.
+
+**Read.** [Route] CombatStop on Classic and [General] iCombatStop in
+the native overlay. Mode 0 selects original. Mode 1 only replaces the
+team call. Mode 2 compares all planned entries, order and written team
+values to the actual return list, checks each predicted omission against
+the live chain and executes every original removal at 0x005F63FC.
+The comparison covers team output and the precondition for omitting
+a repeated removal. It does not replay the entire mutable combat state.
+Modes 3 and 4 alternate consecutive *calls* ABBA and BAAB. A is stock,
+B includes all fallbacks. Each timed interval starts before collection
+and ends at the next event query (0x005F641D). The team timer ends
+when the list or the plan is ready. B's ordered writes are charged to
+the remaining interval alongside consumption. A includes the cost of
+destroying the list. Only diagnostic modes record step counters.
+The two arms share full frames. Compare the stage time per call and
+per step, never assign a frame to one arm.
+
+### Differential runs
+
+**Measured.** OBNG `ee362f5` combat changes. The test DLL was built
+on `eb69d9a` before the independent water merge `f81bd04`.
+Gold Road, 20261220, exclusive, flat, 2560×1440. The `exits` plan
+adds `player.StopCombatAlarmOnActor` at +22 s after wave150 in
+the short guards scenario. This forces the same ally stage used
+when moving an actor. It need not trigger the original Maskar
+script. Classic used the player load with Maskar active and the Walkers
+plugin disabled. Native used the official data without
+Maskar and with RHI workers off. Actor counts differ across engines.
+The wave number counts requested spawns.
+
+| Mode 2 capture | Calls | Plans | Ordered entries | Removal checks | Predicted skips | Differences |
+|---|---:|---:|---:|---:|---:|---:|
+| Classic 203244-no-walkers | 648 | 431 | 1,125,283 | 1,125,242 | 986,763 | 0 |
+| Native 202938 | 684 | 585 | 668,964 | 668,946 | 600,737 | 0 |
+
+**Measured.** At +22.834 s Classic covered 152/152 calls, 1,038,999
+entries and 915,174 skips in 1,038,977 checks. Native at +22.136 s
+covered 146/146 calls, 267,616 entries and 247,932 skips in 267,604
+checks. The wave checkpoint showed 95/100 on Classic. Native reported
+134–140/147 PC/total in the +5 to +15 s window. The comparison
+runs have no stage times.
+
+### Cost under load
+
+**Measured.** Gold Road, same configuration as the differential runs.
+Steps ending after wave150 through +24 s, including the forced exit.
+A → B. The mean per call includes B's stock fallbacks. Step columns
+give each arm's contribution in ms across all steps in the window,
+including steps without exits. Frame columns show the **shared** mean
+and worst frame in the standard +5 to +15 s interval, before the
+forced exit. Classic counts are from check150. Native counts cover
+that same ten-second frame window.
+
+| Capture | PC/total | Steps | Calls A/B | B plans | µs/call | Mean ms/step | Worst ms/step | Frame ms mean/max |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| Classic 204027 ABBA | 95/100 | 380 | 314/313 | 159 | 925.05 → 93.08 | 0.764 → 0.077 | 288.02 → 26.93 | 60.99/165.68 |
+| Classic 204826 BAAB | 95/100 | 357 | 418/419 | 183 | 852.76 → 97.02 | 0.998 → 0.114 | 272.34 → 25.99 | 67.52/199.65 |
+| Native 203607 ABBA | 126–140/145–146 | 856 | 319/320 | 279 | 691.98 → 104.07 | 0.258 → 0.039 | 57.27 → 6.38 | 29.96/110.91 |
+| Native 204335 BAAB | 138–140/147–148 | 780 | 283/283 | 227 | 563.48 → 85.07 | 0.204 → 0.031 | 38.59 → 3.88 | 37.82/91.20 |
+
+**Measured.** Individual steps. For each run take the largest sum
+of the arms after +21.5 s. Also include the earlier native peaks.
+
+| Capture | Offset s | Calls A/B | Stage ms A → B | Collection ms A → B | Skips/checks in B |
+|---|---:|---:|---:|---:|---:|
+| Classic 204027 | 22.590 | 77/77 | 288.02 → 26.93 | 125.91 → 5.24 | 466,228/528,031 |
+| Classic 204826 | 22.490 | 77/76 | 272.34 → 25.99 | 120.04 → 5.25 | 473,465/525,102 |
+| Native 203607 | 22.041 | 72/72 | 33.66 → 4.64 | 16.23 → 2.98 | 85,996/87,453 |
+| Native 204335 | 22.013 | 72/72 | 11.04 → 1.74 | 6.63 → 1.09 | 33,114/34,873 |
+| Native 203607 | 11.199 | 38/38 | 57.27 → 6.38 | 27.92 → 3.37 | 128,623/137,781 |
+| Native 204335 | 10.867 | 14/14 | 38.59 → 3.88 | 15.74 → 1.72 | 79,676/85,297 |
+
+**Derived.** Pool the two orders by summed stage time divided by
+calls in each arm, separately per engine. All units below are µs
+per call. Collection and remaining time split the same interval.
+The latter includes ordered writes in B and temporary list destruction
+in A, so this cannot isolate the speed of CheckRemoveAlly alone.
+
+| Engine | Collection | Remainder | Total | Reduction |
+|---|---:|---:|---:|---:|
+| Classic | 382.55 → 22.00 | 501.22 → 73.33 | 883.77 → 95.34 | 89.2% |
+| Native | 310.14 → 59.48 | 321.44 → 35.67 | 631.58 → 95.15 | 84.9% |
+
+**Measured.** The three Classic captures finished the script.
+Their runner returned 1 for the missing stand-in eye textures,
+refresh rate and IPD in flat mode. This was the only reported
+problem. Both timed native runs exited 0. Neither engine used SteamVR.
+
+**Derived.** The 390 Classic fallbacks in 732 B calls did not
+dominate time. Both alarm steps built a plan for every B call.
+In the first 21.5 s, the two Classic runs together spent 76.16 ms
+in 553 A calls and 16.84 ms in 555 B calls. The first run alone had
+just 2.43 and 2.19 ms respectively in that interval. Native had
+329.16 ms in 347 A calls and 49.60 ms in 346 B calls before +21.5 s.
+Its largest bursts preceded the forced exit in both runs.
+
+**Unverified.** Calls for different actors can have different costs.
+Reversing the sequence tests sensitivity to order. It does not give
+identical actor state on both sides. These timings do not establish
+a whole-frame or VR gain, a speedup for every individual call or the
+exact savings on the earlier MOOCellMarkerWanted22 move. The largest
+optimized Classic contribution alone still exceeded the VR budget.
+
+### Repeating the ally check
+
+**Read.** Use the [Gold Road setup](combat-events.md#reproduction),
+the standard short run, player settings on Classic with PeriodicAllies,
+CombatJoin, CombatActive and CombatLookup at 1. Leave probes and
+[Timed] off. In a separate plugin directory (`stage`) set [Route]
+CombatStop to 2, 3 or 4 to match `mode`. Pass the same mode to native.
+After each run pass the slot capture directory or the native result
+directory as `capture`. Use `--game-stop` instead of `--stop` to build
+the native gameplay overlay `OblivionStop`. This is a separate build
+on `bb00a7d`, independent of the earlier native probe variants. The
+Classic player preset and native gameplay overlay enable mode 1.
+Set the respective key to 0 to disable. No game installation changed.
+
+```sh
+python3 -B tools/viblivion/combat_probe.py --stop
+COMBAT_PLUGIN_DIR="$stage" tools/viblivion/combat-run.sh classic-no-walkers exits
+VIBLIVION_EXE="$PWD/artifacts/combat/OblivionStopProbe" COMBAT_STOP="$mode" \
+    COMBAT_RHI_WORKERS=0 tools/viblivion/combat-run.sh native exits
+python3 -B tools/viblivion/combat_stop.py "$capture"
+python3 -B tools/viblivion/combat_report.py "$capture" exits
+```
+
+**Measured.** SHA-256 prefixes for the comparison and timing builds.
+Classic script `5b09a82f47a6b9fd`, DLL `9db4a0b433d11d04`,
+INI `be9f7b5d1e54dde2` (2), `00eaf19dcd144966` (3),
+`55304706f7278914` (4). Native `b3d965a6e901d046` (2) and
+`19be7493493a6e84` (3/4). Timing kept the original inner loop
+free of the per-removal observer. The fresh `ee362f5` player builds
+are `9f8b344231ff6a55` (DLL) and `09b431bfed619eb0` (native).
+The comparisons and timings above use diagnostic modes. Neither
+player build was measured as a whole in a headset.
 
 ## Reproduction
+
+The following settings apply to the guard and movement traces only.
 
 Use the [Gold Road setup](combat-events.md#reproduction). Keep
 CombatAllies and CombatScripts off. Set CombatJoinSources and

@@ -9,13 +9,13 @@
 // cells, 4 760 references a frame, 0.9-1.7 ms). For a plain reference that
 // is 0x004E3F30, which finds out by a chain of dependent loads whether there
 // is anything to do, and for nearly every reference there is not: no
-// controller manager with running sequences on the node's first child, and
+// controller manager with sequences on the node's first child, and
 // no animation data to step.
 //
 // A reference found with nothing to do is asked again only in one frame of
 // n; one found with something to do is called every frame, as before. What
 // that changes on purpose (class C): a reference that starts to need the call
-// (a sequence set going, animation data attached) is noticed up to n - 1
+// (a new controller attached, animation data added) is noticed up to n - 1
 // frames late. The frame of n comes from the reference's handle, so a cell's
 // references are not all asked together.
 //
@@ -23,6 +23,13 @@
 #include <cstdint>
 
 namespace obng::engine::scene::reference_anim_rate {
+
+// A dormant sequence can start between calls. Its next update replaces the
+// interval that PlaySounds (0x0049F950) checks, losing early keys on a skip.
+// An active manager still needs the game's cleanup even if its array is empty.
+constexpr bool NeedsSequenceUpdates(std::uint8_t flags, std::uint16_t sequenceCount) {
+	return (flags & 8u) != 0 || sequenceCount != 0;
+}
 
 // The phase of a reference among n turns, from its handle (objects are
 // aligned, so the low bits say nothing).

@@ -35,7 +35,10 @@ constexpr UInt32 kNodeChildCount = 0xB6;
 constexpr UInt32 kObjectController = 0x0C;     // the first child's controller
 constexpr UInt32 kRttiCast = 0x00560920;       // cdecl(rtti, object): the object as that class or null
 constexpr UInt32 kControllerManagerRtti = 0x00B3CAC0;
-constexpr UInt32 kManagerFlags = 0x08;         // bit 3: sequences to look after
+constexpr UInt32 kManagerFlags = 0x08;         // bit 3: active
+// Sequence array size (word), read at 0x004E3FD3 and independently in
+// NiControllerManager::RemoveSequence (0x006C4A39), also in EquipReloadOnce.
+constexpr UInt32 kManagerSequenceCount = 0x46;
 
 using UpdateFn = void(__thiscall*)(void* self);
 using GetterFn = UInt32(__thiscall*)(void* self);
@@ -54,9 +57,9 @@ volatile LONG g_onNow = 1;
 
 UInt32 Dword(UInt32 address) { return *reinterpret_cast<const UInt32*>(address); }
 
-// Whether 0x004E3F30 does anything for this reference beyond finding out
-// that there is nothing to do - its own gates, read again right after its
-// call (the lines are warm then). A light, an NPC or a creature (base form
+// Whether the next call can be skipped, checked while the data is warm.
+// Keep managers with sequences on every frame even after 0x004E403A
+// clears the active bit. A light, an NPC or a creature (base form
 // types 0x1A, 0x23, 0x24) gets slot +0xFC called first in every call: always
 // busy. The kind is for the summary's split of where the time goes.
 enum Kind : unsigned { kIdle, kLight, kActorBase, kSequences, kAnimData, kKinds };
@@ -85,7 +88,8 @@ Kind KindOf(UInt32 reference) {
 		const UInt32 controller = child != 0 ? Dword(child + kObjectController) : 0;
 		if (controller != 0) {
 			const UInt32 manager = reinterpret_cast<CastFn>(kRttiCast)(kControllerManagerRtti, controller);
-			if (manager != 0 && ((*reinterpret_cast<const UInt8*>(manager + kManagerFlags) >> 3) & 1u) != 0) {
+			if (manager != 0 && rate::NeedsSequenceUpdates(*reinterpret_cast<const UInt8*>(manager + kManagerFlags),
+			                                               *reinterpret_cast<const UInt16*>(manager + kManagerSequenceCount))) {
 				return kSequences;
 			}
 		}
