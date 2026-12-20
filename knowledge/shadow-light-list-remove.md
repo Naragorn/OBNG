@@ -444,3 +444,75 @@ the mark "ready" with no crash report (`ll-check2`, exit 1, 46 s); the Walkers s
 ended silently at the same place, 1 access violation in the "200" phase with 147 MB left). Derived: the ends are the
 address space, not the route - `ll-check2` ended before any horde was placed. A horde's timing on this machine wants
 a slot without JALOD.
+
+## Gold Road combat (2026-12-20)
+
+**Measured.** [Protocol and full 0.1.4 results](viblivion.md#gold-road-combat-2026-12-20).
+Linux player plugin list, OBVRHarnessTall, 2560x1440 flat, no audio, no SteamVR,
+exclusive slot 1. Each run finished the script and reported only the flat-mode
+headset check failure. Times exclude spawn and debug pictures. The debug counters
+are later snapshots. The player load order changes combat membership even when
+the bandit requests and all console commands are identical.
+
+**Read.** The installed Classic EXE compares at 0x007D5FC0 then executes LEA
+at 0x007D5FC3 and follows the link at 0x007D5FC8. A second walk starts at
+0x007D58D0 inside ShadowSceneLight::AddTriGeom (0x007D5790). It reads the
+fence at +0x144 at 0x007D58C2 and tests the next node at 0x007D58E0.
+The index redirects a call in the removal path. It leaves the fence walk
+and the other callers of the shared Remove function intact.
+
+**Measured.** Main-thread cycles in the ten-second window after each wave.
+After the `there` mark, record only the process with argv[0] Oblivion.exe
+and a working directory equal to this slot's game directory. Use
+`perf record -F 999 -k mono -t "$pid" -e cycles:u -o "$run/perf.data" -- sleep 116`.
+Read with `perf script -i "$run/perf.data" -F pid,tid,time,period,ip`.
+For each mark take [tick/1e7 + 5, tick/1e7 + 15), sum the periods for the two
+instruction ranges and divide by all main-thread periods including non-game code.
+No call stacks. A sample in the shared function cannot identify its caller.
+Each window has at least 9,900 samples.
+
+**Measured.** Release 4ad7183, run `combat-road-default-20261220-113347-player`.
+
+| Requested | Remove walk 0x007D5FC0..0x007D5FCF % | Fence walk 0x007D58D0..0x007D58E3 % |
+|---:|---:|---:|
+| 10 | 0.290 | 0.081 |
+| 25 | 0.050 | 0.030 |
+| 50 | 0.000 | 0.010 |
+| 100 | 0.000 | 0.020 |
+| 150 | 7.180 | 2.735 |
+
+**Measured.** Existing class A route, OBNG main 8a0802b. Both runs used the
+same DLL (SHA-256 `ad1229c63a1eece267de656e5a65d5aba96b845f8251e36ba4e603d5f5f7bac9`)
+and copies of the release INI with only `[Route] LightListIndex` added. Use
+`COMBAT_PLUGIN_DIR="$pair" tools/viblivion/combat-run.sh classic-player default`
+for each directory containing OBNG.dll and OBNG.ini. No deploy. Runs
+`combat-road-default-20261220-113815-player` (0) and
+`combat-road-default-20261220-114234-player` (1). PC/total means actors
+targeting the player / all combatants. All times are in ms.
+
+| Index | Requested | PC/total | Mean | p99 | Worst | Remove % | Fence % |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Off | 10 | 10/30 | 10.883 | 13.072 | 17.317 | 0.000 | 0.041 |
+| Off | 25 | 22/32 | 14.398 | 18.510 | 25.950 | 0.341 | 0.301 |
+| Off | 50 | 22/32 | 19.511 | 27.451 | 34.657 | 0.000 | 0.009 |
+| Off | 100 | 45/109 | 30.759 | 41.434 | 48.815 | 0.253 | 0.000 |
+| Off | 150 | 45/114 | 42.776 | 55.321 | 64.746 | 0.171 | 0.010 |
+| On | 10 | 10/27 | 9.547 | 11.659 | 11.992 | 0.000 | 0.129 |
+| On | 25 | 25/32 | 14.550 | 18.671 | 27.877 | 0.000 | 0.463 |
+| On | 50 | 41/51 | 19.360 | 23.920 | 34.151 | 0.000 | 0.052 |
+| On | 100 | 41/108 | 30.827 | 38.436 | 42.841 | 0.000 | 0.010 |
+| On | 150 | 41/113 | 42.428 | 58.178 | 62.409 | 0.000 | 0.010 |
+
+**Derived.** No case for changing the default here. The removal loop had no
+samples with the route on, but the spike seen in the release did not recur
+in the main build's control either. At 150 the means differ by 0.348 ms, the
+p99 moves in the opposite direction and the actual fights differ. Reject this
+pair as evidence for a frame-time gain. The interrupted run at 114115 is excluded.
+
+**Measured.** At 150, NiNode::GetObjectByName (0x0070AC00..0x0070AC52)
+cost 1.76%, 2.09% and 2.26% of sampled main-thread cycles across release,
+main off and main on. HighProcess::GetDetectionState (0x00631C50..0x00631C7B)
+accounted for 0.90%, 0.77% and 0.91%. **Derived.** Instrument lookup callers and
+depths next. For the light spike, record list length and fence position at the
+active light. Repeat with fixed lighting and a repeatable encounter before
+changing either route.

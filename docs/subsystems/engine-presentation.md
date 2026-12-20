@@ -2,7 +2,20 @@
 
 Decision after 0.1.4, 2026-12-20. Keep shipping OBNG for the original game. Use the existing
 private Viblivion fork for native x64 work. Keep its Vulkan renderer working throughout.
-Investigate Remastered separately. No dependency on Remastered for Classic or native play.
+Keep Remastered separate. Neither Classic nor native play depends on Remastered.
+
+## What the installed renderer would require
+
+**Derived, 2026-12-20.** Stop the direct swap for Linux x64 fork bb00a7d. The installed
+game stores the pair at reference +0x48 where the fork stores coordinates. A reverse
+transform would overwrite two pointers in the fork. The host component also acknowledges
+teleports against pending state on the original reference. See the [disassembly, REA
+cross-check and independent layout](../../knowledge/altar-pairing.md). A Windows port
+requires a separate check. This leaves an independent presentation experiment open.
+
+**Unverified.** No external host has driven the installed renderer with the original
+simulation disabled. Reopen that route only with evidence for a boundary that can
+preserve the typed callbacks and pending state without maintaining two live worlds.
 
 ## What to build first
 
@@ -13,14 +26,18 @@ Investigate Remastered separately. No dependency on Remastered for Classic or na
    feasible. Count actual combatants. Compare idle and fighting at each size. Reject paused
    windows and mismatched encounters. Follow AGENTS.md for exclusive runs. Report mean, p99,
    worst frame, missed periods and time in simulation, animation, physics, audio and drawing.
-   [Earlier measurements](../../knowledge/viblivion.md) cannot answer this comparison.
+   The [Gold Road runs](../../knowledge/viblivion.md#gold-road-combat-2026-12-20)
+   cover the flat workload. Check actual player targets before interpreting a wave.
+   The [light list test with the player's plugins](../../knowledge/shadow-light-list-remove.md#gold-road-combat-2026-12-20)
+   gives no reason to switch the index on by default. Next measure the callers and
+   traversal lengths for node-name and detection lookups, with fixed lighting and
+   per-frame combat counts on Classic. Keep world mutations on the main thread.
 2. Share independently written, tested calculations where both callers have the same inputs.
    Keep Classic hooks and 32-bit handles in its adapter. Keep native types and ownership in
    the fork. Prove each route under its own A/B/C gate. Track OBVR hands, body, menus,
    real OpenXR pacing and Windows separately from stand-in stereo.
-3. Before investing in a UE backend, test whether the installed game can accept an externally
-   driven object without a second gameplay simulation. The [binary findings](../../knowledge/altar-pairing.md)
-   make direct replacement of the original engine a poor first experiment.
+3. Before investing in a UE backend, replay a recorded native trace with a test consumer.
+   Use one authority for movement, inventory and damage.
 
 ## Proposed boundary for a one-cell experiment
 
@@ -33,6 +50,7 @@ distribution. These are design choices for the experiment. Retail ownership rema
 | --- | --- | --- |
 | Load and spawn | Simulation sends cell generation, reference ID, instance generation, base asset key and initial pose | Repeated spawn creates one visible object. Two instances of a base remain distinct. |
 | Move | Simulation sends changed transforms in batches with tick and coordinate convention | Known positions, facing, cell offsets and teleport match the trace. Reject stale generations. |
+| Teleport | Simulation issues a request ID for one live instance. Presentation acknowledges that ID. | Only a matching, pending request completes. Ignore a duplicate, a superseded request or a response after unload. |
 | Equip and animate | Simulation sends slots, equipment changes and action identifiers | Attach one sword once. Report missing assets or incompatible skeletons explicitly. |
 | Interact and hit | Presentation returns a request with source, target, tick and event ID | Simulation validates the pair and resolves once. A duplicate hit, a deleted target or a late event after reload changes no health. |
 | Unload | Simulation retires the generation before releasing references | Reload the same ID. An old callback cannot affect the replacement. |

@@ -2,6 +2,206 @@
 
 See the [engine strategy](../docs/subsystems/engine-presentation.md) and [Remastered pairing findings](altar-pairing.md).
 
+## Gold Road combat (2026-12-20)
+
+**Measured.** Flat Linux, sound off, 2560x1440 with no frame limit, Ryzen 7 7800X3D,
+RTX 4090, performance power profile. Runs took the OBVR exclusive locks in sequence.
+Classic used a parallel slot, Proton/DXVK, xOBSE 22 and OBVR 2f0344595d3ceebd with
+its rendering and hands disabled, no SteamVR. Native used headless Vulkan with
+no Classic DLLs. Both read the same loose files, [official plugin list](../tools/viblivion/official-plugins.txt)
+and copies of OBVRHarnessTall (ESS SHA-256 `0fec42bd053fec13c49a42e59d00072b7aad65ea12a7504743229966b6f32fac`).
+Classic still loads other DLLs including engine fixes, Blockhead and the Walkers DLL.
+The Walkers ESP was absent and Rise, Replace, Horde, Guards and Safeguard were off.
+
+**Read.** OBNG tools based on 8a0802b. Classic used the [released archive](../docs/github-release-0.1.4.md)
+at tag v0.1.4 (4ad7183), DLL SHA-256 `cd20d1d6ca7edde5c6897827976926762ce65c085eefc0403efdf7377cf5f48e`,
+INI `57f2f10b94718d7c0f6c90f78bb1a0467d3cc5d6c7bc0d78d582a46d820641d0`.
+The slot's Oblivion.exe has MD5 `12ce4840e11c64820943925f932d488f`, different from
+the reference hash in AGENTS.md. The following instructions were checked on the slot's
+image with objdump and compared with the decomp's symbols.
+
+- **Read.** MiddleHighProcess::EnterCombat (0x0064BBC0), normal player-target branch
+  0x0064BDB4..0x0064BDDB, compares the count from 0x00660530 against
+  iNumberActorsInCombatPlayer (0x00B36A78) at 0x0064BDCA. Forced combat can bypass
+  the gate. CombatController::DisplayDebugText (0x0061EB80) reads total (0x00B3B914)
+  and player targets (0x00B3B90C) at 0x0061EBF8 and 0x0061EBFE.
+- **Read.** CombatController::Update (0x006245B0) checks bProcessCombat (0x00B14B74)
+  at 0x006245C2 and branches away at 0x006245C9. In the fork see CombatController.cpp:1115
+  and TESScriptFunctions.cpp:6270. **Derived.** The `idle` mode (`tcai`) suppresses
+  combat decisions. It does not remove all combat memberships or stop world updates.
+- **Measured.** Fork vr-openxr bb00a7d reported 10 in the loaded world. The first
+  native stress run (110145) failed to change this. In combat-check-gs a numeric
+  argument acquired trailing text. **Read.** TESScriptCompiler.cpp:515 copies an
+  overlapping suffix with strcpy. **Measured.** A local build using memmove including
+  the terminator read 170, 180, 190, 195 and 200 back correctly in combat-check-corrected.
+  The probe adds player/total counters to the existing frame log. SHA-256
+  `0bf793eed7da904d53c982470e9fb98bb6e653c6c6034fecf69b5e6016ec8177`.
+  The fork, install and plugin directories were left unchanged.
+
+### Procedure
+
+**Measured.** Same starting save, god mode, no player attacks, `cow Tamriel -27 -3`,
+noon, timescale zero, `fw 00038EEE`, initial heading zero, auto vanity delayed.
+Request groups of five 00069AD1 bandits in alternating directions, 360 to 810 units
+from the player. Add 10, 15, 25, 50 and 50 at 32, 54, 76, 98 and 120 s. Each wave
+builds on the preceding one. Combat can move the player. Equipment, positions and
+survivors were not synchronized. Count the frames ending in seconds [5,15) after
+the wave, outside spawn and debug capture. SDT 6 pictures were taken later, around
++18 s. Classic counts are snapshots. Native counters span the timed window.
+
+**Measured.** Classic harness verdict **FAIL** on the stand-in headset check alone.
+With Render.Enabled=0 and Stereo=none it never announced eye textures, rate and IPD.
+The script finished. Use only flat timings after checking that exact failure, commands,
+menu states at both marks, no intervening menu pause and the pictures. Classic timing
+uses MangoHud elapsed times plus the original log's creation timestamp against
+the marked ticks and recorded clock offset. Native timing uses FPSFrames.csv with
+in_world=1. There is no per-frame menu flag on Classic. **Unverified.** Real VR
+deadlines, compositor drops, audio cost and identical rendering or mod workload.
+
+To repeat on the measurement machine, place the release DLL and INI in
+`artifacts/combat/` and build the pinned fork normally first. Keep each run separate.
+Use `--plan` as a third argument to inspect the commands. Inspect the Classic summary
+on nonzero exit. Do not ignore other failures.
+
+```sh
+python3 -B tools/viblivion/combat_probe.py
+tools/viblivion/combat-run.sh classic stress
+PERF=1 VIBLIVION_EXE="$PWD/artifacts/combat/OblivionProbe" tools/viblivion/combat-run.sh native stress
+python3 -B tools/viblivion/combat_report.py "$run_folder" stress
+```
+
+For Classic, use the directory with OBVR.log under `artifacts/combat/`. For native,
+use the directory with Harness.log under `artifacts/viblivion/`. Repeat with
+`default` (normal limit) and `idle` (normal limit, combat decisions disabled).
+Before starting the next native run, copy `~/.local/share/viblivion-run/bin/perf.data`
+beside Harness.log. Add `--profile` to the report command with the matching executable
+available to perf. `classic-player` leaves the Linux slot's entire plugin list and
+Walkers settings in place.
+
+### Frame times
+
+**Measured.** Runs named `combat-road-MODE-20261220-HHMMSS`. In order idle, default,
+stress, the Classic runs were 110453, 112801, 111456 (slot 1). The native runs
+were 113104, 112253, 112019 (all exited 0). Excluded early camera tests, a failed
+setting change, interrupted launchers and a run where editing the runner during
+execution broke teardown. One complete run per cell in the table.
+
+**Measured.** Times in ms. PC/total means actors targeting the player / all combatants.
+Requested counts are cumulative spawn requests. The last column gives the percentage
+of flat frames over 1000/90 ms, a reference budget only. Stress requests a cap of 200.
+Native read that value back. Classic handed the command to the game and the count rose
+above ten. Its precise setting after the write was not logged.
+
+| Build | Mode | Requested | PC/total | Frames | Mean | p95 | p99 | Worst | Over budget % |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Classic | idle | 10 | 5/5 | 2300 | 4.348 | 4.615 | 4.819 | 5.240 | 0.000 |
+| Classic | idle | 25 | 10/10 | 1678 | 5.959 | 6.460 | 7.360 | 15.109 | 0.119 |
+| Classic | idle | 50 | 10/10 | 1181 | 8.463 | 9.051 | 10.888 | 20.567 | 0.677 |
+| Classic | idle | 100 | 10/10 | 787 | 12.713 | 14.110 | 18.640 | 23.963 | 100.000 |
+| Classic | idle | 150 | 10/10 | 525 | 19.061 | 20.692 | 24.895 | 32.814 | 100.000 |
+| Classic | default | 10 | 9/9 | 1744 | 5.736 | 6.346 | 6.783 | 7.582 | 0.000 |
+| Classic | default | 25 | 10/10 | 1380 | 7.246 | 8.025 | 8.783 | 16.487 | 0.217 |
+| Classic | default | 50 | 10/10 | 999 | 10.011 | 11.248 | 13.492 | 19.910 | 6.006 |
+| Classic | default | 100 | 10/10 | 665 | 15.027 | 16.543 | 19.968 | 28.870 | 100.000 |
+| Classic | default | 150 | 10/12 | 466 | 21.465 | 24.417 | 28.890 | 37.474 | 100.000 |
+| Classic | stress | 10 | 8/8 | 1772 | 5.641 | 6.133 | 6.667 | 7.305 | 0.000 |
+| Classic | stress | 25 | 22/22 | 1092 | 9.159 | 10.812 | 12.381 | 20.237 | 3.571 |
+| Classic | stress | 50 | 40/40 | 736 | 13.577 | 15.556 | 18.322 | 21.663 | 99.592 |
+| Classic | stress | 100 | 76/76 | 455 | 21.979 | 27.817 | 30.727 | 37.374 | 100.000 |
+| Classic | stress | 150 | 109/114 | 317 | 31.564 | 34.401 | 41.440 | 50.036 | 100.000 |
+| Native | idle | 10 | 9–10/9–10 | 3766 | 2.656 | 2.726 | 2.772 | 3.434 | 0.000 |
+| Native | idle | 25 | 10/10 | 3064 | 3.264 | 3.431 | 3.502 | 3.589 | 0.000 |
+| Native | idle | 50 | 10/10 | 2102 | 4.759 | 5.197 | 5.412 | 9.127 | 0.000 |
+| Native | idle | 100 | 10/10 | 1340 | 7.462 | 7.820 | 8.150 | 9.714 | 0.000 |
+| Native | idle | 150 | 10/13–36 | 973 | 10.276 | 10.966 | 11.792 | 14.910 | 3.597 |
+| Native | default | 10 | 8/8 | 3081 | 3.246 | 3.387 | 3.647 | 5.520 | 0.000 |
+| Native | default | 25 | 10/10 | 2326 | 4.299 | 4.636 | 4.939 | 6.528 | 0.000 |
+| Native | default | 50 | 10/10 | 1617 | 6.183 | 6.653 | 7.649 | 9.004 | 0.000 |
+| Native | default | 100 | 10/10 | 1170 | 8.545 | 9.136 | 9.630 | 11.131 | 0.085 |
+| Native | default | 150 | 10/10–17 | 827 | 12.098 | 13.320 | 14.897 | 17.405 | 99.154 |
+| Native | stress | 10 | 7–9/7–9 | 3224 | 3.102 | 3.322 | 3.699 | 6.292 | 0.000 |
+| Native | stress | 25 | 24/24–26 | 2105 | 4.750 | 5.279 | 5.558 | 7.227 | 0.000 |
+| Native | stress | 50 | 33–41/37–43 | 1362 | 7.343 | 9.639 | 11.888 | 14.317 | 2.423 |
+| Native | stress | 100 | 61–71/63–73 | 1071 | 9.335 | 10.809 | 11.969 | 14.618 | 2.894 |
+| Native | stress | 150 | 110–112/112–114 | 785 | 12.743 | 16.267 | 19.756 | 30.798 | 94.268 |
+
+**Derived.** The default gate hides the load of mass combat. At 150 requested the
+Classic snapshot shows ten player targets with the default limit and 109 with the
+raised one. Even the control with combat decisions off exceeds 11.11 ms throughout
+the last two Classic windows. The native control reaches 10.276 ms at 150. Look at
+work done for all actors as well as work done for attackers. Different stacks,
+camera displacement and unequal counts preclude an isolated x64 speedup estimate.
+
+### Classic 0.1.4 with the player's Linux plugins
+
+**Measured.** `combat-road-default-20261220-113347-player`, slot 1, same release
+and commands, Linux Plugins.txt SHA-256
+`8453df5cb5f561473f592941230f326dc64b4ad102239219fa227c53644079b9`.
+Walkers active. This run also sampled main-thread user cycles with perf. Same
+flat-only headset diagnostic. The later checkpoints show more than ten player
+targets and up to 50 combatants. **Unverified.** Which settings, scripts or forced
+targets explain the difference. Comparing the two load orders mixes different fights
+and cannot measure the isolated cost of a particular mod.
+
+| Build | Mode | Requested | PC/total | Frames | Mean | p95 | p99 | Worst | Over budget % |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Player | default | 10 | 10/13 | 947 | 10.557 | 12.686 | 13.453 | 14.683 | 34.424 |
+| Player | default | 25 | 24/26 | 695 | 14.388 | 16.474 | 18.122 | 26.265 | 100.000 |
+| Player | default | 50 | 24/26 | 469 | 21.327 | 24.812 | 29.809 | 36.876 | 100.000 |
+| Player | default | 100 | 30/50 | 324 | 30.972 | 35.389 | 41.843 | 47.015 | 100.000 |
+| Player | default | 150 | 30/49 | 198 | 50.486 | 60.330 | 79.781 | 81.305 | 100.000 |
+
+**Measured.** At 150, the detection lookup 0x00631C50..0x00631C7B accounts for
+0.90% of weighted user cycles, the node-name lookup 0x0070AC00..0x0070AC52
+for 1.76%. Two [light-list walks](shadow-light-list-remove.md#gold-road-combat-2026-12-20)
+account for 9.92% together. They were nearly absent at 100. This changes the
+priority for Classic and also makes a repeated measurement important.
+
+### Main-thread work
+
+**Measured.** The instrumented fork sampled user-space cycles at 999 Hz. Count only
+the main thread (PID equals TID), weight by sample period, include unresolved samples
+in the denominator and use the same ten seconds as the frames. These are self shares
+of sampled cycles. They do not measure waiting time. The `ai` phase in Main.cpp:2534–2608
+includes scripts, calendar, faders and process lists. The `anim` phase includes cell
+animation, physics, effects and projectiles. Rendering includes presentation.
+
+**Measured.** With 150 requested in stress, the native process-list phase averaged
+9.115 ms, the animation group 0.220 ms and rendering 3.352 ms. With the default limit
+these were 7.148, 0.240 and 4.656 ms. The camera and visible crowd differ in the
+checkpoint pictures, including close-ups of the player. **Derived.** Treat these as
+workload observations. Subtraction cannot isolate the cost of each extra attacker.
+
+**Measured.** Of 9,976 main-thread samples in the last stress window, 6.16% of
+weighted cycles were unresolved and 5.43% attributed to pthread_mutex_lock.
+The same shares for 9,990 samples at the default limit were 7.52% and 5.67%.
+See the sampled native functions below. Addresses are ELF symbol values in the probe,
+before relocation. The Classic addresses identify candidates for a separate measurement.
+
+| Function | Native | Classic | Idle % | Default % | Stress % |
+|---|---|---|---:|---:|---:|
+| HighProcess::GetDetectionState | 0x007AE700 | 0x00631C50 | 2.81 | 2.71 | 3.21 |
+| NiNode::GetObjectByName | 0x009EF0D0 | 0x0070AC00 | 3.73 | 3.34 | 3.19 |
+| NiAVObject::UpdateWorldData | 0x00A25BA0 | 0x0070C120 | 3.73 | 2.54 | 3.33 |
+| NiNode::UpdateDownwardPass | 0x009EDE40 | 0x0070A0D0 | 2.10 | 2.70 | 2.52 |
+| hkConvexVerticesShape::getSupportingVertex | 0x00C1C320 | 0x00916C00 | 3.16 | 2.01 | 3.60 |
+
+**Read.** HighProcess::GetDetectionState (Classic 0x00631C50, native ELF 0x007AE700)
+walks a linked list comparing actor identities. The back edges are at 0x00631C76
+and 0x007AE72E. Both stop at a null item or after a match. See the fork's
+HighProcess.cpp:504, insertion at 1180, removal at 527 and clear/reload at 4678–4705.
+Classic HighProcess::InsertIntoDetectionList is at 0x00631BE0 and
+HighProcess::RemoveDetectionActor at 0x00631C80.
+
+**Derived next test.** Count searches, nodes visited, misses and maximum list length
+per frame before choosing an index. Check invalidation on list edits, process changes,
+save/load and removal. Preserve first-match behavior and check each result against
+the original on the main thread (class A). Measure lock callers separately before
+moving any work to other threads. A high self share in a lock function is insufficient
+evidence of contention.
+
+## Earlier comparisons
+
 Status: measured 2026-12-16, upstream 30628bd6 (2026-12-14), built on Linux with clang from the local clone
 `../viblivion`. Asked by Nadi: is it a base for OBNG and OBVR? `tools/viblivion-run.sh` runs it by itself, shut off from
 the network and the home folder, with its own INI and saves.

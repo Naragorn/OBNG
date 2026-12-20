@@ -1,5 +1,9 @@
 # A per-light geometry lookup that is quadratic in the crowd
 
+**Read correction, 2026-12-20.** The installed Classic EXE (MD5
+`12ce4840e11c64820943925f932d488f`) compares at 0x007D5FC0. The sample address
+0x007D5FC3 is the following LEA. See the [later analysis and combat profile](shadow-light-list-remove.md#gold-road-combat-2026-12-20).
+
 Status: knowledge, written 2026-10-27 from OBVR (`../OBVR`,
 docs/performance-spec.md section 7, harness run
 `artifacts/hand-script/perf-walkers-crowd/20261027-074800`). Nothing of this
@@ -19,7 +23,7 @@ Marks: **read** = read in a binary (Oblivion.exe 1.2.0.416, REA/Ghidra),
 - The render-thread sampler's 256-byte bin 0x007D5F00 held 5.5 %, 11.3 %
   and 18.4 % of the in-pass samples at 25, 50 and 100 - about 0.16, 0.58
   and 1.97 ms a pass. 2532 of its samples sat on one instruction,
-  0x007D5FC3, the compare of a linked-list walk.
+  0x007D5FC3, inside a linked-list walk.
 
 ## Read
 

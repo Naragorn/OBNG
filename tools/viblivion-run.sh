@@ -20,17 +20,19 @@ prefix="$HOME/.local/share/Steam/steamapps/compatdata/22330/pfx/drive_c/users/st
 saves="${OBNG_SAVES:-/run/media/nadi/Programs/Users/Nadi/Documents/My Games/Oblivion/Saves}"
 run="$HOME/.local/share/viblivion-run"
 out="$root/artifacts/viblivion/$name"
-rm -rf "$run/bin"; mkdir -p "$run/bin" "$run/home" "$run/user/Local/Oblivion" "$run/user/My Games/Oblivion/Saves" "$out"
+rm -rf "${run:?}/bin"; mkdir -p "$run/bin" "$run/home" "$run/user/Local/Oblivion" "$run/user/My Games/Oblivion/Saves" "$out"
 cp "${VIBLIVION_EXE:-$build/Oblivion}" "$run/bin/Oblivion"
-cp -r "$build/VkShaders" "$build/Glyphs" "$run/bin/"
+cp -R "$build/VkShaders" "$build/Glyphs" "$run/bin/"
 cp "$game/Oblivion_default.ini" "$run/bin/"
 ln -s "$game/Data" "$run/bin/Data"
-cp "$prefix/AppData/Local/Oblivion/Plugins.txt" "$run/user/Local/Oblivion/"
+cp "${VIBLIVION_PLUGINS:-$prefix/AppData/Local/Oblivion/Plugins.txt}" "$run/user/Local/Oblivion/Plugins.txt" || exit 2
 rm -f "$run/user/My Games/Oblivion/Saves/"*
 cp "$saves/$save.ess" "$run/user/My Games/Oblivion/Saves/"  # not the .obse: its arrays and strings belong to plugins this engine does not load
 ini="$run/user/My Games/Oblivion/Oblivion.ini"
 cp "$prefix/Documents/My Games/Oblivion/Oblivion.ini" "$ini"
-python3 -I - "$ini" "$save" "$seconds" "$console" "$@" $(python3 "$root/tools/as-played-game-ini.py") <<'PY'
+played=$(python3 "$root/tools/as-played-game-ini.py") || exit 2
+read -r -a settings <<< "$played"
+python3 -I - "$ini" "$save" "$seconds" "$console" "$@" "${settings[@]}" <<'PY' || exit 2
 import sys
 path, save, seconds, console, *more = sys.argv[1:]
 keys = [("General", "SIntroSequence", ""), ("General", "SMainMenuMovieIntro", ""), ("General", "sHarnessLoadSave", save),
@@ -67,7 +69,7 @@ STOPS
 	{
 		echo "set pagination off"; echo "set confirm off"; echo "set debuginfod enabled off"; echo "handle SIGPIPE SIGUSR1 nostop noprint pass"
 		echo "shell bash ./stops.sh > /dev/null 2>&1 &"; echo "run > game-out.txt 2>&1"
-		for t in ${GDB_AT}; do echo "echo \\n=== stop at $t s\\n"; echo "thread 1"; echo "bt full 14"; echo "thread apply all bt 12"; echo "continue"; done
+		for t in ${GDB_AT}; do printf 'echo \\n=== stop at %s s\\n\n' "$t"; echo "thread 1"; echo "bt full 14"; echo "thread apply all bt 12"; echo "continue"; done
 		echo "kill"
 	} > "$run/bin/stops.gdb"
 	game_cmd=(gdb -batch -x stops.gdb ./Oblivion)
@@ -86,8 +88,10 @@ launch=(gamescope --backend headless -W 2560 -H 1440 -w 2560 -h 1440 -r 1000 -- 
 timeout "${LIMIT:-$((seconds + 240))}" "${launch[@]}" "${game_cmd[@]}" > "$out/stdout.log" 2>&1
 status=$?
 for f in RHI.log Harness.log FPSPhases.csv VkProfile.csv FPSFrames.csv FPSUnlock.log FPSSections.csv Warnings.txt crash.log; do [[ -f "$f" ]] && cp "$f" "$out/"; done
-find "$run/bin" "$run/user" -maxdepth 4 \( -iname '*.bmp' -o -iname '*.png' \) -newer "$ini" -exec cp {} "$out/" \;
+# bin is fresh for this run. The game can save its INI after taking the last picture.
+find "$run/bin" "$run/user" -maxdepth 4 -type f \( -iname '*.bmp' -o -iname '*.png' \) \
+    \( -path "$run/bin/HarnessShot_*" -o -newer "$ini" \) -exec cp {} "$out/" \;
 cp "$ini" "$out/Oblivion.ini"
 [[ -n "${GDB_AT:-}" ]] && cp "$out/stdout.log" "$out/gdb.txt"
-echo "viblivion: $name exit $status, $(ls "$out" | tr '\n' ' ')"
+echo "viblivion: $name exit $status, $(find "$out" -mindepth 1 -maxdepth 1 -printf '%f ')"
 exit "$status"

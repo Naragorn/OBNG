@@ -1,0 +1,58 @@
+"""Contract of the two flat runners, without starting either game."""
+
+import os
+import subprocess
+import unittest
+from pathlib import Path
+
+import combat
+
+
+class RunnerTest(unittest.TestCase):
+    def run_plan(self, engine, mode):
+        script = Path(__file__).with_name('combat-run.sh')
+        return subprocess.run(
+            ['bash', str(script), engine, mode, '--plan'],
+            check=False,
+            text=True,
+            capture_output=True,
+            env=dict(os.environ, PYTHONDONTWRITEBYTECODE='1'),
+        )
+
+    def plan(self, engine, mode):
+        result = self.run_plan(engine, mode)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return result.stdout.strip()
+
+    def test_plans(self):
+        for mode in ('default', 'idle', 'stress'):
+            args = (mode == 'idle', mode == 'stress')
+            self.assertEqual(self.plan('native', mode), combat.native(*args))
+            self.assertEqual(self.plan('classic', mode), combat.classic(*args).strip())
+            self.assertEqual(self.plan('classic-player', mode), combat.classic(*args).strip())
+
+    def test_refuse_unknown_mode(self):
+        self.assertEqual(self.run_plan('classic', 'custom').returncode, 2)
+        self.assertEqual(self.run_plan('broken', 'stress').returncode, 2)
+
+    def test_select_isolated_plugin_pair(self):
+        script = Path(__file__).with_name('combat-run.sh')
+        result = subprocess.run(
+            ['bash', str(script), 'classic-player', 'default', '--plan'],
+            check=True,
+            capture_output=True,
+            text=True,
+            env=dict(os.environ, COMBAT_PLUGIN_DIR='/tmp/candidate'),
+        )
+        self.assertIn('/tmp/candidate/OBNG.dll', result.stderr)
+        self.assertIn('/tmp/candidate/OBNG.ini', result.stderr)
+
+    def test_keep_harness_shots_even_if_ini_saved_at_exit(self):
+        runner = (Path(__file__).parents[1] / 'viblivion-run.sh').read_text()
+        self.assertIn('HarnessShot_', runner)
+
+    def test_checkpoints(self):
+        for _, name, commands in combat.events(False, True):
+            if name.startswith('check'):
+                self.assertEqual(commands, ['tdt'])
+        self.assertEqual(combat.shots(), '50,72,94,116,138')
