@@ -73,8 +73,11 @@ preserve the typed callbacks and pending state without maintaining two live worl
    The [ally census and animation comparison](../../knowledge/viblivion.md#overlapping-combat-events-and-animation-locks-2026-12-20)
    put the Classic periodic ally list first. The [shared ally collector](../../knowledge/viblivion.md#periodic-combat-allies-on-classic-and-x64-2026-12-20)
    now preserves team writes and the first occurrence seen by this caller. Keep the
-   native overlap experiment separate from regular combat measurements. Profile
-   skeleton updates separately from the native animation time lock.
+   native overlap experiment separate from regular combat measurements.
+   The [nested detection timings](../../knowledge/actor-frame-map.md#detection-and-combat-events-2026-12-20)
+   point to repeated team selection on Classic. Preserve live cleanup on both
+   engines. On native, profile sight queries within detection and skeleton
+   updates separately from the animation time lock.
    Keep world mutations on the main thread.
 2. Share independently written, tested calculations where both callers have the same inputs.
    Keep Classic hooks and 32-bit handles in its adapter. Keep native types and ownership in

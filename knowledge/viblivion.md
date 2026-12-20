@@ -807,6 +807,15 @@ python3 -B tools/viblivion/combat_periodic.py "$run_folder"
 python3 -B tools/viblivion/combat_report.py "$run_folder" stress
 ```
 
+### Detection and active events (2026-12-20)
+
+**Measured.** The [nested timings and event trials](actor-frame-map.md#detection-and-combat-events-2026-12-20)
+split combat entry from perception in both engines. In Classic 150229-player
+the largest late detection step spent 84.923 of 122.055 ms joining events.
+In native 152116 the largest late detection step took 2.533 ms. These
+instrumented runs had different event populations. **Unverified.** Whether
+the same burst occurs in native combat with many overlapping events.
+
 ## Earlier comparisons
 
 Status: measured 2026-12-16, upstream 30628bd6 (2026-12-14), built on Linux with clang from the local clone

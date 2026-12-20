@@ -604,6 +604,224 @@ HighProcess.h:759 and BaseProcess.h. See [measurements and return addresses](vib
   can omit later occurrences from this list alone. Existing actor checks
   return false and skip the only conditional strategy read.
 
+#### Detection and combat events (2026-12-20)
+
+**Read.** Classic slot MD5 `12ce4840e11c64820943925f932d488f`, objdump
+checked against tes4decomp and the native fork bb00a7d. The [earlier
+68.745 ms](viblivion.md#classic-step-timings) is an inclusive time. The
+following branches explain why a detection pass can spend time starting a
+fight, maintaining event lists and building teams.
+
+- HighProcess::DetectActor (0x00640900) calls the detection level function
+  at 0x0064098D. That function calls Actor::LineOfSight (0x005F2820) at
+  0x005F6647. A seen actor can also trigger a target disposition check at
+  0x00640CBA, an event query at 0x00640D5F or EnterCombat via process slot
+  +0x228 at 0x00640C96, 0x00640E51, 0x00641040 or 0x006411A1. See
+  HighProcess.cpp:10531–10730 in the fork and BaseProcess.h:691.
+- HighProcess::EnterCombat (0x00633CB0) calls MiddleHighProcess::EnterCombat
+  (0x0064BBC0) at 0x00633DDD. In the [existing event loop](#periodic-ally-checks-2026-12-20),
+  0x0064C230 calls SpectatorEvent::AddActorToEvent (0x0067CDB0) for the
+  entrant with automatic team selection (-1). This can run once for each
+  matching event, even when the actor already belongs to that event.
+- AddActorToEvent allocates at 0x0067CDC8. Guard check 0x005E6C60 at
+  0x0067CDD4 and a possible aggressor write at 0x0067CE01 precede the
+  automatic team walk. At 0x0067CE73 the entrant's disposition (slot
+  +0x224) must be at least 80. The member must have no combat controller
+  (+0x330) or the entrant must be absent from that controller's targets
+  (0x00613670 at 0x0067CE99). Every match overwrites the prospective team
+  at 0x0067CEA5. Without a match, 0x0067CE5E, 0x0067CE6C and 0x0067CEB0
+  imply 0 for an empty list and 1 for any nonempty list. Only then does
+  0x0067CED6 check membership. A duplicate frees the temporary record at
+  0x0067CEEF. See SpectatorPackage.cpp:660–710, Actor.h:1148,1397 and
+  CombatController.h:707 in the fork.
+- The ordinary Actor::GetDisposition (0x005EA800) path can read race
+  reaction (0x0046E8D0 at 0x005EABE5), faction reaction (0x00467920 at
+  0x005EABFF) and weapon state (0x005E0DA0 at 0x005EAC08) before the
+  formula call (0x00546260 at 0x005EACBE). See tes4decomp Actor.cpp:1079
+  and AIFormulas.cpp:1167. The target check at 0x00613670..0x006136A0
+  walks the target list and returns on a match (CombatController.cpp:1375).
+- AllSpectatorEvents::IsEventinSpectatorList (0x0067CF50) checks
+  SpectatorEvent::IsEventStillActive (0x0067CC60) at 0x0067CFC7 before
+  filtering by event type. 0x0067CCA0 tests combat until the first hit.
+  0x0067CCAF tests fleeing on each visit. 0x0067CD21..0x0067CD61 remove
+  records and restart the walk. A null list returns true at 0x0067CD9F.
+  Otherwise, with combat seen, 0x0067CD83..0x0067CD97 count all remaining
+  non-null records to test for more than one. See SpectatorPackage.cpp:92,
+  169–205,767–798 and BSSimpleList.inl:132.
+- The player branch of Actor::IsFleeing (0x005E6CD0) can delete and clear a
+  package at 0x005E6D0A..0x005E6D14. For a successful flee, 0x0067CCCF
+  calls FleePackage::GetClosesActor (0x00628140), which can remove pursuers
+  at 0x006281D8. See Actor.cpp:8241 and FleePackage.cpp:93 in the fork.
+
+**Derived.** Keep cleanup, combat decisions and mutations on the engine
+thread. Reusing the whole query across a frame could retain stale actors or
+suppress those side effects. An early membership test and a cheaper final
+count target two different sources of work.
+
+##### Attribution
+
+**Measured.** OBNG `91ddcf3`, exclusive Linux Gold Road stress runs, full
+settings for timing, flat 2560×1440, sound off. See the [procedure](viblivion.md#procedure).
+Run names omit `combat-road-stress-20261220-`. Classic uses player plugins,
+native uses the official list. These are separate fights. No VR timing claims.
+The [scope report](../tools/viblivion/combat_scoped.py) covers 21 functions
+and records both whole-step costs and calls nested in RunDetection.
+The exclusive time of each function excludes its measured children. Their
+sum must equal the detection time for the step. All times include probe
+overhead. The rows below report inclusive times **inside detection** in ms.
+Do not add parent and child rows.
+
+**Measured.** In 132208-player, the old step at +23.650 s lasted 158.668 ms.
+Five detection passes took 68.745 ms. 622 DetectActor calls took 68.119 ms.
+All 765 level calculations across the entire step took 1.062 ms. The
+179 event queries included 14,678 active checks (82 per query on average).
+**Derived.** Even attributing every level calculation to detection leaves
+at least 67.683 ms outside those calculations. **Unverified.** Exact join
+cost in this step. The old probe had no join timer and did not distinguish
+which calls ran under detection.
+
+**Measured.** Classic 150229-player, DLL `f69650714694a2d8`, periodic
+compaction and detection cache off. Script completed and the only harness
+failure was the stand-in headset metadata with stereo disabled. Last picture
+100 targeting the player, 115 in combat. Use steps ending in [5,15) s after
+the last wave and separately [+21,+24) s after the debug display. In the
+standard window, 204 steps averaged 48.750 ms, worst 100.984 ms. In the late
+window, 38 steps averaged 75.066 ms, worst 203.237 ms. Peaks below select
+the highest detection cost in each window.
+
+| Classic | Mean | Peak +13.560 s | Late mean | Peak +21.987 s |
+|---|---:|---:|---:|---:|
+| RunDetection | 3.242 | 51.267 | 6.871 | 122.055 |
+| DetectActor | 3.075 | 51.024 | 6.694 | 121.699 |
+| MiddleHighProcess::EnterCombat | 1.020 | 43.928 | 4.162 | 109.560 |
+| AddActorToEvent | 0.407 | 28.512 | 2.664 | 84.923 |
+| Event query | 0.351 | 8.282 | 1.109 | 15.960 |
+| IsEventStillActive | 0.295 | 7.154 | 0.965 | 13.611 |
+| GetActorsOnTeam | 0.348 | 9.280 | 0.898 | 13.216 |
+| Detection level | 1.069 | 1.152 | 0.725 | 0.994 |
+| LineOfSight | 0.736 | 0.669 | 0.382 | 0.380 |
+
+**Measured.** The late peak contained 4 passes, 524 pair calls, 309 combat
+entries, 4,168 join attempts, 312 event queries, 15,912 active checks (51 per query) and
+148 team collections. Join time excluding measured children was 84.800 ms.
+This includes the uninstrumented disposition loop. The standard peak had
+2,280 joins. Median detection was 2.312 ms in the standard and 2.321 ms in
+the late window. **Derived.** Bursts of joining explain the largest measured
+spikes here. Normal steps have a different mix. The earlier [ally census](viblivion.md#classic-ally-queries)
+showed 19,652 joins from the existing event loop with only 4,256 head changes
+in one window. A head change was only an insertion indicator.
+
+**Measured.** Native 152116, binary `2b45316ecf858a8f`, RHI command
+stream inline. During the standard window 89–95 targeted the player,
+92–99 were in combat. The frame log averaged 20.856 ms, worst 26.446 ms
+(479 frames). The scope log uses successive ProfMark(0) samples, so one
+boundary differs. For the standard and late windows respectively it recorded
+480 and 140 steps, mean 20.862 and 21.431 ms, worst 26.446 and 27.298 ms.
+
+| Native | Mean | Peak +14.226 s | Late mean | Peak +22.699 s |
+|---|---:|---:|---:|---:|
+| RunDetection | 1.1402 | 2.4492 | 1.1252 | 2.5335 |
+| DetectActor | 1.0609 | 2.2699 | 1.0425 | 2.3483 |
+| Detection level | 0.7414 | 1.3796 | 0.7580 | 1.3351 |
+| LineOfSight | 0.5022 | 0.7295 | 0.5364 | 0.6368 |
+| GetDetectionState | 0.2467 | 0.6817 | 0.2256 | 0.7877 |
+| Event query | 0.0085 | 0.0190 | 0.0083 | 0.0222 |
+| IsEventStillActive | 0.0080 | 0.0181 | 0.0079 | 0.0212 |
+
+**Measured.** Native had 174,166 pair calls and eight joins inside detection
+in the standard window. Across the whole window, 1,935 queries made 3,870
+active checks. The late window had two joins, 555 queries and 1,110 checks.
+**Derived.** The active check fanout averaged two in both windows. The
+Classic join burst was absent here. **Unverified.** Whether this is due to
+the fork, plugin set or fight state. No engine speed ratio follows from it.
+
+##### Trial design
+
+**Read.** Both adapters use the [same trial](../src/engine/diagnostics/CombatEventTrial.h).
+The original code still runs and owns every mutation. No gameplay route is
+enabled. The timing runs are separate from these extra comparisons.
+
+- Class B candidate for team selection. In the existing-target loop at
+  0x0064C230 (MiddleHighProcess.cpp:2252 in the fork), leave the player,
+  guards, explicit teams, unknown input, re-entry and overflow to the
+  original. Walk the members once, recording at most 512 handles. An
+  existing member needs no team choice. Otherwise test the recorded members
+  from the tail until the first eligible one. Compare a predicted duplicate
+  with the original's unchanged head item, and an insertion with a new head
+  containing the entrant and predicted team. A proposed implementation must
+  keep the original flag handling, allocation ownership and list order.
+- Class A candidate for the final count. At 0x0067CFC7 (SpectatorPackage.cpp:780)
+  observe successful active checks with a non-null list **after** cleanup.
+  Compare a full walk with stopping on the second populated node. No member
+  scan, removal, flee check, package change or combat decision is bypassed.
+  This saves work only on the last counting pass.
+- **Unverified.** The comparison does not certify third-party getters with
+  side effects, an unchanged entire list or unchanged outcomes after enabling
+  a route. The disposition count in the forward direction follows from the
+  pre-call member list and the loop above. The reverse count records actual
+  predicates in the trial. Neither count measures milliseconds saved.
+
+**Measured.** The [tests](../tests/CombatEventTrialTest.cpp) check 87,381
+input sequences at each of two handle widths against a forward oracle,
+including conflicts and duplicates, plus all 256 occupancy masks on eight
+nodes. The threshold is based on non-null items, including sparse lists.
+
+**Measured.** Classic 152555-player, DLL `e76c510805290c27`, last picture
+97/104. The same sole headset metadata failure as 150229-player. Native
+152903, binary `a43f8f4790a09bcd`, inline, 114–120 targeting the player and 116–122 in combat. Trial totals are
+for all reported calls at the two sites, including work outside detection.
+Timed windows use the step end stamp. "Active" counts successful checks with
+a list. "Visits" covers only the final count. No synthetic events.
+
+| Run / window | Duplicates | Inserts | Skipped | Forward → reverse predicates | Active | Full → short visits | Differences |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Classic all | 9,983 | 5,768 | 13,118 | 1,523,361 → 28,521 | 370,357 | 29,813,727 → 740,714 | 0 |
+| Classic 150 | 394 | 2,061 | 3,564 | 88,993 → 3,819 | 93,508 | 3,226,683 → 187,016 | 0 |
+| Classic late | 811 | 476 | 81 | 122,841 → 860 | 24,200 | 2,296,283 → 48,400 | 0 |
+| Native all | 1 | 121 | 0 | 7,504 → 121 | 18,502 | 973,862 → 37,004 | 0 |
+| Native 150 | 0 | 6 | 0 | 705 → 6 | 3,014 | 182,545 → 6,028 | 0 |
+| Native late | 0 | 0 | 0 | 0 → 0 | 926 | 57,875 → 1,852 | 0 |
+
+**Derived.** On Classic the candidate eliminates 98.13% of the modeled
+disposition calls for the 15,751 compared joins and 97.52% of visits in
+the successful final counts. Skips are 45.44% of all 28,869 join attempts
+at this site. No saving is assigned to them. Prioritize a guarded membership
+check and team search on Classic. Validate the effects of skipped getters,
+then time the route against the original with periodic allies enabled on
+both sides. Track event creation and retention by caller before changing
+event lifetime. A cache of whole event queries would bypass live cleanup.
+
+**Measured.** Native saw only one duplicate. **Derived.** Separate sight queries and repeated lookups
+per observer and target. Keep [lookup caching](viblivion.md#cache-check-and-frame-times)
+off pending a frame gain. Outside detection the [prior animation timing](viblivion.md#native-step-timings-and-lock-callers)
+makes skeleton updates a higher priority than event cleanup in these fights.
+**Unverified.** Savings in frame time and VR behavior on either engine.
+
+##### Repeat
+
+Use the [combat procedure](viblivion.md#procedure) with a staged DLL and
+player INI, `PeriodicAllies=0` and `DetectionCache=0`. For Classic timing
+set [Log] SummaryTimer=1 and SummaryEverySeconds=2. Under [Timed] set
+SpikeName=step, SpikeScope=detect, SpikeMs=1, SpikeLeastPercent=0 and
+SpikeLines=1000. Generate the 21 entries from the matching executable.
+For comparison use a separate INI with [Probe] EventTrial=1 and no timers.
+
+```sh
+python3 tools/re/timed-spec.py "$exe" 0040D800=step 006411E0=detect \
+  00640900=pair 005F6540=level 00633CB0=enter 0064BBC0=middle 0067CF50=events \
+  0067CC60=active 0067CDB0=join 0067B6B0=member 0067CB50=bad 006010B0=start \
+  0063F950=react 006144D0=highest 005E9D40=help 00624030=periodic 0067C880=team \
+  0067BFD0=remove 00631BE0=insert 00631C50=lookup 005F2820=los
+COMBAT_PLUGIN_DIR="$stage" tools/viblivion/combat-run.sh classic-player stress
+python3 -B tools/viblivion/combat_probe.py --scoped
+COMBAT_RHI_WORKERS=0 VIBLIVION_EXE="$PWD/artifacts/combat/OblivionScoped" \
+  tools/viblivion/combat-run.sh native stress
+python3 -B tools/viblivion/combat_scoped.py "$capture" --late
+```
+
+For native comparison substitute `--event-trial` and `OblivionEventTrial`.
+For either engine add `--trial` to the report command for comparison runs.
+
 ### Package update 0x0063A210
 - Allows: its own instructions write no global (R claim 2); most writes are this process's fields (R).
 - Blocks: [[tgt+0x58]+4] = 1 into another actor's process (R 0x0063B0F3); [EAX+4] = 3 into vt+0x3B0(tgt)'s object
