@@ -1,0 +1,25 @@
+# Functional coverage only. Run twice in a slot with OBNG.dll, OBNG-texconv.exe
+# and the player INI with SummaryTimer=1 and SummaryEverySeconds=5.
+# Check the OBNG.log startup and upload lines in plugin-logs for both runs.
+ini SelfCheck ShowPanel=0
+ini Render SinglePassStereo=1
+ini Performance Enabled=0
+expect Single-pass stereo: OBNG took the eyes ok (0)
+expect Camera: at the mark - the eyes at 323
+expect Camera: at the mark - the eyes at -1919
+expect HandScript: finished
+reject HandScript: WARNING
+console-at ready coc ICMarketDistrict01
+console-at market CloseAllMenus
+console-at pier cow Tamriel -47 -9
+console-at arrive CloseAllMenus
+wait 12
+mark ready
+wait 13
+mark market
+wait 8
+mark pier
+wait 14
+mark arrive
+wait 12
+mark end

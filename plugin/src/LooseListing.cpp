@@ -1,4 +1,5 @@
 #include "LooseListing.h"
+#include "AssetOptimizer.h"
 
 #include <windows.h>
 
@@ -76,6 +77,7 @@ DWORD WINAPI BuildListing(void*) {
 	QueryPerformanceFrequency(&frequency);
 	g_buildMs = static_cast<double>(t1.QuadPart - t0.QuadPart) * 1000.0 / static_cast<double>(frequency.QuadPart);
 	g_listing.store(listing, std::memory_order_release);
+	StartAssetOptimizer();
 	g_log("Loose listing: %zu files and folders under \"%s\" in %.0f ms, started at the game's first file question%s", listing->Size(), g_root, g_buildMs,
 	      GetModuleHandleA("usvfs_x86.dll") != nullptr ? "; Mod Organizer 2's virtual folders are in this process" : "");
 	return 0;
