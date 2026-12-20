@@ -138,6 +138,8 @@ screen on the turn and cleared on the way round. The HUD remained intact.
 | 0.1.4 4ad7183 | On | current-on/obng-vilverin-faces/20261220-180756-slot2 | 14 of 26 (02–05, 10–14, 18–22) |
 | 0.1.4 VolatilePack off | On | current-off/obng-vilverin-faces/20261220-180913-slot1 | 0 of 26 |
 | 0.1.4 VolatilePack shadow | On | current-shadow/obng-vilverin-faces/20261220-181149-slot3 | 0 of 26 |
+| cb56145 VolatilePack shadow | On | fixed-shadow/obng-vilverin-faces/20261220-185817-slot1 | 0 of 26 |
+| cb56145 VolatilePack on | On | fixed-route/obng-vilverin-faces/20261220-190044-slot1 | 0 of 26 |
 
 **Measured, controls.** The script was the same throughout (SHA-256 prefix
 055ffac1e30953ee). The E3-only and 0.1.3 + E3 slots matched on save, game INI,
@@ -172,20 +174,39 @@ calls NiDX9Renderer::PackSkinnedGeometryBuffer (0x00763130) with force off.
 OBNG's `plugin/src/FastVolatilePack.cpp` hooks that same entry. Both modes
 move volatile records to unshared buffers. Shadow always repacks and checks
 the staging bytes on a proposed skip. Route takes the static early return
-on a skip. The decision in `src/engine/render/VolatilePackLogic.h` checks
-the source, allocation and last buffer writer but omits the vertex declaration.
+on a skip. In 0.1.4 the decision in `src/engine/render/VolatilePackLogic.h`
+checked the source, allocation and last buffer writer but omitted the vertex
+declaration. The early return at 0x0076317C bypasses both the stream pack
+and the stride store at 0x0076FEB8 (see `re/functions/0x0076FE20.md`).
 See `knowledge/skinned-vertex-streams.md` for the original test without E3.
 
 **Derived.** The same positions and normals can require a different byte
-layout on the next draw. Reusing the last pack across a layout change is
-unsafe. The next test is to require a matching declaration before reuse,
-then repeat the shadow comparison and the visual turn with the route on.
-Setting `VolatilePack=0` under `[Route]` in `Data\OBSE\Plugins\OBNG.ini` and
-restarting the game leaves E3 active and avoids the distortion here.
+layout on the next draw. Each record holds only its most recent pack, so
+switching back to the first declaration must also repack.
 
-**Unverified.** Whether checking the declaration alone is sufficient,
-which actor's geometry stretched, whether an NPC alone would reproduce it
-and the reporter's exact OBNG version.
+**Fixed, class A, cb56145.** Reuse requires the same nonzero declaration
+as the last successful pack for the record. A failed pack (AL zero), missing
+declaration or unreadable source invalidates that layout. A change of
+declaration alone leaves the saved positions and normals intact.
+
+**Measured, cb56145.** Both reruns used `--exclusive`, the 0.1.4 player INI
+with `[Route] VolatilePack=1` and the two log overrides above. Only the
+diagnostic added `[Shadow] VolatilePack=1`, which takes precedence. The save,
+game INI, load order, E3 settings, script and other OBSE DLLs matched the
+0.1.4 on run. The two fixed DLLs (SHA-256 prefixes f5e0b58e47033870 and
+583e15b7156fbc39) differed only in the PE timestamp.
+
+- Shadow compared **90,478 proposed skips with zero mismatches** by the
+  last summary. Between the first and last summaries inside the turn
+  (ticks 139437915350–139838317115), 42,816 comparisons, zero mismatches.
+- Route at 0x00763130 skipped **22,236** packs and repacked **33,110**
+  for declaration changes between ticks 140915131941 and 141315533616
+  inside the turn. No stretching in 26 pictures, down from 14 in 0.1.4.
+  The local film `Vilverin-VolatilePack-fix.mp4` pairs those two runs
+  with the optimization enabled on both sides.
+
+**Unverified.** Which actor's geometry stretched, whether an NPC alone
+would reproduce it and the reporter's exact OBNG version.
 
 **Replay.** Use `../OBVR/tools/hand-script-run.py` with the scenario above and
 `--headless --no-steamvr --parallel --shot-width 1920 --run-timeout 240`. Leave out `--light` to
