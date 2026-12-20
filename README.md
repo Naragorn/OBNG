@@ -5,7 +5,7 @@ OBNG makes the original Oblivion (2006) run faster, on a normal screen and in VR
 copy it in and play, there is nothing to set up.
 
 **Download:** [Nexus Mods](https://www.nexusmods.com/oblivion/mods/56922) or
-[GitHub releases](https://github.com/Naragorn/OBNG/releases). The current version is 0.1.4.
+[GitHub releases](https://github.com/Naragorn/OBNG/releases). The current stable version is [0.1.5](https://github.com/Naragorn/OBNG/releases/tag/v0.1.5).
 
 ## What you get
 

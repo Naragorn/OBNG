@@ -1,6 +1,8 @@
 # GitHub release 0.1.5
 
-Prepared on 2026-12-20 for Nexus and GitHub. No upload or tag at preparation time.
+Released on Nexus and [GitHub](https://github.com/Naragorn/OBNG/releases/tag/v0.1.5).
+On 2026-12-20 the GitHub tag `v0.1.5` was verified at `62f3728`.
+The uploaded ZIP, map and checksum file matched the local SHA-256 digests.
 Build from `release-0.1.5` (62f3728), based on `v0.1.4` (4ad7183). This release
 omits the new combat optimizations and DDS and NIF work. The player INI is
 byte-for-byte identical to 0.1.4. The following fixes are included.
