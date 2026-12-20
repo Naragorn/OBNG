@@ -1,0 +1,57 @@
+# A Strange Door (SEGateMapMarker 0006A88D), looking across the water to Bawn.
+# Use OBVRHarness and the game's reflection camera, no --light. Enable the
+# Water:bUseWaterReflections* options, especially Statics, and actor shadows.
+# Stereo=none gives the back buffer at the mark in OBVR-Eye-Right-<mark>-f00.png.
+# Compare the water under the wall at right with Lighting30Kinds=0. At near the
+# blue wedge can depend on where the player landed. See knowledge/water-reflections.md.
+ini Hands Enabled=1
+ini Hands ReachOpens=0
+ini Render Enabled=1
+ini Render Stereo=none
+ini Render SinglePassStereo=0
+ini Render WaterReflectionMode=0
+ini Render WaterReflectionMapSize=512
+ini Render WaterReflectionSamples=0
+ini Debug EyeDump=1
+ini Debug EyeDumpFrames=1
+console-at ready CloseAllMenus
+console-at ready tgm
+console-at ready tai
+console-at ready SetNumericINISetting "fAutoVanityModeDelay:Camera" 100000
+console-at ready player.moveto 0006A88D
+console-at place CloseAllMenus
+console-at place set timescale to 0
+console-at place set gamehour to 12
+console-at place fw 38EEE
+console-at place player.setangle x 8
+console-at place player.setangle z 195
+console-at bawn player.setangle z 175
+console-at left player.setangle z 215
+console-at right player.setangle z 195
+console-at right player.setpos y -34700
+console-at near player.setpos y -35000
+console-at closer player.setpos z 650
+console-at closer player.setpos y -34700
+expect HandScript: finished
+expect the right eye's frames in a row written up to left-f00
+expect the right eye's frames in a row written up to right-f00
+expect the right eye's frames in a row written up to near-f00
+expect HandScript: mark back
+reject HandScript: WARNING
+wait 9
+mark ready
+wait 12
+mark place
+wait 7
+mark bawn
+wait 3
+mark left
+wait 3
+mark right
+wait 4
+mark near
+wait 4
+mark closer
+wait 4
+mark back
+wait 2
