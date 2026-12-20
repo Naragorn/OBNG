@@ -7,6 +7,7 @@
 
 #include "DdsCache.h"
 #include "Memory.h"
+#include "engine/io/TextureRoute.h"
 
 namespace obng::plugin {
 namespace {
@@ -19,6 +20,8 @@ constexpr UInt32 kCall = 0x007610D3, kThunk = 0x009A1AC8;
 constexpr UInt8 kOriginal[] = {0xE8, 0xF0, 0x09, 0x24, 0x00};
 constexpr UInt8 kImport[] = {0xFF, 0x25, 0x64, 0x83, 0xA2, 0x00};
 using Create = HRESULT(WINAPI*)(void*, const void*, UINT, void**);
+namespace tx = obng::engine::textures;
+Create g_create = nullptr;
 using namespace mips;
 std::atomic<DdsCache*> g_cache{nullptr};
 std::atomic<bool> g_started{false}, g_enabled{false};
@@ -49,7 +52,7 @@ DWORD WINAPI Worker(void*) {
 }
 
 HRESULT WINAPI CreateTexture(void* device, const void* input, UINT size, void** output) {
-	const auto create = reinterpret_cast<Create>(kThunk);
+	const auto create = g_create;
 	auto* cache = g_cache.load(std::memory_order_acquire);
 	if (!cache) {
 		StartAssetOptimizer();  // Also runs when both loose-list routes are disabled.
@@ -91,6 +94,65 @@ bool LocateTool() {
 	return attrs != INVALID_FILE_ATTRIBUTES && !(attrs & FILE_ATTRIBUTE_DIRECTORY);
 }
 
+tx::Peer Companion(HMODULE loaded) {
+	constexpr char expected[] = "128053d80e989c2e12014a4a40fe962d88f0f4bb1096f8edbfe595aeb480dda3";
+	wchar_t path[MAX_PATH]{};
+	try {
+		if (loaded) {
+			const auto len = GetModuleFileNameW(loaded, path, MAX_PATH);
+			if (!len || len >= MAX_PATH) return tx::Peer::Unknown;
+		}
+		const Path file = loaded ? Path(path) : Path(g_tool).parent_path() / "ProtoEngineRefinements.dll";
+		if (!loaded && GetFileAttributesW(file.c_str()) == INVALID_FILE_ATTRIBUTES && GetLastError() == ERROR_FILE_NOT_FOUND)
+			return tx::Peer::Absent;
+		return MatchesFile(file, 718848, expected) ? tx::Peer::Known : tx::Peer::Unknown;
+	} catch (...) {
+		return tx::Peer::Unknown;
+	}
+}
+
+tx::Owner CallOwner(HMODULE module) {
+	if (Verify(kCall, kOriginal, sizeof(kOriginal))) return tx::Owner::Game;
+	if (!module || *reinterpret_cast<const UInt8*>(kCall) != 0xe8) return tx::Owner::Other;
+	UInt32 relative;
+	std::memcpy(&relative, reinterpret_cast<const void*>(kCall + 1), 4);
+	const auto target = reinterpret_cast<const void*>(kCall + 5 + relative);
+	MEMORY_BASIC_INFORMATION info{};
+	return VirtualQuery(target, &info, sizeof(info)) && info.AllocationBase == module ? tx::Owner::Peer : tx::Owner::Other;
+}
+
+// PE import RVA 0x00628364, independently the operand of the sole thunk
+// at 0x009A1AC8. ResampleCache.cpp forwards to that thunk. Keep the engine
+// call unchanged so the outer handler can also install after OBNG.
+bool InstallTextureRoute(LogFn log) {
+	auto* slot = reinterpret_cast<void* volatile*>(0x00A28364);
+	auto module = GetModuleHandleW(L"d3dx9_27.dll");
+	auto original = module ? GetProcAddress(module, "D3DXCreateTextureFromFileInMemory") : nullptr;
+	auto peer = GetModuleHandleW(L"ProtoEngineRefinements.dll");
+	const auto policy = tx::Select(CallOwner(peer), Companion(peer), Verify(kThunk, kImport, sizeof(kImport)),
+	                               original && *slot == reinterpret_cast<void*>(original));
+	if (policy == tx::Route::Skip) {
+		log("AssetOptimizer: unknown companion or occupied texture call, thunk or import. Left unchanged");
+		return false;
+	}
+	if (policy == tx::Route::Direct) {
+		g_create = reinterpret_cast<Create>(kThunk);
+		UInt8 bytes[5] = {0xE8};
+		const UInt32 relative = reinterpret_cast<UInt32>(&CreateTexture) - (kCall + 5);
+		std::memcpy(bytes + 1, &relative, sizeof(relative));
+		return SafeWrite(kCall, bytes, sizeof(bytes));
+	}
+	g_create = reinterpret_cast<Create>(original);
+	DWORD old = 0, ignored = 0;
+	if (!VirtualProtect(const_cast<void**>(slot), sizeof(*slot), PAGE_READWRITE, &old)) return false;
+	auto previous = InterlockedCompareExchangePointer(slot, reinterpret_cast<void*>(&CreateTexture), reinterpret_cast<void*>(original));
+	if (!VirtualProtect(const_cast<void**>(slot), sizeof(*slot), old, &ignored))
+		log("AssetOptimizer: failed to restore import page protection (%lu)", GetLastError());
+	if (previous != reinterpret_cast<void*>(original)) return false;
+	log("AssetOptimizer: Engine Refinements 1.0.0-beta detected. Shared D3DX import 00A28364, leaving 007610D3 to ResampleCache");
+	return true;
+}
+
 }  // namespace
 
 void StartAssetOptimizer() {
@@ -106,20 +168,13 @@ void InstallAssetOptimizer(const char* iniPath, LogFn log) {
 		log("AssetOptimizer: no OBNG-texconv.exe beside OBNG.dll, using originals");
 		return;
 	}
-	if (!Verify(kCall, kOriginal, sizeof(kOriginal)) || !Verify(kThunk, kImport, sizeof(kImport))) {
-		log("AssetOptimizer: texture call at 007610D3 or its thunk already changed, leaving it alone");
-		return;
-	}
 	g_log = log;
-	UInt8 bytes[5] = {0xE8};
-	const UInt32 relative = reinterpret_cast<UInt32>(&CreateTexture) - (kCall + 5);
-	std::memcpy(bytes + 1, &relative, sizeof(relative));
-	if (!SafeWrite(kCall, bytes, sizeof(bytes))) {
-		log("AssetOptimizer: could not install texture call, using originals");
+	if (!InstallTextureRoute(log)) {
+		log("AssetOptimizer: texture route unavailable, using originals");
 		return;
 	}
 	g_enabled.store(true, std::memory_order_release);
-	log("AssetOptimizer: DDS mipmaps on at 007610D3, originals read only, cache under LocalAppData/OBNG/DDS-v1");
+	log("AssetOptimizer: DDS mipmaps on, originals read only, cache under LocalAppData/OBNG/DDS-v1");
 }
 
 void LogAssetOptimizerSummary() {

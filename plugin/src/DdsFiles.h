@@ -16,6 +16,7 @@ using Path = std::filesystem::path;
 // SHA-256 via Windows CNG. The directory version also fixes the converter and flags.
 std::optional<Digest> Hash(View first, View second = {});
 std::string Hex(const Digest& digest);
+bool MatchesFile(const Path& file, unsigned length, const char* sha256);
 Bytes ReadSource(const Path& file);
 Bytes ReadTail(const Path& file, const Digest& key, unsigned size);
 bool Publish(const Path& file, const Path& scratch, const Digest& key, View tail);

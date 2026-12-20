@@ -53,14 +53,18 @@ BCRYPT_ALG_HANDLE Provider() {
 	return provider;  // Process lifetime, shared by worker and texture creation threads.
 }
 
-bool Verified(const File& file) {
-	if (file.Length() != kToolBytes) return false;
-	Bytes bytes(kToolBytes);
-	if (!file.Read(bytes.data(), kToolBytes)) return false;
+bool Verified(const File& file, unsigned length, const char* expected) {
+	if (!length || file.Length() != length) return false;
+	Bytes bytes(length);
+	if (!file.Read(bytes.data(), length)) return false;
 	const auto hash = Hash(bytes);
-	return hash && Hex(*hash) == kToolHash;
+	return hash && Hex(*hash) == expected;
 }
 }  // namespace
+
+bool MatchesFile(const Path& file, unsigned length, const char* sha256) {
+	return Verified(File(file), length, sha256);
+}
 
 std::optional<Digest> Hash(View first, View second) {
 	static const auto provider = Provider();
@@ -139,7 +143,7 @@ bool Batch::Stage(const Digest& key, View bytes) const {
 bool Batch::Run() const {
 	if (folder_.empty() || !tool_.is_absolute()) return false;
 	File pinned(tool_);
-	if (!Verified(pinned)) return false;
+	if (!Verified(pinned, kToolBytes, kToolHash)) return false;
 	// Only controlled filenames in a fresh directory. The converter never sees Data or a source path.
 	wchar_t args[] = L"texconv.exe -nologo -dx9 -sepalpha -m 0 --single-proc -nogpu -o out *.dds";
 	STARTUPINFOW startup{};
