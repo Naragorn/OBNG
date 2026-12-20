@@ -117,6 +117,101 @@ game (OBVR drawing nothing), HDR on and bloom off as its readme asks, the player
 - **Open**: ENB, Oblivion Reloaded Combined (same DLL name assumed, not checked), and a
   general test instead of a name (compare the bound pixel program's inputs with the vertex outputs).
 
+### Stretched faces at the Vilverin fire with Reloaded E3 (2026-12-20)
+
+**Read, Oblivion.esm.** The player described the fire before Vilverin Canosel.
+Door 00049424 in Vilverin (0001663A) links to 00049B4A in Vilverin02 (000463F5,
+Vilverin Canosel). Flame 00049253 and light 00066E50 are on the Vilverin side.
+
+**Measured.** `tools/hand-scripts/obng-vilverin-faces.txt` on OBVRHarness, Linux
+Proton, OBVR runner 63dc7d72, OBVR.dll 8bc039e9cb9f4050. With AI stopped, the
+player stood at (-3260, -5710, about -2026) facing 190 degrees. R switched to third
+person. The game's own vanity camera circled the player with the fire in front
+of the player and a bandit nearby. Large dark and orange triangles crossed the
+screen on the turn and cleared on the way round. The HUD remained intact.
+
+| OBNG | E3 | Run under `artifacts/reports/vilverin/` | Orbit pictures with stretching |
+|---|---|---|---|
+| 0.1.3 b39f234 | Off | plain/obng-vilverin-faces/20261220-174321-slot1 | 0 of 26 |
+| DLL absent | On | e3only/obng-vilverin-faces/20261220-175019-slot1 | 0 of 26 |
+| 0.1.3 b39f234 | On | pilot/scout/20261220-173412-slot4 | 11 of 26 (02–04, 10–13, 18–21) |
+| 0.1.4 4ad7183 | On | current-on/obng-vilverin-faces/20261220-180756-slot2 | 14 of 26 (02–05, 10–14, 18–22) |
+| 0.1.4 VolatilePack off | On | current-off/obng-vilverin-faces/20261220-180913-slot1 | 0 of 26 |
+| 0.1.4 VolatilePack shadow | On | current-shadow/obng-vilverin-faces/20261220-181149-slot3 | 0 of 26 |
+
+**Measured, controls.** The script was the same throughout (SHA-256 prefix
+055ffac1e30953ee). The E3-only and 0.1.3 + E3 slots matched on save, game INI,
+load order and every OBSE DLL except OBNG.dll. Both E3 logs show VolumetricLight.fx
+and 21 SkinVanilla programs loaded. With E3, OBNG.log shows draw instancing and
+Lighting30 kinds off, the actor shadow patch refused at 0x0040C91B and
+VolatilePack on. Local film `Vilverin-OBNG-comparison.mp4` pairs the E3-only
+and 0.1.3 + E3 captures by scene, with an approximate 3.5 s offset.
+
+**Measured, 0.1.4.** Both slots loaded the Windows release (4ad7183, DLL
+SHA-256 prefix cd20d1d6ca7edde5). The plugin DLLs, save, game INI, load order,
+E3 INI and Skin.ini matched. Only line 100 of OBNG.ini differed, via
+`--plugin-set OBNG.ini:Route:VolatilePack=0` on the second run. OBNG.log
+confirmed the hook at 0x00763130 on the first run only. The local side-by-side
+film `Vilverin-0.1.4-VolatilePack.mp4` shows the distortion appearing and
+clearing on the left while the same turn stays clean on the right.
+
+**Measured, 0.1.4 shadow.** Starting from the off run, add `--exclusive` and
+three `--plugin-set` overrides, `OBNG.ini:Shadow:VolatilePack=1`,
+`OBNG.ini:Log:SummaryTimer=1` and `OBNG.ini:Log:SummaryEverySeconds=10`.
+Between the first and last summaries inside the turn (ticks 114771226407 to
+115271748125, between marks third and orbit-26), the cumulative counts rose
+from 5,142 checks and 10 mismatches to 97,608 and 17,591. Of 92,466 packs
+that OBNG would have skipped, **17,581 differed** outside the unwritten
+colour entry. In OBNG.log the same record 5B0AC0A0, data 1D1B2F60, 3,515
+vertices, appears with declaration 11001038 (stride 72), then 110007E0
+(stride 88), then 11001038 again. These handles belong to this run only.
+
+**Read.** E3's [actor shadow draw](https://github.com/mcstfuerson/TES-Reloaded/blob/09af875ec77a8a3f64fc46faa44efe10bfe0c589/TESReloaded/Core/ShadowManager.cpp#L567-L586)
+packs each skin partition before binding its streams. Its [Oblivion wrapper](https://github.com/mcstfuerson/TES-Reloaded/blob/09af875ec77a8a3f64fc46faa44efe10bfe0c589/TESReloaded/Framework/GameNi.h#L3053)
+calls NiDX9Renderer::PackSkinnedGeometryBuffer (0x00763130) with force off.
+OBNG's `plugin/src/FastVolatilePack.cpp` hooks that same entry. Both modes
+move volatile records to unshared buffers. Shadow always repacks and checks
+the staging bytes on a proposed skip. Route takes the static early return
+on a skip. The decision in `src/engine/render/VolatilePackLogic.h` checks
+the source, allocation and last buffer writer but omits the vertex declaration.
+See `knowledge/skinned-vertex-streams.md` for the original test without E3.
+
+**Derived.** The same positions and normals can require a different byte
+layout on the next draw. Reusing the last pack across a layout change is
+unsafe. The next test is to require a matching declaration before reuse,
+then repeat the shadow comparison and the visual turn with the route on.
+Setting `VolatilePack=0` under `[Route]` in `Data\OBSE\Plugins\OBNG.ini` and
+restarting the game leaves E3 active and avoids the distortion here.
+
+**Unverified.** Whether checking the declaration alone is sufficient,
+which actor's geometry stretched, whether an NPC alone would reproduce it
+and the reporter's exact OBNG version.
+
+**Replay.** Use `../OBVR/tools/hand-script-run.py` with the scenario above and
+`--headless --no-steamvr --parallel --shot-width 1920 --run-timeout 240`. Leave out `--light` to
+preserve the game's lighting. Use the release DLL and INI via `--plugin`.
+For E3, unpack the [3.6.0mc Volume Light Preset](https://github.com/mcstfuerson/TES-Reloaded/releases/tag/v3.6.0mc)
+into a private folder and change only `Shaders/OblivionReloaded/Skin/Skin.ini`
+to `UseVanillaShaders = 1`. Pass the `--data-from` arguments printed by
+`tools/slot-overlay.py` and the three OblivionReloaded files (.dll, .ini, .Weather.ini) via
+`--plugin`. To omit OBNG, use `--data-from OBSE=...` with a private copy of
+OBSE containing the E3 files and no OBNG.dll. Keep the same game settings on
+every side (one `--game-ini` per entry).
+
+```text
+BlurShaderHDR:bDoHighDynamicRange=1   BlurShader:bUseBlurShader=0
+Display:iMultiSample=0               Display:bShadowsOnGrass=1
+Display:bDoCanopyShadowPass=1        Display:bDynamicWindowReflections=1
+Water:bUseWaterReflections=1         Water:bUseWaterDisplacements=1
+```
+
+**Measured, verdicts.** The flat runs completed the script, including the
+third-person and orbit checks, with 0.0 units moved. The runner reports FAIL
+for missing eye textures and IPD with headset rendering disabled. Read the
+Problems section for any further failures. Inspect the `*-orbit-*-game.png`
+pictures in sequence. Gamescope captures can lag the marks and the orbit
+continues while the queue drains, so picture numbers do not identify angles.
+
 ## Mod Organizer 2's virtual folders beside OBNG 0.1.0 (2026-12-19)
 
 A player's report (Windows 10, GOG, MO2, about 45 plugin DLLs): crash at 0x00575BA9 at the first loading screen.

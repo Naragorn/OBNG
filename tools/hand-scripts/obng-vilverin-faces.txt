@@ -1,0 +1,103 @@
+# Flat-game visual check for stretched faces near the fire by the door to Vilverin Canosel.
+# Run on OBVRHarness with --headless --no-steamvr --parallel, without --light.
+# See knowledge/other-plugins-code-patches.md for the E3 preset and controls.
+# Oblivion.esm, Vilverin (0001663A). Face CaveFire450 (00066E50) by door 00049424.
+# Let the game orbit the stationary player after R. The numbers are samples, not angles.
+# Check the game pictures for faces and streaks. A finished script alone cannot judge the image.
+ini Hands Enabled=1
+ini Hands ReachOpens=0
+ini Look AutoVanityCamera=1
+ini Render Enabled=0
+ini Render Stereo=none
+ini Render SinglePassStereo=0
+console-at ready CloseAllMenus
+console-at ready player.additem 000651D2 1
+console-at ready player.equipitem 000651D2
+console-at ready tgm
+console-at ready tai
+console-at ready coc Vilverin
+console-at place CloseAllMenus
+console-at place set timescale to 0
+console-at place player.setpos x -3260
+console-at place player.setpos y -5710
+console-at place player.setpos z -1995
+console-at place player.setangle x 0
+console-at place player.setangle z 190
+console-at place setgs fVanityModeAutoXSpeed 7.5
+console-at place setgs fVanityModeWheelMax 150
+console-at place setgs fVanityModeAutoYDegrees 0
+console-at third setgs fVanityModeAutoDelay 0.3
+
+expect HandScript: finished
+expect HandScript: player at -3260.0 -5710.0
+expect Camera: switched to third person
+expect HandScript: mark orbit-26
+still third orbit-26 2
+expect Camera: the engine's vanity camera came on
+reject Camera: the engine's vanity camera went off
+reject HandScript: WARNING
+
+wait 10
+mark ready
+wait 13
+mark place
+wait 4
+mark fire
+key 0x52 1
+wait 0.2
+key 0x52 0
+wait 2
+mark third
+wait 2
+mark orbit-01
+wait 2
+mark orbit-02
+wait 2
+mark orbit-03
+wait 2
+mark orbit-04
+wait 2
+mark orbit-05
+wait 2
+mark orbit-06
+wait 2
+mark orbit-07
+wait 2
+mark orbit-08
+wait 2
+mark orbit-09
+wait 2
+mark orbit-10
+wait 2
+mark orbit-11
+wait 2
+mark orbit-12
+wait 2
+mark orbit-13
+wait 2
+mark orbit-14
+wait 2
+mark orbit-15
+wait 2
+mark orbit-16
+wait 2
+mark orbit-17
+wait 2
+mark orbit-18
+wait 2
+mark orbit-19
+wait 2
+mark orbit-20
+wait 2
+mark orbit-21
+wait 2
+mark orbit-22
+wait 2
+mark orbit-23
+wait 2
+mark orbit-24
+wait 2
+mark orbit-25
+wait 2
+mark orbit-26
+wait 3
