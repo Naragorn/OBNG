@@ -103,6 +103,10 @@ the charts are charts, the screenshots stay clean.
 - **ReadMe**: the description's Requirements, Installing, Uninstalling and Found-a-bug sections as plain text.
 - **Changelog**:
 
+  > 0.1.5 — Fixed missing sounds when rapidly opening and closing gates, stretched faces with Oblivion
+  > Reloaded E3, and dark or missing water reflections near Bawn. Also fixed a memory leak in the optional
+  > menu cache. Updating from 0.1.4 only requires replacing OBNG.dll.
+
   > 0.1.4: fast travel no longer ends in a loading screen that never closes. It could
   > happen when the game was still loading something at the moment of the travel. Only OBNG.dll has changed.
 
