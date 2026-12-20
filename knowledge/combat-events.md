@@ -190,9 +190,10 @@ overlapping records. Only 378 of 66,016 hits were for player targets.
 RunDetection also created overlaps directly, but most starts came from
 the combat entry path. These counts describe the immediate creation sites.
 A detection pass can itself initiate combat entry.
-**Unverified.** Which particular mod or encounter differences explain
-the different distributions. The data do not establish that the player
-triggered every fight or that the active events were stale.
+**Unverified.** The original pair alone did not isolate mods. See the
+[load order controls](#load-order-versus-engine-changes) below. The data
+do not establish that the player triggered every fight or that the active
+events were stale.
 
 **Derived.** Do not merge events based on shared actors. Team, aggressor
 and spectator state can differ by event. The next safe experiment is to
@@ -201,6 +202,146 @@ candidate after a removal or restart and compare the complete ordered
 result against the original. Fall back on re-entry or changes during a
 query. This could remove the second membership walk while retaining event
 cleanup. It cannot remove the subsequent need to visit each matching event.
+
+## Load order versus engine changes
+
+**Read.** [The source check](../tools/viblivion/combat_sources.py) at
+OBNG `da49e06` compares the two pinned Git trees locally. Run
+`python3 tools/viblivion/combat_sources.py` with tes4decomp `56de3ba`
+and Linux Viblivion `bb00a7d` available. After line-ending normalization
+17 of 18 selected C++ definitions agree exactly. That includes detection,
+combat entry, disposition, ally selection, periodic updates, event
+registration, membership, activity and removal. SpectatorPackage.h and
+both BSSimpleList files also match. In Actor::IsFleeing (0x005E6CD0,
+Actor.cpp:8241) Viblivion `82aadbe` guards deletion of the player's AI
+package by its existence and dynamically created flag. Both versions clear
+the pointer and return false on that branch. No change to event grouping
+was found in this comparison. **Unverified.** Equivalence of the whole
+game, generated machine code, timing and other call paths.
+
+**Measured.** Gold Road stress as above. Classic ran with the original
+event code, no SteamVR and the same 30 DLL names reporting successful
+loads in obse.log. "Official" refers to [the 11 data files](../tools/viblivion/official-plugins.txt).
+Player is the 46-file list. The corresponding
+[Classic controls](../tools/viblivion/combat-options.sh) change only slot
+settings. Excluding Walkers also disables Rise, Replace, Horde, Guards and
+Safeguard in its INI. The five spawn waves request the same BanditMeleeMale4B
+(00069AD1). A scan of the active data files found only Oblivion.esm
+defining this NPC and BanditFaction (000177E3). This does not exclude
+changes by scripts or other records.
+
+**Measured.** Classic runs in the table used script SHA-256 prefix
+`f7d910862872ca1d`, OBVR.dll `8bc039e9cb9f4050`, exclusive, same save.
+Each completed with only the flat-mode headset metadata failure described
+above. OBNG.dll
+`e478a7c1a7be438c` and INI `0edf57f4dca2a0f6` for the first three Classic
+runs. Native used the official list without xOBSE and with RHI workers off.
+Counts cover the entire log. The PC/total column is the last Classic
+picture or the range in the last native measurement window. Entry and
+detection count newly created events over time. Multi counts target
+queries returning more than one event. Peak is ally checks in one step.
+
+| Configuration and run | PC/total | Entry | Detection | Multi | Hits | Max hits per lookup | Peak |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Native official 161109 | 92–100/94–100 | 2 | 0 | 0 | 106 | 1 | — |
+| Classic official 162555 | 99/102 | 3 | 0 | 2 | 113 | 2 | 1,545 |
+| Classic player 160150-player | 97/101 | 395 | 24 | 1,988 | 66,016 | 124 | 368,587 |
+| Player minus Walkers 162856-no-walkers | 145/154 | 214 | 17 | 1,622 | 72,401 | 151 | 401,368 |
+| Player minus Walkers 163329-no-walkers | 100/101 | 142 | 6 | 1,118 | 78,313 | 100 | 438,316 |
+| Player minus Maskar 165243-no-moo | 66/66 | 5 | 1 | 241 | 634 | 2 | 2,973 |
+| Official plus Maskar 165601-moo | 150/152 | 25 | 4 | 1,916 | 17,856 | 14 | 39,014 |
+| Classic player 170249-player | 102/110 | 53 | 5 | 935 | 7,389 | 26 | 30,946 |
+
+**Measured.** From 163329 onward the actor trace used OBNG.dll
+`b152a77225914a06` with INI `438943677c143287`. Same compiled .text as
+`da49e06` after moving the Classic adapter to the plugin, SHA-256 prefix
+`f94cf52aa36a95a1`. Set [Probe] CombatAllies=1 and CombatActors=1, with
+PeriodicAllies, CombatActive and CombatJoin off. The optional trace logs
+reference and base form IDs only at event creation. Use it for counts,
+not frame timing. The [reader](../tools/viblivion/combat_actors.py)
+at `dd9b74a` checks both creation and overlap totals against the census.
+Plugin slots come from the same run's OblivionWalkers.log. Do not assign
+a dynamic base (FF) to a plugin on the basis of its ID.
+
+**Measured.** 163329-no-walkers had 129 overlapping entrants out of 142.
+Two references alone accounted for 116 entries (81.7%). FF000B41
+(base FF000B40) entered against 66 different bandits and FF000B29
+(base FF000B28) against 50. Both were already in another event on
+every one of those calls. These target sets may overlap. The last wave
+accounted for 101 of 142 entries and 75,658 of 78,313 lookup hits.
+All 493 reporting steps had as many combat-entry seeds as empty target
+queries. No lost or skipped counts. Only 11 seeds had a base in Maskar's
+slot 24 on at least one side. One pair before the first wave was a thug
+(2470983F) and Imperial Legion recruit (24461B70). The Myconid (244E027B)
+also fought the requested bandits. **Unverified.** Who constructed
+the two dynamic bases, and the identities in the earlier untraced runs.
+
+**Measured.** In 165243-no-moo only Maskar's ESP was excluded. Walkers
+remained active at slot 2B. Three of five starts involved Walkers and a
+bandit bowman (0003DC47). In 165601-moo, only Maskar's ESP was added to
+the official list. Eighteen of 25 starts involved its base forms in
+slot 0B. One thug (FF000B4E, base 0B70984E) entered seven times against
+seven different targets. An Imperial Legion recruit (0B461B74, base
+0B461B6C) entered against three different requested bandits, already
+in another event each time. The earlier attempt 164307-moo lost its
+runner to SIGTERM in the last wave. It is excluded from all comparisons.
+
+**Measured.** In 170249-player the same actor trace and INI as 165243
+were used, with Maskar back in the list. Of the 53 combat-entry seeds,
+46 had an entrant already elsewhere. Two dynamic references started 37
+events. FF000B3D entered against 25 distinct requested bandits and
+FF000B37 against 11 distinct requested bandits and one Maskar NPC.
+Four seeds had a Walkers base on one side and four had a Maskar base,
+including one shared pair. The earlier untraced 395 is a single
+observation. Its first wave alone produced 74 new entries versus two in
+the repeat. The 170249 harness also copied an unrelated analysis crop
+from /tmp as a headset dump. Only the script's check images were used.
+
+**Read.** Local Maskar's Oblivion Overhaul.esp `705bff0d1c2405bb`,
+embedded script sources. MOOScript (01000ED4, lines 3063–3065) can call
+MOOUpdateAttackersFunctionScript (011FDF63, lines 49–96). This scans
+nearby references and can explicitly order an eligible ally to fight
+the target, subject to disposition, distance, confidence and other
+checks. **Unverified.** How often this branch ran. Presence of an
+actor from a mod does not identify which script initiated combat.
+
+### Same number of actors in the event registry
+
+**Read.** [AllyProbe.cpp](../plugin/src/AllyProbe.cpp) takes a registry
+snapshot before the first periodic collection in a step and keeps the
+snapshot belonging to the largest ally check count in each reporting
+interval. [AllyCensus.h](../src/engine/diagnostics/AllyCensus.h) counts
+distinct actors across events and repeated memberships within each event.
+This population differs from the actors currently fighting on screen.
+
+**Measured.** All retained snapshots with exactly 150 distinct actors in
+160150-player and 165243-no-moo. Every event in these snapshots was a
+combat event. No duplicates within a single event. The repeated checks
+are during team collection, not counts of extra actors.
+
+| Classic run | Events | Memberships | Collections | Ally checks | Repeated checks |
+|---|---:|---:|---:|---:|---:|
+| Player 160150 | 124 | 12,472 | 44 | 355,520 | 349,714 |
+| Player 160150 | 124 | 12,842 | 44 | 365,112 | 359,226 |
+| Minus Maskar 165243 | 2 | 270 | 13 | 2,973 | 1,062 |
+
+**Derived.** Roughly 83–86 memberships per actor versus 1.8, and about
+8,080–8,298 checks per collection versus 229. Overlapping events amplify
+the work even at equal registry populations. These are selected busy
+steps, not average frames or speedups. The encounter, the number of
+collections and the actor trace setting differed.
+
+**Derived.** The modded encounters are sufficient to produce the large
+difference on Classic. No Viblivion optimization is required to explain
+the low count with official data. Maskar is the strongest lead in these
+controls. Adding it to the official files increased overlapping events,
+and omitting it from the player list left a maximum of two hits per
+lookup. Walkers was absent in two high-overlap runs. The evidence supports
+optimizing repeated membership and team searches without changing who
+fights whom. **Unverified.** A particular script as the cause, any fixed
+multiplier from one mod, or how the native engine would handle the same
+modded encounters. To identify the dynamic actors, correlate their
+creation with the original spawn request before the base is cloned.
 
 ## Native skeleton dependencies
 
