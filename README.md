@@ -89,3 +89,18 @@ tests first, two reviewers try to reject each rebuild, one build runs
 everything. A rebuilt function is *reconstructed* when its tests are green
 and *verified* only after the in-game differential check. Details in
 `docs/re-workflow.md`.
+
+## Credits
+
+- The [xOBSE](https://github.com/llde/xOBSE) team, for the script extender OBNG plugs into.
+- LTSharpe, for [OblivionPerfFix](https://github.com/LTSharpe/OblivionRemasteredPerformanceFix) (MIT): several of OBNG's fixes follow ideas from it, and the test flight is its benchmark route.
+- lieff, for [minimp3](https://github.com/lieff/minimp3) (CC0), the voice decoder.
+- surdno, for [tes4decomp](https://github.com/surdno/tes4decomp-public), a reference for the engine's names and layouts.
+- Everyone who tested OBVR's betas and sent logs.
+
+## License
+
+OBNG is licensed under the GNU General Public License v3.0 (`LICENSE`). You may use, modify, redistribute and build on
+it under the terms of that license: keep the license and the copyright notice, publish the source of any modified
+version you distribute under the same license, and say what you changed. No further permission is needed and none will
+be refused.

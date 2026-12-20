@@ -58,15 +58,28 @@ Official DLC requirements: none. **Mirror:** GitHub Releases, https://github.com
 
 ## Permissions tab
 
-GPL-3.0, so "specify my own permissions" with this text:
+GPL-3.0, so "Write your own (custom)" with this text in "Author's instructions" (final 2026-12-20):
 
 > OBNG is licensed under the GNU General Public License v3.0. You may use, modify, redistribute and build on it under
 > the terms of that license: keep the license and the copyright notice, publish the source of any modified version
 > you distribute under the same license, and say what you changed. No further permission is needed and none will be
 > refused. Source: https://github.com/Naragorn/OBNG
 
-- Third-party content: minimp3 by lieff (CC0), built into OBNG.dll. Everything else is OBNG's own.
-- Credits field: the "Thanks to" section of the description.
+Third-party content: yes - minimp3 by lieff (CC0), built into OBNG.dll.
+
+**File credits** (final 2026-12-20; the same list is in `README.md` and, as BBCode, in the description's "Thanks to"):
+
+> - The [xOBSE](https://github.com/llde/xOBSE) team, for the script extender OBNG plugs into.
+> - LTSharpe, for [OblivionPerfFix](https://github.com/LTSharpe/OblivionRemasteredPerformanceFix) (MIT): several of OBNG's fixes follow ideas from it, and the test flight is its benchmark route.
+> - lieff, for [minimp3](https://github.com/lieff/minimp3) (CC0), the voice decoder.
+> - surdno, for [tes4decomp](https://github.com/surdno/tes4decomp-public), a reference for the engine's names and layouts.
+> - Everyone who tested OBVR's betas and sent logs.
+
+**Donation Points:** opted in.
+
+**AI disclosure** (tag "AI-Generated"; the text of 2026-12-20):
+
+> I'm a senior software developer and used AI as a tool to analyse the original game and write the code. The architecture, the priorities and the decision what ships are mine. Rebuilt functions have automated tests, and those that must behave exactly like the original are checked against it. An automated test harness also starts the real game, plays scripted scenes such as towns, rides and flights, and checks the logs for errors. The fps and stutter numbers on this page come from such runs, with and without OBNG. Every part can be switched off in the INI. Source code and engine notes: https://github.com/Naragorn/OBNG
 
 ## Media tab
 
