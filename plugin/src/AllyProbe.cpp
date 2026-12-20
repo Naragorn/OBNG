@@ -8,6 +8,7 @@
 #include "Memory.h"
 #include "StepHooks.h"
 #include "engine/diagnostics/AllyCensus.h"
+#include "engine/diagnostics/CombatOrigins.h"
 
 namespace obng::plugin {
 namespace {
@@ -17,7 +18,9 @@ static_assert(sizeof(void*) == sizeof(Id));
 
 // Slot 12ce4840, objdump and tes4decomp SpectatorPackage.cpp:660,864,
 // SpectatorPackage.h:19,79,128 and CombatController.cpp:1692,6106. See actor-frame-map.md.
-void *team, *ally, *join;
+void *team, *ally, *join, *query;
+namespace origins = engine::origins;
+origins::Stats combatSeeds, detectSeeds;
 LogFn logger;
 std::atomic<DWORD> mainId{0};
 std::atomic<unsigned> skipped{0};
@@ -50,6 +53,32 @@ bool Main() {
 	if (mainId.load(std::memory_order_relaxed) == GetCurrentThreadId()) return true;
 	skipped.fetch_add(1, std::memory_order_relaxed);
 	return false;
+}
+
+// Target query at 0x0064C14A, global list at 0x00B3BDB0 (MiddleHighProcess.cpp:2243,
+// SpectatorPackage.cpp:755). Limit the extra list walk to creation of a new pair.
+struct Events {
+	static Id Item(Id n) { return Word(n); }
+	static Id Next(Id n) { return Word(n + 4); }
+	static Id Members(Id e) { return Word(e); }
+	static Id Actor(Id m) { return Word(m); }
+	static bool Combat(Id e) { return Word(e + 12) == 12; }
+};
+
+Id __fastcall Query(Id self, void*, Id kind, Id actor) {
+	const Id ret = reinterpret_cast<Id>(_ReturnAddress());
+	const Id list = reinterpret_cast<Id(__thiscall*)(Id, Id, Id)>(query)(self, kind, actor);
+	if (ret == 0x0064C14F && kind == 12 && Main()) {
+		Events p;
+		combatSeeds.Target(p, list, actor == Word(0x00B333C4));
+	}
+	return list;
+}
+
+void Seed(origins::Stats& stats, Id event, Id first, Id second) {
+	Events p;
+	if (!first || Head(event) == first) { ++stats.lost; return; }
+	stats.Seed(p, Word(0x00B3BDB0), event, Word(first), second, Word(0x00B333C4));
 }
 
 // One snapshot per active step, immediately before the first periodic collection.
@@ -107,8 +136,8 @@ void __fastcall Join(Id self, void*, Id actor, Id side, Id teamNumber) {
 			break;
 		case 0x0064C1BA:
 		case 0x0064C204: ++j.fallback; break;
-		case 0x0064C2A4:
-		case 0x00641494: break;  // Second member of a new event.
+		case 0x0064C2A4: Seed(combatSeeds, self, before, actor); break;
+		case 0x00641494: Seed(detectSeeds, self, before, actor); break;
 		default: ++j.other;
 	}
 }
@@ -131,6 +160,10 @@ void Step() {
 	LARGE_INTEGER qpc;
 	QueryPerformanceCounter(&qpc);
 	const auto now = static_cast<unsigned long long>(qpc.QuadPart);
+	origins::Report(logger, "combat", now, combatSeeds);
+	origins::Report(logger, "detect", now, detectSeeds);
+	combatSeeds = {};
+	detectSeeds = {};
 	static unsigned long long start = 0;
 	static LARGE_INTEGER freq{};
 	if (!start) {
@@ -167,7 +200,10 @@ void InstallAllyProbe(const char* iniPath, LogFn log) {
 	constexpr UInt8 a[] = {0x83, 0xEC, 0x14, 0x8B, 0x44, 0x24, 0x1C};
 	constexpr UInt8 b[] = {0x56, 0x57, 0x8B, 0x7C, 0x24, 0x0C};
 	constexpr UInt8 c[] = {0x51, 0x55, 0x8B, 0x6C, 0x24, 0x0C};
-	if (!Verify(0x0067C880, a, sizeof(a)) || !Verify(0x00614F80, b, sizeof(b)) || !Verify(0x0067CDB0, c, sizeof(c)) ||
+	constexpr UInt8 d[] = {0x51, 0x80, 0x3D, 0xB8, 0x33, 0xB3, 0x00, 0x00};
+	if (!Verify(0x0067CF50, d, sizeof(d)) ||
+	    !Verify(0x0067C880, a, sizeof(a)) || !Verify(0x00614F80, b, sizeof(b)) || !Verify(0x0067CDB0, c, sizeof(c)) ||
+	    !InstallEntryDetour("Combat event query", 0x0067CF50, d, sizeof(d), reinterpret_cast<const void*>(&Query), &query, log) ||
 	    !InstallEntryDetour("GetActorsOnTeam", 0x0067C880, a, sizeof(a), reinterpret_cast<const void*>(&Team), &team, log) ||
 	    !InstallEntryDetour("CheckAddAlly", 0x00614F80, b, sizeof(b), reinterpret_cast<const void*>(&Ally), &ally, log) ||
 	    !InstallEntryDetour("AddActorToEvent", 0x0067CDB0, c, sizeof(c), reinterpret_cast<const void*>(&Join), &join, log) ||

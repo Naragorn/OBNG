@@ -16,6 +16,7 @@ static thread_local bool mainThread{};
 static obng::engine::events::Study<Id> study;
 
 struct Native {
+	static bool Supported(Id) { return true; }
 	static Id Item(Id node) { return reinterpret_cast<Id>(reinterpret_cast<List*>(node)->m_item); }
 	static Id Next(Id node) { return reinterpret_cast<Id>(reinterpret_cast<List*>(node)->m_pkNext); }
 	static Id Actor(Id m) { return reinterpret_cast<Id>(reinterpret_cast<Record*>(m)->pActor); }

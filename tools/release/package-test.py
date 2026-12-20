@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Checks of tools/release/package.py's refusals."""
-import importlib.util, os, sys
+import importlib.util
+import os
+import sys
+
 spec = importlib.util.spec_from_file_location('package', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'package.py'))
 p = importlib.util.module_from_spec(spec); spec.loader.exec_module(p)
 failures = 0
@@ -17,9 +20,12 @@ check(p.version_problem('0.1.0\n') is None, 'x.y.z')
 check(p.version_problem('') is not None and p.version_problem('0.1') is not None and p.version_problem('v0.1.0') is not None, 'anything else')
 GOOD = '[Shadow]\nSqrt=0\n[Route]\nStereoDraw=1\nStereoEyes=2\n[Probe]\nMemory=0\nLighting30Kinds=1\nHangWatch=1\n'
 check(p.ini_problems(GOOD) == [], 'the player INI: the single pass on, nothing compared or measured')
-for mode in ('0', '1', '2', '3', '4'):
-    ini = GOOD.replace('[Route]', f'[Route]\nPeriodicAllies={mode}')
-    check(len(p.ini_problems(ini)) == int(mode not in ('0', '1')), f'periodic allies mode {mode}')
+for key in ('PeriodicAllies', 'CombatJoin', 'CombatActive', 'combatjoin'):
+    for mode in ('0', '1', '2', '3', '4'):
+        ini = GOOD.replace('[Route]', f'[Route]\n{key}={mode}')
+        check(len(p.ini_problems(ini)) == int(mode not in ('0', '1')), f'{key} mode {mode}')
+check(len(p.ini_problems(GOOD.replace('Memory=0', 'CombatJoinTiming=1'))) == 1, 'join timing enabled')
+check(p.ini_problems((p.ROOT / 'plugin/OBNG-player.ini').read_text()) == [], 'current player preset')
 check(len(p.ini_problems(GOOD.replace('Sqrt=0', 'Sqrt=1'))) == 1, 'a shadow on')
 check(len(p.ini_problems(GOOD.replace('Memory=0', 'Memory=1'))) == 1, 'a probe on')
 check(len(p.ini_problems(GOOD.replace('StereoEyes=2', 'StereoEyes=1'))) == 1, 'the single pass at one eye')

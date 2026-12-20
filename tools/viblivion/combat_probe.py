@@ -10,6 +10,30 @@ REVISION = 'bb00a7d295f86ac406abb7b3680ed41965ed2f46'
 PROCESS = 'Oblivion/AI/HighProcess.cpp'
 POSIX = 'Port/Posix/Win32Posix.cpp'
 ANIMATION = 'Gamebryo2.0/CORELIBS/NiMain/NiTimeController.cpp'
+NIMAIN = 'Gamebryo2.0/CORELIBS/NiMain/'
+SCENE_SOURCE = {
+    NIMAIN + 'NiNode.cpp': '4b54129d959ff39e635298764658100f9702acc4a4a867f1731373583cf4c548',
+    NIMAIN + 'Win32/NiAVObject_Win32.cpp': '03e9325086fd5673e5f1331a25f113f0dbd82b72c310679c5148a53282e84542',
+    NIMAIN + 'NiSkinInstance.cpp': '186b6af3d6892a5969ece555bde789cbadce31b5b07c1c947126f17e91ab5e7e',
+}
+SCENE_POINTS = {
+    'TESShared/Animation.cpp': [(1882, 'sceneprobe::Root scopedSkeleton;')],
+    NIMAIN + 'Win32/NiAVObject_Win32.cpp': [
+        (11, 'if (sceneprobe::Active()) sceneprobe::World(GetControllers() != nullptr, !!m_spCollisionObject);')
+    ],
+    NIMAIN + 'NiNode.cpp': [(449, 'if (sceneprobe::Active()) sceneprobe::data.Up(this);')],
+    NIMAIN + 'NiSkinInstance.cpp': [
+        (30, 'sceneprobe::Skin scopedModel;'),
+        (36, 'if (sceneprobe::Active()) sceneprobe::data.totals.bones += uiBones;'),
+    ],
+    'Oblivion/AI/MiddleHighProcess.cpp': [
+        (2243, 'sceneprobe::Target(peventlist, apTarget == pPlayer);'),
+        (2271, 'sceneprobe::Seed(false, pevent, apActor, apTarget);'),
+    ],
+    PROCESS: [(10801, 'sceneprobe::Seed(true, pevent, pPlayer, pCombatant);')],
+    'Oblivion/AI/SpectatorPackage.cpp': [(-1, '#include "SceneReport.h"')],
+    'FpsUnlock.cpp': [(483, 'if (!aiMark) sceneprobe::Step(s_aiMarks[0]);')],
+}
 SCOPES = {
     PROCESS: {10739: 'detect', 10531: 'pair', 1612: 'enter', 10341: 'react', 1174: 'insert', 504: 'lookup'},
     'Oblivion/AI/MiddleHighProcess.cpp': {2152: 'middle'},
@@ -162,8 +186,9 @@ def checked_source(
     overlap=False,
     scoped=False,
     trial=False,
+    scene=False,
 ):
-    if hashlib.sha256(data).hexdigest() != (SOURCES | EXTRA | ANIM_SOURCE | SCOPE_SOURCE)[name]:
+    if hashlib.sha256(data).hexdigest() != (SOURCES | EXTRA | ANIM_SOURCE | SCOPE_SOURCE | SCENE_SOURCE)[name]:
         raise ValueError(f'Check the instrumentation against the changed {name} first')
     lines = data.decode().splitlines(keepends=True)
     if animation and name == ANIMATION:
@@ -191,7 +216,10 @@ def checked_source(
         add_scopes(lines, name)
     if trial:
         add_trial(lines, name)
-    if game or name in EXTRA or name in SCOPE_SOURCE:
+    if scene:
+        for line, statement in SCENE_POINTS.get(name, []):
+            lines[line - 1 if line > 0 else -1] += f'\n    {statement}\n'
+    if game or name in EXTRA or name in SCOPE_SOURCE or name in SCENE_SOURCE:
         return ''.join(lines)
     if name == 'FpsUnlock.cpp':
         if detection:
@@ -231,7 +259,10 @@ def link_args(command, replacements, out):
         raise ValueError('unexpected link target')
     args[output] = out
     for obj, new in replacements.items():
-        if obj == f'CMakeFiles/NiMain.dir/src/{ANIMATION}.o' and args.count('libNiMain.a') == 1:
+        if (
+            obj in {f'CMakeFiles/NiMain.dir/src/{name}.o' for name in ANIM_SOURCE | SCENE_SOURCE}
+            and args.count('libNiMain.a') == 1
+        ):
             args.insert(args.index('libNiMain.a'), new)
             continue
         if args.count(obj) != 1:
@@ -241,6 +272,16 @@ def link_args(command, replacements, out):
         if args[i] == '-Xlinker' and args[i + 1].startswith('--dependency-file='):
             del args[i : i + 2]
     return args
+
+
+def scene_inputs(scoped, scene, trial, allies):
+    if scoped or scene:
+        inputs = SOURCES | EXTRA | SCOPE_SOURCE | SCENE_SOURCE
+        return {name: inputs[name] for name in (SCOPES if scoped else SCENE_POINTS)}
+    if trial or allies:
+        names = ('/MiddleHighProcess.cpp' if trial else '/CombatController.cpp', '/SpectatorPackage.cpp')
+        return {k: v for k, v in (EXTRA | SCOPE_SOURCE).items() if k.endswith(names)}
+    return {}
 
 
 def build(
@@ -254,6 +295,7 @@ def build(
     overlap=False,
     scoped=False,
     trial=False,
+    scene=False,
 ):
     repo = Path(__file__).resolve().parents[2]
     fork = repo.parent / 'viblivion'
@@ -264,19 +306,9 @@ def build(
         raise ValueError(f'Expected Viblivion {REVISION}')
     commands = subprocess.check_output(['ninja', '-t', 'commands', 'Oblivion'], cwd=root, text=True).splitlines()
     replacements = {}
-    extra = EXTRA if breakdown else ANIM_SOURCE if animation else {}
-    if scoped:
-        extra = {name: (SOURCES | EXTRA | SCOPE_SOURCE)[name] for name in SCOPES}
-    if trial:
-        extra = {
-            k: v
-            for k, v in (EXTRA | SCOPE_SOURCE).items()
-            if k.endswith(('/MiddleHighProcess.cpp', '/SpectatorPackage.cpp'))
-        }
-    if allies:
-        extra = {k: v for k, v in EXTRA.items() if k.endswith(('/CombatController.cpp', '/SpectatorPackage.cpp'))}
+    extra = EXTRA if breakdown else ANIM_SOURCE if animation else scene_inputs(scoped, scene, trial, allies)
     for name in SOURCES | extra:
-        if (name == PROCESS and not (detection or cache or breakdown or scoped)) or (
+        if (name == PROCESS and not (detection or cache or breakdown or scoped or scene)) or (
             game and name.startswith('TESShared/')
         ):
             continue
@@ -293,13 +325,17 @@ def build(
             overlap=overlap,
             scoped=scoped,
             trial=trial,
+            scene=scene,
         )
         (cmd,) = (c for c in commands if c.endswith(f' -c {src}'))
         obj = work / (src.stem + '.o')
         args, original = compile_args(cmd, str(obj))
         if '/' in name:
             args[1:1] = ['-I', str(src.parent)]
-        if scoped and (name in SCOPES or name == 'FpsUnlock.cpp'):
+        if scene and name in SCENE_POINTS:
+            headers = repo / 'tools/viblivion'
+            args[1:1] = ['-I', str(repo / 'src'), '-I', str(headers), '-include', str(headers / 'CombatScene.h')]
+        elif scoped and (name in SCOPES or name == 'FpsUnlock.cpp'):
             args[1:1] = ['-include', str(repo / 'tools/viblivion/CombatScope.h')]
         elif (allies or trial) and name.endswith('/SpectatorPackage.cpp'):
             args[1:1] = ['-I', str(repo / 'src'), '-I', str(repo / 'tools/viblivion')]
@@ -322,6 +358,8 @@ def build(
         exe = work / 'OblivionScoped'
     if trial:
         exe = work / 'OblivionEventTrial'
+    if scene:
+        exe = work / 'OblivionScene'
     if cache:
         exe = work / ('OblivionCache' if game else 'OblivionCacheProbe')
     if allies:
@@ -346,6 +384,7 @@ if __name__ == '__main__':
     modes.add_argument('--breakdown', action='store_true', help='time actor work and count lock callers')
     modes.add_argument('--scoped', action='store_true', help='split time inside and outside RunDetection')
     modes.add_argument('--event-trial', action='store_true', help='compare predicted joins with the original')
+    modes.add_argument('--scene', action='store_true', help='trace skeleton dependencies and combat event creation')
     modes.add_argument(
         '--animation', choices=('check', 'alternate', 'reverse'), help='compare shared and thread-local time'
     )
@@ -362,5 +401,6 @@ if __name__ == '__main__':
         breakdown=args.breakdown,
         scoped=args.scoped,
         trial=args.event_trial,
+        scene=args.scene,
         animation=args.animation,
     )

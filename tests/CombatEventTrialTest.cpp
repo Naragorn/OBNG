@@ -19,6 +19,7 @@ struct Fixture {
 	Id Item(Id i) { ++visits; return data[i - base].actor ? i : 0; }
 	Id Next(Id i) const { return i == base + size ? 0 : i + 1; }
 	Id Actor(Id m) const { return data[m - base].actor; }
+	static bool Supported(Id) { return true; }
 	int Team(Id m) const { return data[m - base].team; }
 	bool Matches(Id entrant, Id member) {
 		++queries;

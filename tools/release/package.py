@@ -12,7 +12,12 @@ Refused: a DLL older than a source file, a player INI that compares or measures 
 than the two kept on purpose), or one without the single pass OBVR asks for.
 
 Usage: package.py [--tag -beta1] [--out dist]"""
-import configparser, hashlib, os, re, sys, zipfile
+import configparser
+import hashlib
+import os
+import re
+import sys
+import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -36,8 +41,10 @@ def ini_problems(text):
             on = sorted(k for k, v in ini[section].items() if k not in kept and v.strip() not in ('0', ''))
             if on:
                 problems.append(f'[{section}] is for development, on in the player INI: {", ".join(on)}')
-    if ini.get('Route', 'PeriodicAllies', fallback='0').strip() not in ('0', '1'):
-        problems.append('[Route] PeriodicAllies must be 0 or 1 for play')
+    play_only = {'periodicallies', 'combatjoin', 'combatactive'}
+    for key, value in ini['Route'].items() if ini.has_section('Route') else ():
+        if key.casefold() in play_only and value.strip() not in ('0', '1'):
+            problems.append(f'[Route] {key} must be 0 or 1 for play')
     for section, key, value in NEEDED:
         if not ini.has_section(section) or ini[section].get(key, '').strip() != value:
             problems.append(f'[{section}] {key}={value} is missing (OBVR\'s single pass needs it)')

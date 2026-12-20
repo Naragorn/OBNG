@@ -4,6 +4,7 @@
 #include <atomic>
 #include <cstring>
 
+#include "CombatEventPort.h"
 #include "Memory.h"
 #include "StepHooks.h"
 #include "engine/diagnostics/CombatEventTrial.h"
@@ -20,24 +21,7 @@ LogFn logger;
 // Slot 12ce4840 vs Actor.h, CombatController.h and SpectatorPackage.cpp.
 // Only the target-event loop and the active check during an event query.
 // See knowledge/actor-frame-map.md. Leave both original functions intact.
-struct Classic {
-	static Id Item(Id address) {
-		Id word;
-		std::memcpy(&word, reinterpret_cast<const void*>(address), sizeof(word));
-		return word;
-	}
-	static Id Actor(Id m) { return Item(m); }
-	static Id Next(Id n) { return Item(n + sizeof(Id)); }
-	static int Team(Id m) { return static_cast<int>(Item(m + 8)); }
-	static bool Matches(Id entrant, Id member) {
-		using Disposition = int(__thiscall*)(Id, Id);
-		using Controller = Id(__thiscall*)(Id);
-		using IsTarget = bool(__thiscall*)(Id, Id);
-		if (reinterpret_cast<Disposition>(Item(Item(entrant) + 0x224))(entrant, member) < 80) return false;
-		const Id controller = reinterpret_cast<Controller>(Item(Item(member) + 0x330))(member);
-		return !controller || !reinterpret_cast<IsTarget>(0x00613670)(controller, entrant);
-	}
-};
+using combat::Classic;
 
 void __fastcall Join(Id self, void*, Id actor, Id side, Id team) {
 	auto original = [&] {
@@ -46,8 +30,7 @@ void __fastcall Join(Id self, void*, Id actor, Id side, Id team) {
 	};
 	if (GetCurrentThreadId() != mainId.load(std::memory_order_relaxed)) return original();
 	Classic p;
-	const bool special = !actor || actor == p.Item(0x00B333C4) ||
-	                     reinterpret_cast<bool(__thiscall*)(Id)>(0x005E6C60)(actor);
+	const bool special = !p.Eligible(actor);
 	study.Join(p, p.Item(self), actor, static_cast<signed char>(team), special, [&] {
 		original();
 		const Id head = p.Item(self);
