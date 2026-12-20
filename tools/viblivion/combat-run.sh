@@ -1,12 +1,16 @@
 #!/usr/bin/env bash
 # Run from Linux. Classic uses OBNG.dll and OBNG.ini in artifacts/combat/.
 # classic-player retains the slot's load order and Walkers settings.
+# The walkers and moo controls add one mod to the official list or remove it from the player list.
 # Native uses the fork's current Linux build or VIBLIVION_EXE. Neither deploys.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-engine=${1:?classic, classic-player or native}
+engine=${1:?classic, classic-player, classic-[no-]walkers, classic-[no-]moo or native}
 mode=${2:?default, stress or idle}
-[[ "$engine" == classic || "$engine" == classic-player || "$engine" == native ]] || exit 2
+case "$engine" in
+    classic|classic-player|classic-walkers|classic-no-walkers|classic-moo|classic-no-moo|native) ;;
+    *) exit 2 ;;
+esac
 overrides=()
 if [[ -n ${DETECTION_CACHE:-} ]]; then
     [[ $engine == native && $DETECTION_CACHE =~ ^[012]$ ]] || exit 2
@@ -20,7 +24,7 @@ if [[ -n ${COMBAT_RHI_WORKERS:-} ]]; then
     [[ $engine == native && $COMBAT_RHI_WORKERS =~ ^[01]$ ]] || exit 2
     overrides+=("Display:iRHIWorkerThreads=$COMBAT_RHI_WORKERS")
 fi
-plan=$(python3 -B tools/viblivion/combat.py "${engine%-player}" "$mode")
+plan=$(python3 -B tools/viblivion/combat.py "${engine%%-*}" "$mode")
 pair=${COMBAT_PLUGIN_DIR:-"$PWD/artifacts/combat"}
 if [[ ${3:-} == --plan ]]; then
     if ((${#overrides[@]})); then printf '%s\n' "${overrides[@]}" >&2; fi
@@ -30,7 +34,7 @@ if [[ ${3:-} == --plan ]]; then
 fi
 [[ $# == 2 ]] || exit 2
 name="combat-road-$mode-$(date +%Y%m%d-%H%M%S)"
-if [[ "$engine" == classic-player ]]; then name="$name-player"; fi
+if [[ "$engine" == classic-* ]]; then name="$name-${engine#classic-}"; fi
 list="$PWD/tools/viblivion/official-plugins.txt"
 slots="$HOME/.local/share/obvr-harness"
 export SAVE=OBVRHarnessTall
@@ -64,29 +68,13 @@ run_native() {
     fi
 }
 
-official_only() {
-    local plugins line section
-    local -n options=$1
-    plugins="$HOME/.local/share/Steam/steamapps/compatdata/22330/pfx/drive_c/users/steamuser/AppData/Local/Oblivion/Plugins.txt"
-    while IFS= read -r line || [[ -n "$line" ]]; do
-        line=${line%$'\r'}
-        [[ -z "$line" || "$line" == '#'* ]] && continue
-        grep -Fxiq -- "$line" <(tr -d '\r' < "$list") || options+=(--plugin-off "$line")
-    done < "$plugins"
-    while IFS= read -r line || [[ -n "$line" ]]; do
-        line=${line%$'\r'}
-        grep -Fxiq -- "$line" <(tr -d '\r' < "$plugins") || { echo "Missing $line" >&2; exit 2; }
-    done < "$list"
-    for section in Rise Replace Horde Guards Safeguard; do
-        options+=(--plugin-set "OblivionWalkers.ini:$section:Enabled=0")
-    done
-}
-
 run_classic() {
     local d="$PWD/artifacts/combat" m out rc=0 val played
     local -a opts=() settings
     [[ -f "$pair/OBNG.dll" && -f "$pair/OBNG.ini" ]] || { echo "Missing Classic build in $pair" >&2; exit 2; }
-    if [[ "$engine" == classic ]]; then official_only opts; fi
+    local plugins="$HOME/.local/share/Steam/steamapps/compatdata/22330/pfx/drive_c/users/steamuser/AppData/Local/Oblivion/Plugins.txt"
+    source tools/viblivion/combat-options.sh
+    classic_options opts "$engine" "$plugins" "$list"
     printf '%s\n' "$plan" > "$d/$name.txt"
     m="$HOME/.cache/obng-mangohud/$name"
     mkdir -p "$HOME/.cache/obng-mangohud"

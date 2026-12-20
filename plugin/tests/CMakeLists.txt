@@ -37,6 +37,11 @@ target_include_directories(TimedCallLogicTest PRIVATE ../src ../../tests)
 target_compile_options(TimedCallLogicTest PRIVATE -Wall -Wextra -Werror)
 add_test(NAME TimedCallLogicTest COMMAND TimedCallLogicTest)
 
+add_executable(CombatActorPortTest CombatActorPortTest.cpp)
+target_include_directories(CombatActorPortTest PRIVATE ../src)
+target_compile_options(CombatActorPortTest PRIVATE -Wall -Wextra -Werror)
+add_test(NAME CombatActorPortTest COMMAND CombatActorPortTest)
+
 add_executable(ActorCensusLogicTest ActorCensusLogicTest.cpp)
 target_include_directories(ActorCensusLogicTest PRIVATE ../src ../../tests)
 target_compile_options(ActorCensusLogicTest PRIVATE -Wall -Wextra -Werror)

@@ -2,6 +2,7 @@
 
 import os
 import subprocess
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -9,6 +10,60 @@ import combat
 
 
 class RunnerTest(unittest.TestCase):
+    def test_mod_arms_preserve_schedule(self):
+        baseline = self.plan('classic-player', 'stress')
+        for variant in ('classic-no-walkers', 'classic-walkers', 'classic-no-moo', 'classic-moo'):
+            self.assertEqual(self.plan(variant, 'stress'), baseline)
+        self.assertEqual(self.run_plan('classic-typo', 'stress').returncode, 2)
+
+    def test_isolate_mods_in_slot(self):
+        walkers = 'OblivionWalkers.esp'
+        moo = "Maskar's Oblivion Overhaul.esp"
+        other = 'Other.esp'
+        disabled = [
+            arg
+            for s in ['Rise', 'Replace', 'Horde', 'Guards', 'Safeguard']
+            for arg in ('--plugin-set', f'OblivionWalkers.ini:{s}:Enabled=0')
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            player = Path(tmp) / 'player'
+            official = Path(tmp) / 'official'
+            official.write_bytes(b'Oblivion.esm\r\n')
+            player.write_bytes(f'# list\r\nOblivion.esm\r\n{other}\r\n{moo}\r\n{walkers}'.encode())
+
+            def opts(mode, status=0):
+                result = subprocess.run(
+                    [
+                        'bash',
+                        '-euc',
+                        'source "$1"; opts=(); classic_options opts "$2" "$3" "$4"; printf "%s\\n" "${opts[@]}"',
+                        'test',
+                        str(Path(__file__).with_name('combat-options.sh')),
+                        mode,
+                        str(player),
+                        str(official),
+                    ],
+                    check=False,
+                    capture_output=True,
+                    text=True,
+                )
+                self.assertEqual(result.returncode, status, result.stderr)
+                return result.stdout.strip().splitlines()
+
+            self.assertEqual(opts('classic-player'), [])
+            self.assertEqual(opts('classic-moo'), ['--plugin-off', other, '--plugin-off', walkers, *disabled])
+            self.assertEqual(opts('classic-no-moo'), ['--plugin-off', moo])
+            self.assertEqual(opts('classic-walkers'), ['--plugin-off', other, '--plugin-off', moo])
+            self.assertEqual(opts('classic-no-walkers'), ['--plugin-off', walkers, *disabled])
+            self.assertEqual(
+                opts('classic'), ['--plugin-off', other, '--plugin-off', moo, '--plugin-off', walkers, *disabled]
+            )
+            player.write_text('Oblivion.esm')
+            for mode in ('classic-no-walkers', 'classic-moo', 'classic-no-moo', 'classic-walkers'):
+                opts(mode, 2)
+            player.write_text(other)
+            opts('classic', 2)
+
     def test_native_renderer_override_and_capture_gate(self):
         script = Path(__file__).with_name('combat-run.sh')
         for engine, value, status in (('native', '0', 0), ('classic', '0', 2), ('native', '2', 2)):

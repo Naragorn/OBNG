@@ -5,6 +5,7 @@
 #include <atomic>
 #include <cstring>
 
+#include "CombatActorPort.h"
 #include "Memory.h"
 #include "StepHooks.h"
 #include "engine/diagnostics/AllyCensus.h"
@@ -21,6 +22,7 @@ static_assert(sizeof(void*) == sizeof(Id));
 void *team, *ally, *join, *query;
 namespace origins = engine::origins;
 origins::Stats combatSeeds, detectSeeds;
+bool tracePairs{};
 LogFn logger;
 std::atomic<DWORD> mainId{0};
 std::atomic<unsigned> skipped{0};
@@ -78,7 +80,15 @@ Id __fastcall Query(Id self, void*, Id kind, Id actor) {
 void Seed(origins::Stats& stats, Id event, Id first, Id second) {
 	Events p;
 	if (!first || Head(event) == first) { ++stats.lost; return; }
-	stats.Seed(p, Word(0x00B3BDB0), event, Word(first), second, Word(0x00B333C4));
+	const auto prior = stats.oldFirst;
+	const Id entrant = Word(first);
+	stats.Seed(p, Word(0x00B3BDB0), event, entrant, second, Word(0x00B333C4));
+	if (tracePairs) {
+		const auto a = ReadClassicActor(entrant, Word);
+		const auto b = ReadClassicActor(second, Word);
+		logger("CombatSeed %s %08X %08X %08X %08X %u", &stats == &combatSeeds ? "combat" : "detect",
+		       a.ref, a.base, b.ref, b.base, stats.oldFirst - prior);
+	}
 }
 
 // One snapshot per active step, immediately before the first periodic collection.
@@ -196,6 +206,7 @@ void Step() {
 
 void InstallAllyProbe(const char* iniPath, LogFn log) {
 	if (GetPrivateProfileIntA("Probe", "CombatAllies", 0, iniPath) != 1) return;
+	tracePairs = GetPrivateProfileIntA("Probe", "CombatActors", 0, iniPath) == 1;
 	logger = log;
 	constexpr UInt8 a[] = {0x83, 0xEC, 0x14, 0x8B, 0x44, 0x24, 0x1C};
 	constexpr UInt8 b[] = {0x56, 0x57, 0x8B, 0x7C, 0x24, 0x0C};
