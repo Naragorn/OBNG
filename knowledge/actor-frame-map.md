@@ -550,10 +550,35 @@ HighProcess.h:759 and BaseProcess.h. See [measurements and return addresses](vib
   update team fields, call 0x00546190 at 0x0067CACC and add a candidate at 0x0067CB0D.
   AllSpectatorEvents::IsEventinSpectatorList (0x0067CF50) calls
   SpectatorEvent::IsEventStillActive (0x0067CC60) at 0x0067CFC7.
-- **Derived.** The [late combat spike](viblivion.md#detection-cache-and-combat-bottlenecks-2026-12-20)
-  makes repeated membership checks worth counting by controller, event and candidate.
-  Call counts alone cannot distinguish duplicates from independent decisions. Preserve
-  insertion order, team writes and the original evaluation of active events.
+- **Read.** The timer or reset gate at 0x006242EC..0x006242FA precedes clearing the
+  controller's list (+0x15C) at 0x00624306. It passes the attacker (+0x3C) and level
+  zero to GetActorsOnTeam. Each returned node supplies one actor to the only direct
+  CheckAddAlly call in this image. A false result skips the strategy check at
+  0x00624345. The loop later frees the temporary nodes (0x0062437F). See also
+  CombatController.h:838,918 and CombatController.cpp:6100–6129.
+- **Read.** MiddleHighProcess::EnterCombat (0x0064BBC0) looks up the target's combat
+  events at 0x0064C14A. For each match, if the target's side flag is set or the
+  entrant is the aggressor (0x0064C184..0x0064C193), 0x0064C230 asks to add the
+  entrant to that event. Otherwise the fallback looks for an event of the entrant
+  (0x0064C1A1). The loop can finish without a chosen event. The new-event path
+  sets type 12 at 0x0064C279 and calls AllSpectatorEvents::AddEvent (0x0067BF80)
+  at 0x0064C280. The first and second member calls return to 0x0064C294 and
+  0x0064C2A4. HighProcess::RunDetection (0x006411E0) has another creation path
+  at 0x00641447, with member calls returning to 0x00641484 and 0x00641494.
+  Cross-check MiddleHighProcess.cpp:2240–2270 and HighProcess.cpp:10710–10720.
+- **Read.** SpectatorEvent::AddActorToEvent (0x0067CDB0) computes the team before
+  calling IsActorInEvent (0x0067B6B0) at 0x0067CED6. Only a missing actor goes to
+  AddHead (0x00446CB0) at 0x0067CEE2. This check is local to one event. The event
+  list, member list and member's actor are all at +0, event type at +0xC, member side
+  at +4 and team at +8 (0x0067C887, 0x0067C8C2..0x0067C8E2, 0x0067CFFA,
+  0x0067C9C1..0x0067C9C7 and 0x0067CAE8, SpectatorPackage.h:19,79–84,128,
+  SpectatorPackage.cpp:660–710). GetActorsOnTeam builds one temporary list across
+  events. The command relationship path also adds candidates (0x0067C95F..0x0067C987).
+  IsEventStillActive can remove members and free them (0x0067CD2B..0x0067CD53).
+- **Derived.** Overlapping events multiply candidates again on every collection.
+  [Counts and proposed optimization](viblivion.md#overlapping-combat-events-and-animation-locks-2026-12-20).
+  Neither the previous timing trace nor the census identifies each entrant's target
+  or proves which branch originally created each overlap.
 
 ### Package update 0x0063A210
 - Allows: its own instructions write no global (R claim 2); most writes are this process's fields (R).

@@ -461,6 +461,169 @@ python3 tools/re/timed-spec.py "$exe" \
     00640900=pair 00614F80=ally 005F6540=level 0067CF50=events 0067CC60=active
 ```
 
+### Overlapping combat events and animation locks (2026-12-20)
+
+**Measured.** OBNG 9e3fb31, native fork bb00a7d. Same [Gold Road stress
+protocol](#procedure), 200 player-target limit, flat 2560×1440, sound off,
+exclusive, no SteamVR, full settings for timings. Names below omit
+`combat-road-stress-20261220-`. These are separate fights. Classic uses the
+player load order and slot 1, native the official list. Neither installed game
+nor the fork checkout changed. Run 132208-player recorded 126,609 checks in one
+step without identity information. The new capture tests how that can happen.
+The exact split for that earlier step is **unverified**.
+
+#### Classic ally queries
+
+**Measured.** 140839-player, DLL SHA-256 prefix `1266d418a715299e`, INI
+`8b1a5db510f0309c`. Completed with only the known flat headset metadata failure.
+The debug picture at the last checkpoint shows 100 player targets and 103
+combatants. Combat event membership can include additional actors. No unknown
+caller, lost key or off-thread call was logged. The [observer](../plugin/src/AllyProbe.cpp)
+starts a new set after each periodic GetActorsOnTeam return (0x00624328).
+It counts CheckAddAlly returns at 0x00624343 by actor identity in that collection.
+The game always executes the original. A snapshot of active records is taken
+before the first periodic collection of the step. It describes the lists at
+that instant only. Identities from a previous step never count as hits.
+
+**Measured.** Complete one-second intervals wholly in [5,15) after each wave.
+The peak is the busiest individual step in those intervals. Additions count
+successful checks across collections. The same candidate can legitimately be
+added by several controllers.
+
+| Requested | Steps | Collections | Checks | Repeats | Added | Peak checks |
+|---:|---:|---:|---:|---:|---:|---:|
+| 10 | 1011 | 187 | 18269 | 16335 | 1934 | 520 |
+| 25 | 738 | 314 | 5605 | 3217 | 2388 | 117 |
+| 50 | 480 | 333 | 7664 | 144 | 7520 | 100 |
+| 100 | 359 | 849 | 40675 | 2097 | 38578 | 592 |
+| 150 | 114 | 1697 | 5923016 | 5725137 | 197879 | 226378 |
+
+**Measured.** In the step ending +14.729 s, 34 collections produced 226,378
+checks, 221,831 repeats (97.99%) and 4,547 additions. One list alone supplied
+8,093 checks. All 63 events at the snapshot were combat events. 8,470 member
+records referred to 166 distinct actors. One actor belonged to 62 events.
+No actor appeared twice inside a single event in that snapshot. At +5.909 s
+the corresponding snapshot already had 63 events and 166 actors but only
+4,282 memberships. At +23.861 s, outside the standard window and after debug
+text was switched off, 202,259 of 205,760 checks were repeats. Exclude the
++18.475 s peak of 254,844 during debug display from normal play comparisons.
+
+**Measured.** Across all logged intervals, including setup, debug and teardown,
+zero of 32,868,802 repeated checks returned true. There were 863,784 additions
+in 33,732,586 checks. The first member call of a new event came from EnterCombat
+150 times and RunDetection four times. The existing-target-event loop made
+48,492 AddActorToEvent calls. 13,056 changed the list head's member. In the
+last standard window alone the loop made 19,652 calls with 4,256 such changes
+and no new events. Head changes are an insertion indicator, not a history of
+all deletions. The diagnostic has its own cost. The frame mean and maximum
+for the full ten-second window were 77.394 and 285.587 ms.
+
+**Derived.** The [event and team loops](actor-frame-map.md#periodic-ally-checks-2026-12-20)
+explain the amplification. Joining combat can add an actor to many existing
+events. Each controller rebuilds its allies from all relevant memberships.
+The temporary list can contain one actor many times. The final linear search
+only rejects the extras after team tests and list construction have run.
+Neither a specific mod nor a fixed number of actors alone explains these data.
+
+**Derived next steps, class A candidates.**
+
+1. Keep the candidate order seen by the consumer. Use a bounded set local to
+   one controller refresh, recording successful additions. Skip a later check only when the
+   actor demonstrably remains a member. Fall back to the original on overflow, re-entry, a list
+   change or an unknown caller. Compare the ordered allies, count, ranged
+   strategy and area-spell flags against the original before routing. This
+   addresses the last search, which took 9.924 ms in the older 158.668 ms step.
+2. Target the larger upstream cost (47.166 ms in GetActorsOnTeam in that step).
+   In the periodic caller only, model a compact list with one slot per actor.
+   A later qualifying record moves that actor to the front, matching the first
+   occurrence in the engine's reversed output. Preserve every event's team
+   write. Measure repeated disposition and aggression decisions separately
+   before sharing their results. Other callers consume the full list.
+3. Keep distinct combat events and the active-event cleanup. Merging events
+   or skipping updates can change sides, command relationships or removals.
+   The observed duplicate percentage is a count, not a frame-time prediction.
+   No gameplay shortcut was enabled.
+
+#### Native animation time
+
+**Read.** NiTimeController.cpp:110–259 in bb00a7d updates each controller
+before taking the lock. Only the last result and its four lookup keys are
+shared. Win32Posix.cpp:839–851 locks and unlocks a pthread mutex. The
+[experiment](../tools/viblivion/combat_probe.py) changes only the memoized tail
+in a local build. Its comparison mode executes both tails after a single state
+update, compares float bits and always returns the shared result. The original
+key omits playback direction. Preserve this behavior during comparison.
+**Unverified.** Thread interleavings with different playback directions or
+rounding modes could produce a different hit sequence.
+
+**Measured.** 140601, comparison build `344f1a9857193c1d`. Zero differences
+in 197,020,454 main-thread calls and 40 calls outside the identified main
+thread, all 40 in a startup interval. In the last window (97–99/100–105)
+327 steps in complete intervals averaged 34,916 lock pairs each, 88.77% memo
+hits. All observed calls in all five combat windows ran on the main thread.
+The probe samples about one call in 64. In 179,028 samples, mean entry and
+exit were 22.89 and 23.12 ns including the clock. Back-to-back clock reads
+averaged 19.21 ns. Four entries took at least 1 µs, maximum 3.236 µs.
+**Derived.** Subtracting the clock twice gives a rough 0.265 ms per step for
+the pair across calls. Preemption and timer bias are possible. There is no
+evidence of routine contention here.
+
+**Measured.** Two further runs switched between the shared and local memo in
+balanced groups of four consecutive main-thread steps. 141150 used shared,
+local, local, shared (ABBA). 141506 reversed the order (BAAB). Timings span
+successive ProfMark(0) calls, including any waits. Only groups fully inside
+[5,15) count. The other threads retain the original. No per-call timers or
+shadow comparisons in these two builds. The table gives mean and maximum
+ms per step for each arm.
+
+| Run | Requested | Steps per arm | Shared mean | Local mean | Shared worst | Local worst | Groups faster locally |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 141150 | 10 | 1608 | 3.1191 | 3.0896 | 4.831 | 5.845 | 621/804 |
+| 141150 | 25 | 1344 | 3.7421 | 3.6890 | 6.237 | 6.275 | 492/672 |
+| 141150 | 50 | 846 | 5.9399 | 5.8424 | 10.685 | 10.152 | 293/423 |
+| 141150 | 100 | 482 | 10.4556 | 10.2224 | 16.138 | 16.082 | 179/241 |
+| 141150 | 150 | 306 | 16.3559 | 16.0716 | 23.721 | 26.141 | 106/153 |
+| 141506 | 10 | 1610 | 3.1150 | 3.0861 | 6.057 | 5.134 | 638/805 |
+| 141506 | 25 | 1044 | 4.8023 | 4.7441 | 7.013 | 7.048 | 331/522 |
+| 141506 | 50 | 626 | 7.9822 | 7.9211 | 18.014 | 16.570 | 178/313 |
+| 141506 | 100 | 466 | 10.7711 | 10.6279 | 16.448 | 20.492 | 161/233 |
+| 141506 | 150 | 292 | 17.2459 | 16.8468 | 32.991 | 28.251 | 103/146 |
+
+**Measured.** Last windows had 111–117/114–119 and 105–110/109–113
+player targets/total. As a sensitivity check, discard the first group in each
+batch to exclude logging overhead. Means were 16.3620 and 16.0766 (288 each)
+and 17.2433 and 16.8382 (272 each), with the same maxima. Measured build
+SHA-256 prefixes were `722e44907c38012a` (ABBA) and `36b317f09ef40322` (BAAB).
+After adding reverse order, the comparison and ABBA builds were
+`cd5550ab6a24e0d9` and `cd0f75f5cc9f0728`. Disassembly of ComputeScaledTime
+matched the respective measured build. BAAB rebuilt byte for byte.
+
+**Derived.** The local memo lowered mean step time at 150 by 0.2843 and
+0.3991 ms. The two worst-step comparisons disagree in direction. Adjacent steps
+share a fight but perform different work. This supports a modest average gain,
+with no demonstrated cure for long frames. Keep the experiment in the test
+builds. Verify cross-thread behavior before using it with parallel animation.
+
+#### Repeating the census and animation experiments
+
+Use the stress runner and validation checks above. Stage the DLL and release
+INI with `[Probe] CombatAllies=1` under `artifacts/combat/allies` for Classic.
+Keep the cache and overlapping `[Timed]` entries off. The census is disabled
+when the key is absent. Native builds require the pinned local checkout and
+its matching build. Run one at a time and inspect the logs after each run.
+
+```sh
+COMBAT_PLUGIN_DIR="$PWD/artifacts/combat/allies" tools/viblivion/combat-run.sh classic-player stress
+python3 -B tools/viblivion/combat_allies.py "$classic_slot_folder"
+python3 -B tools/viblivion/combat_probe.py --animation check
+python3 -B tools/viblivion/combat_probe.py --animation alternate
+python3 -B tools/viblivion/combat_probe.py --animation reverse
+VIBLIVION_EXE="$PWD/artifacts/combat/OblivionAnimationCheck" tools/viblivion/combat-run.sh native stress
+VIBLIVION_EXE="$PWD/artifacts/combat/OblivionAnimationAB" tools/viblivion/combat-run.sh native stress
+VIBLIVION_EXE="$PWD/artifacts/combat/OblivionAnimationBA" tools/viblivion/combat-run.sh native stress
+python3 -B tools/viblivion/combat_animation.py "$native_run_folder"
+```
+
 ## Earlier comparisons
 
 Status: measured 2026-12-16, upstream 30628bd6 (2026-12-14), built on Linux with clang from the local clone
