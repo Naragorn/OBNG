@@ -23,7 +23,7 @@ class Step(NamedTuple):
     stats: dict[str, Cost]
 
 
-def parse(lines):
+def parse(lines, scope='detect'):
     steps = []
     for line in lines:
         if not line.startswith('Scoped '):
@@ -33,7 +33,7 @@ def parse(lines):
         if bad != '0' or rate <= 0 or (steps and steps[-1].end >= end):
             raise ValueError(f'invalid scoped sample at {end}')
         data = defaultdict(Cost)
-        own_sum = detect = duration = 0
+        own_sum = subtree = duration = 0
         for field in fields:
             name, values = field.split('=')
             calls, total, inside, elapsed, own = map(int, values.split('/'))
@@ -43,14 +43,19 @@ def parse(lines):
                 raise ValueError(f'bad scope in {name} at {end}')
             data[name] = Cost(calls, total / rate, inside, elapsed / rate, own / rate)
             own_sum += own
-            if name == 'detect':
-                detect = elapsed
-                if inside != calls:
-                    raise ValueError('incomplete detection scope')
-            elif name == 'step':
+            if name == scope:
+                subtree = elapsed
+            if (name == scope or scope == 'step') and inside != calls:
+                raise ValueError('incomplete scope')
+            if name == 'step':
                 duration = total
-        if data['step'].calls != 1 or data['step'].inside or own_sum != detect or not 0 <= detect <= duration:
-            raise ValueError(f'step or detection partition mismatch at {end}')
+        if (
+            data['step'].calls != 1
+            or data['step'].inside != int(scope == 'step')
+            or own_sum != subtree
+            or not 0 <= subtree <= duration
+        ):
+            raise ValueError(f'step or {scope} partition mismatch at {end}')
         steps.append(Step(end, data))
     if not steps:
         raise ValueError('no scoped trace')

@@ -1,0 +1,148 @@
+"""Join per-visit guard failures to complete Classic or native combat steps."""
+
+import argparse
+import csv
+import re
+from bisect import bisect_right
+from collections import Counter, defaultdict
+from pathlib import Path
+from statistics import mean
+
+import combat_lookup as lookup
+import combat_report as report
+import combat_scoped as scoped
+
+
+def parse(lines):
+    steps = lookup.parse(lines, diagnostics=True)
+    by_step = defaultdict(dict)
+    allowed = {
+        'bypass',
+        'structure',
+        'combatMethod',
+        'notFighting',
+        'lifeMethod',
+        'flagged',
+        'dead',
+        'packageMethod',
+        'flee',
+    }
+    for line in lines:
+        if not line.startswith('EventReject '):
+            continue
+        _, serial, why, count, head, actor, same = line.split()
+        i, n, first, repeated = map(int, (serial, count, head, same))
+        if why not in allowed or not 0 <= i < len(steps) or why in by_step[i]:
+            raise ValueError('bad or duplicate reason')
+        if not 0 <= first <= n or not 1 <= repeated <= n or not re.fullmatch('[0-9A-F]{8}', actor):
+            raise ValueError('invalid fallback count or actor')
+        by_step[i][why] = n, first, actor, repeated
+    for s in steps:
+        if s.events != s.hits + s.misses + sum(r[0] for r in by_step[s.serial].values()):
+            raise ValueError(f'unaccounted fallback at {s.serial}')
+    return steps, by_step
+
+
+def align(steps, parts):
+    """Match a phase end to (previous step tick, current step tick]."""
+    times = [t for t, _ in parts]
+    if times != sorted(times):
+        raise ValueError('unordered phases')
+    result = {}
+    for step in steps:
+        lo = bisect_right(times, step.end - step.us)
+        hi = bisect_right(times, step.end)
+        if hi != lo + 1:
+            raise ValueError(f'expected one phase row at {step.serial}, got {hi - lo}')
+        result[step.serial] = parts[lo][1]
+    return result
+
+
+def read(folder):
+    if (folder / 'OBVR.log').exists():
+        list(report.classic_windows(folder, 'stress'))
+        log = (folder / 'OBVR.log').read_text(errors='replace')
+        start = int(re.search(r'HandScript: mark wave150 .*?tick (\d+)\)', log).group(1)) // 10
+        lines = (folder / 'plugin-logs/OBNG.log').read_text(errors='replace').splitlines()
+        parts = [(s.end // 10, {k: v.own for k, v in s.stats.items()}) for s in scoped.parse(lines, scope='step')]
+    else:
+        list(report.native_windows(folder, 'stress'))
+        log = (folder / 'Harness.log').read_text(errors='replace')
+        origin = report.number(log, r'^([\d.]+) in world$')
+        start = round((report.native_starts(log, 'stress')[150] + origin) * 1e6)
+        lines = (folder / 'stdout.log').read_text(errors='replace').splitlines()
+        with (folder / 'FPSPhases.csv').open() as stream:
+            parts = [
+                (round(float(r['t_ms']) * 1000), {k: float(v) for k, v in r.items() if k not in ('in_world', 't_ms')})
+                for r in csv.DictReader(stream)
+                if r['in_world'] == '1'
+            ]
+    return start, *parse(lines), parts
+
+
+def describe(rows, by_step):
+    totals, heads, refs = Counter(), Counter(), Counter()
+    for s in rows:
+        for why, (n, first, form, count) in by_step[s.serial].items():
+            totals[why] += n
+            heads[why] += first
+            if form != '00000000':
+                refs[why, form] += count
+    print(
+        'steps',
+        len(rows),
+        'queries',
+        sum(s.queries for s in rows),
+        'visits',
+        sum(s.events for s in rows),
+        'rejected',
+        sum(totals.values()),
+        dict(totals),
+        'head',
+        dict(heads),
+        'actor lower bounds',
+        refs.most_common(3),
+    )
+
+
+def phases(rows, parts):
+    aligned = align(rows, parts)
+    totals = Counter()
+    for item in aligned.values():
+        totals.update(item)
+    print(
+        'mean step/lookup ms',
+        round(mean(s.us for s in rows) / 1000, 3),
+        round(mean(s.ns for s in rows) / 1e6, 4),
+        'exclusive means',
+        [(k, round(v / len(rows), 3)) for k, v in totals.most_common(9)],
+    )
+    for s in sorted(rows, key=lambda s: s.us - s.ns / 1000, reverse=True)[:3]:
+        costs = aligned[s.serial]
+        print(
+            'serial',
+            s.serial,
+            'step, lookup, outside phases',
+            s.us / 1000,
+            round(s.ns / 1e6, 4),
+            round(s.us / 1000 - sum(costs.values()), 3),
+            [(k, round(v, 3)) for k, v in Counter(costs).most_common(8)],
+        )
+
+
+def summarize(folder):
+    start, steps, reasons, parts = read(folder)
+    describe(steps, reasons)
+    for lo, hi in [(5, 15), (21, 24)]:
+        rows = [s for s in steps if s.end - s.us >= start + lo * 1000000 and s.end <= start + hi * 1000000]
+        if not rows:
+            raise ValueError('empty window')
+        print('wave 150', lo, hi, 'coverage', round(sum(s.us for s in rows) / (hi - lo) / 1e6, 3))
+        describe(rows, reasons)
+        phases(rows, parts)
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('folder', type=Path)
+    summarize(parser.parse_args().folder)

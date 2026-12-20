@@ -1,0 +1,46 @@
+import unittest
+
+import combat_fallback as f
+import combat_scoped as scoped
+
+
+class ReasonsTest(unittest.TestCase):
+    def test_exact_coverage(self):
+        rows = ['EventLookup 5 0 1000 1 1 1 1 0 0 300', 'EventLookup 5 1 2000 1 3 6 1 2 0 2750']
+        reject = 'EventReject 1 flee 3 1 FF000020 2'
+        steps, reasons = f.parse(rows + [reject])
+        self.assertEqual(steps[1].us, 1000)
+        self.assertEqual(reasons[1]['flee'], (3, 1, 'FF000020', 2))
+        for bad in [
+            [],
+            [reject, reject],
+            [reject.replace('1 flee', '0 flee')],
+            [reject.replace('3 1', '3 4')],
+            [reject.replace('020 2', '020 4')],
+            [reject.replace('flee', 'unknown')],
+        ]:
+            with self.assertRaises(ValueError):
+                f.parse(rows + bad)
+        with self.assertRaises(ValueError):
+            f.parse([rows[1], reject])
+
+    def test_no_shortcut_needed_to_observe_fallback(self):
+        steps, _ = f.parse(['EventLookup 5 0 110 1 1 1 0 0 0 99', 'EventReject 0 bypass 1 0 00000000 1'])
+        self.assertEqual(steps[0].events, 1)
+
+    def test_align_phase_end_to_one_step_only(self):
+        rows = [f'EventLookup 5 {i} {i * 1000} 1 1 1 1 0 0 70' for i in range(3)]
+        steps, _ = f.parse(rows)
+        parts = [(986, {'ai': 0.9}), (1906, {'ai': 0.8})]
+        self.assertEqual(f.align(steps[1:], parts), {1: {'ai': 0.9}, 2: {'ai': 0.8}})
+        for bad in [parts[:1], [(1002, {'ai': 0.8}), parts[1]], parts + [(2000, {'ai': 0.1})]]:
+            with self.assertRaises(ValueError):
+                f.align(steps[1:], bad)
+
+    def test_whole_step_scope_is_exclusive(self):
+        row = 'Scoped 10100 100 0 step=1/1000/1/1000/300 high=1/700/1/700/200 detect=2/500/2/500/500'
+        steps = scoped.parse([row], scope='step')
+        self.assertEqual(steps[0].stats['high'].own, 2)
+        for bad in [row.replace('/200', '/201'), row.replace('1/700/1/700/200', '2/701/1/700/200')]:
+            with self.assertRaises(ValueError):
+                scoped.parse([bad], scope='step')

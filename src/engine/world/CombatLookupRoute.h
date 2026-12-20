@@ -25,9 +25,11 @@ public:
 	Frame frame{};
 	bool Fast() const {
 		if (mode == 3 || mode == 4) return (((serial + 1) & 2) != 0) != (mode == 4);
-		return mode == 1;
+		return mode == 1 || mode == 5;
 	}
-	bool Timed() const { return mode == 3 || mode == 4; }
+	bool Timed() const { return mode == 3 || mode == 4 || mode == 5; }
+	bool Outer() const { return depth == 1; }
+	bool Searching() const { return enabled; }
 
 	void Begin(Id actor) {
 		enabled = !depth && actor && (mode == 2 || Fast());

@@ -23,7 +23,7 @@ class Step(NamedTuple):
     us: int
 
 
-def parse(lines):
+def parse(lines, *, diagnostics=False):
     steps = []
     for line in lines:
         if not line.startswith('EventLookup '):
@@ -34,13 +34,14 @@ def parse(lines):
         r = Step(*row, row[2] - steps[-1].end if steps else 0)
         if r.serial != len(steps) or (steps and (r.mode != steps[-1].mode or r.us <= 0)):
             raise ValueError('missing or unordered steps')
-        expected = r.mode in (3, 4) and ((r.serial % 4 in (1, 2)) != (r.mode == 4))
-        if r.mode not in (2, 3, 4) or r.fast != int(expected) or r.wrong or r.hits + r.misses > r.events:
+        expected = diagnostics or (r.mode in (3, 4) and ((r.serial % 4 in (1, 2)) != (r.mode == 4)))
+        modes = (5,) if diagnostics else (2, 3, 4)
+        if r.mode not in modes or r.fast != int(expected) or r.wrong or r.hits + r.misses > r.events:
             raise ValueError(f'lookup mismatch or invalid counters at {r.end}')
         if not expected and r.mode != 2 and r.hits + r.misses:
             raise ValueError('control used fast path')
         steps.append(r)
-    if not steps or not sum(s.hits + s.misses for s in steps):
+    if not steps or (not diagnostics and not sum(s.hits + s.misses for s in steps)):
         raise ValueError('no optimized visits')
     return steps
 
