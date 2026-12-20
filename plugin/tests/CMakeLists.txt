@@ -269,6 +269,13 @@ target_include_directories(VoiceProbeLogicTest PRIVATE ../src ../../tests)
 target_compile_options(VoiceProbeLogicTest PRIVATE -Wall -Wextra -Werror)
 add_test(NAME VoiceProbeLogicTest COMMAND VoiceProbeLogicTest)
 
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+	add_executable(Lighting30ReflectionTest Lighting30ReflectionTest.cpp)
+	target_include_directories(Lighting30ReflectionTest PRIVATE ../src ../../tests)
+	target_compile_options(Lighting30ReflectionTest PRIVATE -Wall -Wextra -Werror)
+	add_test(NAME Lighting30ReflectionTest COMMAND Lighting30ReflectionTest)
+endif()
+
 # On Windows with MSVC (vcvars32): cl reads -Wextra as /Wextra and stops, so
 # every test takes the plugin's own cl switches instead of the GNU ones above.
 # Warnings stay warnings here: -Werror is the clang build's gate on Linux.

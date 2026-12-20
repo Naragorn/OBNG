@@ -8,6 +8,7 @@
 
 #include "Lighting30Clip.h"
 #include "Lighting30List.h"
+#include "Lighting30Reflection.h"
 #include "Lighting30Specular.h"
 #include "Memory.h"
 #include "ShaderReplacer.h"
@@ -186,14 +187,15 @@ void InstallLighting30Kind(const char* iniPath, LogFn log) {
 	// The record's call is taken for the list rule and the counts as well; the key decides the shadow records alone.
 	const bool wanted = shadow::On(static_cast<int>(GetPrivateProfileIntA("Probe", "Lighting30Shadows", shadow::Shipped(), iniPath)));
 	const bool taken = RedirectCall(shadow::kLightingRecordAdd, shadow::kAddHead, reinterpret_cast<std::uintptr_t>(&LightingRecordAdded));
-	g_shadows = wanted && taken;
+	g_shadows = wanted && taken && lighting30_reflection::Install();
 	log("Probe: Lighting30 kinds - on at %08X: geometry the game gives %s%s%s is prepared with its one-pass Lighting30Shader instead "
 	    "(when the card's flag at %08X is set) and marked. Actor shadows on it: %s. The picture changes: a measuring run only",
 	    l30::kCallSite, (g_bits & l30::kMoveShadowLight) != 0 ? "ShadowLightShader " : "", (g_bits & l30::kMoveSkin) != 0 ? "SkinShader " : "",
 	    (g_bits & l30::kMoveParallax) != 0 ? "ParallaxShader " : "", l30::kHas30,
-	    g_shadows ? "a record a shadow light added to its lists (the builder's call at 00864078)"
-	    : wanted  ? "none - the builder's call at 00864078 is not the game's own or could not be written"
-	              : "none - off in OBNG.ini");
+	    g_shadows ? "added at 00864078 and excluded from water reflections at 007ADA11"
+	    : !wanted ? "none - off in OBNG.ini"
+	    : !taken  ? "none - the builder's call at 00864078 is not the game's own or could not be written"
+	              : "none - the reflection filter at 007ADA11 is not the game's own or could not be written");
 }
 
 namespace {
