@@ -6,7 +6,7 @@
 
 namespace obng::engine::allies {
 
-template <typename Id, unsigned Slots = 1024, unsigned Limit = 32768>
+template <typename Id, unsigned Slots = 1024, unsigned Limit = 32768, bool AllLevels = false>
 class Collection {
 	static_assert(Slots && !(Slots & (Slots - 1)));
 	struct Entry {
@@ -42,7 +42,8 @@ class Collection {
 	template <class Port>
 	static bool Eligible(Port& p, Id owner, Id actor, bool sameEvent) {
 		const Id process = p.Process(actor);
-		if (!process || (sameEvent && !p.High(process))) return false;
+		if (!process) return false;
+		if constexpr (!AllLevels) if (sameEvent && !p.High(process)) return false;
 		const Id leader = p.Command(process);
 		if (leader == owner) return true;
 		const Id observing = p.Process(owner);
@@ -75,6 +76,11 @@ class Collection {
 			if (slot == Slots) return false;
 			auto& entry = table[slot];
 			if (!(entry.known & bit)) {
+				// StopCombat requests all levels. Without a process the game
+				// can still test disposition. Leave that case to the engine.
+				if constexpr (AllLevels) {
+					if (!p.Supported(actor) || (self && !p.Process(actor))) return false;
+				}
 				entry.known |= bit;
 				if (Eligible(p, owner, actor, self != 0)) entry.accepted |= bit;
 			}
@@ -120,6 +126,12 @@ public:
 			const Hit& h = hits[i];
 			if (table[h.slot & (Slots - 1)].last == i + 1) addHead(h.member);
 		}
+	}
+
+	// StopCombat consumes all occurrences, in the engine's AddHead order.
+	template <class Visit>
+	void Reverse(Visit visit) const {
+		for (unsigned i = count; i; --i) visit(hits[i - 1].member);
 	}
 
 	// Compare every occurrence, even those that the compact result would drop.

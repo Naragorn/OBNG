@@ -105,6 +105,42 @@ def add_trial(lines, name):
         lines.append('\n#include "NativeEventTrial.h"\n')
 
 
+def add_stop(lines, name, game):
+    if name == 'FpsUnlock.cpp':
+        lines[72] += (
+            f'SettingT<INISettingCollection> iCombatStop("iCombatStop:General", {int(game)});\n'
+            'void ObngStopStep(int, unsigned long long);\n'
+        )
+        if game:
+            # Main.cpp:2396 marks every frame, even when both profilers are disabled.
+            lines[477] += '    if (!aiMark) ObngStopStep(iCombatStop.uValue.i, 0);\n'
+        else:
+            lines[482] += (
+                '    if (!aiMark) ObngStopStep(iCombatStop.uValue.i, s_aiMarks[0] * 1000000ULL / s_kFreq.QuadPart);\n'
+            )
+    elif name.endswith('/Actor.cpp'):
+        lines[3140] = (
+            '    extern BSSimpleList<SpectatorEventActor*>* ObngStopBegin(AllSpectatorEvents&, Actor*);\n'
+            '    auto* pallies = ObngStopBegin(SpectatorEventsRunning, this);\n'
+        )
+        if not game:
+            # Keep the original inner loop in the timing arms. Pay the
+            # observer cost per removal only during differential checks.
+            original = ''.join(lines[3142:3154]).lstrip()
+            lines[3141] += (
+                '    extern void ObngStopObserve(CombatController*, Actor*);\n    extern bool ObngStopChecking();\n'
+            )
+            lines[3142] = '    if (pallies && ObngStopChecking())\n'
+            lines[3149] = (
+                '                ObngStopObserve(((Actor*)pspectator->pActor)->GetCombatController(), this);\n'
+            )
+            lines[3153] += '    else ' + original + '    extern void ObngStopEnd();\n    ObngStopEnd();\n'
+    elif name.endswith('/SpectatorPackage.cpp'):
+        if game:
+            lines.append('\n#define OBNG_STOP_GAME 1\n')
+        lines.append('\n#include "NativeCombatStop.h"\n')
+
+
 def add_lookup(lines, name):
     if name == 'FpsUnlock.cpp':
         lines[72] += (
@@ -206,6 +242,7 @@ def checked_source(
     scoped=False,
     trial=False,
     lookup=False,
+    stop=False,
     scene=False,
 ):
     if hashlib.sha256(data).hexdigest() != (SOURCES | EXTRA | ANIM_SOURCE | SCOPE_SOURCE | SCENE_SOURCE)[name]:
@@ -236,6 +273,8 @@ def checked_source(
         add_scopes(lines, name)
     if lookup:
         add_lookup(lines, name)
+    if stop:
+        add_stop(lines, name, game)
     if trial:
         add_trial(lines, name)
     if scene:
@@ -318,6 +357,7 @@ def build(
     scoped=False,
     trial=False,
     lookup=False,
+    stop=False,
     scene=False,
 ):
     repo = Path(__file__).resolve().parents[2]
@@ -333,6 +373,8 @@ def build(
     if lookup:
         spectator = 'Oblivion/AI/SpectatorPackage.cpp'
         extra = {spectator: EXTRA[spectator]}
+    if stop:
+        extra = {k: v for k, v in (EXTRA | SCOPE_SOURCE).items() if k.endswith(('/Actor.cpp', '/SpectatorPackage.cpp'))}
     for name in SOURCES | extra:
         if (name == PROCESS and not (detection or cache or breakdown or scoped or scene)) or (
             game and name.startswith('TESShared/')
@@ -352,6 +394,7 @@ def build(
             scoped=scoped,
             trial=trial,
             lookup=lookup,
+            stop=stop,
             scene=scene,
         )
         (cmd,) = (c for c in commands if c.endswith(f' -c {src}'))
@@ -364,7 +407,7 @@ def build(
             args[1:1] = ['-I', str(repo / 'src'), '-I', str(headers), '-include', str(headers / 'CombatScene.h')]
         elif scoped and (name in SCOPES or name == 'FpsUnlock.cpp'):
             args[1:1] = ['-include', str(repo / 'tools/viblivion/CombatScope.h')]
-        elif (allies or trial or lookup) and name.endswith('/SpectatorPackage.cpp'):
+        elif (allies or trial or lookup or stop) and name.endswith('/SpectatorPackage.cpp'):
             args[1:1] = ['-I', str(repo / 'src'), '-I', str(repo / 'tools/viblivion')]
         elif animation and name in (ANIMATION, 'FpsUnlock.cpp'):
             args[1:1] = ['-include', str(repo / 'tools/viblivion/CombatAnimation.h')]
@@ -385,6 +428,8 @@ def build(
         exe = work / 'OblivionScoped'
     if lookup:
         exe = work / 'OblivionLookup'
+    if stop:
+        exe = work / ('OblivionStop' if game else 'OblivionStopProbe')
     if trial:
         exe = work / 'OblivionEventTrial'
     if scene:
@@ -413,6 +458,8 @@ if __name__ == '__main__':
     modes.add_argument('--breakdown', action='store_true', help='time actor work and count lock callers')
     modes.add_argument('--scoped', action='store_true', help='split time inside and outside RunDetection')
     modes.add_argument('--lookup', action='store_true', help='fused active event and target query')
+    modes.add_argument('--stop', action='store_true', help='compare or time combat exit processing')
+    modes.add_argument('--game-stop', action='store_true', help='combat exit route without probe hooks')
     modes.add_argument('--event-trial', action='store_true', help='compare predicted joins with the original')
     modes.add_argument('--scene', action='store_true', help='trace skeleton dependencies and combat event creation')
     modes.add_argument(
@@ -425,7 +472,8 @@ if __name__ == '__main__':
     build(
         detection=args.detection,
         cache=args.cache or args.game_cache,
-        game=args.game_cache or args.game_allies,
+        game=args.game_cache or args.game_allies or args.game_stop,
+        stop=args.stop or args.game_stop,
         allies=args.allies or args.game_allies or args.allies_overlap,
         overlap=args.allies_overlap,
         breakdown=args.breakdown,

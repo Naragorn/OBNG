@@ -27,16 +27,16 @@ def native_starts(log, mode):
         raise ValueError('console error or incomplete native run')
     origin = number(log, r'^([\d.]+) in world$')
     cap = number(log, r'GameSetting iNumberActorsInCombatPlayer >> (\d+)')
-    if cap != (200 if mode in ('stress', 'guards') else 10):
+    if cap != (200 if combat.scenario(mode)[1] else 10):
         raise ValueError(f'unexpected player combat limit {cap}')
     if ('All Combat AI processing is Off' in log) != (mode == 'idle'):
         raise ValueError('combat AI setting does not match mode')
-    expected = combat.native(mode == 'idle', mode in ('stress', 'guards'), mode == 'guards').split(';')
+    expected = combat.native(*combat.scenario(mode)).split(';')
     commands = re.findall(r'^[\d.]+ console: (.+)$', log, re.MULTILINE)
     if commands != [line.split(':', 1)[1] for line in expected]:
         raise ValueError('unexpected console schedule')
     records = re.findall(r'^([\d.]+) console: (player\.placeatme .*?)$', log, re.MULTILINE)
-    return wave_starts([(float(t) - origin, cmd) for t, cmd in records], guards=mode == 'guards')
+    return wave_starts([(float(t) - origin, cmd) for t, cmd in records], guards=combat.scenario(mode)[2])
 
 
 def wave_starts(records, *, guards=False):
@@ -92,7 +92,7 @@ def check_classic_play(log, count):
 def check_classic_commands(log, mode):
     observed = re.findall(r'HandScript: console "([^"]+)" handed to the game \(t=([\d.]+)', log)
     expected = []
-    for _, mark, lines in combat.events(mode == 'idle', mode in ('stress', 'guards'), mode == 'guards'):
+    for _, mark, lines in combat.events(*combat.scenario(mode)):
         if mark == 'ready':
             expected.append('tgm')
         elif mark == 'there':
@@ -100,7 +100,9 @@ def check_classic_commands(log, mode):
         expected.extend(lines)
     if [cmd for cmd, _ in observed] != expected:
         raise ValueError('unexpected Classic console schedule')
-    wave_starts([(float(t), cmd) for cmd, t in observed if cmd.startswith('player.placeatme')], guards=mode == 'guards')
+    wave_starts(
+        [(float(t), cmd) for cmd, t in observed if cmd.startswith('player.placeatme')], guards=combat.scenario(mode)[2]
+    )
 
 
 def classic_windows(folder, mode):
@@ -196,7 +198,7 @@ def show_profile(folder, mode):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('folder', type=Path)
-    parser.add_argument('mode', choices=['default', 'idle', 'stress', 'guards'])
+    parser.add_argument('mode', choices=['default', 'idle', 'stress', 'guards', 'exits'])
     parser.add_argument('--profile', action='store_true', help='include native perf.data main-thread self shares')
     args = parser.parse_args()
     windows = native_windows if (args.folder / 'FPSFrames.csv').exists() else classic_windows

@@ -41,7 +41,7 @@ def ini_problems(text):
             on = sorted(k for k, v in ini[section].items() if k not in kept and v.strip() not in ('0', ''))
             if on:
                 problems.append(f'[{section}] is for development, on in the player INI: {", ".join(on)}')
-    play_only = {'periodicallies', 'combatjoin', 'combatactive', 'combatlookup'}
+    play_only = {'periodicallies', 'combatjoin', 'combatactive', 'combatlookup', 'combatstop'}
     for key, value in ini['Route'].items() if ini.has_section('Route') else ():
         if key.casefold() in play_only and value.strip() not in ('0', '1'):
             problems.append(f'[Route] {key} must be 0 or 1 for play')

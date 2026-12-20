@@ -21,7 +21,7 @@ check(p.version_problem('0.1.0\n') is None, 'x.y.z')
 check(p.version_problem('') is not None and p.version_problem('0.1') is not None and p.version_problem('v0.1.0') is not None, 'anything else')
 GOOD = '[Shadow]\nSqrt=0\n[Route]\nStereoDraw=1\nStereoEyes=2\n[Probe]\nMemory=0\nLighting30Kinds=1\nHangWatch=1\n'
 check(p.ini_problems(GOOD) == [], 'the player INI: the single pass on, nothing compared or measured')
-for key in ('PeriodicAllies', 'CombatJoin', 'CombatActive', 'combatjoin', 'CombatLookup', 'combatlookup'):
+for key in ('PeriodicAllies', 'CombatJoin', 'CombatActive', 'combatjoin', 'CombatLookup', 'combatlookup', 'CombatStop', 'combatstop'):
     for mode in ('0', '1', '2', '3', '4'):
         ini = GOOD.replace('[Route]', f'[Route]\n{key}={mode}')
         check(len(p.ini_problems(ini)) == int(mode not in ('0', '1')), f'{key} mode {mode}')
@@ -31,6 +31,7 @@ for preset in ('OBNG.ini', 'OBNG-player.ini'):
     ini = configparser.ConfigParser(strict=False, interpolation=None)
     ini.read(p.ROOT / 'plugin' / preset)
     check(ini.get('Route', 'CombatLookup', fallback='') == '1', f'{preset} uses the verified lookup')
+    check(ini.get('Route', 'CombatStop', fallback='') == '1', f'{preset} uses the verified stop route')
 check(p.ini_problems((p.ROOT / 'plugin/OBNG-player.ini').read_text()) == [], 'current player preset')
 check(len(p.ini_problems(GOOD.replace('Sqrt=0', 'Sqrt=1'))) == 1, 'a shadow on')
 check(len(p.ini_problems(GOOD.replace('Memory=0', 'Memory=1'))) == 1, 'a probe on')
