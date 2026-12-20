@@ -629,6 +629,222 @@ the class A comparisons. Set it to 0 for the prior search. The release
 check rejects modes 2–4. The installed games and native checkout were
 left alone.
 
+## Fallbacks and long steps
+
+**Read.** OBNG `6880aa4`, [guard counters](../src/engine/world/CombatFallback.h)
+and [reader](../tools/viblivion/combat_fallback.py). Mode 5 keeps the
+live guarded walk, records the first guard to fail per outer type 12
+event visit and reports counts once per step. Check that hits, misses
+and rejections sum to visits on every step. Head counts the blocking
+actor equal to the first actor. For each reason the tracer records the
+first blocking form in a step and the count matching that form. Sums by
+ID are lower bounds if several forms failed in that step. A visit can
+repeat many times in one frame.
+
+**Measured.** Exclusive Gold Road flat stress, same settings and script
+as 180229, full resolution because these runs measure times. Classic
+DLL `e7c0f33dce9fbc6b`, INI `5bc06b118424c4d6`, 30 timed functions,
+same 30 loaded DLL names, same OBVR.dll, all three previous routes on.
+Linux Viblivion `bb00a7d`, test binary `da24581f7827d0ba`, official
+files only, RHI workers off. Counts cover each complete log, including
+the additional combat time between script completion and shutdown.
+PC/total has the same meaning as above. Classic retained the flat
+headset metadata warning. No SteamVR claims.
+
+| Run | PC/total | Visits | Rejected | Flight | First actor out of combat | Dead | Other |
+|---|---|---:|---:|---:|---:|---:|---:|
+| 190331-player | 100/106 | 1,648,355 | 352,135 | 349,321 | 2,249 | 548 | 17 |
+| 190527-no-walkers | 100/106 | 1,873,309 | 701,533 | 696,835 | 4,416 | 261 | 21 |
+| 190335 native | 108–132/108–148 | 22,263 | 2,509 | 484 | 2,022 | 3 | 0 |
+
+**Measured.** In 190331-player, step 24573 used the shortcut on 39,295
+of 39,295 visits. Step 24574 (about +33.45 s from wave150) fell back on
+1,430 of 1,450, all for flight of Renee Geonette (0001DA8D). From there
+to the end, 343,771 of 349,854 visits failed for this actor alone.
+Only 116,993 of those failures were at the head. Another three failed
+for death. The actor also accounted for at least 420,484 flight failures
+without Walkers and all 484 in native. In 190527-no-walkers the second
+[+30,+31) recorded 78,644 rejections in 78,944 visits, including 78,625
+for flight. Both intervals were after the default script's +24 s finish.
+
+**Derived.** A single fleeing NPC shared by most events can switch off
+the shortcut almost everywhere at once. The repeated checks need not
+mean many actors fled. Native had more non-fighting heads, mostly
+FF00080B (at least 1,970). **Unverified.** Which guard fired in the
+older 180229 capture. That build logged no reason or form.
+
+### Accounting for the 415 ms step
+
+**Measured.** In 180229-player serial 23451 the residual was 344.486 ms
+(415.175 minus 70.689). In the ten adjacent steps on either side excluding
+the spike the median residual was 55.075 ms and maximum 80.468 ms. Four
+steps later serial 23455 saw 548 queries and 70,692 visits, very close
+to the spike's 551 and 71,079, but lasted 154.441 ms with 73.973 ms
+inside lookup. **Derived.** The spike's search volume alone is insufficient
+to explain its length. It preceded the sustained loss of coverage at +17 s.
+**Unverified.** Attribution of those exact 344 ms. The old capture did
+not time individual functions or sample the stack.
+
+**Read.** For the new runs, [Timed] SpikeName=step, SpikeScope=step,
+SpikeMs=4, SpikeLines=1000. Match the timestamp in each Scoped line,
+not its log position, to the interval between consecutive lookup steps.
+The line is written on the next entry. Require one sample per selected
+step and exact partition of the enclosing clock ticks, subtracting
+instrumented children. Time inside an uninstrumented child remains in
+its nearest timed parent. Native uses the phase end time in FPSPhases.csv.
+The separate lookup timer overlaps these categories. Never add it to
+them. Main::Swap (0x0040D4D0) includes rendering and presentation and
+is not a GPU-only timer. High is the remainder of ProcessLists::UpdateHighList
+(0x00677EC0). Skeleton is Animation::UpdateSceneGraphNoController
+(0x00471F20). Join is SpectatorEvent::AddActorToEvent (0x0067CDB0).
+
+**Measured.** Standard [5,15) after wave150, complete steps in ms.
+Classic numbers include timing overhead. Native AI includes work outside
+the specific Classic timers.
+
+| Run | Steps | Mean step | Mean lookup | Largest exclusive means |
+|---|---:|---:|---:|---|
+| 190331-player | 209 | 47.759 | 0.252 | Swap 21.564, high 9.144, skeleton 6.872 |
+| 190527-no-walkers | 163 | 60.961 | 0.407 | Swap 29.220, high 10.883, skeleton 8.098 |
+| 190335 native | 307 | 32.436 | 0.027 | AI 18.764, render 12.311, animation 1.202 |
+
+**Measured.** In 190527-no-walkers the three largest steps after wave150
+were 285.103, 189.928 and 176.690 ms. Join alone accounted for 169.484,
+103.379 and 93.739 ms respectively. In the first (serial 24410) there
+were 7,077 add attempts, 53.047 ms in Swap and 15.833 ms in lookup
+(239 queries, only 41 rejected visits out of 29,397). The worst step
+in 190331-player after wave150 was 114.483 ms. The largest residual
+there was 102.652 ms, including 46.336 ms in Swap, 16.723 ms in high,
+11.041 ms in skeleton and 9.274 ms in ScriptRunner::Run (0x00517330).
+**Derived.** Expensive team selection and a falling lookup hit rate can
+occur independently. Optimizing lookup cannot remove a join spike.
+
+### When a fleeing actor is safe to inspect
+
+**Read.** OBNG `ea24c9b`, class A experiment in both ports. The stock
+test at 0x0067CC8A–0x0067CCA9 can find the first fighter *after* the
+head. At 0x0067CCC5–0x0067CCC8, a zero success flag at +0x50 skips
+pursuer and distance work for a fleeing NPC. See SpectatorPackage.cpp,
+FleePackage.h:95 and FleePackage.cpp:93–117. The game can remove a
+pursuer in FleePackage::GetClosesActor (0x00628140). Keep the original
+for completed flight and the player's flight (Actor::IsFleeing,
+0x005E6CD0), uncertain dispatch, death, no known fighter or fewer than
+two members. A fallback invalidates the query cache. No changes to
+combat state, flight, event lifetime or tick scheduling.
+
+**Read.** Mode 6 checks the expanded decision against the engine
+and continues with the engine result. No lookup timing in this mode.
+Modes 7/8 interleave the existing guard (A) with the expanded one (B),
+ABBA/BAAB. Both paths count reasons. COMBAT_LONG=1 extends stress
+from 144 to 184 seconds to sample late changes. This is diagnostic
+code. Normal mode 1 continues to use the previous guard.
+
+**Measured.** Exclusive long runs, same settings as mode 5. Whole
+capture, zero observed activity or membership differences on accepted
+visits. Columns for later fighter and pending flight can overlap.
+The latter only counts direct checks, excluding subsequent cache hits.
+Classic `2be6acd`, DLL `9d737dddd7e947cd`, INI `ca5a4b739fc76437`,
+native `bb00a7d` with `ea24c9b` overlay, binary `ec16862b9922b1c2`.
+
+| Run | PC/total | Visits | Compared | Fallback | Later fighter | Pending flight |
+|---|---|---:|---:|---:|---:|---:|
+| 191721-no-walkers | 100/101 | 9,251,851 | 9,250,874 | 977 | 3,568 | ≥15,632 |
+| 192205 native | 100–110/103–111 | 36,189 | 36,188 | 1 | 316 | ≥9,071 |
+
+**Measured.** 191721-no-walkers serial 28133 at +41.94 s took
+435.142 ms with the additional comparison work. Of that, 236.269 ms
+were in 385 ScriptRunner::Run (0x00517330) calls excluding separately
+timed children, 130.528 ms in 819 GetActorsOnTeam (0x0067C880) calls,
+and 36.091 ms in Swap. There were 822 queries and 8,747 visits. No
+existing-event join was logged for this step. This is a separate
+outlier from 180229 and 190527.
+
+**Read.** `2be6acd` adds [Probe] CombatJoinSources=1 to distinguish
+existing-event attempts at 0x0064C230 from target adds at 0x0064C1B5
+and 0x0064C1FF (MiddleHighProcess.cpp:2243–2262). Times in EventAdd
+cover the call to AddActorToEvent (0x0067CDB0), excluding preceding
+team planning. **Measured.** Over the final wave of 191721 through log
+end, 1,607 calls with an unsupported player member took 54.12 ms,
+110,953 explicit team calls 34.73 ms and 16 target calls 0.34 ms.
+
+**Read.** PlayerCharacter.h and the slot binary agree on the player
+controller slot (0x00A73A0C + 0x330, null return at 0x006F7070).
+The normal NPC uses 0x005E6190. The player's combat test at +0x334 is
+different (0x006FE080). **Derived.** Test the player as a *member*
+with a verified null controller in the Classic team planner, retaining
+the original for player entrants. Native already uses virtual dispatch.
+**Unverified.** Whether this accounts for the 190527 join spike.
+
+### Timing the extended guard
+
+**Measured.** Exclusive long runs. A is the previous guard. B is the
+extension. Times in ms, mean / maximum in complete groups in seconds
+after wave150. Lower compares µs per query by group. Full steps include
+the instrumentation. Separate the measured intervals from later shutdown
+traffic. 192701 native, ABBA, 114–118/114–123 at the checkpoint,
+same binary and settings as 192205.
+
+| Run, seconds | Steps each | Rejections / visits A → B | µs/query A → B | Lower | Lookup A → B | Step A → B |
+|---|---:|---|---|---|---|---|
+| 192701, 5–15 | 228 | 125/1,572 → 0/1,596 | 3.016 → 3.067 | 47/114 | 0.01213 / 0.03360 → 0.01257 / 0.03155 | 21.761 / 35.909 → 21.789 / 32.669 |
+| 192701, 21–24 | 72 | 0/250 → 0/249 | 3.251 → 3.242 | 14/36 | 0.01129 / 0.02688 → 0.01121 / 0.02571 | 20.694 / 34.352 → 20.420 / 29.087 |
+| 192701, 24–60 | 806 | 0/3,072 → 0/3,191 | 3.267 → 3.426 | 134/403 | 0.01245 / 0.05598 → 0.01356 / 0.05794 | 22.245 / 51.134 → 22.312 / 51.622 |
+
+**Measured.** Native 192701 standard window, mean AI 11.573 ms,
+render 9.256 ms, animation 0.859 ms. Serial 26078 at +18.14 s peaked
+at 140.145 ms, including 126.95 ms render and 12.14 ms AI. Lookup
+was 0.0134 ms. **Derived.** Native's improved coverage does not buy
+measurable frame time here. Profile rendering spikes separately from
+the recurring AI cost. **Unverified.** Native with the Classic mod load.
+
+**Measured.** 193140-no-walkers, ABBA, `a0676bf`, DLL
+`466b5161146e1172`, INI `76a7833f1f4b01df`, 97/100 at the checkpoint.
+The same columns and measurement rules apply. Standard and late windows
+were fixed in advance. The last row is exploratory, the five consecutive
+whole seconds when A rejected over 90% of visits. Coverage of the four
+windows was 96.9%, 94.0%, 99.4% and 90.0%.
+
+| Run, seconds | Steps each | Rejections / visits A → B | µs/query A → B | Lower | Lookup A → B | Step A → B |
+|---|---:|---|---|---|---|---|
+| 193140, 5–15 | 86 | 0/93,153 → 0/89,140 | 20.434 → 19.986 | 19/43 | 0.346 / 3.262 → 0.328 / 2.935 | 56.047 / 73.070 → 56.630 / 81.843 |
+| 193140, 21–24 | 26 | 752/55,178 → 0/60,293 | 50.609 → 49.796 | 7/13 | 1.510 / 9.432 → 1.624 / 11.678 | 53.895 / 71.551 → 54.562 / 77.554 |
+| 193140, 24–60 | 268 | 430,290/5,866,826 → 222/5,747,141 | 42.926 → 31.832 | 68/134 | 7.050 / 73.250 → 5.212 / 30.861 | 69.142 / 618.869 → 64.329 / 110.753 |
+| 193140, 37–42 | 24 | 327,110/340,300 → 0/380,298 | 166.877 → 65.597 | 12/12 | 31.589 / 73.250 → 13.898 / 30.861 | 102.847 / 167.540 → 84.567 / 110.753 |
+
+**Measured.** In the five-second interval A had 327,085 flight
+rejections, 12 dead and 13 non-fighting, across 4,543 queries. B had
+5,085 queries. **Derived.** The 17.690 ms lower mean lookup cost
+and 60.7% lower cost per query describe a particularly bad episode.
+The longer 24–60 s interval saved 1.839 ms per step in lookup.
+A 618.869 ms script spike landed in A. Do not count the difference in
+worst full steps as an effect of the lookup change. The standard window
+had no rejections in either arm and no convincing improvement.
+
+**Measured.** Reverse order BAAB, 194300-no-walkers, `f3d35ae`,
+DLL `15a4226166cd5b0c`, INI `54f819b06e3906e8`, 97/98. The separate
+guard trial was armed but saw no guard calls. Coverage in table order
+97.2%, 93.5%, 98.7% and 94.1%. Both exploratory windows use the same
+filter in `7c365a9`. Group step ends by whole second, select at least
+two consecutive seconds with over 90% of all A visits rejected for
+flight, then time complete groups of four steps inside the interval.
+
+| Run, seconds | Steps each | Rejections / visits A → B | µs/query A → B | Lower | Lookup A → B | Step A → B |
+|---|---:|---|---|---|---|---|
+| 194300, 5–15 | 102 | 5,790/2,072,518 → 0/2,104,029 | 5.291 → 5.305 | 10/51 | 1.461 / 6.929 → 1.509 / 6.878 | 47.594 / 70.983 → 47.654 / 66.623 |
+| 194300, 21–24 | 12 | 270,697/454,785 → 11/640,286 | 129.631 → 58.694 | 4/6 | 47.683 / 216.251 → 30.399 / 80.811 | 121.931 / 310.483 → 111.827 / 175.800 |
+| 194300, 24–60 | 228 | 11,241/7,950,003 → 150/8,650,767 | 30.957 → 31.924 | 34/114 | 9.708 / 51.044 → 10.551 / 77.812 | 78.041 / 601.638 → 77.811 / 180.668 |
+| 194300, 16–23 | 34 | 1,336,181/1,337,633 → 0/1,578,197 | 96.623 → 35.977 | 17/17 | 37.146 / 216.251 → 16.303 / 80.811 | 106.641 / 310.483 → 87.053 / 175.800 |
+
+**Measured.** In 16–23 s, 1,333,242 A visits failed on flight and
+2,939 on a non-fighting head. A/B had 13,071/15,407 queries. **Derived.**
+The improvement recurs during widespread flight, even when B sees
+more work. Once flight subsides, the larger guard can add cost.
+Test specializing the original walk for pending flight alone before
+enabling a player route. These are instrumented flat results.
+
+See [guard joins and combat exits](combat-exits.md) for the other
+two bottlenecks in this capture and the duplicate guard experiment.
+
 ## Native skeleton dependencies
 
 **Read.** In the pinned Linux fork, Animation::UpdateSceneGraphNoController
@@ -750,3 +966,7 @@ COMBAT_RHI_WORKERS=0 COMBAT_LOOKUP="$mode" VIBLIVION_EXE="$PWD/artifacts/combat/
     tools/viblivion/combat-run.sh native stress
 python3 -B tools/viblivion/combat_lookup.py "$capture"
 ```
+
+For diagnostics use mode 5, 6, 7 or 8 with COMBAT_LONG=1 and
+`python3 -B tools/viblivion/combat_fallback.py "$capture"` instead.
+See the [timed entry list](combat-exits.md#reproduction) for Classic.

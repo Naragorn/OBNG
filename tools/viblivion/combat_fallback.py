@@ -185,18 +185,18 @@ def align(steps, parts):
     return result
 
 
-def read(folder):
+def read(folder, mode='stress'):
     if (folder / 'OBVR.log').exists():
-        list(report.classic_windows(folder, 'stress'))
+        list(report.classic_windows(folder, mode))
         log = (folder / 'OBVR.log').read_text(errors='replace')
         start = int(re.search(r'HandScript: mark wave150 .*?tick (\d+)\)', log).group(1)) // 10
         lines = (folder / 'plugin-logs/OBNG.log').read_text(errors='replace').splitlines()
         parts = [(s.end // 10, {k: v.own for k, v in s.stats.items()}) for s in scoped.parse(lines, scope='step')]
     else:
-        list(report.native_windows(folder, 'stress'))
+        list(report.native_windows(folder, mode))
         log = (folder / 'Harness.log').read_text(errors='replace')
         origin = report.number(log, r'^([\d.]+) in world$')
-        start = round((report.native_starts(log, 'stress')[150] + origin) * 1e6)
+        start = round((report.native_starts(log, mode)[150] + origin) * 1e6)
         lines = (folder / 'stdout.log').read_text(errors='replace').splitlines()
         with (folder / 'FPSPhases.csv').open() as stream:
             parts = [
@@ -277,8 +277,30 @@ def arm_rejections(steps, reasons, start, end):
     return results
 
 
-def summarize(folder):
-    start, steps, reasons, parts = read(folder)
+def flight_bursts(steps, reasons, start):
+    """Explore consecutive complete seconds with over 90% flight rejection in the prior arm."""
+    limit = min(60, (steps[-1].end - start) // 1000000)
+    visits, flight = Counter(), Counter()
+    for s in steps:
+        second = (s.end - start) // 1000000
+        if s.fast or not 0 <= second < limit:
+            continue
+        visits[second] += s.events
+        if 'flee' in reasons[s.serial]:
+            flight[second] += reasons[s.serial]['flee'][0]
+    bursts = []
+    begin = 0
+    for second in range(limit + 1):
+        if 10 * flight[second] > 9 * visits[second]:
+            continue
+        if second - begin >= 2:
+            bursts.append((begin, second))
+        begin = second + 1
+    return bursts
+
+
+def summarize(folder, mode='stress'):
+    start, steps, reasons, parts = read(folder, mode)
     describe(steps, reasons)
     windows = [(5, 15), (21, 24)]
     if steps[-1].end >= start + 60000000:
@@ -295,9 +317,17 @@ def summarize(folder):
             begin, end = start + lo * 1000000, start + hi * 1000000
             print('visits and rejects, prior then expanded', arm_rejections(steps, reasons, begin, end))
             lookup.compare(steps, begin, end)
+    if steps[0].mode in (7, 8):
+        for lo, hi in flight_bursts(steps, reasons, start):
+            begin, end = start + lo * 1000000, start + hi * 1000000
+            print('exploratory control flight burst', lo, hi, arm_rejections(steps, reasons, begin, end))
+            if all(lookup.groups(steps, begin, end)):
+                lookup.compare(steps, begin, end)
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('folder', type=Path)
-    summarize(parser.parse_args().folder)
+    parser.add_argument('--mode', choices=['stress', 'guards'], default='stress')
+    args = parser.parse_args()
+    summarize(args.folder, args.mode)

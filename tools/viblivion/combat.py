@@ -7,7 +7,7 @@ from statistics import mean
 COUNTS = (10, 25, 50, 100, 150)
 
 
-def events(idle, stress=False):
+def events(idle, stress=False, guards=False):
     setup = ['setgs fVanityModeAutoDelay 100000', 'cow Tamriel -27 -3']
     world = ['set gamehour to 12', 'set timescale to 0', 'fw 00038EEE', 'player.setangle z 0', 'sdt 6']
     if stress:
@@ -22,14 +22,16 @@ def events(idle, stress=False):
         at = 32 + 22 * i
         wave = []
         for j in range(0, count - last, 5):
-            wave.append(f'player.placeatme 00069AD1 5 {360 + j * 10} {j // 5 % 4}')
+            # Oblivion.esm ImperialLegionSoldier, class Guard. Keep the same total and positions.
+            actor = '0018B118' if guards and count in (100, 150) and j == 0 else '00069AD1'
+            wave.append(f'player.placeatme {actor} 5 {360 + j * 10} {j // 5 % 4}')
         yield at, f'wave{count}', wave
         yield at + 16, f'check{count}', ['tdt']
         yield at + 20, f'end{count}', ['tdt']
         last = count
 
 
-def classic(idle, stress=False):
+def classic(idle, stress=False, guards=False):
     lines = [
         'ini Render Enabled=0',
         'ini Render Stereo=none',
@@ -43,16 +45,16 @@ def classic(idle, stress=False):
     ]
     marks = []
     last = 0
-    for t, mark, commands in events(idle, stress):
+    for t, mark, commands in events(idle, stress, guards):
         lines.extend(f'console-at {mark} {cmd}' for cmd in commands)
         marks.extend([f'wait {t - last}', f'mark {mark}'])
         last = t
     return '\n'.join(lines + marks + ['wait 4', ''])
 
 
-def native(idle, stress=False):
+def native(idle, stress=False, guards=False):
     lines = ['10:KeepRunning 1']
-    for t, _, commands in events(idle, stress):
+    for t, _, commands in events(idle, stress, guards):
         lines.extend(f'{t}:{cmd}' for cmd in commands)
     return ';'.join(lines)
 
@@ -90,10 +92,10 @@ if __name__ == '__main__':
 
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('engine', choices=('classic', 'native', 'shots'))
-    parser.add_argument('mode', choices=('idle', 'default', 'stress'))
+    parser.add_argument('mode', choices=('idle', 'default', 'stress', 'guards'))
     args = parser.parse_args()
     if args.engine == 'shots':
         print(shots())
     else:
         render = classic if args.engine == 'classic' else native
-        print(render(args.mode == 'idle', args.mode == 'stress'))
+        print(render(args.mode == 'idle', args.mode in ('stress', 'guards'), args.mode == 'guards'))

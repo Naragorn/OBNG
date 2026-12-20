@@ -108,3 +108,13 @@ class ReasonsTest(unittest.TestCase):
                 lines.append(f'EventReject {i} flee 1 0 0001DA8D 1')
         steps, reasons = f.parse(lines)
         self.assertEqual(f.arm_rejections(steps, reasons, 300, 1030), [(6, {'flee': 2}), (6, {})])
+
+    def test_find_sustained_control_flight_bursts_without_selecting_by_cost(self):
+        steps = []
+        reasons = {}
+        for i, rejected in enumerate([99, 90, 91, 94, 0, 100, 100, 99]):
+            for arm in (0, 1):
+                serial = 2 * i + arm
+                steps.append(f.lookup.Step(7, serial, i * 1000000 + 1 + arm, arm, 1, 100, 0, 0, 0, 0, 1))
+                reasons[serial] = {'flee': (100 if arm else rejected, 0, '0001DA8D', 1)}
+        self.assertEqual(f.flight_bursts(steps, reasons, 0), [(2, 4), (5, 7)])

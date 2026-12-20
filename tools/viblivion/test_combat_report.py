@@ -7,6 +7,17 @@ import combat_report as report
 
 
 class ReportTest(unittest.TestCase):
+    def test_guard_spawns_are_valid_only_in_the_explicit_scenario(self):
+        records = [
+            (t, cmd)
+            for t, mark, commands in combat.events(False, True, True)
+            if mark.startswith('wave')
+            for cmd in commands
+        ]
+        self.assertEqual(report.wave_starts(records, guards=True)[150], 120)
+        with self.assertRaises(ValueError):
+            report.wave_starts(records)
+
     def test_device_loss_invalidates_a_capture_even_with_a_normal_quit(self):
         with TemporaryDirectory() as tmp:
             path = Path(tmp)
@@ -51,8 +62,7 @@ class ReportTest(unittest.TestCase):
 
     def test_require_complete_native_phase_data(self):
         samples = [
-            {'t_ms': str(1000 + i * 10), 'in_world': '1', 'ai': '3', 'render': '6', 'anim': '1'}
-            for i in range(1000)
+            {'t_ms': str(1000 + i * 10), 'in_world': '1', 'ai': '3', 'render': '6', 'anim': '1'} for i in range(1000)
         ]
         self.assertEqual(report.phase_details(samples, 1, 11, 1000), ['ai=3.000', 'anim=1.000', 'render=6.000'])
         for bad in ([], samples[200:], samples[:-100], samples[:200] + samples[300:]):
