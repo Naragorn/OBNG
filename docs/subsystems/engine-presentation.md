@@ -8,10 +8,12 @@ Keep Remastered separate. Neither Classic nor native play depends on Remastered.
 
 ## Viblivion roadmap
 
-**Decision.** Maintain Classic for existing players. Develop native x64 in
-the private fork, review changes from upstream and isolate generally useful
-fixes for possible upstream submission. Keep OBVR a separate working
-product. The original suggested effort split was 50% native development,
+**Decision.** The [long-term engine](../master-roadmap.md#project-direction)
+is native x64 based on the private fork. Continue supporting Classic in
+parallel, with a possible transition to maintenance later. Review changes
+from upstream and isolate generally useful fixes for possible upstream
+submission. Keep OBVR a separate working product. The original suggested
+effort split was 50% native development,
 30% Classic and 20% shared research and rebuilds. It was a planning
 estimate. No fixed allocation or retirement date for Classic was agreed.
 
@@ -166,16 +168,32 @@ The client boundary does not yet prescribe a separate process or a transport.
 
 ## What the installed renderer would require
 
-**Derived, 2026-12-20.** Stop the direct swap for Linux x64 fork bb00a7d. The installed
-game stores the pair at reference +0x48 where the fork stores coordinates. A reverse
-transform would overwrite two pointers in the fork. The host component also acknowledges
-teleports against pending state on the original reference. See the [disassembly, REA
-cross-check and independent layout](../../knowledge/altar-pairing.md). A Windows port
-requires a separate check. This leaves an independent presentation experiment open.
+Consider one NPC. The installed game pairs a gameplay object with its
+visible counterpart. The link works in both directions. A request to
+teleport can return to the original object to confirm completion. Sharing
+an NPC identifier and its position would leave that return path unresolved.
 
-**Unverified.** No external host has driven the installed renderer with the original
-simulation disabled. Reopen that route only with evidence for a boundary that can
-preserve the typed callbacks and pending state without maintaining two live worlds.
+**Read, 2026-12-20.** [Remastered disassembly and Viblivion layout](../../knowledge/altar-pairing.md#host-assignment-and-direct-writes-back-to-the-game-2026-12-20),
+rechecked against the same shipping image and Linux x64 build `bb00a7d`.
+
+| Operation in Remastered | What a direct handoff would do in this fork |
+|---|---|
+| At 0x146586AB3, registration stores an eight-byte link at +0x48. | Overwrite the NPC's Y and Z coordinates. |
+| At 0x14658BE3C and 0x14658BE41, a return path writes twelve bytes starting at +0x58. | Overwrite the 3D object pointer and part of the parent cell pointer. |
+| At 0x146554ED6, [teleport completion](../../knowledge/altar-pairing.md#following-a-transform-back-from-the-host) checks a pending flag at +0xE0. | The fork's 136-byte reference definition has no matching flag there. |
+
+**Derived.** Stop direct object substitution on this build. Both builds
+use 64-bit pointers, but the same bytes have different meanings. Changing
+offsets alone would still leave callbacks, actor type checks and object
+lifetime to implement. A Windows build needs its own layout check.
+
+**Unverified.** A compatibility layer could try to maintain a proxy for
+each displayed reference. The proxy would supply the objects and behavior
+Remastered expects and translate requests to and from Viblivion. To reopen
+this route, demonstrate creation, teleport and acknowledgement, a hit
+resolved once, unload and safe ID reuse with the retail simulation inactive.
+Viblivion must remain the sole authority for gameplay. No such demonstration
+has run. The independent UE5 experiment below has a separate scope.
 
 ## What to build first
 

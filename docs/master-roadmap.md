@@ -1,7 +1,29 @@
 # OBNG master roadmap
 
-Updated 2026-12-20 against OBNG `d377691` and the local Viblivion
+Updated 2026-12-20 against OBNG `67dc869` and the local Viblivion
 `vr-openxr` checkout `bb00a7d`.
+
+## Project direction
+
+**Confirmed on 2026-12-20.** Our long-term goal is a modernized x64
+Oblivion engine based on the private Viblivion fork. Keep the original
+gameplay and mod ecosystem usable on desktop and in VR. Use the extra
+capacity for larger battles, busier cities and more active NPCs.
+
+- **Classic stays supported.** Continue improving the xOBSE plugin in
+  parallel. A later move to maintenance is acceptable. No date is set.
+- **Mod compatibility has high priority.** Consider exceptions individually.
+  Describe which mods or features would break, the alternatives for players
+  and the concrete benefit before accepting a trade-off.
+- **Simulation can grow.** Validate existing behavior at equal load first.
+  Test higher populations separately so a larger encounter does not obscure
+  a performance regression.
+- **Open question.** The relative priority of graphics modernization is
+  undecided. Keep Vulkan working. Distinguish the [installed Remastered
+  bridge](subsystems/engine-presentation.md#what-the-installed-renderer-would-require)
+  from a possible independent UE5 client.
+
+## Current work
 
 **Next decision.** Which part of a sustained fight with 50 active combatants
 costs enough frame time to justify rebuilding it? Start with P0 below.
