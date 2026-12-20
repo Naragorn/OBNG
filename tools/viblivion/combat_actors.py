@@ -2,7 +2,8 @@
 
 import argparse
 import re
-from collections import Counter
+from collections import Counter, defaultdict
+from itertools import islice
 from pathlib import Path
 from typing import NamedTuple
 
@@ -22,14 +23,22 @@ class Seed(NamedTuple):
     overlap: bool
 
 
-def walkers_id(log):
-    ids = {int(hex_id, 16) for hex_id in re.findall(r'Walkers: OblivionWalkers\.esp is at ([0-9A-F]{2})000000\b', log)}
+def load_slot(log, pattern):
+    ids = {int(hex_id, 16) for hex_id in re.findall(pattern, log)}
     if len(ids) > 1 or ids.intersection({0, 255}):
-        raise ValueError('ambiguous Walkers load slot')
+        raise ValueError('ambiguous mod load slot')
     return next(iter(ids), None)
 
 
-def group(actor, walkers):
+def walkers_id(log):
+    return load_slot(log, r'Walkers: OblivionWalkers\.esp is at ([0-9A-F]{2})000000\b')
+
+
+def moo_id(log):
+    return load_slot(log, r"MOO: Maskar's Oblivion Overhaul\.esp is mod ([0-9A-F]{2})\b")
+
+
+def group(actor, walkers, moo=None):
     if actor.ref == 0x14:
         return 'player'
     if not actor.base:
@@ -41,6 +50,8 @@ def group(actor, walkers):
         return 'dynamic'
     if slot == walkers:
         return 'Walkers'
+    if slot == moo:
+        return 'MOO'
     return f'plugin-{slot:02X}'
 
 
@@ -64,6 +75,18 @@ def parse(lines, expected):
     return rows
 
 
+def entrants(rows):
+    by_actor = Counter()
+    overlap = Counter()
+    targets = defaultdict(set)
+    for row in rows:
+        by_actor[row.first] += 1
+        overlap[row.first] += row.overlap
+        targets[row.first].add(row.second.ref)
+    for actor, count in by_actor.most_common():
+        yield actor, count, overlap[actor], len(targets[actor])
+
+
 def summarize(folder):
     list(report.classic_windows(folder, 'stress'))
     logs = folder / 'plugin-logs'
@@ -71,15 +94,26 @@ def summarize(folder):
     stats = scene.aggregate(lines)
     expected = {key: (stats[key]['new'], stats[key]['old1']) for key in ('combat', 'detect')}
     rows = parse(lines, expected)
-    walkers = walkers_id((logs / 'OblivionWalkers.log').read_text(errors='replace'))
-    print('Walkers slot', f'{walkers:02X}' if walkers is not None else 'unresolved')
+    log = (logs / 'OblivionWalkers.log').read_text(errors='replace')
+    walkers, moo = walkers_id(log), moo_id(log)
+    if walkers is not None and walkers == moo:
+        raise ValueError('conflicting mod slots')
+    for label, slot in [('Walkers', walkers), ('MOO', moo)]:
+        print(label, 'slot', f'{slot:02X}' if slot is not None else 'unresolved')
+
+    def pair_of(row):
+        return group(row.first, walkers, moo), group(row.second, walkers, moo)
+
     for path in expected:
         subset = [r for r in rows if r.path == path]
-        by_pair = Counter((group(r.first, walkers), group(r.second, walkers)) for r in subset)
-        repeat = Counter((group(r.first, walkers), group(r.second, walkers)) for r in subset if r.overlap)
+        by_pair = Counter(map(pair_of, subset))
+        repeat = Counter(pair_of(r) for r in subset if r.overlap)
         print(path, 'created, first actor already elsewhere')
         for pair, n in by_pair.most_common():
             print(*pair, n, repeat[pair])
+        print('first ref, base, created, already elsewhere, distinct targets')
+        for actor, count, overlap, distinct in islice(entrants(subset), 5):
+            print(f'{actor.ref:08X} {actor.base:08X}', count, overlap, distinct)
         for side in ('first', 'second'):
             bases = Counter(f'{getattr(r, side).base:08X}' for r in subset)
             print(side, 'base forms', bases.most_common(5))

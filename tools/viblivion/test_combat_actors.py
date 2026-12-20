@@ -4,6 +4,28 @@ import combat_actors as actors
 
 
 class ActorTest(unittest.TestCase):
+    def test_count_distinct_targets_by_entrant_reference(self):
+        rows = actors.parse(
+            [
+                'CombatSeed combat FF000011 FF000007 FF000012 00069AD1 1',
+                'CombatSeed combat FF000011 FF000007 FF000012 00069AD1 0',
+                'CombatSeed combat FF000011 FF000007 FF000013 00069AD1 1',
+                'CombatSeed combat FF000014 FF000007 FF000013 00069AD1 1',
+            ],
+            {'combat': (4, 3)},
+        )
+        self.assertEqual(list(actors.entrants(rows)), [(rows[0].first, 3, 2, 2), (rows[3].first, 1, 1, 1)])
+
+    def test_maskar_slot_comes_from_the_same_run(self):
+        prefix = "MOO: Maskar's Oblivion Overhaul.esp is "
+        self.assertIsNone(actors.moo_id(prefix + 'not loaded'))
+        slot = actors.moo_id(prefix + 'mod 24 - a dead walker loses its token 24042C18')
+        self.assertEqual(slot, 0x24)
+        self.assertEqual(actors.group(actors.Actor(0xFF000B62, 0x244E027B), None, slot), 'MOO')
+        self.assertEqual(actors.group(actors.Actor(0xFF000B62, 0x244E027B), None, 0xB), 'plugin-24')
+        with self.assertRaises(ValueError):
+            actors.moo_id(prefix + 'mod 24\n' + prefix + 'mod 0B')
+
     def test_map_both_sides_by_base_and_keep_dynamic_ids_separate(self):
         lines = [
             'CombatSeed combat FF000011 2C000ABC FF000012 00069AD1 1',
