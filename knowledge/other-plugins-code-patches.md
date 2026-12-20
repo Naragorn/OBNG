@@ -600,3 +600,60 @@ and publish them atomically for the next launch. Fall back to the original
 on any miss or failure. Start with DDS mipmaps. Test NIF merging, collision
 changes and archive entry resolution independently. No assets were converted
 in these runs. Their timings do not measure Asset Optimizer.
+
+### OBNG-first profile for Engine Refinements 1.0.0-beta
+
+**Read.** An installer yielding at the same address does not guarantee
+precedence at a different call site. In Oblivion.exe 1.2.0416 the
+instruction at 0x0044F8F6 (`E8 D5 FD 0D 00`) calls TESTopic::SortTopics at
+0x0052F6D0. See the startup routine at 0x0044F3D0 and
+[startup data load](start-up-data-load.md). OBNG replaces the callee in
+`plugin/src/TopicSort.cpp`. A peer redirecting this call can bypass OBNG
+for the startup list even when the OBNG route is on. The OBNG MP3 player
+at 0x006A9E00 separately replaces the usual path through 0x006AA0A2,
+with a fallback to the original in `plugin/src/VoiceDecode.cpp`.
+
+**Measured, baseline 20261220-211721-slot2.** With the companion defaults
+the peer installed TopicSort at 0x0044F8F6 and reported sorting 6,634
+topics. OBNG reported only 672 topics across 21 sorts by the last summary.
+The peer also installed VoiceCache within the original decoder. Its reach
+on fallback calls is unverified.
+
+**Derived.** For a profile where OBNG owns these features, change the
+following keys in a separate copy of the peer INI. The test used the
+unmodified companion DLL `128053d80e989c2e` and copied INI
+`a7b2ef07426102fe`. The resulting private INI is `551a43ade35d944a`.
+No peer DLL, installed INI or plugin load order is rewritten by OBNG.
+
+| Peer section | Peer setting | OBNG route in this profile |
+| --- | --- | --- |
+| Startup | `bFastTopicSort=0` | `TopicSort=2` |
+| IO | `bGovernDrainBudget=0` | `TaskEndBudget=1` |
+| IO | `bSkipEmptyStreamLock=0` | `StreamCleanupNoWait=2` |
+| IO | `bPrefetchLoaderPause=0` | `GridMovePauseAhead=2` |
+| IO | `bIndexLooseFiles=0` | `LooseFileList=1` |
+| IO | `bCacheVoiceAudio=0` | `VoiceDecode=2` |
+
+**Derived.** This deliberately forgoes the peer's optional cache on
+original voice fallback calls. Keep the peer's texture lock option at 1
+with OBNG loaded first so it can fill site B while leaving site A to OBNG.
+The peer's StripJoin operates on strip data beyond the selected Better
+Cities groups. The OBNG merger already emits one strip per joined strip
+group. The peer's resampling route covers a separate input class. No
+forced overrides are used. Reassess the profile when changing either
+plugin, its active routes or load order.
+
+**Measured, 20261220-223059-slot1.** With OBNG `bfe32f3` loaded first,
+the private profile changed exactly six of 56 settings. OBNG reported
+the startup sort of 6,634 topics (2.65 ms), then 7,223 topics over 20
+sorts by the last summary. The peer reported TopicSort and VoiceCache
+off. Its actor loader hooks, distant LOD file index, texture site B,
+EnableChildIndex, StripJoin and HavokStripCache still installed. Texture
+site A stayed with OBNG. The resampling chain remained installed. OBNG
+handled single-pass stereo, five model merges, nine unchanged records
+and 120 cached DDS uploads with no reported errors or retries. Both
+views completed. This run is outside the timing table.
+
+**Unverified.** This is an explicit profile for one pair of builds and
+one load order. There is no global priority mechanism. Hook installation
+alone cannot establish which inputs every route will handle in play.

@@ -67,6 +67,15 @@ in memory at model load. Neither mode requires Engine Refinements or the DDS
 worker. The DDS switch is independent. Optional `[Probe]` setting
 `BetterCitiesTrace=1` logs individual loads and preparation ticks.
 
+Mode 2 further splits each compatible group by its local bounding spheres.
+The loader considers at most eight open groups. The combined radius may not
+exceed 1.5 times the smallest member radius. The squared radius times the
+declared triangle count may grow by at most 25% relative to the sum of those
+products for the original shapes. This estimates projected area at equal
+depth. It cannot predict occlusion in a given camera view. An index match
+can therefore log `plan unchanged` and use the original stream. No camera
+queries or extra work per frame are required.
+
 Missing or invalid lists, unfamiliar hook bytes, other archive layouts, loose
 files and changed payloads leave the original load path in use. A rejected
 copy falls back to the original stream. Restart with the switch at zero to

@@ -422,3 +422,137 @@ that look up retired shape names, lighting and visibility across viewpoints,
 long sessions, a physical headset and native Windows remain outside this
 test. The benchmark binary predates the subsequent combat and animation
 changes on the main branch.
+
+## Visibility when merging Better Cities shapes, 2026-12-20
+
+**Read, OBNG `bfe32f3`, class C.** The previous planner grouped by
+render compatibility and 16-bit limits. Positions within the same local
+coordinate system did not influence membership. The new planner keeps
+those requirements and splits a batch into local groups. It uses no
+camera data, frame callbacks, engine patches or additional files beyond
+the existing load route. The existing switch and index format still apply.
+
+**Read, tolerance.** At model load the planner considers up to eight
+candidate groups at a time in source order. The group with the lowest
+admissible projected-area estimate wins. When none fits and all eight
+are occupied the oldest group is finalized. Singletons stay untouched.
+Combining two spheres uses the line between their centers and rounds
+the radius outwards after storing the new center as floats. A source
+sphere expands to contain outlying vertices before any join.
+
+Each group must satisfy both limits. With declared triangle counts
+`n_i`, original local radii `r_i` and proposed radius `R`, require
+`R <= 1.5 min(r_i)` and `R² sum(n_i) <= 1.25 sum(n_i r_i²)`.
+The first protects small details alongside a large mesh. The second
+bounds the growth of a triangle-weighted area estimate at equal depth.
+These are experimental thresholds. Neither describes a GPU measurement.
+The copy check still requires identical vertex attributes and oriented
+nondegenerate triangles, plus containment of all original spheres.
+
+**Measured, offline.** The previous planner produced 47 groups in the
+14 models from the route. Of these, 37 would exceed one or both new
+limits. The maximum ratios of combined to smallest radius and weighted
+area were 172.04 and 13.95 respectively. After regrouping there were
+11 groups with maxima 1.135 and 1.119. A separate check found no source
+sphere or vertex outside the result in either version. PyFFI 2.2.3
+matched all 159,071 oriented faces with their vertex attributes, transforms
+and material/base texture keys, and all 377 retained blocks after link
+normalization, including 70 physics blocks. Counts refer to stored data.
+
+| Scope | Original shapes | Previous | Spatial |
+| --- | ---: | ---: | ---: |
+| 457 indexed records | 5,259 | 3,464 | 4,924 |
+| Ten loads on entry to Anvil | 183 | 118 | 178 |
+| Four loads on entry to the Market District | 38 | 30 | 32 |
+
+**Measured.** The spatial route merged 199 of 457 records offline. In
+game it changed two Anvil models and three Market models, passing nine
+other matched records through unchanged. Shape counts alone do not tell
+us how many of their draws were submitted or culled in these views.
+
+### Repeating the benchmark
+
+**Measured, Proton.** The same save, camera placements, 107-entry profile,
+index and timing method as the preceding phase 3 comparison. Unmerged
+uses the spatial build with `BetterCitiesShapes=0`. Previous and spatial
+both set it to 2 on DLLs `4ded0c64861eac70` and `d28e68755795a711`.
+Engine Refinements and DDS processing were off. The games ran in private
+exclusive slots. Full rendering settings were needed for timing, so
+`--light` was omitted. The monitor used MangoHud at 2560×1440. In flat
+mode the sole failed harness assertion concerned the absent stereo display.
+OBVR used the 4036×3376 per-eye Dream Air stand-in at 90 Hz with single
+pass. This excludes SteamVR compositor costs and reprojection.
+
+**Measured.** Two runs per condition. Each cell lists unmerged / previous / spatial.
+FPS, frame time, work and late share average the two run values. Worst
+is the maximum across the pair. Times are in ms. Work is update plus render.
+Late means a beat longer than 1.5 periods.
+
+| Mode | Scene | FPS | Mean | Worst | Work | Worst work | Late % |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Monitor | Anvil | 185.15 / 189.05 / 187.3 | 5.408 / 5.29 / 5.338 | 18.148 / 15.59 / 10.058 | – | – | – |
+| Monitor | Market | 152.45 / 169.8 / 158.55 | 6.56 / 5.89 / 6.329 | 18.888 / 18.869 / 19.858 | – | – | – |
+| OBVR | Anvil | 89.9 / 89.75 / 89.6 | 11.119 / 11.142 / 11.165 | 22.222 / 22.223 / 22.223 | 7.12 / 7.12 / 6.95 | 15.269 / 19.051 / 18.698 | 0.07 / 0.28 / 0.48 |
+| OBVR | Market | 89.15 / 89.7 / 89.6 | 11.215 / 11.153 / 11.165 | 22.225 / 22.224 / 22.224 | 8.433 / 8.148 / 8.027 | 21.195 / 17.279 / 18.831 | 0.94 / 0.38 / 0.48 |
+
+| Run on 2026-12-20 | Mode | Case | Anvil FPS | Market FPS | Anvil worst | Market worst | Anvil late % | Market late % |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 213207-slot2 | flat | Spatial | 188.6 | 149.5 | 10.058 | 19.858 | – | – |
+| 213438-slot2 | flat | Previous | 188.7 | 171.2 | 15.59 | 18.869 | – | – |
+| 213958-slot2 | flat | Unmerged | 191.0 | 152.7 | 9.841 | 18.888 | – | – |
+| 215010-slot2 | vr | Previous | 89.7 | 89.6 | 22.223 | 22.223 | 0.34 | 0.48 |
+| 215549-slot2 | vr | Spatial | 89.8 | 89.8 | 22.222 | 22.224 | 0.28 | 0.28 |
+| 220013-slot2 | vr | Unmerged | 89.9 | 89.4 | 22.221 | 22.223 | 0.07 | 0.62 |
+| 220550-slot2 | vr | Unmerged | 89.9 | 88.9 | 22.222 | 22.225 | 0.07 | 1.25 |
+| 221523-slot1 | vr | Spatial | 89.4 | 89.4 | 22.223 | 22.223 | 0.69 | 0.69 |
+| 221805-slot1 | vr | Previous | 89.8 | 89.8 | 22.223 | 22.224 | 0.21 | 0.28 |
+| 222048-slot1 | flat | Unmerged | 179.3 | 152.2 | 18.148 | 10.983 | – | – |
+| 222554-slot1 | flat | Previous | 189.4 | 168.4 | 10.422 | 12.328 | – | – |
+| 222825-slot1 | flat | Spatial | 186.0 | 167.6 | 8.882 | 9.956 | – | – |
+
+**Measured.** Preparation of all 14 records totaled 47.2–59.7 ms per process
+for the previous version and 45.5–54.9 ms for the spatial version.
+This includes source checks and model processing before the scene marks.
+It excludes game decoding. All eight enabled runs had zero hash refusals,
+errors or retries.
+
+**Measured, quality checks.** Reversed each three-way sequence on
+repetition. Script marks, camera position, mode, binary hashes, game
+configuration, save and load order were checked before scoring. The
+actual launch order follows the run IDs in the table. Two full monitor
+attempts (`212857-slot2`, `222319-slot1`) opened a mod dialog inside
+the Market window. Both were excluded as a whole. Two interrupted VR
+attempts (`214522-slot2`, `221132-slot2`) never produced complete runs
+and were repeated. The timing table contains only complete clean runs.
+
+**Derived.** Compared with the previous planner, spatial lost 0.9% in
+Anvil and 6.6% in the Market District on the monitor. The Anvil maximum
+fell from 15.590 to 10.058 ms. Market FPS fell in both pairs, by 21.7
+and 0.8 respectively. The two spatial Market runs themselves differed
+by 18.1 FPS. Compared with unmerged, spatial gained 1.2% and 4.0% on
+average on the monitor, with the sign changing on repetition in each
+scene. There is no consistent monitor win over unmerged.
+
+**Derived.** Compared with the previous planner, average OBVR work fell
+by about 0.17 ms in Anvil and 0.12 ms in the Market District. Only the
+Market work reduction recurred in both pairs. Average delivered FPS was
+slightly lower in both views. The late share rose against the previous
+version but stayed below unmerged in the Market District. There is no
+reliable overall performance gain here. Keep this experiment off by
+default. The component-level reduction in bound growth is established.
+Attributing timing changes to specific culling decisions would require
+tracking actual visible and rejected geometry per model.
+
+**Unverified.** Camera paths beyond these two poses, lighting changes,
+script references to retired shape names, physical headset effects, native
+Windows and long sessions are outside these tests.
+
+**Measured, integrity.** Before and after the tests the full archive
+had SHA-256 `8adb651f03a09e85ff022ff9b3e406c1bf74bfc513db82194cacaaa3c78bb390`.
+The index regenerated identically. Both installed OBNG DLLs and both
+installed OBNG INIs matched their respective starting hashes. All tested
+changes ran in the private slots. AddressSanitizer and UndefinedBehaviorSanitizer
+covered the visibility and merge tests and the 457-record corpus, with
+identical corpus counts and active output bytes.
+
+See the [OBNG-first companion profile](other-plugins-code-patches.md#obng-first-profile-for-engine-refinements-100-beta) for the separate coexistence check.
