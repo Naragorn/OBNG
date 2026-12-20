@@ -57,6 +57,44 @@ def extensions(lines, steps):
     return results
 
 
+def join_rows(lines, size):
+    if 'CombatJoinSources targets=1' not in lines or 'CombatEvents installed join=1 active=1' not in lines:
+        raise ValueError('incomplete add trace')
+    result = defaultdict(dict)
+    for line in lines:
+        if not line.startswith('EventAdd '):
+            continue
+        _, serial, name, count, total, longest, actor = line.split()
+        i, n, ticks, peak = map(int, (serial, count, total, longest))
+        if name not in {'explicit', 'player', 'guard', 'other', 'playerMember', 'target', 'nullEvent'}:
+            raise ValueError('bad add source')
+        if not 0 <= i < size or name in result[i] or n <= 0 or not 0 <= peak <= ticks:
+            raise ValueError('invalid add counts')
+        if not re.fullmatch('[0-9A-F]{8}', actor):
+            raise ValueError('invalid actor')
+        # Classic harness QPC (10 MHz), as for the wave marker.
+        result[i][name] = n, ticks / 10000, peak / 10000, actor
+    return result
+
+
+def describe_joins(steps, start, joins):
+    calls, totals = Counter(), Counter()
+    last_wave = [s for s in steps if s.end > start]
+    for s in last_wave:
+        for name, (n, ms, _, _) in joins[s.serial].items():
+            calls[name] += n
+            totals[name] += ms
+    print('last wave add calls and ms', [(k, calls[k], round(ms, 2)) for k, ms in totals.most_common()])
+    for s in sorted(last_wave, key=lambda s: s.us - s.ns / 1000, reverse=True)[:3]:
+        print(
+            'outside lookup',
+            s.serial,
+            round(s.us / 1000 - s.ns / 1e6, 3),
+            'add calls, ms, peak, actor',
+            joins[s.serial],
+        )
+
+
 def align(steps, parts):
     """Match a phase end to (previous step tick, current step tick]."""
     times = [t for t, _ in parts]
@@ -92,6 +130,8 @@ def read(folder):
                 if r['in_world'] == '1'
             ]
     steps, reasons = parse(lines)
+    if any(line.startswith('CombatJoinSources ') for line in lines):
+        describe_joins(steps, start, join_rows(lines, len(steps)))
     if steps[0].mode >= 6:
         expanded = extensions(lines, steps)
         print(

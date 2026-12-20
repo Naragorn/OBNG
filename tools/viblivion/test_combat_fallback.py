@@ -5,6 +5,20 @@ import combat_scoped as scoped
 
 
 class ReasonsTest(unittest.TestCase):
+    def test_only_one_join_total_per_source_and_step(self):
+        prefix = ['CombatJoinSources targets=1', 'CombatEvents installed join=1 active=1']
+        row = 'EventAdd 12 playerMember 21 50000 4900 FF000020'
+        self.assertEqual(f.join_rows(prefix + [row], 20)[12]['playerMember'], (21, 5.0, 0.49, 'FF000020'))
+        for bad in [
+            [row],
+            prefix + [row, row],
+            prefix + [row.replace('4900', '51000')],
+            prefix + [row.replace('12 ', '20 ')],
+            prefix + [row.replace('playerMember', 'missing')],
+        ]:
+            with self.assertRaises(ValueError):
+                f.join_rows(bad, 20)
+
     def test_expanded_comparison_is_counted_only_on_accepted_events(self):
         shadow = 'EventLookup 6 0 1000 1 1 2 1 1 0 0'
         extra = 'EventExtended 0 1 2'

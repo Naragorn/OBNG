@@ -7,6 +7,7 @@
 #include "Memory.h"
 #include "StepHooks.h"
 #include "engine/diagnostics/CombatJoinTiming.h"
+#include "engine/diagnostics/CombatJoinSources.h"
 #include "engine/world/CombatEvents.h"
 
 namespace obng::plugin {
@@ -22,6 +23,9 @@ constexpr Id countCmp = 0x0067CD94;
 std::atomic<DWORD> mainId{};
 ev::TeamSearch<Id> search;
 ev::JoinTiming timing;
+ev::JoinSources sources;
+bool traceSources{};
+unsigned sourceSerial{};
 bool busy{};
 Mode joinMode{}, countMode{};
 LogFn logger;
@@ -70,6 +74,49 @@ ev::JoinTiming::Tick Now() {
 	return static_cast<ev::JoinTiming::Tick>(qpc.QuadPart);
 }
 
+struct JoinPort : Classic {
+	bool playerBlocked{};
+	bool Supported(Id member) {
+		if (Classic::Supported(member)) return true;
+		playerBlocked = member == Item(0x00B333C4);
+		return false;
+	}
+};
+
+// Only in the isolated probe. Time the original add, excluding Plan and
+// classification, to compare against the timed function at 0x0067CDB0.
+template<ev::JoinSource Site>
+void __fastcall ObserveAdd(Id self, void*, Id actor, Id side, Id team) {
+	auto original = [&](Id arg) {
+		using Add = void(__thiscall*)(Id, Id, Id, Id);
+		reinterpret_cast<Add>(add)(self, actor, side, arg);
+	};
+	if (GetCurrentThreadId() != mainId.load(std::memory_order_relaxed) || busy) return original(team);
+	busy = true;
+	JoinPort p;
+	auto reason = Site;
+	if constexpr (Site == ev::JoinSource::Explicit) {
+		const bool eligible = p.Eligible(actor);
+		const auto plan = search.Plan(p, p.Item(self), actor, static_cast<signed char>(team), !eligible);
+		team = ev::TeamArgument(plan, team);
+		reason = ev::ClassifyJoin(static_cast<signed char>(team) != -1, actor == p.Item(0x00B333C4),
+		                          !actor || p.Item(p.Item(actor) + 0x224) != 0x005EA800, eligible, p.playerBlocked);
+	}
+	const Id ref = actor ? p.Item(actor + 0x0C) : 0;
+	const auto start = Now();
+	original(team);
+	sources.Add(reason, Now() - start, ref);
+	busy = false;
+}
+
+void SourcesStep() {
+	sources.Report([](const char* reason, const ev::JoinSources::Row& r) {
+		logger("EventAdd %u %s %u %llu %llu %08X", sourceSerial, reason, r.calls, r.total, r.longest, r.actor);
+	});
+	++sourceSerial;
+	sources = {};
+}
+
 void __fastcall TimedJoin(Id self, void*, Id actor, Id side, Id team) {
 	using Add = void(__thiscall*)(Id, Id, Id, Id);
 	auto original = [&] { reinterpret_cast<Add>(add)(self, actor, side, team); };
@@ -114,6 +161,7 @@ __declspec(naked) void ShadowCount() {
 
 void Step() {
 	mainId.store(GetCurrentThreadId(), std::memory_order_relaxed);
+	if (traceSources) SourcesStep();
 	if (timing.order) {
 		const auto end = Now();
 		if (timing.start) {
@@ -158,6 +206,14 @@ bool CanJoin() {
 	       Same(0x00613670, {0x8B,0x49,0x40,0x32,0xC0});
 }
 
+bool TraceSites() {
+	// Two target-add branches in the slot disassembly. Independently,
+	// MiddleHighProcess.cpp:2253-2262 and the fallbacks in 0x64bbc0.c.
+	return Same(0x0064C1B5, {0xE8,0xF6,0x0B,0x03,0}) && Same(0x0064C1FF, {0xE8,0xAC,0x0B,0x03,0}) &&
+	       Patch(0x0064C1B5, reinterpret_cast<Id>(&ObserveAdd<ev::JoinSource::OtherTarget>), 0xE8) &&
+	       Patch(0x0064C1FF, reinterpret_cast<Id>(&ObserveAdd<ev::JoinSource::NullEvent>), 0xE8);
+}
+
 bool CanCount() {
 	// IsActorListEmpty inlined in IsEventStillActive. Independent source:
 	// SpectatorPackage.cpp:92 and 169–205, BSSimpleList.inl:132.
@@ -187,6 +243,11 @@ void InstallCombatEvents(const char* ini, LogFn log) {
 	const unsigned order = GetPrivateProfileIntA("Probe", "CombatJoinTiming", 0, ini);
 	if (joinMode == Mode::Live && (order == 1 || order == 2)) timing.order = order;
 	auto join = timing.order ? &TimedJoin : &Join;
+	if (joinMode == Mode::Live && !timing.order && GetPrivateProfileIntA("Probe", "CombatJoinSources", 0, ini) == 1) {
+		traceSources = TraceSites();
+		if (traceSources) join = &ObserveAdd<ev::JoinSource::Explicit>;
+		log("CombatJoinSources targets=%u", unsigned(traceSources));
+	}
 	if (joinMode != Mode::Original && !Patch(joinSite, reinterpret_cast<Id>(join), 0xE8)) joinMode = Mode::Original;
 	if (countMode == Mode::Live && !Patch(countLoop, reinterpret_cast<Id>(&ShortCount), 0xE9)) countMode = Mode::Original;
 	if (countMode == Mode::Compare && !Patch(countCmp, reinterpret_cast<Id>(&ShadowCount), 0xE9)) countMode = Mode::Original;
