@@ -6,6 +6,21 @@ import combat_scripts as scripts
 
 
 class ScriptTest(unittest.TestCase):
+    def test_require_placement_and_cloner_in_same_slot(self):
+        ev = scripts.collect(
+            ['CombatPlace FF000021 0B2433EE 00000014 0B2433EE', 'CombatCopy FF000020 0B241802 0B48D4F8']
+        )
+        actor = scripts.actors.Actor(0xFF000021, 0xFF000020)
+        self.assertEqual(scripts.role(ev, actor, 11), 'adventurer')
+        self.assertEqual(scripts.role(ev, actor, 12), 'unknown')
+        self.assertEqual(scripts.role(ev, actor, None), 'unknown')
+        ev.cloners[actor.base].add(0x0B23281B)
+        self.assertEqual(scripts.role(ev, actor, 11), 'unknown')
+        ev.cloners[actor.base].remove(0x0B48D4F8)
+        self.assertEqual(scripts.role(ev, actor, 11), 'wanted')
+        ev.placements.clear()
+        self.assertEqual(scripts.role(ev, actor, 11), 'unknown')
+
     def test_maskar_records_are_local_and_edid_is_binary(self):
         body = struct.pack('<4sH', b'EDID', 5) + b'Thug\0'
         esp = Mock()
@@ -29,7 +44,10 @@ class ScriptTest(unittest.TestCase):
         self.assertEqual(evidence.names[0xFF000021], {'Imperial Legion Recruit'})
         self.assertEqual(evidence.placements[0xFF000021], {0x24000010})
         self.assertEqual(evidence.copies[0xFF000020], {0x24000012})
+        self.assertEqual(evidence.cloners[0xFF000020], {0x24000013})
         self.assertEqual(evidence.starts[0x24000014], 1)
+        again = scripts.collect(lines[:6] + [lines[3]] + lines[6:] + [lines[3]])
+        self.assertEqual(again.orders[0xFF000021], [(0x24000014, 0), (0x24000014, 1), (0x24000014, 2)])
         self.assertEqual(evidence.contexts[0xFF000021], [(0x24000015, 0x24000014, 0xFF000021), (0, 0, 0)])
         for bad in (lines[:-1], lines + lines[-1:], [*lines[:-1], lines[-1].replace('FF000026', 'FF000027')]):
             with self.assertRaises(ValueError):

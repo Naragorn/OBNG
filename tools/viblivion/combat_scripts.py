@@ -18,7 +18,9 @@ class Evidence:
         self.names = defaultdict(set)
         self.placements = defaultdict(set)
         self.copies = defaultdict(set)
+        self.cloners = defaultdict(set)
         self.starts = Counter()
+        self.orders = defaultdict(list)
         self.contexts = defaultdict(list)
 
 
@@ -42,12 +44,15 @@ def collect(lines):
             _, ref, script, _, _ = line.split()
             evidence.placements[int(ref, 16)].add(int(script, 16))
         elif line.startswith('CombatCopy '):
-            _, dst, src, _ = line.split()
+            _, dst, src, script = line.split()
             if dst != '00000000':
                 evidence.copies[int(dst, 16)].add(int(src, 16))
+                evidence.cloners[int(dst, 16)].add(int(script, 16))
         elif line.startswith('CombatStart '):
-            _, script, _, _ = line.split()
+            _, script, caller, _ = line.split()
             evidence.starts[int(script, 16)] += 1
+            ref = int(caller, 16)
+            evidence.orders[ref].append((int(script, 16), len(evidence.contexts[ref])))
         elif line.startswith('CombatName '):
             _, ref, _, _, *name = line.split(maxsplit=4)
             evidence.names[int(ref, 16)].add(name[0] if name else '?')
@@ -72,6 +77,20 @@ def editor_ids(esp):
                     names[form & 0xFFFFFF] = value.rstrip(b'\0').decode('latin1')
                     break
     return names
+
+
+def role(data, actor, slot):
+    if not actor.base:
+        return 'unknown'
+    if actor.base >> 24 != 255:
+        return 'MOO' if actor.base >> 24 == slot else 'other'
+    if slot is None or data.placements[actor.ref] != {slot << 24 | 0x2433EE}:
+        return 'unknown'
+    if data.cloners[actor.base] == {slot << 24 | 0x48D4F8}:
+        return 'adventurer'
+    if data.cloners[actor.base] == {slot << 24 | 0x23281B}:
+        return 'wanted'
+    return 'unknown'
 
 
 def summarize(folder, esp):
@@ -102,6 +121,11 @@ def summarize(folder, esp):
         Counter((s, c, bool(owner)) for entries in data.contexts.values() for s, c, owner in entries).most_common(12),
     )
     rows = [r for r in seeds if r.path == 'combat']
+    pairs = Counter((role(data, row.first, slot), role(data, row.second, slot)) for row in rows)
+    print('entrant and target origins', pairs)
+    print('pairs involving MOO', sum(n for pair, n in pairs.items() if set(pair) & {'MOO', 'adventurer', 'wanted'}))
+    bandits = Counter(r.first for r in rows if r.second.base == 0x69AD1)
+    print('Starts per caller are listed with the number of earlier combat-entry seeds for that caller.')
     for actor, n, prior, distinct in actors.entrants(rows):
         if n < 2 and actor.base >> 24 != 255:
             continue
@@ -116,6 +140,12 @@ def summarize(folder, esp):
             show(data.placements[actor.ref]),
             'copied',
             show(data.copies[actor.base]),
+            'cloned by',
+            show(data.cloners[actor.base]),
+            'against bandits',
+            bandits[actor],
+            'orders',
+            [(label(script, slot, names), before) for script, before in data.orders[actor.ref]],
         )
 
 
