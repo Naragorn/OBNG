@@ -17,6 +17,9 @@ check(p.version_problem('0.1.0\n') is None, 'x.y.z')
 check(p.version_problem('') is not None and p.version_problem('0.1') is not None and p.version_problem('v0.1.0') is not None, 'anything else')
 GOOD = '[Shadow]\nSqrt=0\n[Route]\nStereoDraw=1\nStereoEyes=2\n[Probe]\nMemory=0\nLighting30Kinds=1\nHangWatch=1\n'
 check(p.ini_problems(GOOD) == [], 'the player INI: the single pass on, nothing compared or measured')
+for mode in ('0', '1', '2', '3', '4'):
+    ini = GOOD.replace('[Route]', f'[Route]\nPeriodicAllies={mode}')
+    check(len(p.ini_problems(ini)) == int(mode not in ('0', '1')), f'periodic allies mode {mode}')
 check(len(p.ini_problems(GOOD.replace('Sqrt=0', 'Sqrt=1'))) == 1, 'a shadow on')
 check(len(p.ini_problems(GOOD.replace('Memory=0', 'Memory=1'))) == 1, 'a probe on')
 check(len(p.ini_problems(GOOD.replace('StereoEyes=2', 'StereoEyes=1'))) == 1, 'the single pass at one eye')

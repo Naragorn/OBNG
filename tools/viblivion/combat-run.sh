@@ -12,6 +12,10 @@ if [[ -n ${DETECTION_CACHE:-} ]]; then
     [[ $engine == native && $DETECTION_CACHE =~ ^[012]$ ]] || exit 2
     cache+=("General:iDetectionCache=$DETECTION_CACHE")
 fi
+if [[ -n ${PERIODIC_ALLIES:-} ]]; then
+    [[ $engine == native && $PERIODIC_ALLIES =~ ^[01234]$ ]] || exit 2
+    cache+=("General:iPeriodicAllies=$PERIODIC_ALLIES")
+fi
 plan=$(python3 -B tools/viblivion/combat.py "${engine%-player}" "$mode")
 pair=${COMBAT_PLUGIN_DIR:-"$PWD/artifacts/combat"}
 if [[ ${3:-} == --plan ]]; then

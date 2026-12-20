@@ -491,6 +491,7 @@ void InstallLateProbes(const char* path) {
 	obng::plugin::InstallEditorIdKeys(path, &Log);  // [Probe] EditorIdKeys: the editor-ID map's keys against their forms (a step hook, no patch)
 	obng::plugin::InstallDetectionProbe(path, &Log);
 	obng::plugin::InstallAllyProbe(path, &Log);
+	obng::plugin::InstallPeriodicAllies(path, &Log);
 }
 
 uint32_t InstallProbesSideEffect(const obng::plugin::ShadowSettings& settings) {

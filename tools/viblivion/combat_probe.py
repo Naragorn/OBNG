@@ -86,6 +86,28 @@ def animation_source(lines, mode):
     return ''.join(lines[:158]) + prefix + ''.join(shared) + tail + ''.join(lines[258:])
 
 
+def add_allies(lines, name, game):
+    if name == 'FpsUnlock.cpp':
+        lines[72] += (
+            'SettingT<INISettingCollection> iPeriodicAllies("iPeriodicAllies:General", 0);\n'
+            'int ObngAllyMode() { return iPeriodicAllies.uValue.i; }\n'
+        )
+        if not game:
+            lines[72] += 'void ObngAllyStep(unsigned long long);\n'
+            lines[482] += (
+                '    if (!aiMark) ObngAllyStep(s_aiMarks[0] * 1000000ULL / s_kFreq.QuadPart);\n'
+            )
+    elif name.endswith('/CombatController.cpp'):
+        lines[6108] = (
+            '        extern BSSimpleList<SpectatorEventActor*>* ObngPeriodicAllies(AllSpectatorEvents&, Actor*);\n'
+            '        auto* phead = ObngPeriodicAllies(SpectatorEventsRunning, pActor);\n'
+        )
+    elif name.endswith('/SpectatorPackage.cpp'):
+        if game:
+            lines.append('\n#define OBNG_ALLIES_GAME 1\n')
+        lines.append('\n#include "NativeAllies.h"\n')
+
+
 def checked_source(
     data,
     name,
@@ -95,6 +117,8 @@ def checked_source(
     game=False,
     breakdown=False,
     animation=None,
+    allies=False,
+    overlap=False,
 ):
     if hashlib.sha256(data).hexdigest() != (SOURCES | EXTRA | ANIM_SOURCE)[name]:
         raise ValueError(f'Check the instrumentation against the changed {name} first')
@@ -105,6 +129,13 @@ def checked_source(
         alternate = 'false' if animation == 'check' else 'true'
         order = '<true>' if animation == 'reverse' else ''
         lines[482] += f'    if (!aiMark) animprobe::Step{order}(s_aiMarks[0] * 1000000ULL / s_kFreq.QuadPart, {alternate});\n'
+    if overlap:
+        if game or not allies:
+            raise ValueError('synthetic overlap only belongs in an ally probe')
+        if name.endswith('/SpectatorPackage.cpp'):
+            lines.append('\n#define OBNG_ALLIES_OVERLAP 1\n')
+    if allies:
+        add_allies(lines, name, game)
     if cache and detection:
         raise ValueError('the lookup census needs the original walk')
     if cache:
@@ -163,7 +194,7 @@ def link_args(command, replacements, out):
     return args
 
 
-def build(*, detection=False, cache=False, game=False, breakdown=False, animation=None):
+def build(*, detection=False, cache=False, game=False, breakdown=False, animation=None, allies=False, overlap=False):
     repo = Path(__file__).resolve().parents[2]
     fork = repo.parent / 'viblivion'
     root = fork / 'build/linux'
@@ -174,6 +205,8 @@ def build(*, detection=False, cache=False, game=False, breakdown=False, animatio
     commands = subprocess.check_output(['ninja', '-t', 'commands', 'Oblivion'], cwd=root, text=True).splitlines()
     replacements = {}
     extra = EXTRA if breakdown else ANIM_SOURCE if animation else {}
+    if allies:
+        extra = {k: v for k, v in EXTRA.items() if k.endswith(('/CombatController.cpp', '/SpectatorPackage.cpp'))}
     for name in SOURCES | extra:
         if (name == PROCESS and not (detection or cache or breakdown)) or (game and name.startswith('TESShared/')):
             continue
@@ -186,13 +219,17 @@ def build(*, detection=False, cache=False, game=False, breakdown=False, animatio
             game=game,
             breakdown=breakdown,
             animation=animation,
+            allies=allies,
+            overlap=overlap,
         )
         (cmd,) = (c for c in commands if c.endswith(f' -c {src}'))
         obj = work / (src.stem + '.o')
         args, original = compile_args(cmd, str(obj))
         if '/' in name:
             args[1:1] = ['-I', str(src.parent)]
-        if animation and name in (ANIMATION, 'FpsUnlock.cpp'):
+        if allies and name.endswith('/SpectatorPackage.cpp'):
+            args[1:1] = ['-I', str(repo / 'src'), '-I', str(repo / 'tools/viblivion')]
+        elif animation and name in (ANIMATION, 'FpsUnlock.cpp'):
             args[1:1] = ['-include', str(repo / 'tools/viblivion/CombatAnimation.h')]
         elif breakdown:
             args[1:1] = ['-include', str(repo / 'tools/viblivion/CombatBreakdown.h')]
@@ -209,6 +246,10 @@ def build(*, detection=False, cache=False, game=False, breakdown=False, animatio
     exe = work / ('OblivionDetection' if detection else 'OblivionProbe')
     if cache:
         exe = work / ('OblivionCache' if game else 'OblivionCacheProbe')
+    if allies:
+        exe = work / ('OblivionAllies' if game else 'OblivionAlliesProbe')
+    if overlap:
+        exe = work / 'OblivionAlliesOverlap'
     if animation:
         suffix = {'check': 'Check', 'alternate': 'AB', 'reverse': 'BA'}[animation]
         exe = work / f'OblivionAnimation{suffix}'
@@ -226,11 +267,16 @@ if __name__ == '__main__':
     modes.add_argument('--game-cache', action='store_true', help='cache support without timing or script edits')
     modes.add_argument('--breakdown', action='store_true', help='time actor work and count lock callers')
     modes.add_argument('--animation', choices=('check', 'alternate', 'reverse'), help='compare shared and thread-local time')
+    modes.add_argument('--allies', action='store_true', help='periodic allies comparison and timing')
+    modes.add_argument('--game-allies', action='store_true', help='periodic allies without timing or script edits')
+    modes.add_argument('--allies-overlap', action='store_true', help='test-only repeated event list')
     args = parser.parse_args()
     build(
         detection=args.detection,
         cache=args.cache or args.game_cache,
-        game=args.game_cache,
+        game=args.game_cache or args.game_allies,
+        allies=args.allies or args.game_allies or args.allies_overlap,
+        overlap=args.allies_overlap,
         breakdown=args.breakdown,
         animation=args.animation,
     )
