@@ -634,3 +634,55 @@ Air's size; `artifacts/release/numbers.json`, `tools/release/stutters.py`):
   ends inside". Unverified: why. `player.setcrimegold 0` from the console was answered 0 by the interface, so a
   bounty is not shown to be the cause.
 
+
+## 2026-12-20: a fast travel that never ended - GridMovePauseAhead held a travel's own grid move (GitHub issue 1)
+
+A player's report for 0.1.3 with OBVR (Quest 3, Proton, unmodded game): every fast travel from the map ended in a
+Loading menu that never closed, seven of seven; with `[Route] GridMovePauseAhead=0` and nothing else changed the
+travel worked. Their OBVR.log: the travel's load ends, the world at the destination for about five frames, then a
+second load whose Loading menu (0x3EF) stays.
+
+**The cause.**
+- read: TES::UpdateCurrentGridCell 0x00444FB0 has six call sites (every E8 to it in the bytes of Oblivion.exe;
+  names from tes4decomp): 0x0040DD98 the game's loop, once a frame outside menus, with the player's position
+  (Main.cpp:2543); 0x0040DD31 the loop, the player in a cell that is not loaded; 0x00445641 TES::LoadInterior
+  0x004455E0; 0x00445BA2 TES::LeaveInterior 0x00445A10; 0x00446238 TES::TestAllCells 0x00445DF0; 0x00462F89 the save
+  load 0x00462B20.
+- read (tes4decomp, PlayerCharacter.cpp:7719, :10417, TES.cpp:1304): PlayerCharacter::FastTravel 0x0066F420 opens the
+  Loading menu, runs the journey's hours and calls PositionPlayer 0x0066EAF0 -> LeaveInterior, which calls
+  UpdateCurrentGridCell with the marker's position, loads the queued models (LoadQueuedPriority) and creates the
+  fade to black; the fade's first frame closes the Loading menu (Main.cpp:3183).
+- read: a grid move of more than a cell calls TES::InitModelsToLoad 0x004430F0, which opens the Loading menu when a
+  cell has references to load (TES.cpp:2887). In a travel the menu is already up; from the frame's update nothing
+  closes it afterwards.
+- derived: the route's detour held any crossing call when the loader was in a task and gave it the position from
+  before the crossing. For LeaveInterior's call that means no grid move; the travel went on and closed its menu; the
+  frame's update moved the grid some frames later, many cells at once, and InitModelsToLoad's Loading menu stayed.
+- measured, Windows, the stand-in runtime (Dream Air, 72 Hz), 0.1.3's own OBNG.dll (sha256 76a27d6b...), Nadi's
+  Windows mod list, `tools/hand-scripts/obng-fast-travel-busy.txt` (OBVR's `fast-travel <marker>` line with 24
+  people placed in the same frame, so that the loader is in a task), run
+  `artifacts/shadow/win/obng-fast-travel-busy/20261220-075659`: "1 pauses asked for ahead of a move", the first
+  travel's; after it "the engine's eye stood up to 86441.2 units from it", a second "Refs: a load runs", the Loading
+  menu opened and its "Load: the game loads" without a "load is done" for the 30 s to the next travel. The second
+  travel, not held, ended as it should.
+- measured: OBVR's `fast-travel.txt` with the same DLL (`.../win/fast-travel/20261220-075236`): four travels, none
+  held (the loader between tasks each time), PASS. That scenario asks only for "has returned" and would pass with
+  the menu up too. For OBVR: a travel's check should also ask that every "Load: the game loads" has its "the load is
+  done".
+- unverified: why the player's loader was in a task at every travel from the map. The map menu itself was not driven.
+
+**The fix (class B, as the route).** Only the frame's own update is held: the call whose return address is
+0x0040DD9D (`GridMovePauseLogic.h` IsFrameUpdate; read: mov ecx,[0x00B333A0]; push 1; add eax,0x2C; push eax; call
+0x00444FB0 at 0x0040DD98, after the menu-mode test and the player's byte +0x7F8). Every other caller gets the real
+position at once, as in the game; if a pause was asked for ahead, that call's own pause takes it over. A caller
+reached through another plugin's detour of the entry has another return address, so the route then holds nothing.
+The kept position is dropped when the grid moves. The summary line counts the moves of other callers, in how many
+the old rule would have held, and how often the frame's update was seen.
+- measured, the same scenario, the fixed build (OBNG.dll md5 b1354be2...), `.../20261220-080852`: both travels one
+  load each, "the engine's eye stood up to 0.5 units from it", four loads begun and four done; "2 moves of a travel,
+  a door or a load (never held; in 1 of them the old rule would have held)"; on the flight after them "1 pauses asked
+  for ahead of a move: 1 taken over on the main thread (1.0 frames held and 23.3 ms ahead a move)", none waited; "the
+  frame's own update seen 8346 times". No crash. Two runs before it with the fix (`-080252`, `-080542`) the same for
+  the travels.
+- not run: Linux, a headset, the map menu, a door (LoadInterior, LeaveInterior from an interior), the unit tests that
+  do not build on Windows (ten of `tests/`, seven of `plugin/tests/`, as on 2026-12-07).
