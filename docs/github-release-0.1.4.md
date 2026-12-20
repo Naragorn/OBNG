@@ -1,6 +1,7 @@
 # GitHub release 0.1.4 - the text
 
-Built 2026-12-20 on Nadi's "bau 0.1.4"; not published yet. Tag `v0.1.4` goes on 4ad7183 (branch `release-0.1.4`: 0.1.3
+Published 2026-12-20: built on Nadi's "bau 0.1.4", put on Nexus by Nadi, the GitHub release on Nadi's "mach git
+release". Tag `v0.1.4` on 4ad7183 (it was the branch `release-0.1.4`, deleted after the tag: 0.1.3
 plus the grid move fix of main's 6471ce0 - GridMovePauseAhead holds only the frame's own update, GitHub issue 1).
 OBNG.dll md5 16a39776ea6c087246cbf3f5895c9e2f (sha256 cd20d1d6...), built on Windows with clang-cl 23.1.6 against the
 Visual Studio 2022 Build Tools' libraries; it imports KERNEL32, USER32 and WINMM and exports the two OBSE entries, as
@@ -14,9 +15,7 @@ ahead and taken over a frame later; no crash. Open: a run on Linux and in a head
 travel from the map ends; the unit tests that do not build on Windows (`knowledge/cell-change-hitches.md`, the
 section of 2026-12-20).
 
-To publish: `gh release create v0.1.4 --target release-0.1.4 --title "OBNG 0.1.4" --notes-file <the text below>
-OBNG-0.1.4.zip OBNG-0.1.4.map OBNG-0.1.4.sha256`, the archive on Nexus with the changelog line of
-`docs/nexusmods-page.md`, then the README's version.
+The next release starts from the tag: `git checkout -b release-0.1.5 v0.1.4`.
 
 ## The text
 

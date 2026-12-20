@@ -103,7 +103,7 @@ the charts are charts, the screenshots stay clean.
 - **ReadMe**: the description's Requirements, Installing, Uninstalling and Found-a-bug sections as plain text.
 - **Changelog**:
 
-  > 0.1.4 (built, not published yet): fast travel no longer ends in a loading screen that never closes. It could
+  > 0.1.4: fast travel no longer ends in a loading screen that never closes. It could
   > happen when the game was still loading something at the moment of the travel. Only OBNG.dll has changed.
 
   > 0.1.3: works beside Oblivion Reloaded - two parts of OBNG that exchange the game's shaders stay off by themselves
