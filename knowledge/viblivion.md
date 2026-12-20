@@ -1,5 +1,7 @@
 # Viblivion (the 64-bit port built from tes4decomp) against OBNG
 
+See the [engine strategy](../docs/subsystems/engine-presentation.md) and [Remastered pairing findings](altar-pairing.md).
+
 Status: measured 2026-12-16, upstream 30628bd6 (2026-12-14), built on Linux with clang from the local clone
 `../viblivion`. Asked by Nadi: is it a base for OBNG and OBVR? `tools/viblivion-run.sh` runs it by itself, shut off from
 the network and the home folder, with its own INI and saves.
