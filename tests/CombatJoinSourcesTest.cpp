@@ -9,6 +9,16 @@ int main() {
 	assert(ClassifyJoin(false, false, false, false, false) == S::Guard);
 	assert(ClassifyJoin(false, false, false, true, false) == S::Unknown);
 	assert(ClassifyJoin(false, false, false, true, true) == S::PlayerMember);
+	e::GuardTrial trial;
+	assert(trial.Arm(S::Guard) == S::Guard);
+	trial.enabled = true;
+	for (unsigned i = 0; i < 12; ++i) {
+		assert(trial.Arm(S::Player) == S::Player);
+		assert(trial.Arm(S::PlayerMember) == S::PlayerMember);
+		assert(trial.Arm(S::OtherTarget) == S::OtherTarget);
+		const bool fast = i % 4 == 1 || i % 4 == 2;
+		assert(trial.Arm(S::Guard) == (fast ? S::GuardTrial : S::GuardControl));
+	}
 	e::JoinSources sources;
 	sources.Add(S::Guard, 45, 0x11);
 	sources.Add(S::Guard, 50, 0x22);

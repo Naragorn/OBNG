@@ -15,6 +15,8 @@ import combat_scoped as scoped
 
 def parse(lines):
     steps = lookup.parse(lines, diagnostics=True)
+    if steps[0].mode == 6 and not any(s.hits + s.misses for s in steps):
+        raise ValueError('no shadow comparisons')
     by_step = defaultdict(dict)
     allowed = {
         'bypass',
@@ -57,6 +59,15 @@ def extensions(lines, steps):
     return results
 
 
+def guard_costs(row):
+    """Keep the original engine calls in the trial arm when no duplicate was proven."""
+    result = []
+    for arm in [('guardA',), ('guardB', 'guardOriginal')]:
+        values = [row[name] for name in arm if name in row]
+        result.append((sum(v[0] for v in values), sum(v[1] for v in values), max((v[2] for v in values), default=0)))
+    return result
+
+
 def join_rows(lines, size):
     if 'CombatJoinSources targets=1' not in lines or 'CombatEvents installed join=1 active=1' not in lines:
         raise ValueError('incomplete add trace')
@@ -66,7 +77,18 @@ def join_rows(lines, size):
             continue
         _, serial, name, count, total, longest, actor = line.split()
         i, n, ticks, peak = map(int, (serial, count, total, longest))
-        if name not in {'explicit', 'player', 'guard', 'other', 'playerMember', 'target', 'nullEvent'}:
+        if name not in {
+            'explicit',
+            'player',
+            'guard',
+            'other',
+            'playerMember',
+            'target',
+            'nullEvent',
+            'guardA',
+            'guardB',
+            'guardOriginal',
+        }:
             raise ValueError('bad add source')
         if not 0 <= i < size or name in result[i] or n <= 0 or not 0 <= peak <= ticks:
             raise ValueError('invalid add counts')
@@ -74,10 +96,45 @@ def join_rows(lines, size):
             raise ValueError('invalid actor')
         # Classic harness QPC (10 MHz), as for the wave marker.
         result[i][name] = n, ticks / 10000, peak / 10000, actor
+    trial = 'CombatGuardTrial ABBA' in lines
+    a = b = 0
+    for i in sorted(result):
+        row = result[i]
+        control, fast = guard_costs(row)
+        a += control[0]
+        b += fast[0]
+        if (trial and 'guard' in row) or (not trial and a + b):
+            raise ValueError('inconsistent guard trial')
+        # A, B, B, A across attempts. Each logged step must end on a valid prefix.
+        if a - b != (0, 1, 0, -1)[(a + b) % 4]:
+            raise ValueError('unbalanced guard trial')
     return result
 
 
-def describe_joins(steps, start, joins):
+def script_peaks(lines):
+    """Longest inclusive calls over 1 ms. Never add these to exclusive times."""
+    tags = [line.split()[1:] for line in lines if line.startswith('TimedScript ')]
+    stamps = {row[0] for row in tags}
+    scopes = {}
+    for line in lines:
+        if not stamps or not line.startswith('Scoped '):
+            continue
+        _, end, rate, bad, *fields = line.split()
+        if end in stamps and bad == '0':
+            scopes[end] = int(rate), {k: int(v.split('/')[1]) for k, v in (f.split('=') for f in fields)}
+    peaks = defaultdict(dict)
+    for stamp, name, script, ref, raw in tags:
+        rate, totals = scopes.get(stamp, (0, {}))
+        end, ticks = int(stamp) // 10, int(raw)
+        if not 0 < rate <= ticks <= totals.get(name, 0) or name in peaks[end]:
+            raise ValueError('invalid script duration or scope')
+        if not all(re.fullmatch('[0-9A-F]{8}', form) for form in (script, ref)):
+            raise ValueError('invalid script or owner')
+        peaks[end][name] = script, ref, round(ticks / rate, 4)
+    return peaks
+
+
+def describe_joins(steps, start, joins, peaks):
     calls, totals = Counter(), Counter()
     last_wave = [s for s in steps if s.end > start]
     for s in last_wave:
@@ -85,14 +142,32 @@ def describe_joins(steps, start, joins):
             calls[name] += n
             totals[name] += ms
     print('last wave add calls and ms', [(k, calls[k], round(ms, 2)) for k, ms in totals.most_common()])
+    if calls['guardA'] or calls['guardB'] or calls['guardOriginal']:
+        arms = [guard_costs(joins[s.serial]) for s in last_wave]
+        for label, rows in zip(('A', 'B'), zip(*arms)):
+            count = sum(r[0] for r in rows)
+            if not count:
+                raise ValueError('missing guard arm')
+            print(
+                'guard',
+                label,
+                'calls, us/call, worst call and step contribution ms',
+                count,
+                round(1000 * sum(r[1] for r in rows) / count, 4),
+                max(r[2] for r in rows),
+                round(max(r[1] for r in rows), 4),
+            )
+    times = sorted(peaks)
     for s in sorted(last_wave, key=lambda s: s.us - s.ns / 1000, reverse=True)[:3]:
         print(
-            'outside lookup',
+            'compare step' if s.mode == 6 else 'outside lookup',
             s.serial,
             round(s.us / 1000 - s.ns / 1e6, 3),
             'add calls, ms, peak, actor',
             joins[s.serial],
         )
+        for stamp in times[bisect_right(times, s.end - s.us) : bisect_right(times, s.end)]:
+            print('longest inclusive script, reference, ms', peaks[stamp])
 
 
 def align(steps, parts):
@@ -131,7 +206,7 @@ def read(folder):
             ]
     steps, reasons = parse(lines)
     if any(line.startswith('CombatJoinSources ') for line in lines):
-        describe_joins(steps, start, join_rows(lines, len(steps)))
+        describe_joins(steps, start, join_rows(lines, len(steps)), script_peaks(lines))
     if steps[0].mode >= 6:
         expanded = extensions(lines, steps)
         print(
@@ -192,6 +267,16 @@ def phases(rows, parts):
         )
 
 
+def arm_rejections(steps, reasons, start, end):
+    results = []
+    for arm in lookup.groups(steps, start, end):
+        counts = Counter()
+        for s in arm:
+            counts.update({why: row[0] for why, row in reasons[s.serial].items()})
+        results.append((sum(s.events for s in arm), dict(counts)))
+    return results
+
+
 def summarize(folder):
     start, steps, reasons, parts = read(folder)
     describe(steps, reasons)
@@ -207,7 +292,9 @@ def summarize(folder):
         if steps[0].mode != 6:
             phases(rows, parts)
         if steps[0].mode in (7, 8):
-            lookup.compare(steps, start + lo * 1000000, start + hi * 1000000)
+            begin, end = start + lo * 1000000, start + hi * 1000000
+            print('visits and rejects, prior then expanded', arm_rejections(steps, reasons, begin, end))
+            lookup.compare(steps, begin, end)
 
 
 if __name__ == '__main__':
