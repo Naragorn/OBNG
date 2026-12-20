@@ -1,15 +1,9 @@
 #pragma once
-#include "NifAssets.h"
-
-#include <array>
-#include <cmath>
-#include <limits>
+#include "NifVisibility.h"
 
 namespace obng::engine::nif::merge {
 using Indices = std::vector<std::uint16_t>;
 using Points = std::span<const std::uint16_t>;
-using Group = std::vector<unsigned>;
-using Groups = std::vector<Group>;
 
 // There is a ushort vertex count, a ushort triangle count and, for
 // strips, one ushort length. A bridge must also fit in the latter.
@@ -61,7 +55,7 @@ struct Batch {
 	Group shapes;
 };
 
-inline Groups PlanGroups(const SceneData& s) {
+inline Groups CompatibleGroups(const SceneData& s) {
 	using Key = std::tuple<Text, unsigned, Text, std::vector<unsigned>, std::uint64_t, std::vector<unsigned>, bool>;
 	Groups groups;
 	for (unsigned parent = 0; parent < s.blocks.size(); ++parent) {
@@ -92,55 +86,9 @@ inline Groups PlanGroups(const SceneData& s) {
 	return groups;
 }
 
-using Sphere = std::array<float, 4>;
-inline Sphere ReadSphere(View bytes) {
-	Sphere sphere;
-	std::memcpy(sphere.data(), bytes.data(), 16);
-	for (float f : sphere) Require(std::isfinite(f), "nonfinite-bound");
-	Require(sphere[3] >= 0, "negative-radius");
-	return sphere;
-}
-
-inline double Distance(const Sphere& a, const Sphere& b) {
-	double d2 = 0;
-	for (unsigned i = 0; i < 3; ++i) {
-		const double x = static_cast<double>(a[i]) - b[i];
-		d2 += x * x;
-	}
-	return std::sqrt(d2);
-}
-
-// Expand to cover both the old culling volumes and actual positions.
-// Only identical local transforms can have reached this step.
-inline Sphere CombinedBounds(const SceneData& s, const Group& group) {
-	Sphere lo{}, hi{};
-	bool first = true;
-	for (auto id : group) {
-		auto old = ReadSphere(s.blocks[s.blocks[id].data].geo.bounds);
-		for (unsigned i = 0; i < 3; ++i) {
-			const auto low = old[i] - old[3], high = old[i] + old[3];
-			lo[i] = first ? low : std::min(low, lo[i]);
-			hi[i] = first ? high : std::max(high, hi[i]);
-		}
-		first = false;
-	}
-	Sphere out{};
-	for (unsigned i = 0; i < 3; ++i) out[i] = lo[i] * 0.5f + hi[i] * 0.5f;
-	double radius = 0;
-	for (auto id : group) {
-		const auto& g = s.blocks[s.blocks[id].data].geo;
-		auto old = ReadSphere(g.bounds);
-		radius = std::max(radius, Distance(out, old) + old[3]);
-		for (unsigned j = 0; j < g.count; ++j) {
-			Sphere point{};
-			std::memcpy(point.data(), g.streams.front().data() + j * 12, 12);
-			const double d = Distance(out, point);
-			Require(std::isfinite(d), "nonfinite-position");
-			radius = std::max(radius, d);
-		}
-	}
-	out[3] = std::nextafter(static_cast<float>(radius), std::numeric_limits<float>::infinity());
-	Require(std::isfinite(out[3]), "bound-overflow");
+inline Clusters PlanGroups(const SceneData& s) {
+	Clusters out;
+	for (const auto& group : CompatibleGroups(s)) Split(s, group, out);
 	return out;
 }
 

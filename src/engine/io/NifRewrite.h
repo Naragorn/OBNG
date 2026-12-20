@@ -6,8 +6,9 @@ namespace obng::engine::nif::merge {
 // omitting retired blocks and repairing all surviving references.
 class Rewrite {
 public:
-	Rewrite(const SceneData& s, const Groups& groups) : s_(s), ids_(s.blocks.size()) {
-		for (const auto& group : groups) {
+	Rewrite(const SceneData& s, const Clusters& groups) : s_(s), ids_(s.blocks.size()) {
+		for (const auto& cluster : groups) {
+			const auto& group = cluster.shapes;
 			for (std::size_t i = 1; i < group.size(); ++i) {
 				const auto& b = s.blocks[group[i]];
 				Drop(group[i]);
@@ -57,7 +58,8 @@ public:
 		}
 	}
 
-	void GeometryData(const Group& group) {
+	void GeometryData(const Cluster& cluster) {
+		const auto& group = cluster.shapes;
 		const auto& b = s_.blocks[group.front()];
 		const auto& g = s_.blocks[b.data].geo;
 		unsigned total = 0;
@@ -69,7 +71,7 @@ public:
 			for (auto id : group) Append(stream, Geo(id).streams[j]);
 			Replace(Pos(g.streams[j]), g.streams[j].size(), std::move(stream));
 		}
-		const auto sphere = CombinedBounds(s_, group);
+		const auto& sphere = cluster.coverage.bound;
 		Bytes bounds(16);
 		std::memcpy(bounds.data(), sphere.data(), bounds.size());
 		Replace(Pos(g.bounds), 16, std::move(bounds));

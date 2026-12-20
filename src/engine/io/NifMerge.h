@@ -40,7 +40,8 @@ inline void Faces(Indices& out, const Geometry& g, unsigned base) {
 	}
 }
 
-inline bool CheckedGroup(const SceneData& src, const SceneData& dst, const Rewrite& edits, const Group& group) {
+inline bool CheckedGroup(const SceneData& src, const SceneData& dst, const Rewrite& edits, const Cluster& cluster) {
+	const auto& group = cluster.shapes;
 	const auto first = group.front();
 	const auto& oldShape = src.blocks[first];
 	const auto& combined = dst.blocks[edits.Id(first)];
@@ -52,6 +53,7 @@ inline bool CheckedGroup(const SceneData& src, const SceneData& dst, const Rewri
 	auto merged = dst.blocks[combined.data].geo;
 	if (!dst.AddTangents(combined, merged) || merged.strips.size() > 1) return false;
 	auto bound = ReadSphere(merged.bounds);
+	if (bound != cluster.coverage.bound || cluster.coverage.Cost() > MaxGrowth) return false;
 	unsigned base = 0;
 	Indices before, after;
 	for (auto id : group) {
@@ -85,7 +87,7 @@ inline MergedModel Merge(View input) {
 		MergedModel out;
 		for (const auto& group : groups) {
 			edits.GeometryData(group);
-			out.removed += static_cast<unsigned>(group.size() - 1);
+			out.removed += static_cast<unsigned>(group.shapes.size() - 1);
 		}
 		out.bytes = edits.Apply();
 		SceneData dst(out.bytes);
