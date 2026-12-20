@@ -7,18 +7,23 @@ cd "$(dirname "$0")/../.."
 engine=${1:?classic, classic-player or native}
 mode=${2:?default, stress or idle}
 [[ "$engine" == classic || "$engine" == classic-player || "$engine" == native ]] || exit 2
-cache=()
+overrides=()
 if [[ -n ${DETECTION_CACHE:-} ]]; then
     [[ $engine == native && $DETECTION_CACHE =~ ^[012]$ ]] || exit 2
-    cache+=("General:iDetectionCache=$DETECTION_CACHE")
+    overrides+=("General:iDetectionCache=$DETECTION_CACHE")
 fi
 if [[ -n ${PERIODIC_ALLIES:-} ]]; then
     [[ $engine == native && $PERIODIC_ALLIES =~ ^[01234]$ ]] || exit 2
-    cache+=("General:iPeriodicAllies=$PERIODIC_ALLIES")
+    overrides+=("General:iPeriodicAllies=$PERIODIC_ALLIES")
+fi
+if [[ -n ${COMBAT_RHI_WORKERS:-} ]]; then
+    [[ $engine == native && $COMBAT_RHI_WORKERS =~ ^[01]$ ]] || exit 2
+    overrides+=("Display:iRHIWorkerThreads=$COMBAT_RHI_WORKERS")
 fi
 plan=$(python3 -B tools/viblivion/combat.py "${engine%-player}" "$mode")
 pair=${COMBAT_PLUGIN_DIR:-"$PWD/artifacts/combat"}
 if [[ ${3:-} == --plan ]]; then
+    if ((${#overrides[@]})); then printf '%s\n' "${overrides[@]}" >&2; fi
     if [[ "$engine" != native ]]; then printf '%s\n' "$pair/OBNG.dll" "$pair/OBNG.ini" >&2; fi
     printf '%s\n' "$plan"
     exit
@@ -43,10 +48,14 @@ run_native() {
     shots=$(python3 -B tools/viblivion/combat.py shots "$mode")
     powerprofilesctl launch -p performance -- tools/viblivion-run.sh "$name" 144 "$plan" \
         General:bDisplayMissingContentDialogue=0 General:bProfilePhases=1 General:iHarnessShotMethod=1 \
-        "General:sHarnessShots=$shots" Audio:bSoundEnabled=0 "${cache[@]}"
+        "General:sHarnessShots=$shots" Audio:bSoundEnabled=0 "${overrides[@]}"
     local result="artifacts/viblivion/$name" capture="$HOME/.local/share/viblivion-run/bin/perf.data"
-    if [[ ! -s "$result/Harness.log" || ! -s "$result/FPSFrames.csv" ]]; then
+    if [[ ! -s "$result/Harness.log" || ! -s "$result/FPSFrames.csv" || ! -s "$result/stdout.log" ]]; then
         echo "Missing native capture, check $result/stdout.log" >&2
+        return 1
+    fi
+    if grep -Fq VK_ERROR_DEVICE_LOST "$result/stdout.log"; then
+        echo "Discarding capture after Vulkan device loss in $result" >&2
         return 1
     fi
     if [[ -n ${PERF:-} ]]; then

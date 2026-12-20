@@ -131,6 +131,11 @@ def phase_details(phases, start, end, frame_count):
 
 
 def native_windows(folder, mode):
+    output = folder / 'stdout.log'
+    if output.exists():
+        with output.open('rb') as lines:
+            if any(b'VK_ERROR_DEVICE_LOST' in line for line in lines):
+                raise ValueError('discarding capture after Vulkan device loss')
     log = (folder / 'Harness.log').read_text(errors='replace')
     starts = native_starts(log, mode)
     with (folder / 'FPSFrames.csv').open() as stream:

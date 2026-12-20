@@ -7,6 +7,14 @@ import combat_report as report
 
 
 class ReportTest(unittest.TestCase):
+    def test_device_loss_invalidates_a_capture_even_with_a_normal_quit(self):
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp)
+            (path / 'Harness.log').write_text(self.log('stress'))
+            (path / 'stdout.log').write_text('Vulkan: vkQueueSubmit2 failed: VK_ERROR_DEVICE_LOST (-4)\n')
+            with self.assertRaisesRegex(ValueError, 'Vulkan device loss'):
+                list(report.native_windows(path, 'stress'))
+
     def test_require_classic_commands_in_the_game_log(self):
         events = {name: t for t, name, _ in combat.events(False)}
         lines = []

@@ -9,6 +9,21 @@ import combat
 
 
 class RunnerTest(unittest.TestCase):
+    def test_native_renderer_override_and_capture_gate(self):
+        script = Path(__file__).with_name('combat-run.sh')
+        for engine, value, status in (('native', '0', 0), ('classic', '0', 2), ('native', '2', 2)):
+            result = subprocess.run(
+                ['bash', str(script), engine, 'stress', '--plan'],
+                check=False,
+                env=dict(os.environ, COMBAT_RHI_WORKERS=value),
+                text=True,
+                capture_output=True,
+            )
+            self.assertEqual(result.returncode, status)
+            if status == 0:
+                self.assertIn('Display:iRHIWorkerThreads=0', result.stderr)
+        self.assertIn('VK_ERROR_DEVICE_LOST', script.read_text())
+
     def test_refuse_bad_cache_mode(self):
         run = subprocess.run(
             ['bash', str(Path(__file__).with_name('combat-run.sh')), 'native', 'stress', '--plan'],

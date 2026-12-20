@@ -49,16 +49,23 @@ def parse(lines):
     return steps
 
 
-def pairs(steps, start, end):
+def whole_groups(steps, start, end):
     original, compact = [], []
     for i in range(0, len(steps) - 3, 4):
         a, b, c, d = steps[i : i + 4]
         if start <= a.start and d.start + d.us <= end:
             original.extend((a, d))
             compact.extend((b, c))
+    if not original or steps[0].mode == 2:
+        raise ValueError('no complete alternating group')
+    return (compact, original) if steps[0].mode == 4 else (original, compact)
+
+
+def pairs(steps, start, end):
+    original, compact = whole_groups(steps, start, end)
     if sum(r.us for r in original + compact) < (end - start) * 0.9:
         raise ValueError('short window')
-    return (compact, original) if steps[0].mode == 4 else (original, compact)
+    return original, compact
 
 
 def per_call(rows):
@@ -79,12 +86,28 @@ def describe(label, rows):
 
 
 def workload(lines):
-    if any('VK_ERROR_DEVICE_LOST' in line for line in lines):
-        raise ValueError('discarding capture after Vulkan device loss')
     return 'synthetic' if any(line.startswith('AllyOverlap synthetic ') for line in lines) else 'live'
 
 
-def summarize(folder):
+def comparison(label, original, compact):
+    describe(f'{label} original', original)
+    describe(f'{label} compact', compact)
+    deltas = [
+        mean(a.us - b.us for a, b in zip(original[i : i + 2], compact[i : i + 2])) for i in range(0, len(original), 2)
+    ]
+    print(f'gain={mean(deltas) / 1000:.4f} ms, faster groups={sum(d > 0 for d in deltas)}/{len(deltas)}')
+
+
+def late_sample(steps, start, end):
+    original, compact = whole_groups(steps, start, end)
+    seconds = sum(r.us for r in original + compact) / 1e6
+    print(f'Exploratory late sample covers {seconds:.3f} s of {(end - start) / 1e6:.3f} s')
+    comparison('late', original, compact)
+    peak = max(compact, key=lambda r: r.raw)
+    print(f'Peak compact input step raw={peak.raw} unique={peak.unique} calls={peak.calls}')
+
+
+def summarize(folder, late=False):
     if (folder / 'OBVR.log').exists():
         list(report.classic_windows(folder, 'stress'))
         log = (folder / 'OBVR.log').read_text(errors='replace')
@@ -111,17 +134,14 @@ def summarize(folder):
                 raise ValueError('short comparison window')
             describe(count, window)
         else:
-            original, compact = pairs(steps, start, stop)
-            describe(f'{count} original', original)
-            describe(f'{count} compact', compact)
-            deltas = [
-                mean(a.us - b.us for a, b in zip(original[i : i + 2], compact[i : i + 2]))
-                for i in range(0, len(original), 2)
-            ]
-            print(f'gain={mean(deltas) / 1000:.4f} ms, faster groups={sum(d > 0 for d in deltas)}/{len(deltas)}')
+            comparison(count, *pairs(steps, start, stop))
+    if late:
+        late_sample(steps, marks[150] + 21000000, marks[150] + 24000000)
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('folder', type=Path)
-    summarize(parser.parse_args().folder)
+    parser.add_argument('--late', action='store_true', help='also sample complete groups 21–24 s after the last wave')
+    args = parser.parse_args()
+    summarize(args.folder, args.late)

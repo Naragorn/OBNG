@@ -88,13 +88,28 @@ class TraceTest(unittest.TestCase):
         for field in ('3 0 0 100/0/0/0/0/0/0', '2 0 0 100/1/1/2/1/0/0'):
             self.assertEqual(timing.per_call(timing.parse(['AllySteps ' + field])), 'n/a')
 
-    def test_deny_device_loss_and_mark_the_overlap_fixture(self):
+    def test_partial_late_sample_keeps_whole_groups_and_reports_coverage(self):
+        from contextlib import redirect_stdout
+        from io import StringIO
+
+        import combat_periodic as timing
+
+        steps = timing.parse(self.trace(4))
+        with self.assertRaises(ValueError):
+            timing.pairs(steps, 5000001, 5080000)
+        with redirect_stdout(StringIO()) as output:
+            timing.late_sample(steps, 5000001, 5080000)
+        self.assertIn('0.040 s', output.getvalue())
+        self.assertIn('original steps=2 mean=10.0010', output.getvalue())
+        self.assertIn('compact steps=2 mean=9.9990', output.getvalue())
+        with self.assertRaises(ValueError):
+            timing.late_sample(steps, 5000001, 5079999)
+
+    def test_mark_the_overlap_fixture(self):
         import combat_periodic as timing
 
         self.assertEqual(timing.workload(['AllySteps 2 0 3344']), 'live')
         self.assertEqual(timing.workload(['AllyOverlap synthetic 63 references']), 'synthetic')
-        with self.assertRaises(ValueError):
-            timing.workload(['Vulkan: vkQueueSubmit2 failed: VK_ERROR_DEVICE_LOST (-4)'])
 
     def test_checks_cannot_hide_a_difference(self):
         import combat_periodic as timing
