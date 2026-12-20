@@ -141,6 +141,47 @@ A player's report (Windows 10, GOG, MO2, about 45 plugin DLLs): crash at 0x00575
   and the archives exist before the fonts are asked for (read in the decompilation), so it is a weak candidate. 0.1.1
   writes "Font file not found" with the path into OBNG.log.
 
+## Engine Refinements alongside OBNG, 2026-12-20
+
+**Measured.** The functional run `proto-counter-check/20261220-184329-slot1` used
+the 107-entry Better Cities and Unique Landscapes profile from `ef7ac44`,
+OBNG 0.1.4 (`4ad7183`) and [Engine Refinements 1.0.0-beta](https://www.nexusmods.com/oblivion/mods/56849?tab=description)
+(`128053d80e989c2e`, repack INI with exit, grass and ready-lock counts and
+strip, cell and grass snapshot verification). No Engine Tweaks. Linux with
+Proton, OBVR stand-in at 90 Hz, full Dream Air resolution for texture testing.
+The Market District and Anvil camera positions appear in OBVR.log before
+console exit. The exit counters cover startup, travel and both scenes combined.
+The harness recorded PASS before the supervising process exited with status
+143. The data below comes from the plugin's own completed counter lines.
+
+| Mechanism | Measured activity | Derived interpretation |
+|---|---|---|
+| HavokStripCache, 0x00915D3F | 218,875 cached lookups compared with a walk, zero differences, 1,630,950 other walks | Strong candidate for a separate collision lookup experiment. Verification also ran the original search. |
+| EnableChildIndex, 0x0042657D | 140,025 inserts, 3,955 parents, 100,921 children on one parent, no duplicates | Repeated membership checks on a long list merit an isolated startup test. Verification was off. |
+| StripJoin, 0x00A7F29C | 6,721 strips became 15 on 15 objects. Index count grew from 29,333 to 45,144 | Test draw calls, geometry and index cost together. Strip count alone gives no frame-time saving. |
+| BillboardBatch and LODRootRefresh | 1,686 billboard and 795 distant updates deferred, six flushes. One partial and one full root refresh | Test LOD-heavy transitions and invalidation next. |
+| CellPropsOnce | 50 repeat rebuilds skipped, zero geometries compared | The verification had no geometry coverage. |
+| GrassRetain | Four snapshots, 16 destroys skipped, zero mismatches, 337 empty builds, zero cache hits and deferrals | A grass-heavy route would test reuse and its time budget. |
+| Equipment cleanup | 84 nodes cleared across 33 actor releases, zero outside the root | A lifetime safeguard. No prevented crash established. |
+| LODFileIndex | 123 folders listed, 529 loose checks passed to the OS, no negative answers served | Limited opportunity on this route. Compare with OBNG's existing loose file listing before adding an index. |
+| SceneGraphMath and corpse settling | Morph and four scene graph operations installed. No corpses processed | Isolate the arithmetic with stepped comparisons. This run cannot evaluate sleeping bodies. |
+| TopicSort, VoiceCache, loader and resampling | 6,634 topics sorted. No voice lines, zero grid crossings recorded, 19 actor finishes, zero qualifying resamples | OBNG already routes topic sorting and voice decoding. This sample gives no evidence for additional voice or resample reuse. |
+
+**Read.** [The source at tag 1.0.0b](https://gitlab.com/arafuse/protopluginobse/-/tree/1.0.0b/ProtoPlugin/Refinements)
+uses a table on the main thread for eligible collision data with at least
+16 strips. Its ResampleCache considers textures with a non-power-of-two
+dimension and a default 20 ms build threshold. OBNG's [DDS route](asset-optimizer.md)
+accepts only powers of two. Both patch the same 2D call.
+
+**Measured.** In `obng-dds-bc-both/20261220-185251-slot1` with `9dd1bf2`,
+Engine Refinements identified OBNG at 0x007610D3 and declined its ResampleCache.
+OBNG logged 113 cached uploads, zero retries and zero preparation errors.
+Other overlaps include the ready-texture site A (0x0077ACB8), the grid
+crossing (0x00444FB0) and the stream cleanup area (0x00713CC2). The governor
+failed its cycle calibration under Proton. **Derived.** Keep OBNG as the base
+and test the two indices independently. **Unverified.** Isolated FPS effects,
+native Windows behavior, long play and alternative plugin load orders.
+
 ## What a modern engine does instead
 
 Per-frame extension points are named events with an order (before
