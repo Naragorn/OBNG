@@ -606,6 +606,8 @@ HighProcess.h:759 and BaseProcess.h. See [measurements and return addresses](vib
 
 #### Detection and combat events (2026-12-20)
 
+Follow-up with [live routes, event creation and native skeletons](combat-events.md).
+
 **Read.** Classic slot MD5 `12ce4840e11c64820943925f932d488f`, objdump
 checked against tes4decomp and the native fork bb00a7d. The [earlier
 68.745 ms](viblivion.md#classic-step-timings) is an inclusive time. The

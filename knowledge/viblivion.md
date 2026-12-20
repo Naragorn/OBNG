@@ -809,6 +809,9 @@ python3 -B tools/viblivion/combat_report.py "$run_folder" stress
 
 ### Detection and active events (2026-12-20)
 
+See the follow-up [event census and skeleton dependencies](combat-events.md#where-overlapping-events-start)
+for the two creation paths, shared ancestor visits and model-bound cost.
+
 **Measured.** The [nested timings and event trials](actor-frame-map.md#detection-and-combat-events-2026-12-20)
 split combat entry from perception in both engines. In Classic 150229-player
 the largest late detection step spent 84.923 of 122.055 ms joining events.
