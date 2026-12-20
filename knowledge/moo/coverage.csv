@@ -1,0 +1,11 @@
+add,cumulative_opcodes,direct_scripts,including_callees
+native registered,186,119,119
+runtime,223,822,534
+integration,243,887,582
+items,350,1216,923
+actors,459,1434,1153
+world,515,1662,1404
+magic,567,1728,1499
+other-engine,585,1795,1679
+ui menuque,616,1898,1895
+controller,618,1899,1899
