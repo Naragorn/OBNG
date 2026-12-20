@@ -105,6 +105,7 @@ LogFn g_log = nullptr;
 
 struct Kept {
 	vp::Source source;
+	vp::Handle declaration = 0;  // layout of the last successful pack in this record's buffers
 	std::vector<unsigned char> streams[kMaxStreams];  // the shadow's: each stream's bytes of the last pack
 };
 
@@ -124,7 +125,8 @@ bool g_packKeepStreams = false; // the shadow: keep this pack's streams
 bool g_verifyMismatch = false;
 char g_verifyDetail[200];
 
-volatile LONG64 g_counts[8] = {};  // by Verdict
+constexpr int kVerdicts = static_cast<int>(vp::Verdict::Count);
+volatile LONG64 g_counts[kVerdicts] = {};
 volatile LONG64 g_skippedBytes = 0;
 
 void VerifyOrKeepStream(UInt32 manager, UInt32 buffer) {
@@ -192,6 +194,25 @@ UInt32 __fastcall UnlockReplacement(void* self, void* /*edx*/, UInt32 buffer) {
 	return g_unlock(self, nullptr, buffer);
 }
 
+bool OwnsAllStreams(UInt32 record, const vp::Handle* buffers, UInt32 streamCount) {
+	for (UInt32 i = 0; i < streamCount; ++i) {
+		if (!g_owners.OwnedBy(buffers[i], record)) {
+			return false;
+		}
+	}
+	return true;
+}
+
+void ReportComparison(bool mismatch, UInt32 record, UInt32 data, UInt32 vertices, UInt32 decl) {
+	if (mismatch) {
+		char inputs[96];
+		std::snprintf(inputs, sizeof(inputs), "record=%08X data=%08X vertices=%u decl=%08X", record, data, vertices, decl);
+		RecordCall(Shadowed::VolatilePack, true, g_verifyDetail, inputs);
+	} else {
+		RecordCall(Shadowed::VolatilePack, false, "", "");
+	}
+}
+
 UInt32 __fastcall PackerReplacement(void* self, void* /*edx*/, UInt32 record, UInt32 data, UInt32 skin, UInt32 partition, UInt32 decl, UInt32 force) {
 	if (record == 0 || data == 0) {
 		return g_packer(self, nullptr, record, data, skin, partition, decl, force);
@@ -201,7 +222,8 @@ UInt32 __fastcall PackerReplacement(void* self, void* /*edx*/, UInt32 record, UI
 	if (!vp::IsVolatile(in.consistencyWord)) {
 		return g_packer(self, nullptr, record, data, skin, partition, decl, force);
 	}
-	in.force = (force & 0xFF) != 0;
+	in.force = (force & 0xFFu) != 0;
+	in.declaration = decl;
 	OwnBuffers(record);
 	const UInt32 streamCount = At<UInt32>(record + kRecordStreamCount);
 	const UInt32 chipArray = At<UInt32>(record + kRecordChips);
@@ -225,17 +247,11 @@ UInt32 __fastcall PackerReplacement(void* self, void* /*edx*/, UInt32 record, UI
 	}
 	auto it = g_kept.find(record);
 	in.haveKept = it != g_kept.end() && it->second.source.data != 0;
+	in.packedDeclaration = in.haveKept ? it->second.declaration : 0;
 	if (in.haveKept && in.sourceReadable) {
 		in.sourceSame = vp::SameSource(it->second.source, data, vertices, positions, normals);
 	}
-	if (in.allocated) {
-		in.buffersOwned = true;
-		for (UInt32 i = 0; i < streamCount; ++i) {
-			if (!g_owners.OwnedBy(buffers[i], record)) {
-				in.buffersOwned = false;
-			}
-		}
-	}
+	in.buffersOwned = in.allocated && in.sourceSame && vp::SameDeclaration(in) && OwnsAllStreams(record, buffers, streamCount);
 	const vp::Verdict verdict = vp::Decide(in);
 	InterlockedIncrement64(&g_counts[static_cast<int>(verdict)]);
 
@@ -275,18 +291,18 @@ UInt32 __fastcall PackerReplacement(void* self, void* /*edx*/, UInt32 record, UI
 	g_packRecord = 0;
 	g_packVerify = false;
 	g_packKeepStreams = false;
-	if (in.sourceReadable && vp::KeepsSource(verdict)) {
-		vp::Keep(g_kept[record].source, data, vertices, positions, normals);
+	const vp::Handle packed = vp::DeclarationAfterPack(in, eax);
+	const bool keepSource = packed != 0 && vp::KeepsSource(verdict);
+	if (keepSource || packed != in.packedDeclaration) {
+		Kept& kept = g_kept[record];
+		kept.declaration = packed;
+		if (keepSource) {
+			vp::Keep(kept.source, data, vertices, positions, normals);
+		}
 	}
 	ReleaseSRWLockExclusive(&g_lock);
 	if (verified) {
-		if (mismatch) {
-			char inputs[96];
-			std::snprintf(inputs, sizeof(inputs), "record=%08X data=%08X vertices=%u decl=%08X", record, data, vertices, decl);
-			RecordCall(Shadowed::VolatilePack, true, g_verifyDetail, inputs);
-		} else {
-			RecordCall(Shadowed::VolatilePack, false, "", "");
-		}
+		ReportComparison(mismatch, record, data, vertices, decl);
 	}
 	return eax;
 }
@@ -309,7 +325,7 @@ UInt32 Install(Mode mode, LogFn log) {
 	if (made == 2) {
 		g_mode = mode;
 		if (mode == Mode::Route) {
-			log("Route volatile pack: a volatile geometry with unchanged positions and normals and untouched buffers takes the packer's static "
+			log("Route volatile pack: unchanged positions, normals and vertex declaration with untouched buffers take the packer's static "
 			    "early-out (VolatilePackLogic.h)");
 		}
 	}
@@ -325,8 +341,8 @@ void LogVolatilePackSummary() {
 	if (g_mode == Mode::Off || g_log == nullptr) {
 		return;
 	}
-	LONG64 c[8];
-	for (int i = 0; i < 8; ++i) {
+	LONG64 c[kVerdicts];
+	for (int i = 0; i < kVerdicts; ++i) {
 		c[i] = InterlockedExchange64(&g_counts[i], 0);
 	}
 	const LONG64 bytes = InterlockedExchange64(&g_skippedBytes, 0);
@@ -334,12 +350,12 @@ void LogVolatilePackSummary() {
 	const UInt32 unshared = At<UInt32>(kUnsharedGroupGlobal);
 	g_log("%s: volatile pack - %lld records moved to the unshared group (%08X, device %08X)", g_mode == Mode::Route ? "Route" : "Shadow", moved, unshared,
 	      unshared != 0 ? At<UInt32>(unshared + kGroupDevice) : 0);
-	g_log("%s: volatile pack - %lld %s, packed: %lld forced, %lld unallocated, %lld unreadable, %lld first, %lld source changed, %lld buffer written by "
-	      "another; %.1f MB not copied",
+	g_log("%s: volatile pack - %lld %s, packed: %lld forced, %lld unallocated, %lld unreadable, %lld first, %lld source changed, "
+	      "%lld declaration changed, %lld buffer written by another; %.1f MB not copied",
 	      g_mode == Mode::Route ? "Route" : "Shadow", c[static_cast<int>(vp::Verdict::Skip)], g_mode == Mode::Route ? "skipped" : "would skip (verified)",
 	      c[static_cast<int>(vp::Verdict::Forced)], c[static_cast<int>(vp::Verdict::NotAllocated)], c[static_cast<int>(vp::Verdict::NoSource)],
-	      c[static_cast<int>(vp::Verdict::FirstPack)], c[static_cast<int>(vp::Verdict::SourceChanged)], c[static_cast<int>(vp::Verdict::BufferLost)],
-	      static_cast<double>(bytes) / (1024.0 * 1024.0));
+	      c[static_cast<int>(vp::Verdict::FirstPack)], c[static_cast<int>(vp::Verdict::SourceChanged)], c[static_cast<int>(vp::Verdict::DeclarationChanged)],
+	      c[static_cast<int>(vp::Verdict::BufferLost)], static_cast<double>(bytes) / (1024.0 * 1024.0));
 }
 
 }  // namespace obng::plugin

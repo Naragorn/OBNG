@@ -74,6 +74,7 @@ void TestSource() {
 void TestDecide() {
 	Section("The decision, one condition at a time");
 	Inputs in;
+	in.declaration = in.packedDeclaration = 17;
 	in.consistencyWord = 0x4000;
 	Check(Decide(in) == Verdict::NotVolatile, "static data: not this lever's");
 	in.consistencyWord = 0x8FFF;
@@ -94,6 +95,43 @@ void TestDecide() {
 	Check(KeepsSource(Verdict::FirstPack) && KeepsSource(Verdict::SourceChanged) && KeepsSource(Verdict::BufferLost) && KeepsSource(Verdict::NotAllocated) &&
 	          KeepsSource(Verdict::Forced) && !KeepsSource(Verdict::Skip) && !KeepsSource(Verdict::NotVolatile) && !KeepsSource(Verdict::NoSource),
 	      "the source is kept after every pack of a volatile data that could read it");
+}
+
+void TestDeclarationSwitch() {
+	Section("Vilverin: the same head and buffer are drawn with different vertex declarations");
+	constexpr Handle lit = 11, shadow = 12, otherLit = 13;
+	Inputs in;
+	in.consistencyWord = kVolatile;
+	in.allocated = in.sourceReadable = in.haveKept = in.sourceSame = in.buffersOwned = true;
+	in.packedDeclaration = in.declaration = lit;
+	Check(Decide(in) == Verdict::Skip, "an unchanged layout still skips");
+	in.declaration = shadow;
+	Check(Decide(in) == Verdict::DeclarationChanged, "88 to 72 bytes must pack even if the buffer is large enough");
+	Check(!KeepsSource(Decide(in)), "a layout switch alone does not need another copy of the source arrays");
+	in.packedDeclaration = DeclarationAfterPack(in, 0xABCDEF01);
+	Check(Decide(in) == Verdict::Skip, "a repeated shadow draw reuses the new layout");
+	in.declaration = lit;
+	Check(Decide(in) != Verdict::Skip, "72 back to 88 must also pack");
+	in.packedDeclaration = DeclarationAfterPack(in, 1);
+	in.declaration = otherLit;
+	Check(Decide(in) != Verdict::Skip, "declarations with equal stride can map different elements");
+	in.declaration = 0;
+	Check(Decide(in) != Verdict::Skip, "the fixed-function fallback cannot reuse a declared pack");
+	in.packedDeclaration = DeclarationAfterPack(in, 1);
+	Check(in.packedDeclaration == 0, "a fallback pack invalidates the previous layout");
+	Check(Decide(in) != Verdict::Skip, "two unknown declarations are not proof of the same layout");
+	in.declaration = lit;
+	Check(Decide(in) != Verdict::Skip, "the first declared draw after fallback must pack");
+	in.force = true;
+	Check(Decide(in) == Verdict::Forced, "force still wins on a layout change");
+	in.packedDeclaration = DeclarationAfterPack(in, 1);
+	in.force = false;
+	Check(Decide(in) == Verdict::Skip, "a successful forced pack establishes the next layout");
+	in.declaration = shadow;
+	in.packedDeclaration = DeclarationAfterPack(in, 0xFFFFFF00);
+	Check(in.packedDeclaration == 0, "a failed pack invalidates both layouts even with nonzero upper EAX bits");
+	in.sourceReadable = false;
+	Check(DeclarationAfterPack(in, 1) == 0, "an unreadable source cannot certify a new layout");
 }
 
 void TestSameOutsideGap() {
@@ -128,6 +166,7 @@ int main() {
 	TestOwners();
 	TestSource();
 	TestDecide();
+	TestDeclarationSwitch();
 	TestSameOutsideGap();
 	return Failures();
 }

@@ -5,7 +5,7 @@
 // dynamic buffer unlock 0x00776D80.
 //
 //   [Route] VolatilePack=1: a volatile geometry (a named NPC's head) whose
-//     positions and normals equal the ones of its record's last pack, and
+//     positions, normals and nonzero vertex declaration match its last pack, and
 //     whose vertex buffers nobody else has written since, is handed to the
 //     packer as static for that call - the packer's own early-out returns
 //     without touching the record or the buffers. Everything else packs as
