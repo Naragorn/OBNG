@@ -103,6 +103,9 @@ the charts are charts, the screenshots stay clean.
 - **ReadMe**: the description's Requirements, Installing, Uninstalling and Found-a-bug sections as plain text.
 - **Changelog**:
 
+  > 0.1.4 (built, not published yet): fast travel no longer ends in a loading screen that never closes. It could
+  > happen when the game was still loading something at the moment of the travel. Only OBNG.dll has changed.
+
   > 0.1.3: works beside Oblivion Reloaded - two parts of OBNG that exchange the game's shaders stay off by themselves
   > while Reloaded is loaded. MenuFileCache is off for now: one player's game crashed at the first loading screen with
   > it, the cause is not found yet. Let the new OBNG.ini replace the old one.
