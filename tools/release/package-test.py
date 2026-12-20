@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Checks of tools/release/package.py's refusals."""
+import configparser
 import importlib.util
 import os
 import sys
@@ -20,11 +21,16 @@ check(p.version_problem('0.1.0\n') is None, 'x.y.z')
 check(p.version_problem('') is not None and p.version_problem('0.1') is not None and p.version_problem('v0.1.0') is not None, 'anything else')
 GOOD = '[Shadow]\nSqrt=0\n[Route]\nStereoDraw=1\nStereoEyes=2\n[Probe]\nMemory=0\nLighting30Kinds=1\nHangWatch=1\n'
 check(p.ini_problems(GOOD) == [], 'the player INI: the single pass on, nothing compared or measured')
-for key in ('PeriodicAllies', 'CombatJoin', 'CombatActive', 'combatjoin'):
+for key in ('PeriodicAllies', 'CombatJoin', 'CombatActive', 'combatjoin', 'CombatLookup', 'combatlookup'):
     for mode in ('0', '1', '2', '3', '4'):
         ini = GOOD.replace('[Route]', f'[Route]\n{key}={mode}')
         check(len(p.ini_problems(ini)) == int(mode not in ('0', '1')), f'{key} mode {mode}')
 check(len(p.ini_problems(GOOD.replace('Memory=0', 'CombatJoinTiming=1'))) == 1, 'join timing enabled')
+check(len(p.ini_problems(GOOD.replace('Memory=0', 'CombatScripts=1'))) == 1, 'script trace enabled')
+for preset in ('OBNG.ini', 'OBNG-player.ini'):
+    ini = configparser.ConfigParser(strict=False, interpolation=None)
+    ini.read(p.ROOT / 'plugin' / preset)
+    check(ini.get('Route', 'CombatLookup', fallback='') == '1', f'{preset} uses the verified lookup')
 check(p.ini_problems((p.ROOT / 'plugin/OBNG-player.ini').read_text()) == [], 'current player preset')
 check(len(p.ini_problems(GOOD.replace('Sqrt=0', 'Sqrt=1'))) == 1, 'a shadow on')
 check(len(p.ini_problems(GOOD.replace('Memory=0', 'Memory=1'))) == 1, 'a probe on')

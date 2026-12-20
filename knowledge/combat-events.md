@@ -302,8 +302,10 @@ embedded script sources. MOOScript (01000ED4, lines 3063–3065) can call
 MOOUpdateAttackersFunctionScript (011FDF63, lines 49–96). This scans
 nearby references and can explicitly order an eligible ally to fight
 the target, subject to disposition, distance, confidence and other
-checks. **Unverified.** How often this branch ran. Presence of an
-actor from a mod does not identify which script initiated combat.
+checks. **Unverified.** How often this branch ran in those controls.
+See [the follow-up trace](#script-and-actor-attribution) for actual
+command invocations. Presence of an actor from a mod does not identify
+which script initiated combat.
 
 ### Same number of actors in the event registry
 
@@ -342,6 +344,290 @@ fights whom. **Unverified.** A particular script as the cause, any fixed
 multiplier from one mod, or how the native engine would handle the same
 modded encounters. To identify the dynamic actors, correlate their
 creation with the original spawn request before the base is cloned.
+
+## Script and actor attribution
+
+**Read.** OBNG `09641ad`, [Classic tracer](../plugin/src/CombatTrace.cpp)
+and [log reader](../tools/viblivion/combat_scripts.py). In a test copy of
+the earlier actor INI enable [Probe] CombatAllies, CombatActors and
+CombatScripts together. Leave ScriptRuns and the combat routes off.
+The diagnostic records form IDs, with a bounded name for dynamic actor
+bases. Read the editor IDs from the local Maskar ESP with the same
+load slot as the run. This trace is unsuitable for timing.
+
+- **Read.** Slot disassembly and TESScriptFunctions.cpp:9115,9799.
+  Command records at 0x00B0CC30/0x00B0CE88 point at StartCombat
+  (0x00514660) and PlaceAtMe (0x00514B50). See TESScript.h:121 for the
+  eight arguments and TESScript.cpp:307 for the returned ID. The latter
+  identifies only the final placed reference of a batch. Keep the command's
+  explicit script separate from the enclosing ScriptRunner::Run (0x00517330).
+- **Read.** TESNPC::Copy (0x00521ED0, TESNPC.cpp:1003) and TESCreature::Copy
+  (0x0051D0D0, TESCreature.cpp:762) use the same virtual slot at
+  0x00A53E88/0x00A53300. A copy with zero destination ID cannot be joined
+  to a later base by form ID. The TESFullName component at +0xA0 is read
+  at 0x00521F31. Its string field at +4 also follows the layout used
+  in OblivionWalkers Replace.cpp.
+- **Derived.** A recorded placement links a returned reference to a command
+  invocation. A copy links a destination base to the source of a copy.
+  A synchronous StartCombat enclosing a new pair is distinct from a prior
+  order, an AI reaction or an unrelated script running in the same frame.
+  No enclosing command does not exclude deferred script influence.
+
+**Read.** Local MOO ESP `705bff0d1c2405bb`, embedded script IDs given
+below in file space (01 = Maskar). MOOAIAdventurerFunctionScript
+(0148DBD3:13–17,44) and MOOAIAdventurerNewFunctionScript (0148DBD5:10)
+lead to MOOGetAdventurerFunctionScript (0148D4F8:89–119). It clones a
+template, gives it a name and a level, requests placement, then assigns
+factions and equipment. MOOPlaceWantedNpcFunctionScript (012433EE:32–36)
+is a shared helper. MOOGetWantedNpcFunctionScript (0123281B:74–83)
+also uses it. The name of the helper or of a template alone cannot tell
+these two populations apart. The local INI sets ini_adventurer_max to 10.
+
+**Measured.** Exclusive 172023-moo, same flat stress script, official
+files plus Maskar (slot 0B). Diagnostic DLL `3128b0ce8ed764d3`, INI
+`14dbdbf45a846184`. Ten copies came from the adventurer script and
+six from the wanted NPC script. There were 70 combat-entry seeds,
+58 overlapping entrants, and seven separate detection seeds.
+The following three entrants were already in another event on every
+one of their 27 entries. Each joined against different requested
+bandit references. The traced placement and copy IDs match in this run.
+
+| Adventurer | Reference | Dynamic base | Base copied | Entries | StartCombat order for the reference |
+|---|---|---|---|---:|---|
+| Saheh Ahir | FF000B44 | FF000B43 | 0B241829, KhajiitFemale10 | 20 | SwitchTarget after all 20 |
+| Riagan Ivysky | FF000B38 | FF000B37 | 0B241802, BosmerMale01 | 6 | UpdateAttackers before the first |
+| Thraccenia Cedus | FF000B4A | FF000B49 | 0B232118, ImperialFemale01 | 1 | UpdateAttackers twice before, AtCloneForm after |
+
+**Measured.** The summoned Headless Zombie (FF001354, base 0B10B95A)
+also started seven entries against seven bandits. The vanilla NPC
+Renee Geonette (0001DA8D) started four. The probe saw 165 StartCombat
+commands across 151 distinct callers. Of these commands 154 came from
+MOOUpdateAttackersFunctionScript (011FDF63:76), ten from
+MOOOnHitByCreatureSwitchTargetFunctionScript (0131443D:19) and one
+from MOOOnHitByCreatureAtCloneFormFunctionScript (01546650:24–45).
+All 70 combat seeds occurred outside the traced script and command
+scopes. **Derived.** These scripts order combat and change targets.
+There is no one-to-one relationship between their command count and
+the number of new events. The highest-count adventurer had no such
+command before her entries. **Unverified.** Which deferred reactions
+resulted from an earlier order and the names of actors in older runs.
+
+**Measured.** The [reader](../tools/viblivion/combat_scripts.py) at
+`8cd67f6` requires the placement script on the reference and the cloner on
+its base in the same slot for a dynamic role. Of the 70 pairs, 63 had at
+least one Maskar base or a confirmed Maskar clone and 38 included a
+confirmed adventurer on either side. The final counter was 150/158.
+The largest sampled step had 220,237 ally checks, with 161 actors across
+53 combat events in the associated registry snapshot.
+
+### Player load order and Walkers
+
+**Measured.** Exclusive 175007-player, same diagnostic build, INI and
+script as 172023-moo. Slot 24 for Maskar and 2C for Walkers, final
+counter 97/106. There were 171 combat-entry seeds (146 already in another
+event) and ten separate detection seeds. Of the 171, 101 involved Maskar,
+39 involved confirmed adventurers and 65 paired Maskar or a confirmed
+adventurer with a Walker. Those categories overlap. Eleven copies came
+from the adventurer script and five from the wanted NPC script. None of
+the combat seeds involved a confirmed wanted NPC. The peak step had
+114,914 ally checks with 163 actors and 5,078 memberships in 40 events.
+See [the reader](../tools/viblivion/combat_scripts.py) at `f2b2920`.
+Use the Classic run subdirectory and the local Maskar ESP as arguments.
+
+**Measured.** The top four entrants accounted for 120/171 seeds. The
+targets of each of the four were distinct within that entrant's rows.
+
+| Entrant | Reference and base | Target | Entries | Already elsewhere | StartCombat on the entrant |
+|---|---|---|---:|---:|---|
+| WalkersZombie9 | FF000CCD, 2C000912 | Requested bandits | 46 | 46 | One dynamic command before |
+| Thug, MOOEasyBanditMeleeFemale03 | FF000B69, 2462C7B4 | Walkers | 31 | 30 | SwitchTarget after all 31 |
+| Ak'kir Hammuspoor, adventurer | FF000B42, FF000B41 copied from 2424182E | Requested bandits | 29 | 29 | UpdateAttackers once before |
+| MOOSpriggan | FF000B63, 240989BE | Walkers | 14 | 13 | All five SwitchTarget commands after |
+
+**Measured.** There were 299 StartCombat invocations across 213 callers.
+219 came from MOOUpdateAttackersFunctionScript (241FDF63), 15 from
+MOOOnHitByCreatureSwitchTargetFunctionScript (2431443D) and 65 from
+dynamic scripts. In 163 of 171 entries no script or command was on the
+traced stack. Seven entries were inside a dynamic command and one was
+inside UpdateAttackers with caller and entrant FF000B65 (WalkersZombie4,
+2C000804) against FF000B76 (MOOPandaRed, 24413CFE). The command scope
+also records the enclosing script. The other seven commands had Walkers
+as entrants too. A dynamic script ID alone does not identify its author.
+
+**Derived.** The main cost amplifier varies by encounter. The full list
+produced repeated entry against Walkers as well as against the requested
+bandits. Maskar also reproduced overlap without Walkers. The placement
+and copy traces identify generated adventurers in both scenes, even
+though the underlying templates have “Wanted” in their names. An order
+issued after a series cannot have started that series. **Unverified.**
+Whether any earlier StartCombat led to later AI reactions, the impact
+of suppressing a script, and how often the sampled actors occur in play.
+The traces left Maskar's scripts, spawn limits and AI rules unchanged.
+
+## Combined active and target lookup
+
+**Read.** Class A, OBNG `09641ad`. [The shared search](../src/engine/world/CombatLookup.h)
+answers active and target membership in one complete event walk. It accepts
+only a combat event with a fighting first member, at least two members and
+no reason for cleanup. A bounded direct-mapped table remembers only successful
+actor checks for this query. It checks full-width identities. A collision
+replaces an entry. Any original visit invalidates the table before the game
+can remove a member, restart or handle a flee. A nested query disables the
+rest of the outer shortcut. No pointers are reused on a later query.
+
+**Read.** [Classic](../plugin/src/CombatLookup.cpp) intercepts
+0x0067CFC7 in 0x0067CF50. The actor is at ESP+0x1C. A proven hit resumes
+at 0x0067D01C for the existing AddHead, a proven miss at 0x0067D026.
+Other events call the original 0x0067CC60 and resume at 0x0067CFCC,
+including removals. See SpectatorPackage.cpp:169–205,767–798.
+
+- **Read.** 0x005E6110 (Actor.cpp:1324) tests current package types
+  12 and 13 when the sitting check is off. Restrict its horse getter
+  to 0x0060E350 or 0x006F7070 (Character.cpp:332, Actor.h:1470).
+  The ordinary actor tables 0x00A6E074, 0x00A6FC9C and 0x00A710F4
+  supply independent dispatch evidence at +0x198, +0x334 and +0x380.
+- **Read.** 0x005E33B0 (Actor.cpp:1172) checks life states 1, 2 and
+  6 at +0xB0. Flags 0x20 and 0x800 at +8 are tested at 0x0067CD07.
+  0x005E6CD0 uses the getter at process slot +0x184. Only 0x0064B040
+  (MiddleHighProcess.cpp:562) qualifies for the Classic shortcut. It
+  chooses +0xC0 before +8. A running package of type 16 keeps all
+  original flee effects, including the player branch.
+- **Read.** [The x64 adapter](../tools/viblivion/NativeCombatLookup.h)
+  uses native accessors with the same fallback and table. Build against
+  the pinned fork with `python3 -B tools/viblivion/combat_probe.py --lookup`.
+  Only the local test executable changes. Use [Route] CombatLookup or
+  [General] iCombatLookup. Modes 0/1/2 select original/live/compare,
+  modes 3/4 alternate by step in ABBA/BAAB order. Compare mode always
+  uses the original and checks each predicted active outcome and the
+  target's membership in the resulting list. A probe that never took
+  the shortcut cannot pass [the report](../tools/viblivion/combat_lookup.py).
+
+### Differential runs and timing method
+
+**Measured.** Exclusive Gold Road stress procedure above, same five-wave
+plan up to 150 requested bandits. Classic used the player list with
+PeriodicAllies, CombatJoin and CombatActive live for both arms. OBNG DLL
+`dae9321cb8d40b45` at `09641ad`, compare INI `bd80ddb85e5cb465`.
+Native used Linux Viblivion `bb00a7d` with the lookup adapter only,
+binary `a7ea19dcb8849da1`, official data, no xOBSE and RHI workers off.
+Both used flat 2560×1440, sound off and no SteamVR. All retained Classic
+runs in these two sections completed the script with the same missing
+stand-in headset metadata failure. No VR performance was tested.
+
+| Compare run | PC/total | Steps | Combat queries | Combat event visits | Predicted hits | Predicted misses | Differences |
+|---|---|---:|---:|---:|---:|---:|---:|
+| 172534-player | 97/97 | 23,358 | 19,336 | 186,466 | 118,093 | 43,675 | 0 |
+| 173620 native | 102–113/105–116 | 24,130 | 14,272 | 15,817 | 14,122 | 1,172 | 0 |
+
+**Derived.** The 161,768 Classic and 15,294 native comparisons are
+per-event decisions. Fallback visits do not count as comparisons.
+**Unverified.** Entire fight histories, changed virtual methods after
+installation and effects of other plugins inside the skipped getters.
+
+**Read.** Timing runs use the same test executables as above. Classic INI
+prefixes `1f23c57e902b7764` (ABBA) and `f53f1755cc8b35f4` (BAAB).
+A uses the existing search and B the combined search including fallbacks.
+Both pay for the same instrumentation. Query time brackets the entire
+type 12 request including result allocation. The visits column counts
+type 12 events seen on the outer walk, which may also be visited by
+other request types. [The reader](../tools/viblivion/combat_lookup.py)
+at `f2b2920` keeps complete four-step groups within [5,15) seconds after
+the last wave and separately [21,24). Lower counts groups with less
+time per query in B out of groups with queries in both arms. The arms
+observe successive steps in the same fight, with different query counts
+and potentially different lists. Full step times include unrelated work.
+The timing build does not measure overhead against an unhooked binary.
+
+### Native lookup
+
+**Measured.** 174832 ABBA and 175602 BAAB. Final measurement windows
+showed 106–119/106–124 and 104–120/104–124 respectively. Each cell with
+an arrow goes from existing to combined. Times are per query or per step.
+
+| Run | Window | Coverage | Steps each | Queries | Visits | µs/query | Lower |
+|---|---|---:|---:|---|---|---|---:|
+| 174832 | standard | 98.6% | 212 | 996 → 1,138 | 1,828 → 2,087 | 3.525 → 2.914 | 78/106 |
+| 175602 | standard | 98.9% | 212 | 1,010 → 1,100 | 2,014 → 2,189 | 3.561 → 2.949 | 84/106 |
+| 174832 | late | 98.0% | 66 | 253 → 224 | 253 → 224 | 3.532 → 3.177 | 25/33 |
+| 175602 | late | 97.4% | 68 | 200 → 214 | 400 → 428 | 4.362 → 4.719 | 10/34 |
+
+| Run | Window | Mean lookup ms | Worst lookup ms | Mean step ms | Worst step ms |
+|---|---|---|---|---|---|
+| 174832 | standard | 0.01656 → 0.01564 | 0.14009 → 0.12275 | 23.208 → 23.320 | 32.768 → 34.623 |
+| 175602 | standard | 0.01697 → 0.01530 | 0.16771 → 0.11214 | 23.381 → 23.272 | 34.719 → 32.342 |
+| 174832 | late | 0.01354 → 0.01078 | 0.03462 → 0.02105 | 22.249 → 22.280 | 27.277 → 25.882 |
+| 175602 | late | 0.01283 → 0.01485 | 0.02729 → 0.03499 | 21.343 → 21.618 | 28.700 → 31.153 |
+
+**Derived.** Pooled standard windows, 3.543 → 2.931 µs/query (17.3%
+less), 162/212 groups lower. The mean per-step lookup difference was
+only 0.00129 ms. Full steps averaged 23.295 → 23.296 ms with opposite
+directions in the two runs. **Measured.** B used the shortcut on
+2,062/2,087 and 2,121/2,189 standard visits but 224/224 and 0/428 late.
+**Derived.** When every event falls back the checks add work. Keep
+the native experiment optional. **Unverified.** Gains in native play
+with Maskar or a stable improvement to total frame time.
+
+### Classic lookup
+
+**Measured.** The 180229-player BAAB run had 96/116 actors at the last
+checkpoint. During the standard window the prior wave (100 requested)
+had 602 → 591 combat event visits and cost 0.00359 → 0.00365 ms/step
+for lookup. At 150 requested, control and optimized each encountered
+about 128 event visits per combat query on average. See below for the
+actual visit totals. The 175926-player attempt ended with signal 15
+while waiting for a slot. It contributed no data.
+
+**Measured.** The 180350-player ABBA repeat reached 99/105. The
+five retained Classic runs used the same stress script hash, OBVR.dll
+and set of 30 successfully loaded DLL names as the prior controls.
+The timing arms stayed in their respective run. Neither used the
+script trace.
+
+| Run | Window | Coverage | Steps each | Queries | Visits | µs/query | Lower |
+|---|---|---:|---:|---|---|---|---:|
+| 180229 | standard | 95.5% | 64 | 13,392 → 15,524 | 1,712,597 → 1,985,952 | 119.267 → 66.227 | 32/32 |
+| 180350 | standard | 98.6% | 92 | 571 → 727 | 16,875 → 22,543 | 5.454 → 3.576 | 30/46 |
+| 180229 | late | 81.3% | 10 | 2,066 → 2,072 | 270,646 → 271,432 | 265.796 → 268.259 | 3/5 |
+| 180350 | late | 91.3% | 30 | 159 → 193 | 6,814 → 8,313 | 7.965 → 6.357 | 14/15 |
+
+| Run | Window | Mean lookup ms | Worst lookup ms | Mean step ms | Worst step ms |
+|---|---|---|---|---|---|
+| 180229 | standard | 24.95669 → 16.06428 | 143.6072 → 74.0398 | 75.629 → 73.556 | 204.387 → 415.175 |
+| 180350 | standard | 0.03385 → 0.02825 | 0.3090 → 0.3301 | 53.444 → 53.677 | 76.418 → 75.282 |
+| 180229 | late | 54.91350 → 55.58324 | 112.8978 → 111.1207 | 123.724 → 120.040 | 186.427 → 188.642 |
+| 180350 | late | 0.04221 → 0.04090 | 0.0786 → 0.0917 | 45.398 → 45.945 | 54.606 → 56.999 |
+
+**Measured.** In 180229-player the optimized arm handled
+1,978,879/1,985,952 visits directly in the standard window but only
+2,072/271,432 late. For each second from +17 through +24, the shortcut
+handled about one in 131 visits. The late window covers only 2.44 s
+in complete groups.
+The longest standard step, serial 23451, took 415.175 ms and included
+551 timed queries, 71,079 visits and 70.689 ms in lookup. MangoHud
+also recorded a 415.042 ms frame (mean 73.903 ms over all 134 standard
+frames, both arms together). The worst control step, serial 23453,
+took 204.387 ms and included 143.607 ms in lookup.
+
+**Derived.** The heavy standard window averaged 44.5% less time per
+query in B. Even with 15.9% more requests in B, measured search time
+per step was 8.892 ms lower. Full steps averaged 2.072 ms less. Of the
+415 ms outlier, about 344 ms lay outside the query timer.
+**Unverified.** The cause of the outlier, the exact fallback condition
+and the benefit in an uninstrumented fight. No individual check should
+be relaxed on these results. Count rejection reasons for the first
+member and later members separately before changing the guards.
+
+**Measured.** The repeat handled 22,421/22,543 standard visits and
+7,913/8,313 late. **Derived.** With similar combatant counts the two
+standard windows differed by a factor of about 94 in total event visits.
+The repeat saved 34.4% per query and just 0.0056 ms of lookup time per
+step. The mean step was 0.233 ms longer. The first run's late loss of
+coverage did not recur. Neither run establishes a stable FPS gain.
+
+**Read.** Both project presets now select [Route] CombatLookup=1 after
+the class A comparisons. Set it to 0 for the prior search. The release
+check rejects modes 2–4. The installed games and native checkout were
+left alone.
 
 ## Native skeleton dependencies
 
@@ -448,3 +734,19 @@ Classic runs use the frame report, check the DLL and INI hashes, and
 verify the CombatEvents installation line in the enabled arm.
 In compare mode sum CombatCompare lines and reject any nonzero wrong or
 mismatch counter. Check the last screenshot manually, as for all Classic runs.
+
+For actor attribution use the census plus CombatActors and CombatScripts,
+with CombatLookup off, on classic-moo and classic-player. For the lookup
+experiment disable the census, script traces and CombatJoinTiming. Keep
+PeriodicAllies, CombatJoin and CombatActive at 1 on Classic. Run Classic
+with CombatLookup at 2, 3 and 4 separately. Repeat those values for
+COMBAT_LOOKUP on native, where there are no other adapters. Pass the
+directory containing OBVR.log or Harness.log to the appropriate reader.
+
+```sh
+python3 -B tools/viblivion/combat_scripts.py "$trace" "$data/Maskar's Oblivion Overhaul.esp"
+python3 -B tools/viblivion/combat_probe.py --lookup
+COMBAT_RHI_WORKERS=0 COMBAT_LOOKUP="$mode" VIBLIVION_EXE="$PWD/artifacts/combat/OblivionLookup" \
+    tools/viblivion/combat-run.sh native stress
+python3 -B tools/viblivion/combat_lookup.py "$capture"
+```
