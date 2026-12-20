@@ -193,12 +193,108 @@ HighProcess.cpp:504, insertion at 1180, removal at 527 and clear/reload at 4678�
 Classic HighProcess::InsertIntoDetectionList is at 0x00631BE0 and
 HighProcess::RemoveDetectionActor at 0x00631C80.
 
-**Derived next test.** Count searches, nodes visited, misses and maximum list length
-per frame before choosing an index. Check invalidation on list edits, process changes,
-save/load and removal. Preserve first-match behavior and check each result against
-the original on the main thread (class A). Measure lock callers separately before
-moving any work to other threads. A high self share in a lock function is insufficient
-evidence of contention.
+### Detection lookup (2026-12-20)
+
+**Measured.** Recounted the earlier main-thread perf recordings without the new lookup
+probe. At 150 requested, these are percentages of weighted user cycles in the five
+function bodies only. The last column sums the unrounded shares. Work in other callees,
+including ray casts, is outside that sum. Small shares carry very few samples.
+
+| Run | Samples | Lookup | Insert | DetectActor | RunDetection | GetDetectionLevelAgainstActor | Sum |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Classic player default 113347 | 9973 | 0.90 | 0.00 | 0.01 | 0.03 | 0.02 | 0.96 |
+| Native idle 113104 | 9990 | 2.81 | 0.02 | 0.05 | 0.03 | 0.18 | 3.09 |
+| Native default 112253 | 9990 | 2.71 | 0.02 | 0.07 | 0.05 | 0.15 | 2.99 |
+| Native stress 112019 | 9976 | 3.21 | 0.02 | 0.07 | 0.03 | 0.13 | 3.46 |
+
+**Read.** IP ranges in column order (hex start + size, exclusive end), from objdump
+and native `nm -CS`. For ELF build ID `f5e420a34c61f02a3253792c00be5e78693f8443`
+subtract the executable mapping start and add 0x42A000. Keep unsymbolized samples.
+
+- Classic 631C50+2C, 631BE0+65, 640900+8CA, 6411E0+1674, 5F6540+BA6.
+- Native 7AE700+34, 7AF760+AB, 7CBCD0+A80, 7AFEF0+1B64, 76BB40+E94.
+
+**Measured.** Separate instrumented Gold Road runs, OBNG e850ef3 based on 97d415e,
+fork bb00a7d. Classic used the player's Linux plugins and Walkers, slot 1 and the
+0.1.4 INI with `[Probe] DetectionLookup=1`. Native used the official list. Same flat
+protocol and exclusive runs as above. Classic reported only the headset metadata
+failure on each run, native exited 0. In the table, append `-player` to Classic
+run names. PC/total on Classic is from the later check picture. Native counts span
+the ten-second window. The fights differ. Use these numbers to locate repeated work
+within a run. The counters add a second walk and never return a predicted result.
+
+**Measured.** The first two runs used the initial counter on 97d415e. The last four
+also tested the three-entry prediction. SHA-256 prefixes for the first and second
+builds respectively are Classic `5ee45576f8cead7a`, `65c5733bc128dbcb` (INI
+`2e01cdfdc25cc34e`) and native `5e3f4f9ce4ddb18e`, `5fc2eab3a48a4caa`.
+
+**Measured.** At 150 requested, aggregate complete, contiguous, roughly one-second
+intervals wholly inside seconds 5–15. Steps start at the Classic update hook
+0x0040F270 or the fork's ProfMark(0). Comparisons count non-null states checked for
+actor equality. Max is the deepest search. Reusable counts comparisons on a correct
+three-entry prediction, including misses. No search was actually skipped.
+
+| Run | PC/total | Steps | Calls | Misses | Comparisons | Max | Correct predictions | Reusable | Share |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Classic default 120906 | 41/111 | 272 | 338146 | 82386 | 49702975 | 233 | – | – | – |
+| Native default 121218 | 10/10 | 945 | 1102282 | 303409 | 134406862 | 175 | – | – | – |
+| Classic default 121504 | 45/161 | 210 | 255297 | 68026 | 39902017 | 238 | 124619 | 22474428 | 56.32% |
+| Native default 121815 | 10/10–25 | 766 | 917707 | 254467 | 107063901 | 167 | 503808 | 63872376 | 59.66% |
+| Classic stress 122423 | 99/109 | 152 | 202446 | 59237 | 30764105 | 243 | 100541 | 17281467 | 56.17% |
+| Native stress 122139 | 120–128/123–129 | 598 | 712946 | 206954 | 83402266 | 170 | 410931 | 53180211 | 63.76% |
+
+**Measured.** At 10, 25, 50, 100 and 150 requested in stress, comparisons per step
+rose from 14851 through 26124, 51621 and 126043 to 202395 on Classic, and from 376
+through 1632, 9992 and 54355 to 139469 on native. In all six captures the independent
+walk always agreed with the original and the logged skipped count stayed zero.
+Across the four complete prediction logs, 7,087,105 predictions matched the original
+state address or null and zero differed. Equality says nothing about object lifetime.
+
+**Read and measured.** The [call sequence](actor-frame-map.md#detection-list-on-a-high-process-2026-12-20)
+often looks up the target, then the observer, then the target again. The observer
+lookup missed 2,296,384 times in as many calls across the five windows of all six
+runs. At 150 in stress the four busiest return sites were as follows. Native PCs
+are ELF offsets in the second detection probe, where GetDetectionState is 0x007AE8C0.
+
+| Caller and key | Classic return | Native return | Classic calls / comparisons | Native calls / comparisons |
+|---|---|---|---:|---:|
+| DetectActor, observer | 0x006409C7 | 0x007CC04C | 50825 / 11029800 | 205400 / 34907442 |
+| GetDetectionLevelAgainstActor, target | 0x005F658F | 0x0076BD56 | 71460 / 10228040 | 257689 / 27003370 |
+| InsertIntoDetectionList, target | 0x00631BF4 | 0x007AFA12 | 52108 / 6620602 | 205651 / 18416074 |
+| RunDetection, distant actor | 0x0064279E | 0x007B1A55 | 26565 / 2722638 | 41678 / 2722194 |
+
+**Measured.** A separate 16384-slot table remembers the last result for each
+process/target pair until collision. At 150 in Classic stress, nine results changed
+within a step, eight on return to 0x006285BF (sight) and one to 0x006285DF (level).
+The small model forgets its three most recent distinct keys on a change of observer,
+first state address or simulation step. Neither model dereferences saved results.
+
+**Derived next test, class A.** Reject unconditional per-step reuse. Start with the
+two repeat sites, DetectActor's observer miss and InsertIntoDetectionList's target.
+Preserve the first match, current sight and level, and the original writes. Scope
+reuse to one observer's pass. In the fork guard entries with a list revision.
+Check HighProcess.cpp:426,520–528,1180,1660,1969–1997,4678–4705,7795–7804 for creation,
+removal, head insertion, copy, remapping, load and teardown. In Classic, use the
+original on any path where lifetime or intervening calls cannot be accounted for,
+including external edits. An interior removal leaves the head unchanged, as the unit
+test demonstrates. Check stale misses, duplicate targets, process replacement and
+address reuse before comparing a guarded version against the live original.
+
+**Unverified.** Real frame savings, mod coverage and safety of returning any cached
+state. Compare mean, p99 and worst frame on the same load with the counter disabled
+before enabling anything for players. Measure lock callers separately before moving
+work off the main thread.
+
+To repeat, stage the test DLL and INI in `artifacts/combat/detection/`. Run separately
+and validate the flat verdict as above. Repeat with `default`. The report takes
+the folder containing OBVR.log or Harness.log.
+
+```sh
+python3 -B tools/viblivion/combat_probe.py --detection
+COMBAT_PLUGIN_DIR="$PWD/artifacts/combat/detection" tools/viblivion/combat-run.sh classic-player stress
+VIBLIVION_EXE="$PWD/artifacts/combat/OblivionDetection" tools/viblivion/combat-run.sh native stress
+python3 -B tools/viblivion/combat_detection.py "$run_folder" stress
+```
 
 ## Earlier comparisons
 

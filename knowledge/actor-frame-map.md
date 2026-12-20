@@ -3,8 +3,8 @@
 The synthesis of the slice `actor-high-update` (manifest `re/slices/actor-high-update/manifest.json`) for step 2 of
 `docs/subsystems/actor-frame-parallel.md`: per function what it reads and writes of (a) its own actor/object,
 (b) other actors, (c) the Havok world, (d) globals and shared lists, (e) the heap - to tell the parts that may run
-for several actors at once from those that may not. Map and refute only; nothing was rebuilt, run or measured for
-this file. Every fact below is taken from the function files `re/functions/0x<addr>.md`; nothing is added to them.
+for several actors at once from those that may not. The original map used the function files
+`re/functions/0x<addr>.md`. The detection follow-up of 2026-12-20 also uses the slot EXE and the Gold Road runs.
 
 Marks (AGENTS.md): **R** read in the instructions (address given), **D** derived (from what is named), **U**
 unverified, **Up** unverified, seen only in callee pseudocode (`re/export/rea-all`, a reading aid). **M** measured
@@ -19,7 +19,7 @@ appears only where a file quotes a run. A callee not followed is an unknown, not
 | 0x00603CA0 | `Actor::Update` | mapped |
 | 0x005FAAE0 | `Actor::UpdateVitals` (Actor vtable slot 0x368) | mapped |
 | 0x00471C00 | `ActorAnimData::UpdateControllersOrBound` (ActorAnimData step before ApplyAnimData) | mapped |
-| 0x005F6540 | `Actor::CalculateDetectionLevel` (name unknown) | mapped |
+| 0x005F6540 | `Actor::GetDetectionLevelAgainstActor` (tes4decomp, formerly CalculateDetectionLevel) | mapped |
 | 0x0063A210 | `HighProcess::UpdatePackage` (HighProcess vtable slot 4) | mapped |
 | 0x00603500 | `Actor::UpdateHeadTracking` (Actor animation step) | mapped |
 | 0x00896000 | `bhkCharacterController::Update` (Character controller update); class U | **disputed** |
@@ -215,9 +215,9 @@ Per function: (a) own actor/object, (b) other actors/references, (c) Havok world
 - Callees nf: 0x0047C740 (under 0x0047CA30), 0x0075FA90, 0x00560920, actor vcalls above, owner vt+0x88/+0x84;
   partly: 0x0047F7B0.
 
-### 0x005F6540 Actor::CalculateDetectionLevel
+### 0x005F6540 Actor::GetDetectionLevelAgainstActor
 - (a) R process +0x58, cache entry via process vt+0x3B0, vt+0x36C, AVs via vt+0x288/+0x284, vt+0x174, +0x40, vt+0x330.
-  W the detection entry via process vt+0xA8(target, code, los, level) (R 0x005F6950; inside nf). W X+0x180 via
+  W the detection entry via process vt+0xA8(target, code, los, level) (R 0x005F6950, high process 0x00631BE0). W X+0x180 via
   0x00612810 on X = vt+0x330() when 0x006135F0(X) == target (call R, field D from Up); 0x006135F0 prunes and frees
   X's list nodes (Up).
 - (b) target (both slice callers pass the player, R C13): read only - vt+0x154, AV 0x7/0x1F/0x2E/0x2F, process
@@ -498,9 +498,37 @@ with its address and writer; "unknown" = a callee on the path not followed. No r
 - Allows: the target is only read (R, no store through EBP); no Havok in the body (R); no clock (R).
 - Blocks: [0x00B333C0] RMW without LOCK (R 0x005F65D6). Reads of the target's (the player's) process state and AVs
   that the player's own update may write in the same phase (D, order).
-- Unknown: 0x005F2820 line of sight (nf; its pseudocode references 0x00BA7D9C); process vt+0xA8 (the store) and
-  vt+0x3B0; X = vt+0x330 object, its +0x180 and the list 0x006135F0 prunes and frees (Up) - whose object: U;
-  0x005463F0 purity (U).
+- Unknown: 0x005F2820 line of sight (nf, its pseudocode references 0x00BA7D9C), X = vt+0x330 object, its +0x180
+  and the list 0x006135F0 prunes and frees (Up), 0x005463F0 purity (U). Other process implementations remain open.
+
+#### Detection list on a high process (2026-12-20)
+
+**Read.** Checked the slot's Oblivion.exe (MD5 `12ce4840e11c64820943925f932d488f`) with objdump.
+Names and field interpretation also checked against tes4decomp HighProcess.cpp:504,1176,10470,
+HighProcess.h:759 and BaseProcess.h. See [measurements and return addresses](viblivion.md#detection-lookup-2026-12-20).
+
+- **Read.** HighProcess::GetDetectionState (0x00631C50, slot +0x3B0, thiscall, RET 4) walks from
+  process+0x18C. A null state ends the search (0x00631C63). The actor at state+0 is compared
+  at 0x00631C6B. The first match wins. The loop advances by node+4 (0x00631C71), and can read
+  the next item before noticing the previous match. The probe counts comparisons only.
+- **Read.** HighProcess::DetectActor (0x00640900) loads the target into ESI at 0x0064090C and
+  the observer into EDI at 0x0064094B, comparing them at 0x0064094F. At 0x0064098D the observer
+  calls Actor::GetDetectionLevelAgainstActor (0x005F6540) on the target with the formula requested.
+  The target lookup returns to 0x005F658F. The old line of sight is copied at 0x005F659D
+  before the 3D test (0x005F65AA), with a branch to 0x005F70BF if 3D is absent.
+- **Read.** Back in DetectActor, 0x006409C4 passes **EDI**, the observer, to the lookup at
+  0x006409C5. A hit branches at 0x006409CB. On a miss 0x006409E4 passes **ESI**, the target,
+  to +0xA8 at 0x006409E5. HighProcess::InsertIntoDetectionList (0x00631BE0) searches again at
+  0x00631BF2, adds at the head on a miss (0x00631C21) and writes the state at 0x00631C32..0x00631C3B.
+  The fork uses the same keys in HighProcess.cpp:10546–10553 and Actor.cpp:13968.
+- **Read.** HighProcess::RunDetection (0x006411E0) calls DetectActor at 0x0064277A in range.
+  The distant-actor lookup returns to 0x0064279E. A miss creates a lost entry at 0x006427B7.
+  A hit writes the minimum level at 0x006427C1. See fork HighProcess.cpp:11245–11259.
+- **Derived.** Skipping distant actors would suppress writes. Replacing the observer key with
+  the target key would change a branch. Dropping the initial read could lose the old sight flag.
+  Optimize repeated searches only, preserving the original state writes, order and lifetime.
+  The shared counter at 0x005F65D6 and live actor reads above still block moving the whole
+  calculation to worker threads.
 
 ### Package update 0x0063A210
 - Allows: its own instructions write no global (R claim 2); most writes are this process's fields (R).
@@ -550,7 +578,7 @@ with its address and writer; "unknown" = a callee on the path not followed. No r
   (-> 0x00935CC0), memory vt+0x0C/+0x10, controller vt+0x58 / 0x0089F570, state vt+0x18, 0x008902B0 (knowledge
   only), 0x008939B0, 0x00894C70, 0x00894E80, 0x00893B90, 0x0088BB60, 0x008ABA40, 0x006848D0, 0x008AC080,
   0x00891560, 0x00891160, vt+0x84.
-- Detection: 0x005F2820, 0x005463F0, 0x005F3B50, 0x006135F0, 0x00612810, process vt+0xA8/+0x3B0/+0x3AC/+0x35C/
+- Detection: 0x005F2820, 0x005463F0, 0x005F3B50, 0x006135F0, 0x00612810, process vt+0x3AC/+0x35C/
   +0x36C, actor vt+0x330, 0x004D7E90.
 - Package: the procedure handlers (process +0x508..+0x58C), 0x006384B0, 0x0062A0E0, 0x00654F10, 0x00628330,
   0x0062B5C0, 0x00633DF0, 0x00630100, process +0x18/+0x188/+0x194/+0x36C/+0x3C0/+0x20, 0x005E7BE0, 0x00566870,

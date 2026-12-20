@@ -4,6 +4,45 @@ Decision after 0.1.4, 2026-12-20. Keep shipping OBNG for the original game. Use 
 private Viblivion fork for native x64 work. Keep its Vulkan renderer working throughout.
 Keep Remastered separate. Neither Classic nor native play depends on Remastered.
 
+## Proposed x64 architecture
+
+Keep the gameplay, mod and simulation split. Choose one presentation path at startup.
+The installed Remastered game is outside the proposed runtime. A new UE5 client would
+need its own scene, animation and asset integration. Whether it could display any given
+Remastered asset is a separate, unverified question.
+
+```text
+                 OBNG x64 on the Viblivion fork
+  Gameplay               Mods                   Simulation
+  quests, combat         ESP/ESM, scripts       AI, physics, paths
+  saves, outcomes        native ports           gameplay animation
+          |                     |                     |
+          +------------- One world state -------------+
+                           |          ^
+             state changes v          | input and requests
+                      Presentation interface
+                      /                    \
+      Existing native path              Proposed UE5 client
+      Vulkan, native scene              scene and asset mapping
+      and asset handling                visuals and animation
+                |                                  |
+       desktop or OpenXR                desktop first, XR untested
+```
+
+For example, the simulation starts a sword swing for a specific actor and resolves any
+hit once. The selected client plays the animation, then shows the confirmed damage and
+effects. An input or contact report can request a hit. It cannot change health directly.
+Each client maps equipment and animation keys to its own assets. Report missing mod
+assets explicitly. A working mod script alone cannot supply a compatible visual.
+
+Keep the existing Vulkan path running while extracting the interface one event at a
+time. Start with a trace and a test reader. Replay it in a small independent UE5 scene
+before connecting a live simulation. The active client owns the display and, in VR,
+the OpenXR session, pose sampling and frame submission. Send gameplay-relevant poses
+back to the simulation. Keep the two renderers out of each other's frame loops.
+Only the [native path](../../knowledge/viblivion.md) has stand-in OpenXR measurements.
+The client boundary does not yet prescribe a separate process or a transport.
+
 ## What the installed renderer would require
 
 **Derived, 2026-12-20.** Stop the direct swap for Linux x64 fork bb00a7d. The installed
@@ -29,9 +68,10 @@ preserve the typed callbacks and pending state without maintaining two live worl
    The [Gold Road runs](../../knowledge/viblivion.md#gold-road-combat-2026-12-20)
    cover the flat workload. Check actual player targets before interpreting a wave.
    The [light list test with the player's plugins](../../knowledge/shadow-light-list-remove.md#gold-road-combat-2026-12-20)
-   gives no reason to switch the index on by default. Next measure the callers and
-   traversal lengths for node-name and detection lookups, with fixed lighting and
-   per-frame combat counts on Classic. Keep world mutations on the main thread.
+   gives no reason to switch the index on by default. The [detection probe](../../knowledge/viblivion.md#detection-lookup-2026-12-20)
+   found repeated searches in both games. Test invalidation before routing any result.
+   Measure node-name lookups with fixed lighting and per-frame combat counts on Classic.
+   Keep world mutations on the main thread.
 2. Share independently written, tested calculations where both callers have the same inputs.
    Keep Classic hooks and 32-bit handles in its adapter. Keep native types and ownership in
    the fork. Prove each route under its own A/B/C gate. Track OBVR hands, body, menus,
