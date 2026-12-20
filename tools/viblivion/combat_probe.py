@@ -9,6 +9,8 @@ from pathlib import Path
 REVISION = 'bb00a7d295f86ac406abb7b3680ed41965ed2f46'
 PROCESS = 'Oblivion/AI/HighProcess.cpp'
 POSIX = 'Port/Posix/Win32Posix.cpp'
+ANIMATION = 'Gamebryo2.0/CORELIBS/NiMain/NiTimeController.cpp'
+ANIM_SOURCE = {ANIMATION: '693052019652a2fabf12a8b7dac0ca8b15bb6768716583b43c2633b9a918af24'}
 POINTS = {
     'Oblivion/AI/ProcessLists.cpp': {573: 'process', 3814: 'high'},
     'Oblivion/AI/CombatController.cpp': {1112: 'combat', 1695: 'ally', 6025: 'periodic'},
@@ -60,10 +62,49 @@ def add_breakdown(lines, name):
             lines[line] += f'    obcost::Scope elapsedScope({tags.index(tag)}, "{tag}");\n'
 
 
-def checked_source(data, name, *, detection=False, cache=False, game=False, breakdown=False):
-    if hashlib.sha256(data).hexdigest() != (SOURCES | EXTRA)[name]:
+def animation_source(lines, mode):
+    # The five function-local statics are protected by one lock. Keep all controller
+    # updates outside the two branches. Only the memoized tail runs twice in a check.
+    declarations = ''.join(lines[111:116])
+    shared = lines[158:258]
+    local = [line for line in shared if 'ms_kCachedValuesLock.' not in line]
+    prefix = '    auto perThread = [&](float fScaledTime) -> float {\n'
+    prefix += declarations.replace('static ', 'static thread_local ') + ''.join(local) + '    };\n'
+    if mode == 'check':
+        prefix += '    animprobe::Measure watch;\n    auto locked = [&](float fScaledTime) -> float {\n'
+        for i, method in ((0, 'Entered()'), (5, 'Left(true)'), (97, 'Left(false)')):
+            shared[i] = '    watch.Start();\n' + shared[i] + f'    watch.{method};\n'
+        tail = (
+            '    };\n    const float original = locked(fScaledTime);\n'
+            '    watch.Compare(original, perThread(fScaledTime));\n    return original;\n'
+        )
+    elif mode in ('alternate', 'reverse'):
+        prefix += '    if (animprobe::localStep) return perThread(fScaledTime);\n'
+        tail = ''
+    else:
+        raise ValueError('unknown animation mode')
+    return ''.join(lines[:158]) + prefix + ''.join(shared) + tail + ''.join(lines[258:])
+
+
+def checked_source(
+    data,
+    name,
+    *,
+    detection=False,
+    cache=False,
+    game=False,
+    breakdown=False,
+    animation=None,
+):
+    if hashlib.sha256(data).hexdigest() != (SOURCES | EXTRA | ANIM_SOURCE)[name]:
         raise ValueError(f'Check the instrumentation against the changed {name} first')
     lines = data.decode().splitlines(keepends=True)
+    if animation and name == ANIMATION:
+        return animation_source(lines, animation)
+    if animation and name == 'FpsUnlock.cpp':
+        alternate = 'false' if animation == 'check' else 'true'
+        order = '<true>' if animation == 'reverse' else ''
+        lines[482] += f'    if (!aiMark) animprobe::Step{order}(s_aiMarks[0] * 1000000ULL / s_kFreq.QuadPart, {alternate});\n'
     if cache and detection:
         raise ValueError('the lookup census needs the original walk')
     if cache:
@@ -110,6 +151,9 @@ def link_args(command, replacements, out):
         raise ValueError('unexpected link target')
     args[output] = out
     for obj, new in replacements.items():
+        if obj == f'CMakeFiles/NiMain.dir/src/{ANIMATION}.o' and args.count('libNiMain.a') == 1:
+            args.insert(args.index('libNiMain.a'), new)
+            continue
         if args.count(obj) != 1:
             raise ValueError(f'expected one link input for {obj}')
         args[args.index(obj)] = new
@@ -119,7 +163,7 @@ def link_args(command, replacements, out):
     return args
 
 
-def build(*, detection=False, cache=False, game=False, breakdown=False):
+def build(*, detection=False, cache=False, game=False, breakdown=False, animation=None):
     repo = Path(__file__).resolve().parents[2]
     fork = repo.parent / 'viblivion'
     root = fork / 'build/linux'
@@ -129,28 +173,45 @@ def build(*, detection=False, cache=False, game=False, breakdown=False):
         raise ValueError(f'Expected Viblivion {REVISION}')
     commands = subprocess.check_output(['ninja', '-t', 'commands', 'Oblivion'], cwd=root, text=True).splitlines()
     replacements = {}
-    for name in SOURCES | EXTRA if breakdown else SOURCES:
+    extra = EXTRA if breakdown else ANIM_SOURCE if animation else {}
+    for name in SOURCES | extra:
         if (name == PROCESS and not (detection or cache or breakdown)) or (game and name.startswith('TESShared/')):
             continue
         src = fork / 'src' / name
         code = checked_source(
-            src.read_bytes(), name, detection=detection, cache=cache, game=game, breakdown=breakdown
+            src.read_bytes(),
+            name,
+            detection=detection,
+            cache=cache,
+            game=game,
+            breakdown=breakdown,
+            animation=animation,
         )
         (cmd,) = (c for c in commands if c.endswith(f' -c {src}'))
         obj = work / (src.stem + '.o')
         args, original = compile_args(cmd, str(obj))
         if '/' in name:
             args[1:1] = ['-I', str(src.parent)]
-        if breakdown:
+        if animation and name in (ANIMATION, 'FpsUnlock.cpp'):
+            args[1:1] = ['-include', str(repo / 'tools/viblivion/CombatAnimation.h')]
+        elif breakdown:
             args[1:1] = ['-include', str(repo / 'tools/viblivion/CombatBreakdown.h')]
         elif (detection or cache) and name in (PROCESS, 'FpsUnlock.cpp'):
             header = 'DetectionCache.h' if cache else 'DetectionProbe.h'
-            args[1:1] = ['-I', str(repo / 'src'), '-include', str(repo / 'tools/viblivion' / header)]
+            args[1:1] = [
+                '-I',
+                str(repo / 'src'),
+                '-include',
+                str(repo / 'tools/viblivion' / header),
+            ]
         subprocess.run(args, cwd=root, input=code, text=True, check=True)
         replacements[original] = str(obj)
     exe = work / ('OblivionDetection' if detection else 'OblivionProbe')
     if cache:
         exe = work / ('OblivionCache' if game else 'OblivionCacheProbe')
+    if animation:
+        suffix = {'check': 'Check', 'alternate': 'AB', 'reverse': 'BA'}[animation]
+        exe = work / f'OblivionAnimation{suffix}'
     if breakdown:
         exe = work / 'OblivionBreakdown'
     subprocess.run(link_args(commands[-1], replacements, str(exe)), cwd=root, check=True)
@@ -164,10 +225,12 @@ if __name__ == '__main__':
     modes.add_argument('--cache', action='store_true', help='enable INI-controlled cache in the timing build')
     modes.add_argument('--game-cache', action='store_true', help='cache support without timing or script edits')
     modes.add_argument('--breakdown', action='store_true', help='time actor work and count lock callers')
+    modes.add_argument('--animation', choices=('check', 'alternate', 'reverse'), help='compare shared and thread-local time')
     args = parser.parse_args()
     build(
         detection=args.detection,
         cache=args.cache or args.game_cache,
         game=args.game_cache,
         breakdown=args.breakdown,
+        animation=args.animation,
     )

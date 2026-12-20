@@ -6,4 +6,5 @@ namespace obng::plugin {
 // [Probe] DetectionLookup=1. The game always receives its original return value.
 void InstallDetectionProbe(const char* iniPath, LogFn log);
 void InstallDetectionCache(const char* iniPath, LogFn log);
+void InstallAllyProbe(const char* iniPath, LogFn log);
 }
