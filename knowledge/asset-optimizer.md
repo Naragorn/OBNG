@@ -187,3 +187,91 @@ siblings. **Unverified.** In-game mesh replacement, safe merging of named
 objects, visibility, collision costs, physics equivalence, actual draw calls
 saved and FPS effects. The offline tool ships no game hook. No generated
 mesh, collision or archive is used by the plugin.
+
+## DDS cache timing on the 107-entry profile
+
+**Measured, 2026-12-20, commit `6a7fa6e`, DLL `ded133d39f7d9696`.**
+One process per configuration, both scenes per process. Engine Refinements
+absent, identical OBNG binary in all six runs. This isolates the DDS switch on
+the merged VolatilePack build before the water fix and companion handling.
+The separate compatibility test used the later binary. The game used Proton
+and the headless OBVR runner with the exclusive lock. OBVR used the Dream Air
+stand-in at 4036×3376 per eye and 90 Hz, without SteamVR. Monitor mode used
+MangoHUD with OBVR rendering disabled. The resolution override was still
+active. Oblivion asked for 2560×1440 but all three flat logs report an actual
+4036×3376 windowed D3D9 back buffer with two samples. These measurements
+do not establish native 1440p performance. No physical headset, SteamVR compositor
+or reprojection was measured.
+
+**Read.** Off disables the complete route. Cold starts with no DDS entries
+in the slot. Warm starts from that mode's cold cache, including stream entries.
+The operating system's file cache was never flushed. Each timed span starts
+at game launch and excludes any queue wait. Menu is the first logged request
+to load the save. Ready is the start of the hand script. Both were polled
+every 20 ms. Upload totals cover the entire session and can omit the last
+partial logging interval.
+
+**Measured.** The three OBVR runs passed. Each flat run reported a missing
+stand-in headset as its only runner failure. Rendering was disabled for OBVR
+in the flat configuration, so the stereo textures were absent. All script
+marks, player coordinates, screenshot content, full MangoHUD coverage and
+the end of each scene were checked separately. Both cold runs built all
+346 unique eligible loose entries from 7,578 DDS files checked. Both warm
+runs reused the 346 entries plus 99 previous stream entries. Neither mode
+reported conversion failures, retries or preparation errors.
+
+| Mode | Cache | Run | Menu (s) | Ready (s) | Logged uploads |
+|---|---|---|---:|---:|---:|
+| vr | off | 20261220-193056-slot3 | 17.361 | 19.83 | 0 |
+| vr | cold | 20261220-200052-slot3 | 16.417 | 18.947 | 25 |
+| vr | warm | 20261220-200906-slot3 | 15.915 | 18.184 | 120 |
+| flat | off | 20261220-202313-slot1 | 15.977 | 18.064 | 0 |
+| flat | cold | 20261220-201144-slot3 | 15.977 | 18.145 | 25 |
+| flat | warm | 20261220-202046-slot1 | 15.633 | 17.6 | 120 |
+
+**Measured.** Each cell is mean / p99 / worst in milliseconds. Lower is
+better. Each standing scene spans 18 seconds. Both modes exclude the 0.8 to
+2.6 seconds after a mark for the harness screenshot. OBVR intervals include
+pacing. Its work column adds update and render time per sample before computing the statistics.
+
+| Scene | Cache | Monitor frame | OBVR interval | OBVR work |
+|---|---|---:|---:|---:|
+| anvil | off | 5.27 / 6.586 / 15.206 | 11.126 / 11.113 / 22.223 | 7.023 / 8.873 / 15.985 |
+| anvil | cold | 5.103 / 6.343 / 13.806 | 11.126 / 11.113 / 22.223 | 7.037 / 9.005 / 16.529 |
+| anvil | warm | 5.294 / 6.625 / 17.641 | 11.126 / 11.112 / 22.223 | 7.157 / 8.935 / 15.727 |
+| market | off | 6.009 / 8.431 / 18.688 | 11.203 / 11.123 / 22.224 | 8.095 / 10.775 / 17.356 |
+| market | cold | 6.74 / 9.164 / 15.812 | 11.172 / 11.113 / 22.224 | 8.413 / 10.486 / 16.697 |
+| market | warm | 6.612 / 9.404 / 19.151 | 11.409 / 22.222 / 22.225 | 8.378 / 12.517 / 20.346 |
+
+**Measured.** In the Market District, 12 of 1,445 baseline intervals
+exceeded 1.5 periods, compared with 8 of 1,449 cold and 38 of 1,419 warm.
+The warm pass had 16, 12 and 10 such intervals across successive six-second
+windows. Mean update time rose from 3.641 to 3.894 ms and rendering from
+4.455 to 4.484 ms. These measurements do not identify the cause of the
+increase. The player remained in the same position while NPC activity varied.
+
+**Measured.** Average FPS over the same fixed windows follows below. In
+each mode the captured DLL, plugin settings, save and load order hashes
+agreed apart from the OBNG INI switch. The order was off, cold, warm for VR
+and cold, warm, off for the monitor. The two modes used the same route
+through Anvil harbour at night and the Market District at noon. No other
+game appeared in the six-second process samples during the game runs.
+
+| Mode and scene | Off | Cold | Warm |
+|---|---:|---:|---:|
+| Monitor, Anvil | 189.7 | 195.9 | 188.9 |
+| Monitor, Market District | 166.4 | 148.4 | 151.2 |
+| OBVR, Anvil | 89.9 | 89.9 | 89.9 |
+| OBVR, Market District | 89.3 | 89.5 | 87.7 |
+
+**Derived.** The warm pass reached the loaded save 0.464 seconds earlier
+on the monitor and 1.646 seconds earlier in OBVR. In the Market District
+the warm monitor pass averaged 0.603 ms longer per frame than off, and the
+late OBVR share rose from 0.83% to 2.68%. A repeat comparison with reversed
+order would be needed to attribute this to DDS processing. Keep the DDS
+route independently switchable. This series provides no reason to market
+it as a frame-rate improvement.
+
+**Limitations.** One observation per condition cannot separate run-to-run
+variation from a small change. These are scene intervals and process startup
+times. They do not measure texture quality or establish general FPS gains.

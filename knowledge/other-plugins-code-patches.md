@@ -326,6 +326,14 @@ top level on 371 of 371 loose files. A second scan reused all 346 unique
 entries with no new conversions. The relinked preview `bd5697a8dd33fe94`
 differs only in the PE timestamp (two bytes).
 
+**Measured, standalone, 20261220-200659-slot4.** The relinked preview also
+passed both camera checks with no Engine Refinements DLL. A fresh worker
+built all 346 loose entries, with 18 logged cached uploads, no retries and
+no preparation errors. The previous standalone attempt ended in the queue
+before the game started. Both reported scenario runs reached the end.
+The paired run had a pre-existing cache, so its upload count cannot serve
+as a speed comparison.
+
 **Unverified.** A cache hit for a qualifying non-power-of-two texture in
 Engine Refinements, alternative load order in the game and native Windows.
 The other three overlaps retain a single owner. This test establishes the
