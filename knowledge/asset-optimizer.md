@@ -4,8 +4,10 @@
 
 **Read, OBNG `9dd1bf2`.** The player INI enables `AssetOptimizer=1` under
 `[Route]`. Set it to 0 to turn off the scanner, converter and hook. A missing
-`OBNG-texconv.exe` next to OBNG.dll or an occupied call site leaves the original
-path intact. No separate OBSE plugin, ESP or change of mod priority is required.
+`OBNG-texconv.exe` next to OBNG.dll leaves the original path intact. From
+`e90ed6e` onwards an unrecognized owner or a modified import also disables
+the route. The verified Engine Refinements beta can share the texture path.
+No separate OBSE plugin, ESP or change of mod priority is required.
 Only the lower levels go into `%LOCALAPPDATA%\OBNG\DDS-v1`, inside the game's
 prefix on Proton. To clear the cache, close the game and remove that folder.
 Unused entries can remain on disk until cleared.
@@ -117,3 +119,71 @@ whose combined mip tails fit the resident budget. The executable's expected
 SHA-256 is `0b45ededa2cd2ef99e90bdbbc4c201ed96e1cf6497ce188c8a6aedca91f7fa3c`.
 Use `python3 tools/release/package.py --tag -dds-preview --texconv <path>` to
 bundle it with the MIT notice. The base package can omit the worker.
+
+## Profile inventory and copy verification
+
+**Read, OBNG `0c25aa7`.** The [offline analyzer](../tools/assets/README.md)
+can use a captured Oblivion.ini and Plugins.txt. In Oblivion.exe 1.2.0416,
+ArchiveManager::OpenMasterArchives at 0x0042F610 looks for the literal
+`.esp` at 0x0042F7DC (string 0x00A3613C) and uses a wildcard archive search.
+The inventory preserves the space in `Better Cities .esp`. It reads named
+TES4 v103 archives, including per-file compression toggles. A compressed
+DDS prefix only establishes header eligibility. The inspector reads full
+mesh payloads, limits decompression and never extracts archive paths.
+
+**Derived.** The 107-entry Anvil and Market District profile (Plugins.txt
+SHA-256 `cbab68611e861f53d78c66eb17c18b4ae917c59bec54ce0d75c3ccb614251dcd`)
+selects 33 distinct BSAs from 40 on disk. Two Enhanced Grabbing plugin
+prefixes both match the AI Voices BSA. The 34 matches agree with OBNG's
+startup count. This is a selection model. A mod manager, another loader or
+asset conflicts may still affect the actual byte stream. There are 56,559
+distinct asset paths and 7,786 paths with multiple entries in this model.
+
+**Measured, 2026-12-20, `0c25aa7`.** The full directory included 30,817
+NIF entries and 41,037 DDS entries. The filtered pass produced the following
+counts, with zero archive I/O or copy verification errors. The last column
+excludes all copies of every path that appeared more than once.
+
+| Metric | Selected entries including duplicates | Single-source paths |
+|---|---:|---:|
+| NIF entries | 27,531 | 22,753 |
+| Parsed static NIFs | 21,345 | 18,269 |
+| Shapes | 78,302 | 58,193 |
+| Vertices considered | 32,544,627 | 22,938,890 |
+| Exact duplicate vertices | 36,537 | 31,199 |
+| Unreferenced vertices | 1,893 | 783 |
+| Smaller in-memory copies | 1,838 | 1,476 |
+| Bytes removed before compression | 1,596,656 | 1,217,688 |
+| Potential sibling consolidations | 3,150 | 2,822 |
+| Direct fixed-body strip shapes | 87 | 85 |
+| Triangles on these shapes | 14,809 | 13,816 |
+| Existing MOPP blocks | 10,986 | 8,979 |
+| DDS entries | 36,829 | 26,020 |
+| DDS header candidates | 4,594 | 4,472 |
+| Sum of possible lower levels in bytes | 124,351,808 | 121,439,248 |
+
+**Measured.** The largest sibling counts were Better Cities Resources (1,808),
+loose files (561), Unique Landscapes (378), Shivering Isles meshes (109)
+and Oblivion meshes (83). Ascension had 8,106 direct strip triangles,
+loose files 3,425 and Better Cities Resources 2,185. Oblivion's compressed
+textures had 3,272 DDS candidates, Better Cities textures 437, Shivering
+Isles textures 375 and loose files 371. The inspector keeps unsupported
+files out of geometry totals, including 4,645 animated NIF entries.
+
+**Measured, offline experiment.** Changes are made only in a new memory
+buffer. The check reparses the buffer and requires the same triangle or
+strip order, degeneracy pattern, bounds and identical bytes per indexed
+corner across all supported channels, including external tangent data.
+On the full-directory scan, a second reader (PyFFI 2.2.3) checked up to
+five of the largest reductions per source. All 38 pairs from ten sources
+agreed on 254,209 triangles across 367 strip shapes and 44 triangle shapes,
+including 358 tangent blocks. The complete unfiltered pass reduced 1,893
+copies by 1,743,392 bytes. This sample includes archives outside the profile.
+
+**Derived.** The duplicate rate of 0.112% in the profile and 1.52 MiB of
+uncompressed reductions give exact welding a low priority. Better Cities
+is the first place to measure actual submissions and culling for compatible
+siblings. **Unverified.** In-game mesh replacement, safe merging of named
+objects, visibility, collision costs, physics equivalence, actual draw calls
+saved and FPS effects. The offline tool ships no game hook. No generated
+mesh, collision or archive is used by the plugin.

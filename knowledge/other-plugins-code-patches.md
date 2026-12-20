@@ -298,6 +298,39 @@ failed its cycle calibration under Proton. **Derived.** Keep OBNG as the base
 and test the two indices independently. **Unverified.** Isolated FPS effects,
 native Windows behavior, long play and alternative plugin load orders.
 
+### Shared texture creation with Engine Refinements 1.0.0-beta
+
+**Read, `e90ed6e`.** The only caller at 0x007610D3 reaches the game's
+0x009A1AC8 thunk. Its operand and the PE import directory both identify
+0x00A28364 as the D3DXCreateTextureFromFileInMemory slot. The beta's
+[ResampleCache](https://gitlab.com/arafuse/protopluginobse/-/blob/1.0.0b/ProtoPlugin/Refinements/ResampleCache.cpp)
+forwards to that thunk. Its non-power-of-two candidates and OBNG's power-of-two
+inputs are disjoint. With the verified 718,848-byte companion (SHA-256
+`128053d80e989c2e12014a4a40fe962d88f0f4bb1096f8edbfe595aeb480dda3`),
+OBNG leaves the call to the companion and uses a checked compare-and-exchange
+on the game's import. It forwards directly to the original export. This avoids
+recursion and never changes the companion's executable or INI. With no peer,
+OBNG uses its original call patch. A different peer build, an unknown owner
+or a changed thunk or import disables the DDS route. All decisions happen
+at installation. `[Route] AssetOptimizer=0` disables the entire path.
+
+**Measured, OBVR stand-in 90 Hz, Proton, 20261220-195335-slot1, 107 entries,
+OBNG DLL `70b0da4967e6825d`.** The camera reached the Market District and
+Anvil. Both plugins installed. Engine Refinements logged the chain from
+0x007610D3 to 0x009A1AC8. OBNG logged 115 cached uploads, zero D3DX retries
+and zero preparation errors. The worker reused 346 loose entries and 107
+stream entries. Engine Refinements also installed StripJoin and HavokStripCache,
+reported 140,025 EnableChildIndex inserts, and left 0x0077ACB8, 0x00444FB0
+and 0x00713CC2 alone. A repeat Windows test under Wine checked the original
+top level on 371 of 371 loose files. A second scan reused all 346 unique
+entries with no new conversions. The relinked preview `bd5697a8dd33fe94`
+differs only in the PE timestamp (two bytes).
+
+**Unverified.** A cache hit for a qualifying non-power-of-two texture in
+Engine Refinements, alternative load order in the game and native Windows.
+The other three overlaps retain a single owner. This test establishes the
+shared installation and OBNG cache use in these scenes.
+
 ## What a modern engine does instead
 
 Per-frame extension points are named events with an order (before
