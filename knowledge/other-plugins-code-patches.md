@@ -419,3 +419,176 @@ runs above would have passed with the menu up: `fast-travel.txt` asks only that 
 **Unverified player report, Nexus 2026-12-20 10:46.** After the 0.1.4 retest request
 the player reported fast travel working again on the latest release. No crash log
 connects the original crash to the loading menu hang.
+
+## Proto Engine Refinements with OBNG 0.1.4 (2026-12-20)
+
+**Read.** OBNG v0.1.4 (`4ad7183`, DLL SHA-256 prefix `cd20d1d6ca7edde5`) and
+[Nexus 56849](https://www.nexusmods.com/oblivion/mods/56849?tab=description)
+1.0.0-beta (`ProtoEngineRefinements.dll`, `128053d80e989c2e`,
+[source tag 1.0.0b](https://gitlab.com/arafuse/protopluginobse/-/tree/1.0.0b)
+`9b84efd`), each with its packaged INI. No Proto Engine Tweaks or asset conversion.
+“Neither” keeps the rest of the benchmark setup, including the other OBSE fixes.
+
+**Measured.** The two DLLs loaded together, OBNG first in obse.log. Compare
+`flat-proto-1` and `flat-both-1` below, ProtoEngineRefinements.log and OBNG.log.
+
+| Site | Proto alone | With OBNG |
+| --- | --- | --- |
+| Ready texture, 0x0077ACB8 / 0x0077AE23 | Both installed | A declined (OBNG.dll), B installed |
+| Grid crossing, 0x00445200 / 0x00444FB0 | Both installed | Crossing pair declined (OBNG.dll at 0x00444FB0). Actor load hooks still installed |
+| Empty stream, 0x00713CBD | Installed | Declined after a hook at 0x00713CC2, reported outside any DLL |
+| Stale object deletion, 0x0047C8EB | Declined (AveSithisEngineFixes.dll) | Same |
+| BudgetGovernor | Cycle rate calibration failed | Same. OBNG reported its own 1 ms budget |
+
+**Read and derived.** `plugin/src/StreamCleanupNoWait.cpp` uses 0x00713CC2
+as kDestructorEnter. Its active route and the change between these runs point
+to OBNG for the third overlap. Proto's log alone does not identify that owner.
+**Unverified.** Loading and surviving two scenes cannot establish compatibility
+for long sessions, travel or a native Windows game.
+
+### Test conditions
+
+**Measured.** Linux/Proton, Ryzen 7 7800X3D, RTX 4090, isolated OBVR harness
+slots with `--headless --parallel --exclusive --no-steamvr --hz 90 --no-jalod`.
+Full settings for timing, no light mode. OBVR DLL SHA-256 prefix
+`8bc039e9cb9f4050`, save OBVRHarnessMOO `de7b950395d8c7de`. The 107-entry
+Plugins.txt (`cbab68611e861f53`) combines Windows then Linux, masters first.
+Linux loose files win, Windows fills gaps. Cell Lookup Robustness logged
+Better Cities Full, Better Imperial City and Unique Landscapes. Maskar's
+Oblivion Overhaul, Basic Primary Needs, MergedLOD and FringeLOD left out.
+Pre-JALOD DistantLOD. Walkers ESP kept, DLL left out. View distances from
+`tools/as-played-game-ini.py`, specular on. Per-run `files.json` includes the
+save, game, load order and OBSE DLL/INI hashes.
+
+One fresh launch per run. Standing in clear weather, time stopped, AI active.
+Anvil pier at 22:00 (Tamriel -47 -9, position -192218.8 -33365.6 229.2,
+heading 310.1, the no-Maskar harbour scenario), then `coc ICMarketDistrict01`
+at noon. Measure seconds 40–58 and 84–102. Exclude 0.8–2.6 s after a mark
+for screenshots using `tools/release/mangohud.py` and `tools/release/beats.py`.
+About 16.2 s per scene per run. Excludes travel and load screens. NPC traffic
+varies. Raw runs under `artifacts/proto-compare-20261220/runs/<case>/<id>`,
+with the script and logs in each run. Each row reports one scene in one run.
+
+### First complete series
+
+**Measured.** The short ID is the run directory after `20261220-`. The
+case is `flat-<key>-1` or `vr-<key>-1`. The two entries for each case
+are Anvil and the Imperial City Market District in that order. All times
+are milliseconds. Both configurations with Proto use Engine Refinements only
+from that suite.
+
+**Measured, monitor resolution correction, 2026-12-20.** All nine flat
+OBVR.log files show a request for 2560×1440 fullscreen and an actual
+4036×3376 windowed D3D9 back buffer with two samples. OBVR rendering was
+disabled, but the resolution override was still active. The previous label
+used the requested dimensions. All flat runs used the same actual size and
+immediate presentation. These numbers do not describe native 1440p.
+MangoHUD sampled every
+frame. The 1% low is 1000 divided by the mean duration of the slowest
+1% of frames. The harness flags a missing headset on every flat launch
+because OBVR rendering is off. That is the only failed check. All marks,
+the completed script, screenshots at both sites and frame coverage were
+checked separately.
+
+| Key | Run | Scene | FPS | 1% low | Mean | p99 | Worst |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
+| base | 163047-slot4 | Anvil | 134.7 | 78.4 | 7.43 | 10.24 | 20.28 |
+| obng | 164125-slot1 | Anvil | 197.0 | 132.6 | 5.08 | 6.45 | 17.96 |
+| proto | 164752-slot1 | Anvil | 149.3 | 96.7 | 6.70 | 8.61 | 21.84 |
+| both | 164532-slot1 | Anvil | 186.3 | 115.4 | 5.37 | 6.87 | 13.29 |
+| base | 163047-slot4 | Market | 112.6 | 57.0 | 8.88 | 13.32 | 28.34 |
+| obng | 164125-slot1 | Market | 154.9 | 106.5 | 6.46 | 8.27 | 16.46 |
+| proto | 164752-slot1 | Market | 109.9 | 55.9 | 9.10 | 13.64 | 26.73 |
+| both | 164532-slot1 | Market | 151.5 | 107.2 | 6.60 | 8.39 | 15.23 |
+
+**Measured timing check.** MangoHud logs start time to whole seconds.
+The project alignment search reached its −1.20 s limit for flat-obng-1.
+Rechecking seconds 4–16 inside each window with no shift gave 137.9 /
+113.8 FPS for base, 198.7 / 157.2 for OBNG, 153.2 / 109.1 for Proto
+and 185.9 / 150.3 for both. The ranking held for each scene.
+
+VR, OBVR Dream Air stand-in, 4036×3376 per eye, 90 Hz. Standard OBVR
+separate passes without OBNG, single-pass stereo with OBNG as confirmed
+by OBVR.log. OBVR captured an 87 s window, GPU timing on, sampler off.
+All four passed. Camera position and heading, zero screen fades, window
+coverage and the absence of menus were checked against OBVR.log and the
+capture. The monitor is black in the world by design (`MonitorMenusOnly=1`).
+Each start had one extra present marked unknown in the first 0.1 s.
+The analysis uses pose waits as usual. A late beat exceeds 16.67 ms.
+Work is render plus update excluding the wait. FPS and interval include
+the wait. There is no SteamVR compositor or reprojection in this test.
+
+| Key | Run | Scene | FPS | Late % | Mean interval | Worst interval | Mean work | p99 work | Worst work |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| base | 171316-slot1 | Anvil | 44.5 | 100 | 22.47 | 33.33 | 16.55 | 24.78 | 31.20 |
+| obng | 171040-slot1 | Anvil | 89.7 | 0.28 | 11.15 | 33.33 | 6.56 | 8.47 | 27.24 |
+| proto | 165707-slot2 | Anvil | 44.9 | 100 | 22.28 | 33.33 | 15.34 | 20.46 | 24.89 |
+| both | 170217-slot1 | Anvil | 89.9 | 0.07 | 11.12 | 22.22 | 6.67 | 8.51 | 11.35 |
+| base | 171316-slot1 | Market | 43.1 | 100 | 23.21 | 144.44 | 16.84 | 31.37 | 134.19 |
+| obng | 171040-slot1 | Market | 88.5 | 1.67 | 11.30 | 22.23 | 8.04 | 12.36 | 20.23 |
+| proto | 165707-slot2 | Market | 44.7 | 100 | 22.39 | 33.33 | 15.85 | 24.04 | 31.25 |
+| both | 170217-slot1 | Market | 89.4 | 0.69 | 11.19 | 22.22 | 7.81 | 10.50 | 20.10 |
+
+**Derived.** OBNG alone gained 46.3% and 37.6% in monitor FPS over the
+matched base runs. In VR the large step in delivered FPS includes the change
+in stereo method and crossing the 11.11 ms budget. Proto alone reduced
+average work but still missed that budget. Adding Proto to OBNG cost
+0.12 ms of mean work in Anvil and saved 0.23 ms in the market in this
+series. The combination had fewer late beats in both places. These small
+differences and the single longest intervals are sensitive to run variation.
+
+### Repacked downloads and repeat checks
+
+**Read.** Both December 20 downloads labelled 1.0.0-beta (12:50/12:51
+and 15:14/15:15 UTC in their names) contain byte-identical DLLs and PDBs
+for each plugin. The new Refinements INI (SHA-256 prefix `a7b2ef07426102fe`)
+matches [User/ProtoEngineRefinements.ini](https://gitlab.com/arafuse/protopluginobse/-/blob/1.0.0b/User/ProtoEngineRefinements.ini).
+All 56 remaining values match the original `8f8eaca1308b6757`. All 82
+omitted keys matched the defaults in Refinements and Shared/ExitCounters.h.
+In the separate Engine Tweaks INI, bProtectCitizens changed from 1 to 0
+and iDieOnKill from 5 to 3. That threshold requires protection enabled.
+
+**Measured.** With the repack, all 42 configuration lines printed by
+Refinements, ignoring the path to its INI, matched the initial ones.
+`flat-proto-2` (171607-slot1) did 144.5 / 115.5 FPS under the powersave
+governor. `flat-both-2` (171830-slot1) did 194.4 / 166.2 FPS. The latter
+market result exceeds OBNG alone in the first run. A consistent monitor
+win for either OBNG configuration over the other is unproven.
+
+**Measured.** The initial series used the Oblivion harness's exclusion
+and a check for other games at batch start. External game sampling began
+during `flat-base-2`. Exclude `flat-obng-2` (172621-slot1, 153.0 / 96.7
+FPS, mean system CPU 37.8 / 49.3% against 12–19% in the first set).
+The source of the CPU load is unknown. Also exclude `flat-base-2`
+(173604-slot1, 115.3 / 83.8) and `flat-obng-3` (175318-slot3, 140.7 /
+136.2). Blade & Sorcery ran during those windows despite the Oblivion
+harness lock. Keep these records separate from comparative numbers.
+The second complete series was abandoned because the other game kept
+launching. The VR comparison has one launch per configuration.
+
+### Feasibility of a startup asset cache
+
+**Read.** `plugin/src/LooseListing.cpp` already enumerates paths on a
+below-normal-priority thread after the first file query. The enumeration
+returns size and write time along with the name. The listing currently
+keeps paths. [Asset Optimizer](https://gitlab.com/arafuse/protopluginobse/-/tree/1.0.0b/tools/optimizer)
+enumerates loose NIF and DDS files. Its separate output mode still visits
+the inputs again (`target.py` and `optimize.py`, method `jobs`).
+
+**Measured.** The first flat OBNG run logged 26,873 files and folders
+in 602 ms on the worker. That is enumeration alone. On this test tree
+371 of 7,578 loose DDS headers passed the optimizer's missing-mipmap
+selection and format checks. There were 10,866 loose NIFs. Better Cities
+archives held another 4,912 NIF and 5,755 DDS entries by filename table.
+Archive counts include entries which may be overridden or unused.
+
+**Derived design, unverified performance.** Use the enumeration to queue
+changes in a separate worker. Resolve the winning source in the game's
+view of files, including virtualized paths. Include the source identity,
+content digest, options and converter version in the cache key. Recheck
+ambiguous size/time matches, record unchanged or ineligible inputs, and
+retire removed or overridden mappings. Write validated copies outside Data
+and publish them atomically for the next launch. Fall back to the original
+on any miss or failure. Start with DDS mipmaps. Test NIF merging, collision
+changes and archive entry resolution independently. No assets were converted
+in these runs. Their timings do not measure Asset Optimizer.
