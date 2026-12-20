@@ -9,6 +9,15 @@ import combat
 
 
 class RunnerTest(unittest.TestCase):
+    def test_refuse_bad_cache_mode(self):
+        run = subprocess.run(
+            ['bash', str(Path(__file__).with_name('combat-run.sh')), 'native', 'stress', '--plan'],
+            check=False,
+            env=dict(os.environ, DETECTION_CACHE='4'),
+            capture_output=True,
+        )
+        self.assertEqual(run.returncode, 2)
+
     def run_plan(self, engine, mode):
         script = Path(__file__).with_name('combat-run.sh')
         return subprocess.run(
@@ -50,6 +59,16 @@ class RunnerTest(unittest.TestCase):
     def test_keep_harness_shots_even_if_ini_saved_at_exit(self):
         runner = (Path(__file__).parents[1] / 'viblivion-run.sh').read_text()
         self.assertIn('HarnessShot_', runner)
+
+    def test_stack_recording_is_explicit(self):
+        runner = (Path(__file__).parents[1] / 'viblivion-run.sh').read_text()
+        self.assertIn('"${PERF:-}" == stack', runner)
+        self.assertIn('--call-graph dwarf,8192', runner)
+        self.assertIn('--user-callchains', runner)
+        combat_runner = Path(__file__).with_name('combat-run.sh').read_text()
+        self.assertIn('-s "$capture"', combat_runner)
+        self.assertIn('-s "$result/Harness.log"', combat_runner)
+        self.assertIn('perf record -F 999 -e cycles:u', runner)
 
     def test_checkpoints(self):
         for _, name, commands in combat.events(False, True):

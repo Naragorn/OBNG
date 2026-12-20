@@ -5,6 +5,44 @@ import combat_probe as probe
 
 
 class ProbeTest(unittest.TestCase):
+    def test_breakdown_is_separate_and_pinned(self):
+        src = Path(__file__).resolve().parents[3] / 'viblivion/src'
+        if not src.exists():
+            self.skipTest('private fork is absent')
+        for name, points in probe.POINTS.items():
+            data = (src / name).read_bytes()
+            with self.assertRaises(ValueError):
+                probe.checked_source(data + b' ', name, breakdown=True)
+            code = probe.checked_source(data, name, breakdown=True)
+            self.assertEqual(code.count('obcost::Scope '), len(points))
+            self.assertNotIn('dc64::', code)
+        posix = (src / probe.POSIX).read_bytes()
+        self.assertIn('obcost::Lock(', probe.checked_source(posix, probe.POSIX, breakdown=True))
+        self.assertEqual(probe.checked_source(posix, probe.POSIX), posix.decode())
+        fps = (src / 'FpsUnlock.cpp').read_bytes()
+        self.assertIn('obcost::Step(', probe.checked_source(fps, 'FpsUnlock.cpp', breakdown=True))
+
+    def test_scoped_cache_and_invalidation(self):
+        src = Path(__file__).resolve().parents[3] / 'viblivion/src'
+        if not src.exists():
+            self.skipTest('private fork is absent')
+        data = (src / probe.PROCESS).read_bytes()
+        cached = probe.checked_source(data, probe.PROCESS, cache=True)
+        self.assertIn('dc64::Scope', cached.split('bool HighProcess::RunDetection(')[1].split('return false;')[0])
+        self.assertEqual(cached.count('dc64::Lookup('), 1)
+        self.assertEqual(cached.count('dc64::Invalidate('), 6)
+        self.assertNotIn('detection_probe::Observe', cached)
+        with self.assertRaises(ValueError):
+            probe.checked_source(data, probe.PROCESS, detection=True, cache=True)
+        with self.assertRaises(ValueError):
+            probe.checked_source(data + b' ', probe.PROCESS, cache=True)
+        fps = (src / 'FpsUnlock.cpp').read_bytes()
+        game = probe.checked_source(fps, 'FpsUnlock.cpp', cache=True, game=True)
+        self.assertIn('iDetectionCache:General', game)
+        self.assertIn('dc64::Step', game)
+        self.assertNotIn('in_world,pc,total', game)
+        self.assertIn('in_world,pc,total', probe.checked_source(fps, 'FpsUnlock.cpp', cache=True))
+
     def test_detection_is_extra_instrumentation_only(self):
         src = Path(__file__).resolve().parents[3] / 'viblivion/src'
         if not src.exists():

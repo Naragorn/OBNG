@@ -59,7 +59,11 @@ PY
 cd "$run/bin" || exit 2
 game_cmd=(./Oblivion)
 # PERF=1: the whole run under perf, left as bin/perf.data in the run folder (perf report --sort symbol).
-[[ -n "${PERF:-}" ]] && game_cmd=(perf record -F 999 -e cycles:u -o perf.data ./Oblivion)
+if [[ "${PERF:-}" == stack ]]; then
+    game_cmd=(perf record -F 399 -e cycles:u --user-callchains --call-graph dwarf,8192 -o perf.data ./Oblivion)
+elif [[ -n "${PERF:-}" ]]; then
+    game_cmd=(perf record -F 999 -e cycles:u -o perf.data ./Oblivion)
+fi
 if [[ -n "${GDB_AT:-}" ]]; then
 	cat > "$run/bin/stops.sh" <<STOPS
 #!/bin/bash

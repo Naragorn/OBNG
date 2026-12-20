@@ -7,6 +7,11 @@ cd "$(dirname "$0")/../.."
 engine=${1:?classic, classic-player or native}
 mode=${2:?default, stress or idle}
 [[ "$engine" == classic || "$engine" == classic-player || "$engine" == native ]] || exit 2
+cache=()
+if [[ -n ${DETECTION_CACHE:-} ]]; then
+    [[ $engine == native && $DETECTION_CACHE =~ ^[012]$ ]] || exit 2
+    cache+=("General:iDetectionCache=$DETECTION_CACHE")
+fi
 plan=$(python3 -B tools/viblivion/combat.py "${engine%-player}" "$mode")
 pair=${COMBAT_PLUGIN_DIR:-"$PWD/artifacts/combat"}
 if [[ ${3:-} == --plan ]]; then
@@ -34,7 +39,16 @@ run_native() {
     shots=$(python3 -B tools/viblivion/combat.py shots "$mode")
     powerprofilesctl launch -p performance -- tools/viblivion-run.sh "$name" 144 "$plan" \
         General:bDisplayMissingContentDialogue=0 General:bProfilePhases=1 General:iHarnessShotMethod=1 \
-        "General:sHarnessShots=$shots" Audio:bSoundEnabled=0
+        "General:sHarnessShots=$shots" Audio:bSoundEnabled=0 "${cache[@]}"
+    local result="artifacts/viblivion/$name" capture="$HOME/.local/share/viblivion-run/bin/perf.data"
+    if [[ ! -s "$result/Harness.log" || ! -s "$result/FPSFrames.csv" ]]; then
+        echo "Missing native capture, check $result/stdout.log" >&2
+        return 1
+    fi
+    if [[ -n ${PERF:-} ]]; then
+        [[ -s "$capture" ]] || { echo "Empty recording in $capture" >&2; return 1; }
+        cp "$capture" "$result/"
+    fi
 }
 
 official_only() {

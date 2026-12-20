@@ -8,6 +8,23 @@ from pathlib import Path
 
 REVISION = 'bb00a7d295f86ac406abb7b3680ed41965ed2f46'
 PROCESS = 'Oblivion/AI/HighProcess.cpp'
+POSIX = 'Port/Posix/Win32Posix.cpp'
+POINTS = {
+    'Oblivion/AI/ProcessLists.cpp': {573: 'process', 3814: 'high'},
+    'Oblivion/AI/CombatController.cpp': {1112: 'combat', 1695: 'ally', 6025: 'periodic'},
+    'Oblivion/AI/SpectatorPackage.cpp': {169: 'active', 767: 'events', 864: 'team'},
+    'TESShared/Animation.cpp': {1879: 'skeleton'},
+    'TESShared/TES.cpp': {2215: 'anim', 3051: 'scripts'},
+    PROCESS: {10531: 'pair', 10739: 'detect'},
+}
+EXTRA = {
+    POSIX: 'feef22af7419042b305c9cafac6a18c3dc75bb97ada8e5fa1941abc6b89bcf4f',
+    'Oblivion/AI/ProcessLists.cpp': 'c348faaf6bfeb835826db32d86ae2979a5ab9d3df12ca7865a9a46e2e1b1a28b',
+    'Oblivion/AI/CombatController.cpp': '5c1131bf2f1b9a6d08659ee4dd684acb1d1483d2b38d63e829b0ec4a60902a06',
+    'Oblivion/AI/SpectatorPackage.cpp': 'b02f0107bea47f36307858fc5ba3924ecddd2c250f64af3ca2366ec13bfe1f4c',
+    'TESShared/Animation.cpp': 'daa4fbbc360268a265a273750f765b89b9e317b249bb3efc892662afee93c7ae',
+    'TESShared/TES.cpp': '3b30dde429850f67760f1ff6de98f085098ec6dcdbe8037ce8abd21942d0b288',
+}
 SOURCES = {
     'FpsUnlock.cpp': '6ab232ce26f0b6ff2c581e8697a247133afe3c3ddeeac4626e2c5bfa3aeaf5e0',
     'TESShared/TESScriptCompiler.cpp': 'e466da07fc5f58f26edb4a34a4b3397ddb135bf7599380e6412b5ea53f3a4452',
@@ -15,10 +32,46 @@ SOURCES = {
 }
 
 
-def checked_source(data, name, *, detection=False):
-    if hashlib.sha256(data).hexdigest() != SOURCES[name]:
+def add_cache(lines, name, game):
+    # One-based locations in the hash-checked input. Never write into the checkout.
+    if name == 'FpsUnlock.cpp':
+        lines[72] += 'SettingT<INISettingCollection> iDetectionCache("iDetectionCache:General", 0);\n'
+        report = 'false' if game else 'true'
+        lines[477] += f'    if (!aiMark) dc64::Step(iDetectionCache.uValue.i, {report});\n'
+    elif name == PROCESS:
+        lines[504] += '    return dc64::Lookup(this, apActor, pDetectedActorList, [&]() -> DetectionState* {\n'
+        lines[512] += '    });\n'
+        lines[10739] += '    dc64::Scope detectionPass(this);\n'
+        # Remove, insert, copy, link resolution, load, destruction.
+        for at in (519, 1178, 1648, 1962, 4600, 7782):
+            lines[at - 1] += '    dc64::Invalidate();\n'
+
+
+def add_breakdown(lines, name):
+    if name == POSIX:
+        lines[839] += '    obcost::Lock(__builtin_return_address(0));\n'
+    elif name == 'FpsUnlock.cpp':
+        lines[482] += '    if (!aiMark) obcost::Step(s_aiMarks[0] * 1000ULL / s_kFreq.QuadPart);\n'
+    else:
+        tags = [tag for points in POINTS.values() for tag in points.values()]
+        for line, tag in POINTS.get(name, {}).items():
+            if lines[line].strip() != '{' or tags.index(tag) >= 16:
+                raise ValueError(f'bad scope at {name}:{line}')
+            lines[line] += f'    obcost::Scope elapsedScope({tags.index(tag)}, "{tag}");\n'
+
+
+def checked_source(data, name, *, detection=False, cache=False, game=False, breakdown=False):
+    if hashlib.sha256(data).hexdigest() != (SOURCES | EXTRA)[name]:
         raise ValueError(f'Check the instrumentation against the changed {name} first')
     lines = data.decode().splitlines(keepends=True)
+    if cache and detection:
+        raise ValueError('the lookup census needs the original walk')
+    if cache:
+        add_cache(lines, name, game)
+    if breakdown:
+        add_breakdown(lines, name)
+    if game or name in EXTRA:
+        return ''.join(lines)
     if name == 'FpsUnlock.cpp':
         if detection:
             lines[482] += '    if (!aiMark) detection_probe::Step(s_aiMarks[0] * 1000ULL / s_kFreq.QuadPart);\n'
@@ -66,7 +119,7 @@ def link_args(command, replacements, out):
     return args
 
 
-def build(*, detection=False):
+def build(*, detection=False, cache=False, game=False, breakdown=False):
     repo = Path(__file__).resolve().parents[2]
     fork = repo.parent / 'viblivion'
     root = fork / 'build/linux'
@@ -76,26 +129,45 @@ def build(*, detection=False):
         raise ValueError(f'Expected Viblivion {REVISION}')
     commands = subprocess.check_output(['ninja', '-t', 'commands', 'Oblivion'], cwd=root, text=True).splitlines()
     replacements = {}
-    for name in SOURCES:
-        if name == PROCESS and not detection:
+    for name in SOURCES | EXTRA if breakdown else SOURCES:
+        if (name == PROCESS and not (detection or cache or breakdown)) or (game and name.startswith('TESShared/')):
             continue
         src = fork / 'src' / name
-        code = checked_source(src.read_bytes(), name, detection=detection)
+        code = checked_source(
+            src.read_bytes(), name, detection=detection, cache=cache, game=game, breakdown=breakdown
+        )
         (cmd,) = (c for c in commands if c.endswith(f' -c {src}'))
         obj = work / (src.stem + '.o')
         args, original = compile_args(cmd, str(obj))
         if '/' in name:
             args[1:1] = ['-I', str(src.parent)]
-        if detection and name in (PROCESS, 'FpsUnlock.cpp'):
-            args[1:1] = ['-I', str(repo / 'src'), '-include', str(repo / 'tools/viblivion/DetectionProbe.h')]
+        if breakdown:
+            args[1:1] = ['-include', str(repo / 'tools/viblivion/CombatBreakdown.h')]
+        elif (detection or cache) and name in (PROCESS, 'FpsUnlock.cpp'):
+            header = 'DetectionCache.h' if cache else 'DetectionProbe.h'
+            args[1:1] = ['-I', str(repo / 'src'), '-include', str(repo / 'tools/viblivion' / header)]
         subprocess.run(args, cwd=root, input=code, text=True, check=True)
         replacements[original] = str(obj)
     exe = work / ('OblivionDetection' if detection else 'OblivionProbe')
+    if cache:
+        exe = work / ('OblivionCache' if game else 'OblivionCacheProbe')
+    if breakdown:
+        exe = work / 'OblivionBreakdown'
     subprocess.run(link_args(commands[-1], replacements, str(exe)), cwd=root, check=True)
     print(exe)
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--detection', action='store_true', help='measure original detection-list lookups')
-    build(detection=parser.parse_args().detection)
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument('--detection', action='store_true', help='measure original detection-list lookups')
+    modes.add_argument('--cache', action='store_true', help='enable INI-controlled cache in the timing build')
+    modes.add_argument('--game-cache', action='store_true', help='cache support without timing or script edits')
+    modes.add_argument('--breakdown', action='store_true', help='time actor work and count lock callers')
+    args = parser.parse_args()
+    build(
+        detection=args.detection,
+        cache=args.cache or args.game_cache,
+        game=args.game_cache,
+        breakdown=args.breakdown,
+    )

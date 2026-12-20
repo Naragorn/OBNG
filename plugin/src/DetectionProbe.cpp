@@ -67,7 +67,11 @@ void BeginStep() {
 }  // namespace
 
 void InstallDetectionProbe(const char* iniPath, LogFn log) {
-	if (g_probe || GetPrivateProfileIntA("Probe", "DetectionLookup", 0, iniPath) != 1) {
+	if (GetPrivateProfileIntA("Probe", "DetectionLookup", 0, iniPath) != 1) {
+		InstallDetectionCache(iniPath, log);
+		return;
+	}
+	if (g_probe) {
 		return;
 	}
 	LARGE_INTEGER freq;

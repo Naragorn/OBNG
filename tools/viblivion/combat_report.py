@@ -179,7 +179,7 @@ def show_profile(folder, mode):
     log = (folder / 'Harness.log').read_text(errors='replace')
     origin = number(log, r'^([\d.]+) in world$')
     starts = {n: origin + t for n, t in native_starts(log, mode).items()}
-    command = ['perf', 'script', '-i', str(folder / 'perf.data'), '-F', 'pid,tid,time,period,ip,sym,dso']
+    command = ['perf', 'script', '-G', '-i', str(folder / 'perf.data'), '-F', 'pid,tid,time,period,ip,sym,dso']
     raw = subprocess.check_output(command, text=True, errors='replace')
     for count, (samples, events) in main_samples(raw.splitlines(), starts).items():
         total = events.total()
