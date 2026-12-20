@@ -1,6 +1,6 @@
 #pragma once
-// Skipping the pack of a volatile skinned geometry whose source did not
-// change - the decisions, over plain values.
+// Skipping the pack of a volatile skinned geometry whose source and vertex
+// declaration did not change - the decisions, over plain values.
 //
 // The engine packs a geometry marked volatile (the consistency nibble 0x8000
 // in the data's word +0x2E) every time it is drawn: NiDX9Renderer::
@@ -133,8 +133,10 @@ enum class Verdict : std::uint8_t {
 	NoSource,      // the data's arrays cannot be read: pack
 	FirstPack,     // nothing kept for this record yet: pack and keep
 	SourceChanged, // the arrays differ from the kept ones: pack and keep
+	DeclarationChanged, // the same source needs a different or unknown vertex layout
 	BufferLost,    // another writer unlocked one of the record's buffers since: pack
 	Skip,          // the buffers hold this source's pack: the early-out
+	Count,
 };
 
 struct Inputs {
@@ -145,7 +147,13 @@ struct Inputs {
 	bool haveKept = false;
 	bool sourceSame = false;
 	bool buffersOwned = false;
+	Handle declaration = 0;
+	Handle packedDeclaration = 0;
 };
+
+inline bool SameDeclaration(const Inputs& in) {
+	return in.declaration != 0 && in.declaration == in.packedDeclaration;
+}
 
 inline Verdict Decide(const Inputs& in) {
 	if (!IsVolatile(in.consistencyWord)) {
@@ -166,13 +174,24 @@ inline Verdict Decide(const Inputs& in) {
 	if (!in.sourceSame) {
 		return Verdict::SourceChanged;
 	}
+	// One record can alternate between passes using different declarations.
+	// Even a buffer large enough for both holds only the last packed layout.
+	if (!SameDeclaration(in)) {
+		return Verdict::DeclarationChanged;
+	}
 	if (!in.buffersOwned) {
 		return Verdict::BufferLost;
 	}
 	return Verdict::Skip;
 }
 
-// After a pack that ran: is the source worth keeping for the next call?
+// Only AL reports success (0x0076338C, 0x007633B4). A partial write or an
+// unknown source invalidates the old layout as well as the new one.
+inline Handle DeclarationAfterPack(const Inputs& in, std::uint32_t eax) {
+	return in.sourceReadable && (eax & 0xFFu) != 0 ? in.declaration : 0;
+}
+
+// A declaration-only change leaves the saved source arrays current.
 inline bool KeepsSource(Verdict v) {
 	return v == Verdict::FirstPack || v == Verdict::SourceChanged || v == Verdict::BufferLost || v == Verdict::NotAllocated || v == Verdict::Forced;
 }
