@@ -22,6 +22,7 @@ class Evidence:
         self.starts = Counter()
         self.orders = defaultdict(list)
         self.contexts = defaultdict(list)
+        self.enclosed = []
 
 
 def collect(lines):
@@ -39,6 +40,8 @@ def collect(lines):
                 raise ValueError('seed context does not match')
             if pending[0] == 'combat':
                 evidence.contexts[int(first, 16)].append(tuple(int(x, 16) for x in (script, command, caller)))
+                if int(command, 16):
+                    evidence.enclosed.append(tuple(int(x, 16) for x in (command, caller, first, second)))
             pending = None
         elif line.startswith('CombatPlace '):
             _, ref, script, _, _ = line.split()
@@ -79,11 +82,13 @@ def editor_ids(esp):
     return names
 
 
-def role(data, actor, slot):
+def role(data, actor, slot, walkers=None):
+    if walkers is not None and walkers == slot:
+        raise ValueError('conflicting mod slots')
     if not actor.base:
         return 'unknown'
     if actor.base >> 24 != 255:
-        return 'MOO' if actor.base >> 24 == slot else 'other'
+        return actors.group(actor, walkers, slot)
     if slot is None or data.placements[actor.ref] != {slot << 24 | 0x2433EE}:
         return 'unknown'
     if data.cloners[actor.base] == {slot << 24 | 0x48D4F8}:
@@ -96,7 +101,8 @@ def role(data, actor, slot):
 def summarize(folder, esp):
     list(report.classic_windows(folder, 'stress'))
     logs = folder / 'plugin-logs'
-    slot = actors.moo_id((logs / 'OblivionWalkers.log').read_text(errors='replace'))
+    load_log = (logs / 'OblivionWalkers.log').read_text(errors='replace')
+    slot, walkers = actors.moo_id(load_log), actors.walkers_id(load_log)
     lines = (logs / 'OBNG.log').read_text(errors='replace').splitlines()
     if 'CombatScripts runner=1 start=1 place=1 npc=1 creature=1' not in lines:
         raise ValueError('incomplete script probe')
@@ -120,11 +126,15 @@ def summarize(folder, esp):
         'Combat contexts',
         Counter((s, c, bool(owner)) for entries in data.contexts.values() for s, c, owner in entries).most_common(12),
     )
+    for command, caller, first, second in data.enclosed:
+        print('during StartCombat', label(command, slot, names), f'caller {caller:08X} pair {first:08X} {second:08X}')
     rows = [r for r in seeds if r.path == 'combat']
-    pairs = Counter((role(data, row.first, slot), role(data, row.second, slot)) for row in rows)
+    pairs = Counter((role(data, r.first, slot, walkers), role(data, r.second, slot, walkers)) for r in rows)
     print('entrant and target origins', pairs)
     print('pairs involving MOO', sum(n for pair, n in pairs.items() if set(pair) & {'MOO', 'adventurer', 'wanted'}))
-    bandits = Counter(r.first for r in rows if r.second.base == 0x69AD1)
+    targets = defaultdict(Counter)
+    for r in rows:
+        targets[r.first][role(data, r.second, slot, walkers)] += 1
     print('Starts per caller are listed with the number of earlier combat-entry seeds for that caller.')
     for actor, n, prior, distinct in actors.entrants(rows):
         if n < 2 and actor.base >> 24 != 255:
@@ -142,8 +152,8 @@ def summarize(folder, esp):
             show(data.copies[actor.base]),
             'cloned by',
             show(data.cloners[actor.base]),
-            'against bandits',
-            bandits[actor],
+            'against',
+            dict(targets[actor]),
             'orders',
             [(label(script, slot, names), before) for script, before in data.orders[actor.ref]],
         )

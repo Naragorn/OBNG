@@ -6,6 +6,14 @@ import combat_scripts as scripts
 
 
 class ScriptTest(unittest.TestCase):
+    def test_separate_static_targets_using_the_run_slots(self):
+        ev = scripts.Evidence()
+        for base, expected in [(0x2C000912, 'Walkers'), (0x2462C7B4, 'MOO'), (0x69AD1, 'bandit')]:
+            actor = scripts.actors.Actor(0xFF000021, base)
+            self.assertEqual(scripts.role(ev, actor, 0x24, 0x2C), expected)
+        with self.assertRaises(ValueError):
+            scripts.role(ev, actor, 0x2C, 0x2C)
+
     def test_require_placement_and_cloner_in_same_slot(self):
         ev = scripts.collect(
             ['CombatPlace FF000021 0B2433EE 00000014 0B2433EE', 'CombatCopy FF000020 0B241802 0B48D4F8']
@@ -41,6 +49,7 @@ class ScriptTest(unittest.TestCase):
             'CombatContext FF000021 FF000026 00000000 00000000 00000000 00000000',
         ]
         evidence = scripts.collect(lines)
+        self.assertEqual(evidence.enclosed, [(0x24000014, 0xFF000021, 0xFF000021, 0xFF000025)])
         self.assertEqual(evidence.names[0xFF000021], {'Imperial Legion Recruit'})
         self.assertEqual(evidence.placements[0xFF000021], {0x24000010})
         self.assertEqual(evidence.copies[0xFF000020], {0x24000012})

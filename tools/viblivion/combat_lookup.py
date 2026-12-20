@@ -56,11 +56,25 @@ def groups(steps, start, end):
     return arms
 
 
+def paired_groups(control, fast):
+    """Compare mean time per query within each complete group of four steps."""
+    lower = eligible = 0
+    for i in range(0, len(control), 2):
+        a, b = control[i : i + 2], fast[i : i + 2]
+        qa, qb = sum(s.queries for s in a), sum(s.queries for s in b)
+        if qa and qb:
+            eligible += 1
+            lower += sum(s.ns for s in b) * qa < sum(s.ns for s in a) * qb
+    return lower, eligible
+
+
 def compare(steps, start, end):
     arms = groups(steps, start, end)
     if not all(arms):
         raise ValueError('no complete groups')
     print(f'coverage {sum(r.us for arm in arms for r in arm) / (end - start):.3f}')
+    lower, eligible = paired_groups(*arms)
+    print(f'lower cost per query in {lower} of {eligible} groups with work in both arms')
     for rows in arms:
         totals = {k: sum(getattr(s, k) for s in rows) for k in ('queries', 'events', 'hits', 'misses', 'ns')}
         per = totals['ns'] / totals['queries'] / 1e3 if totals['queries'] else None
