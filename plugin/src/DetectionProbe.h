@@ -1,0 +1,8 @@
+#pragma once
+
+#include "ShadowTimeInfo.h"
+
+namespace obng::plugin {
+// [Probe] DetectionLookup=1. The game always receives its original return value.
+void InstallDetectionProbe(const char* iniPath, LogFn log);
+}

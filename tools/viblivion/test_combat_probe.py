@@ -5,6 +5,23 @@ import combat_probe as probe
 
 
 class ProbeTest(unittest.TestCase):
+    def test_detection_is_extra_instrumentation_only(self):
+        src = Path(__file__).resolve().parents[3] / 'viblivion/src'
+        if not src.exists():
+            self.skipTest('private fork is absent')
+        name = 'Oblivion/AI/HighProcess.cpp'
+        original = (src / name).read_bytes()
+        with self.assertRaises(ValueError):
+            probe.checked_source(original + b' ', name, detection=True)
+        instrumented = probe.checked_source(original, name, detection=True)
+        self.assertEqual(instrumented.count('detection_probe::Observe('), 1)
+        self.assertIn('detection_probe::Observe(', instrumented.split('    return pState;', 1)[0])
+        fps = (src / 'FpsUnlock.cpp').read_bytes()
+        self.assertNotIn('detection_probe', probe.checked_source(fps, 'FpsUnlock.cpp'))
+        self.assertEqual(
+            probe.checked_source(fps, 'FpsUnlock.cpp', detection=True).count('detection_probe::Step('), 1
+        )
+
     def test_pinned_capture_columns(self):
         source = Path(__file__).resolve().parents[3] / 'viblivion/src/FpsUnlock.cpp'
         if not source.exists():

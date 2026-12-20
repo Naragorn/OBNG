@@ -16,6 +16,7 @@
 #include "LockProbe.h"
 #include "LogKeepLogic.h"
 #include "ActorCensus.h"
+#include "DetectionProbe.h"
 #include "ActorFarUpdate.h"
 #include "DrawInstancing.h"
 #include "GpuPassTimer.h"
@@ -474,6 +475,23 @@ bool StartSummaryTimerSideEffect(const obng::plugin::ShadowSettings&) {
 	return obng::plugin::StartSummaryTimer();
 }
 
+void InstallLateProbes(const char* path) {
+	obng::plugin::InstallActorFarUpdate(path, &Log);  // before the census: the route has the entry first
+	obng::plugin::InstallReferenceAnimRate(path, &Log);  // before the [Timed] lines: the route has the entry first
+	obng::plugin::InstallActorShadowRest(path, &Log);   // call sites and two patches inside the actor shadow step, no entry
+	obng::plugin::InstallPassListKeep(path, &Log);      // the relight's two call sites and three vtable slots, no entry
+	obng::plugin::InstallShadowReceiverFilter(path, &Log);  // AddGeometry's entry (not with [Shadow] RangeWalk)
+	obng::plugin::InstallActorThreads(path, &Log);           // inside the actors' batch (needs it installed: the routes come first)
+	obng::plugin::InstallScaledTime(path, &Log);             // every time controller's scaled time, without its lock
+	obng::plugin::InstallOcclusionCullDepthTrace(path, &Log);  // [Probe] OcclusionCullDepthTrace: which device call writes the depth the culler reads
+	obng::plugin::InstallTrapListener(path, &Log);  // [Fix] TrapListener: the trap listener's constructor and destructor (entries) and ~TESObjectREFR's end (ReferenceTeardown)
+	obng::plugin::InstallHorseFade(path, &Log);  // [Fix] HorseFade: the horse fade pointer, on ~TESObjectREFR's end (ReferenceTeardown, no patch of its own)
+	obng::plugin::InstallInventoryScriptWalk(path, &Log);  // [Fix] InventoryScriptWalk: the item script call at 0x0048E89B (no entry)
+	obng::plugin::InstallRiderBlend(path, &Log);  // [Fix] RiderBlend: the rider rebind, the sequence's and the multi-target controller's ends, ClearInterpolators (entries)
+	obng::plugin::InstallEditorIdKeys(path, &Log);  // [Probe] EditorIdKeys: the editor-ID map's keys against their forms (a step hook, no patch)
+	obng::plugin::InstallDetectionProbe(path, &Log);
+}
+
 uint32_t InstallProbesSideEffect(const obng::plugin::ShadowSettings& settings) {
 	obng::plugin::InstallHeapProbe(settings, &Log);
 	obng::plugin::InstallProcessProbe(settings, &Log);
@@ -563,19 +581,7 @@ uint32_t InstallProbesSideEffect(const obng::plugin::ShadowSettings& settings) {
 		obng::plugin::InstallFadeNodeExtraData(path, &Log);  // a fade node's "MAL" lookup without the global lock
 		obng::plugin::InstallWanderNearDelay(path, &Log);  // the wander: an actor on its own wander point waits the normal delay
 		obng::plugin::InstallWanderGiveUp(path, &Log);  // HighProcess's path setup slot: a furniture choice that never gets its path, dropped
-		obng::plugin::InstallActorFarUpdate(path, &Log);  // before the census: the route has the entry first
-		obng::plugin::InstallReferenceAnimRate(path, &Log);  // before the [Timed] lines: the route has the entry first
-		obng::plugin::InstallActorShadowRest(path, &Log);   // call sites and two patches inside the actor shadow step, no entry
-		obng::plugin::InstallPassListKeep(path, &Log);      // the relight's two call sites and three vtable slots, no entry
-		obng::plugin::InstallShadowReceiverFilter(path, &Log);  // AddGeometry's entry (not with [Shadow] RangeWalk)
-		obng::plugin::InstallActorThreads(path, &Log);           // inside the actors' batch (needs it installed: the routes come first)
-		obng::plugin::InstallScaledTime(path, &Log);             // every time controller's scaled time, without its lock
-		obng::plugin::InstallOcclusionCullDepthTrace(path, &Log);  // [Probe] OcclusionCullDepthTrace: which device call writes the depth the culler reads
-		obng::plugin::InstallTrapListener(path, &Log);  // [Fix] TrapListener: the trap listener's constructor and destructor (entries) and ~TESObjectREFR's end (ReferenceTeardown)
-		obng::plugin::InstallHorseFade(path, &Log);  // [Fix] HorseFade: the horse fade pointer, on ~TESObjectREFR's end (ReferenceTeardown, no patch of its own)
-		obng::plugin::InstallInventoryScriptWalk(path, &Log);  // [Fix] InventoryScriptWalk: the item script call at 0x0048E89B (no entry)
-		obng::plugin::InstallRiderBlend(path, &Log);  // [Fix] RiderBlend: the rider rebind, the sequence's and the multi-target controller's ends, ClearInterpolators (entries)
-		obng::plugin::InstallEditorIdKeys(path, &Log);  // [Probe] EditorIdKeys: the editor-ID map's keys against their forms (a step hook, no patch)
+		InstallLateProbes(path);
 	}
 	obng::plugin::InstallActorCensus(settings, &Log);
 	obng::plugin::InstallLockProbe(settings, &Log);  // its two detours are not among the counted ones
