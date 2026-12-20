@@ -2,6 +2,7 @@
 // and ShadowLogic.
 
 #include "GrassFadeFix.h"
+#include "AssetOptimizer.h"
 #include "GrassFadePatchLogic.h"
 #include "OcclusionCull.h"
 #include "OcclusionCullLogic.h"
@@ -476,6 +477,7 @@ bool StartSummaryTimerSideEffect(const obng::plugin::ShadowSettings&) {
 }
 
 void InstallLateProbes(const char* path) {
+	obng::plugin::InstallAssetOptimizer(path, &Log);
 	obng::plugin::InstallActorFarUpdate(path, &Log);  // before the census: the route has the entry first
 	obng::plugin::InstallReferenceAnimRate(path, &Log);  // before the [Timed] lines: the route has the entry first
 	obng::plugin::InstallActorShadowRest(path, &Log);   // call sites and two patches inside the actor shadow step, no entry
