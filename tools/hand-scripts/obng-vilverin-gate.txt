@@ -1,0 +1,70 @@
+# Vilverin, iron gate 00066EC0 (ARNHallGateDoor01). Open and close six
+# times, just over the 1.367 s animation. Vary the gap to sample different
+# frames. Use obng-vilverin-gate.ini and run tools/vilverin-gate-test.py
+# on the run folder to check the engine calls. See knowledge/voice-lines.md.
+ini Hands Enabled=1
+ini Hands ReachOpens=0
+ini Look AutoVanityCamera=0
+ini Render Enabled=1
+ini Render Stereo=dual
+ini Render SinglePassStereo=1
+console-at ready CloseAllMenus
+console-at ready tgm
+console-at ready tai
+console-at ready coc Vilverin
+console-at place CloseAllMenus
+console-at place player.setpos x -4928
+console-at place player.setpos y -35
+console-at place player.setpos z -380
+console-at place player.setangle x 0
+console-at place player.setangle z 0
+console-at place 00066EC0.unlock
+console-at gate01 00066EC0.activate player
+console-at gate02 00066EC0.activate player
+console-at gate03 00066EC0.activate player
+console-at gate04 00066EC0.activate player
+console-at gate05 00066EC0.activate player
+console-at gate06 00066EC0.activate player
+console-at gate07 00066EC0.activate player
+console-at gate08 00066EC0.activate player
+console-at gate09 00066EC0.activate player
+console-at gate10 00066EC0.activate player
+console-at gate11 00066EC0.activate player
+console-at gate12 00066EC0.activate player
+
+count 12 HandScript: console "00066EC0.activate player" handed
+expect HandScript: finished
+expect HandScript: mark gate12
+reject HandScript: WARNING
+
+wait 6
+mark ready
+wait 8
+mark place
+wait 3
+mark gate01
+wait 1.51
+mark gate02
+wait 1.52
+mark gate03
+wait 1.53
+mark gate04
+wait 1.54
+mark gate05
+wait 1.55
+mark gate06
+wait 1.56
+mark gate07
+wait 1.51
+mark gate08
+wait 1.52
+mark gate09
+wait 1.53
+mark gate10
+wait 1.54
+mark gate11
+wait 1.55
+mark gate12
+wait 3
+mark done
+wait 1
