@@ -10,6 +10,20 @@ import combat
 
 
 class RunnerTest(unittest.TestCase):
+    def test_guard_scenario_replaces_one_group_in_each_of_the_two_largest_waves(self):
+        for variant in ('native', 'classic-no-walkers'):
+            baseline = self.plan(variant, 'stress')
+            trial = self.plan(variant, 'guards')
+            self.assertEqual(trial.count('player.placeatme 0018B118 5 '), 2)
+            self.assertEqual(trial.count('player.placeatme 00069AD1 5 '), 28)
+            self.assertEqual(trial.replace('0018B118', '00069AD1'), baseline)
+        rows = [
+            mark
+            for _, mark, commands in combat.events(False, True, True)
+            if any('0018B118' in command for command in commands)
+        ]
+        self.assertEqual(rows, ['wave100', 'wave150'])
+
     def test_observe_late_reactions_without_extra_spawns(self):
         for variant in ('native', 'classic-player'):
             run = subprocess.run(

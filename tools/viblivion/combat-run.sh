@@ -6,7 +6,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 engine=${1:?classic, classic-player, classic-[no-]walkers, classic-[no-]moo or native}
-mode=${2:?default, stress or idle}
+mode=${2:?default, stress, guards or idle}
 case "$engine" in
     classic|classic-player|classic-walkers|classic-no-walkers|classic-moo|classic-no-moo|native) ;;
     *) exit 2 ;;
@@ -31,7 +31,7 @@ fi
 plan=$(python3 -B tools/viblivion/combat.py "${engine%%-*}" "$mode")
 duration=144
 if [[ ${COMBAT_LONG:-0} == 1 ]]; then
-    [[ $mode == stress ]] || exit 2
+    [[ $mode == stress || $mode == guards ]] || exit 2
     duration=184
     if [[ $engine != native ]]; then plan+=$'\nwait 40'; fi
 fi
