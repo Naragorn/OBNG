@@ -9,6 +9,13 @@ class ReasonsTest(unittest.TestCase):
         prefix = ['CombatJoinSources targets=1', 'CombatEvents installed join=1 active=1']
         row = 'EventAdd 12 playerMember 21 50000 4900 FF000020'
         self.assertEqual(f.join_rows(prefix + [row], 20)[12]['playerMember'], (21, 5.0, 0.49, 'FF000020'))
+        tagged = [row.replace('playerMember 21', arm) for arm in ['guardA 2', 'guardB 1', 'guardOriginal 1']]
+        trial = prefix + ['CombatGuardTrial ABBA']
+        data = f.join_rows(trial + tagged, 20)
+        self.assertEqual(f.guard_costs(data[12]), [(2, 5, 0.49), (2, 10, 0.49)])
+        for bad in [prefix + tagged, trial + tagged[1:], trial + tagged + [row.replace('playerMember', 'guard')]]:
+            with self.assertRaises(ValueError):
+                f.join_rows(bad, 20)
         for bad in [
             [row],
             prefix + [row, row],
@@ -92,3 +99,12 @@ class ReasonsTest(unittest.TestCase):
                 f.script_peaks([frame, bad])
         with self.assertRaises(ValueError):
             f.script_peaks([frame, tag, tag])
+
+    def test_compare_only_complete_groups_and_keep_reasons_by_arm(self):
+        lines = []
+        for i, arm in enumerate('011001100110'):
+            lines.append(f'EventLookup 7 {i} {i * 100} {arm} 2 3 2 {arm} 0 300')
+            if arm == '0':
+                lines.append(f'EventReject {i} flee 1 0 0001DA8D 1')
+        steps, reasons = f.parse(lines)
+        self.assertEqual(f.arm_rejections(steps, reasons, 300, 1030), [(6, {'flee': 2}), (6, {})])

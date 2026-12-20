@@ -24,6 +24,7 @@ std::atomic<DWORD> mainId{};
 ev::TeamSearch<Id> search;
 ev::JoinTiming timing;
 ev::JoinSources sources;
+ev::GuardTrial guards;
 bool traceSources{};
 unsigned sourceSerial{};
 bool busy{};
@@ -76,10 +77,12 @@ ev::JoinTiming::Tick Now() {
 
 struct JoinPort : Classic {
 	bool playerBlocked{};
+	bool guardTrial{};
 	bool Supported(Id member) {
 		if (Classic::Supported(member)) return true;
 		playerBlocked = member == Item(0x00B333C4);
-		return false;
+		// PlayerCharacter.h and the slot's player vtable at 0x00A73A0C.
+		return guardTrial && playerBlocked && Item(Item(member) + 0x330) == 0x006F7070;
 	}
 };
 
@@ -103,7 +106,14 @@ void __fastcall ObserveAdd(Id self, void*, Id actor, Id side, Id team) {
 		                          !actor || p.Item(p.Item(actor) + 0x224) != 0x005EA800, eligible, p.playerBlocked);
 	}
 	const Id ref = actor ? p.Item(actor + 0x0C) : 0;
+	reason = guards.Arm(reason);
 	const auto start = Now();
+	if (reason == ev::JoinSource::GuardTrial) {
+		p.guardTrial = true;
+		const auto plan = search.Plan<true>(p, p.Item(self), actor, static_cast<signed char>(team), false);
+		if (plan.action == ev::Action::Duplicate) team = ev::TeamArgument(plan, team);
+		else reason = ev::JoinSource::GuardOriginal;
+	}
 	original(team);
 	sources.Add(reason, Now() - start, ref);
 	busy = false;
@@ -245,6 +255,9 @@ void InstallCombatEvents(const char* ini, LogFn log) {
 	auto join = timing.order ? &TimedJoin : &Join;
 	if (joinMode == Mode::Live && !timing.order && GetPrivateProfileIntA("Probe", "CombatJoinSources", 0, ini) == 1) {
 		traceSources = TraceSites();
+		guards.enabled = traceSources && GetPrivateProfileIntA("Probe", "CombatGuardTrial", 0, ini) == 1 &&
+		                 Same(0x006F7070, {0x33,0xC0,0xC3});
+		if (guards.enabled) log("CombatGuardTrial ABBA");
 		if (traceSources) join = &ObserveAdd<ev::JoinSource::Explicit>;
 		log("CombatJoinSources targets=%u", unsigned(traceSources));
 	}

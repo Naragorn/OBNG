@@ -59,6 +59,15 @@ def extensions(lines, steps):
     return results
 
 
+def guard_costs(row):
+    """Keep the original engine calls in the trial arm when no duplicate was proven."""
+    result = []
+    for arm in [('guardA',), ('guardB', 'guardOriginal')]:
+        values = [row[name] for name in arm if name in row]
+        result.append((sum(v[0] for v in values), sum(v[1] for v in values), max((v[2] for v in values), default=0)))
+    return result
+
+
 def join_rows(lines, size):
     if 'CombatJoinSources targets=1' not in lines or 'CombatEvents installed join=1 active=1' not in lines:
         raise ValueError('incomplete add trace')
@@ -68,7 +77,18 @@ def join_rows(lines, size):
             continue
         _, serial, name, count, total, longest, actor = line.split()
         i, n, ticks, peak = map(int, (serial, count, total, longest))
-        if name not in {'explicit', 'player', 'guard', 'other', 'playerMember', 'target', 'nullEvent'}:
+        if name not in {
+            'explicit',
+            'player',
+            'guard',
+            'other',
+            'playerMember',
+            'target',
+            'nullEvent',
+            'guardA',
+            'guardB',
+            'guardOriginal',
+        }:
             raise ValueError('bad add source')
         if not 0 <= i < size or name in result[i] or n <= 0 or not 0 <= peak <= ticks:
             raise ValueError('invalid add counts')
@@ -76,6 +96,18 @@ def join_rows(lines, size):
             raise ValueError('invalid actor')
         # Classic harness QPC (10 MHz), as for the wave marker.
         result[i][name] = n, ticks / 10000, peak / 10000, actor
+    trial = 'CombatGuardTrial ABBA' in lines
+    a = b = 0
+    for i in sorted(result):
+        row = result[i]
+        control, fast = guard_costs(row)
+        a += control[0]
+        b += fast[0]
+        if (trial and 'guard' in row) or (not trial and a + b):
+            raise ValueError('inconsistent guard trial')
+        # A, B, B, A across attempts. Each logged step must end on a valid prefix.
+        if a - b != (0, 1, 0, -1)[(a + b) % 4]:
+            raise ValueError('unbalanced guard trial')
     return result
 
 
@@ -110,6 +142,21 @@ def describe_joins(steps, start, joins, peaks):
             calls[name] += n
             totals[name] += ms
     print('last wave add calls and ms', [(k, calls[k], round(ms, 2)) for k, ms in totals.most_common()])
+    if calls['guardA'] or calls['guardB'] or calls['guardOriginal']:
+        arms = [guard_costs(joins[s.serial]) for s in last_wave]
+        for label, rows in zip(('A', 'B'), zip(*arms)):
+            count = sum(r[0] for r in rows)
+            if not count:
+                raise ValueError('missing guard arm')
+            print(
+                'guard',
+                label,
+                'calls, us/call, worst call and step contribution ms',
+                count,
+                round(1000 * sum(r[1] for r in rows) / count, 4),
+                max(r[2] for r in rows),
+                round(max(r[1] for r in rows), 4),
+            )
     times = sorted(peaks)
     for s in sorted(last_wave, key=lambda s: s.us - s.ns / 1000, reverse=True)[:3]:
         print(
@@ -220,6 +267,16 @@ def phases(rows, parts):
         )
 
 
+def arm_rejections(steps, reasons, start, end):
+    results = []
+    for arm in lookup.groups(steps, start, end):
+        counts = Counter()
+        for s in arm:
+            counts.update({why: row[0] for why, row in reasons[s.serial].items()})
+        results.append((sum(s.events for s in arm), dict(counts)))
+    return results
+
+
 def summarize(folder):
     start, steps, reasons, parts = read(folder)
     describe(steps, reasons)
@@ -235,7 +292,9 @@ def summarize(folder):
         if steps[0].mode != 6:
             phases(rows, parts)
         if steps[0].mode in (7, 8):
-            lookup.compare(steps, start + lo * 1000000, start + hi * 1000000)
+            begin, end = start + lo * 1000000, start + hi * 1000000
+            print('visits and rejects, prior then expanded', arm_rejections(steps, reasons, begin, end))
+            lookup.compare(steps, begin, end)
 
 
 if __name__ == '__main__':

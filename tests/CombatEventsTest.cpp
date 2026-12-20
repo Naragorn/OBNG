@@ -20,7 +20,31 @@ struct Game {
 	bool Matches(Id, Id member) { ++queries; return member == 3 || member == 9; }
 };
 
+void TestDuplicateOnly() {
+	ev::TeamSearch<Id, 4> search;
+	Game g;
+	for (Id entrant = 1; entrant <= 10; ++entrant) {
+		const bool duplicate = entrant == 9 || entrant == 3 || entrant == 5 || entrant == 6;
+		for (int requested : {-1, 0, 1}) {
+			const auto answer = search.Plan<true>(g, 1u, entrant, requested, false);
+			const bool shortcut = duplicate && requested == -1;
+			assert(answer.action == (shortcut ? ev::Action::Duplicate : ev::Action::Original));
+			assert(ev::TeamArgument(answer, unsigned(requested)) == (shortcut ? 0u : unsigned(requested)));
+		}
+	}
+	g.unknown = 6;
+	assert(search.Plan<true>(g, 1u, 9u, -1, false).action == ev::Action::Original);
+	g.unknown = 0;
+	g.actors[3] = 0;
+	assert(search.Plan<true>(g, 1u, 9u, -1, false).action == ev::Action::Original);
+	g.actors[3] = 5;
+	ev::TeamSearch<Id, 3> shortSearch;
+	assert(shortSearch.Plan<true>(g, 1u, 9u, -1, false).action == ev::Action::Original);
+	assert(g.queries == 0);
+}
+
 int main() {
+	TestDuplicateOnly();
 	for (unsigned order : {1u, 2u}) {
 		ev::JoinTiming t;
 		t.order = order;

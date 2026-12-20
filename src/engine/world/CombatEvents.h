@@ -17,7 +17,7 @@ class TeamSearch {
 	Id records[Limit];
 
 public:
-	template <class Port>
+	template <bool DuplicateOnly = false, class Port>
 	Choice Plan(Port& p, Id head, Id entrant, int requestedTeam, bool needsOriginal, unsigned* queries = nullptr) {
 		constexpr Choice fallback{Action::Original, 0};
 		if (!head || !entrant || requestedTeam != -1 || needsOriginal) return fallback;
@@ -30,9 +30,12 @@ public:
 			if (!actor || count == Limit) return fallback;
 			if (!p.Supported(actor)) return fallback;
 			duplicate |= actor == entrant;
-			records[count++] = m;
+			if constexpr (!DuplicateOnly) records[count] = m;
+			++count;
 		}
 		if (duplicate) return {Action::Duplicate, 0};
+		// Guard setup remains in the engine, before any disposition query.
+		if constexpr (DuplicateOnly) return fallback;
 		// In the absence of a match the engine reloads the still-zero
 		// prospective team on every iteration, then increments it once.
 		const int unmatched = count ? 1 : 0;
