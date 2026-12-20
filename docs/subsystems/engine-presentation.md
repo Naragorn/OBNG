@@ -4,6 +4,127 @@ Decision after 0.1.4, 2026-12-20. Keep shipping OBNG for the original game. Use 
 private Viblivion fork for native x64 work. Keep its Vulkan renderer working throughout.
 Keep Remastered separate. Neither Classic nor native play depends on Remastered.
 
+[Master roadmap](../master-roadmap.md) · [Combat and actors](combat-and-actors.md) · [Engine jobs](engine-jobs.md)
+
+## Viblivion roadmap
+
+**Decision.** Maintain Classic for existing players. Develop native x64 in
+the private fork, review changes from upstream and isolate generally useful
+fixes for possible upstream submission. Keep OBVR a separate working
+product. The original suggested effort split was 50% native development,
+30% Classic and 20% shared research and rebuilds. It was a planning
+estimate. No fixed allocation or retirement date for Classic was agreed.
+
+**Read.** Local branch inventory on 2026-12-20. The [native notebook](../../knowledge/viblivion.md)
+holds the run configurations, limitations and the fork's load fixes.
+
+| Branch and revision | Purpose | Status |
+|---|---|---|
+| `main` · `cc38aed` | Fork baseline | Compare upstream changes against the branch being tested before integrating them. |
+| `modlist-load` · `c71934e` | Plugin loading and save compatibility | Fixes exist. The complete player load still needs validation. |
+| `vr-prototype` · `230a1f4` | Vulkan stereo and head pose | Prototype, with a stand-in runtime. |
+| `vr-openxr` · `bb00a7d` | Native OpenXR | Linux reference for the combat builds. Head and image only. |
+| `pr113-run` · `4e67e06` | Render thread and related changes | Experimental, separate from the reference build. |
+| `pr115-local` · `dbea207` | Fixed simulation step and interpolation | Parked after poor results with the mod list. |
+
+### Phase 1 — establish the comparison
+
+- **Done for flat play.** [Gold Road](../../knowledge/viblivion.md#gold-road-combat-2026-12-20)
+  covers 0.1.4 and native idle, default and stress with 10–150 requested
+  actors. The player load on Classic exposes additional work. Keep
+  compatible data sets together and count actual participants. The
+  [later package comparison](../../knowledge/combat-beta1.md) is Classic only.
+- **Partial.** Record the fork and upstream revisions, review differences
+  and retest after any integration. The combat overlay builder pins its
+  inputs. Comparing branches or trying a PR does not complete synchronization.
+- **Partial.** Audit ESP/ESM data, scripts, native DLLs and visual assets
+  separately. **Read.** [Three local fixes](../../knowledge/viblivion.md#three-faults-fixed-in-the-private-fork-not-sent-upstream)
+  cover plugin file line endings, missing spells on save load and an item
+  removal event. Reproduce the exit crash and [mod failures](../../knowledge/viblivion.md#open-faults-with-the-mods)
+  including script functions, repeated menus and pink skin. Record a
+  representative save, load order and observable result per fix.
+- **Open.** Repeat the native OpenXR check on real hardware. Confirm
+  input, menu and load behavior, pacing, latency, session loss and exit.
+  Track Windows separately. A simulated OBVR run exercises Classic.
+  It cannot close this native milestone.
+
+### Phase 2 — shared performance work
+
+**In progress.** Continue independently testable work while Phase 1 hardware
+and mod coverage remain open. The first targets were combat AI, skeletons,
+animation and submission. Build shared C++ calculations for matching inputs
+and separate adapters for object access. Classic retains xOBSE hooks, crash
+fixes and compatible optimizations. Use the fork for changes to ownership,
+data layout, memory management, worker scheduling and Vulkan.
+
+- **Read.** [Local native overlays](../../tools/viblivion/combat_probe.py)
+  exercise detection, periodic allies, event lookup, combat exits and
+  animation experiments individually. A working overlay is evidence for its
+  own build only. A combined native player build, integration in the fork
+  and independent regression checks remain open. Preserve the Classic fallback.
+- **Next.** Profile sight queries, isolate pose and bound calculations,
+  then test worker batches, spatial indexing, animation evaluation and
+  Havok ownership using the [job design](engine-jobs.md). Evaluate
+  asynchronous streaming alongside memory use and loading stalls.
+- **Measured.** The [render experiments](../../knowledge/viblivion.md#upstreams-open-pull-requests-113-and-115-2026-12-18-measured)
+  support further testing of PR 113. In its market series the base ran at
+  289–311 FPS and the experimental build at 392. PR 115 ran at 20 FPS
+  with substantial node-state save cost. These were separate market tests.
+  Repeat with matched camera, mod list, presented images, travel, combat
+  and two eyes before promotion.
+- **Deliverable.** For each candidate record the exact revision, ownership
+  and fallback, correctness evidence and whole-frame result. Bring back
+  portable wins that meet Classic's compatibility and verification rules.
+
+### Phase 3 — a playable native VR platform
+
+**Prototype only.** [OpenXR results](../../knowledge/viblivion.md#a-headset-through-openxr-2026-12-19-built-and-run-on-a-stand-in-runtime-not-in-a-headset-yet)
+include 54,000 frames submitted to an unpaced stand-in. Real headset
+operation and feature parity are open.
+
+1. Complete runtime and platform handling, including tracking, input,
+   controllers, hands, loading screens, menus, inventory and clean shutdown.
+2. Port physical interaction, collision and full-body behavior. Exercise
+   grabbing, combat and equipment through save/load and cell transitions.
+3. Compare two-eye rendering with single pass or Vulkan Multiview. Verify
+   eye separation, HUD, shadows, frame tails and motion latency on hardware.
+4. Inventory required OBSE scripts and native services. Port or replace
+   required DLL functionality, including Oblivion Walkers, and compare
+   gameplay on representative saves. An x86 DLL cannot run unchanged in
+   this x64 process. Verify compatibility per feature and bug fix.
+5. Before considering distribution, review reconstructed source and asset
+   permissions separately. Public distribution of the fork is undecided.
+
+## Presentation research
+
+The Altar study has its own two phases. It is independent of the native
+VR sequence above.
+
+**Phase 1 — feasibility.** Investigate object creation and retirement,
+FormID and asset mapping, ownership, movement and teleport callbacks,
+animation, hits, cell streaming, Havok and Chaos responsibilities, and
+direct accesses into game memory. **Read.** The [pairing study](../../knowledge/altar-pairing.md)
+found enough evidence to stop a direct substitution on the tested fork.
+The remaining asset, physics and animation questions are open.
+
+**Phase 2 — one-cell prototype.** Proposed. First replay a recorded
+spawn, movement, teleport, equip, hit and unload trace in a test reader.
+Then try an independent client with one interior, moving actor, sword,
+door, pickup and ESP-added object. Apply the [decision tests](#decision-tests)
+before extending to live world changes, weather, streaming or VR.
+
+| Original option | Current decision |
+|---|---|
+| Replace the installed Remastered simulation through Altar | Stopped on the tested Linux layout. Reopening conditions are below. |
+| Build a separate UE5 client | Open research. Needs a scene and asset pipeline, materials, animation, landscapes and synchronization. Remastered asset support remains unverified. |
+| Develop native Vulkan | Keep working throughout. Candidates include physically based materials, shadows, screen-space reflections, ambient occlusion, volumetric light and fog, vegetation, water, GPU-driven draws, GPU skinning and temporal upscaling. Measure quality and cost per eye. |
+
+The [Maskar 5.0.7 Phase 0 study](../../knowledge/moo/README.md) concerns
+the Remastered runtime specifically. Its proposed pilot tests two tile
+queries (0151BF49 and 0151BF4A), original bytecode and quest data, then
+a generated creature with gear, a visual update and save/load. Script
+execution, asset pairing and native Viblivion support are separate tests.
+
 ## Proposed x64 architecture
 
 Keep the gameplay, mod and simulation split. Choose one presentation path at startup.
@@ -57,6 +178,9 @@ simulation disabled. Reopen that route only with evidence for a boundary that ca
 preserve the typed callbacks and pending state without maintaining two live worlds.
 
 ## What to build first
+
+The original order below records the starting assumptions. Use the
+[master roadmap](../master-roadmap.md#current-priorities) for current priorities.
 
 1. Compare Classic 0.1.4 and the fork in the same fight before choosing the next expensive
    rebuild. Keep a second Classic run with the player's actual plugins to expose missing work.

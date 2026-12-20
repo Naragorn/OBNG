@@ -43,6 +43,8 @@ game through it. Nothing modifies the EXE on disk. OBVR is the VR mod and stays 
 
 ## What is here
 
+- [Master roadmap](docs/master-roadmap.md) — current priorities, release history and the plans for
+  Classic, Viblivion, combat, engine threading and VR.
 - `knowledge/` - one file per engine topic: what was read in the EXE
   (addresses), what was measured in the game, and what a modern engine does
   instead, with sources. The long-lived findings; most come from OBVR's work.
