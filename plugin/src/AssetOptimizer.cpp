@@ -1,4 +1,5 @@
 #include "AssetOptimizer.h"
+#include "BetterCitiesShapes.h"
 
 #include <windows.h>
 #include <atomic>
@@ -163,6 +164,7 @@ void StartAssetOptimizer() {
 }
 
 void InstallAssetOptimizer(const char* iniPath, LogFn log) {
+	InstallBetterCitiesShapes(iniPath, log);
 	if (GetPrivateProfileIntA("Route", "AssetOptimizer", 1, iniPath) != 1 || g_enabled.load()) return;
 	if (!LocateTool()) {
 		log("AssetOptimizer: no OBNG-texconv.exe beside OBNG.dll, using originals");
@@ -178,6 +180,7 @@ void InstallAssetOptimizer(const char* iniPath, LogFn log) {
 }
 
 void LogAssetOptimizerSummary() {
+	LogBetterCitiesShapes();
 	if (!g_enabled.load()) return;
 	const auto hits = g_hits.exchange(0), retry = g_retry.exchange(0), errors = g_errors.exchange(0);
 	if (hits || retry || errors) g_log("AssetOptimizer: %u cached uploads, %u D3DX retries, %u preparation errors", hits, retry, errors);

@@ -28,6 +28,7 @@ add_library(shadow STATIC src/Memory.cpp src/ShadowRecorder.cpp src/ShadowTimeIn
 target_sources(shadow PRIVATE src/DetectionProbe.cpp src/DetectionCache.cpp src/AllyProbe.cpp src/CombatTrace.cpp src/CombatLookup.cpp src/PeriodicAllies.cpp
                               src/CombatEventTrial.cpp src/CombatEvents.cpp)
 target_sources(shadow PRIVATE src/DdsFiles.cpp src/DdsCache.cpp src/AssetOptimizer.cpp)
+target_sources(shadow PRIVATE src/BetterCitiesShapes.cpp)
 target_include_directories(shadow PUBLIC src ${CMAKE_CURRENT_SOURCE_DIR}/../src)
 target_link_libraries(shadow PUBLIC detour bcrypt)
 

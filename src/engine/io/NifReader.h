@@ -29,6 +29,8 @@ struct Reader {
 	View input;
 	std::size_t pos = 0;
 	unsigned count = 0;
+	std::vector<std::size_t>* links = nullptr;
+	std::size_t blockCountAt = 0, typeTableAt = 0;
 
 	View Take(std::size_t size) {
 		Require(size <= input.size() - pos, "truncated");
@@ -55,6 +57,10 @@ struct Reader {
 		return Text(reinterpret_cast<const char*>(Take(n).data()), n);
 	}
 	unsigned Ref() {
+		if (links) {
+			Require(links->size() < 262144, "link-limit");
+			links->push_back(pos);
+		}
 		unsigned index = Word();
 		Require(index == None || index < count, "reference");
 		return index;
@@ -77,7 +83,7 @@ struct Reader {
 struct Geometry {
 	unsigned count = 0, triangles = 0;
 	std::uint64_t flags = 0;
-	std::size_t countAt = 0, indexAt = 0;
+	std::size_t countAt = 0, indexAt = 0, trianglesAt = 0;
 	std::vector<unsigned> widths;
 	std::vector<View> streams;
 	std::vector<std::uint16_t> indices;
@@ -114,6 +120,7 @@ struct Geometry {
 		Require(consistency == 0x4000 || consistency == 0, "volatile");
 		flags |= static_cast<std::uint64_t>(consistency) << 32;
 		Require(r.Ref() == None, "additional");
+		trianglesAt = r.pos;
 		triangles = r.Short();
 		unsigned points = 0;
 		if (isStrips) {
@@ -145,7 +152,7 @@ struct Geometry {
 
 struct Block {
 	Text type, name;
-	std::size_t start = 0, end = 0;
+	std::size_t start = 0, end = 0, childrenAt = 0;
 	View transform, extra;
 	std::vector<unsigned> props, children, extras;
 	unsigned data = None, flags = 0, collision = None;
@@ -161,6 +168,7 @@ inline std::vector<Block> Header(Reader& r) {
 	Require((digit == '4' || digit == '5') && r.Byte() == '\n' && r.Word() == 0x14000000u + digit - '0', "version");
 	Require(r.Byte() == 1, "endian");
 	const auto user = r.Word();
+	r.blockCountAt = r.pos;
 	r.count = r.Word();
 	Require((user == 10 || user == 11) && r.Word() == 11, "user-version");
 	Require(r.count && r.count <= 16384, "block-limit");
@@ -169,6 +177,7 @@ inline std::vector<Block> Header(Reader& r) {
 	Require(nt && nt <= 512, "type-limit");
 	std::vector<Text> types(nt);
 	for (auto& type : types) type = r.String();
+	r.typeTableAt = r.pos;
 	std::vector<Block> blocks(r.count);
 	for (auto& b : blocks) {
 		const auto index = r.Short();
@@ -192,6 +201,7 @@ inline void Object(Reader& r, Block& b) {
 	b.props = r.Refs();
 	b.collision = r.Ref();
 	if (b.type == "NiNode") {
+		b.childrenAt = r.pos;
 		b.children = r.Refs();
 		Require(r.Refs().empty(), "effects");
 	} else {
