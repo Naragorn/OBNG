@@ -27,7 +27,26 @@ void TestNestedScript() {
 	assert(!*name);
 }
 
+void TestScriptTags() {
+	using namespace obng::plugin;
+	const std::uint32_t slot[] = {42, 0x1000, 0x2000, 0x3000, 0, 0x4000};
+	auto word = [](std::uint32_t p) {
+		assert((p & 0xFFF) == 12);
+		return p >> 12;
+	};
+	auto runner = ReadScriptContext(ScriptEntry::Runner, slot, word);
+	assert(runner.script == 1 && runner.owner == 2);
+	auto command = ReadScriptContext(ScriptEntry::Command, slot, word);
+	assert(command.script == 4 && command.owner == 3);
+	const std::uint32_t empty[6]{};
+	auto none = ReadScriptContext(ScriptEntry::Command, empty, word);
+	assert(!none.script && !none.owner);
+	auto other = ReadScriptContext(ScriptEntry::Other, slot, word);
+	assert(!other.script && !other.owner);
+}
+
 int main() {
+	TestScriptTags();
 	TestNestedScript();
 	auto read = [](std::uint32_t slot) -> std::uint32_t {
 		if (slot == 0x101c) return 0x2000;

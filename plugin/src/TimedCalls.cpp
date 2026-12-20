@@ -7,6 +7,7 @@
 #include <cstdlib>
 #include <cstring>
 
+#include "CombatActorPort.h"
 #include "Memory.h"
 #include "ShadowTimeInfo.h"
 #include "TimedCallLogic.h"
@@ -32,6 +33,8 @@ LARGE_INTEGER g_frequency{};
 // the timed thread with what the other listed functions did inside it.
 bool g_spikes = false;
 bool g_scoped = false;
+bool g_scriptTags = false;
+ScriptEntry g_entry[timed::kFunctionsAtMost]{};
 double g_ticksPerMs = 0.0;       // measured once at install
 volatile LONG g_spikeLines = 0;  // lines written in this summary window
 LONG g_spikeLinesAtMost = 20;
@@ -41,6 +44,19 @@ double g_spikeLeastShare = 0.03;  // [Timed] SpikeLeastPercent: a function below
 UInt32 g_tagIndex = timed::kFunctionsAtMost;
 constexpr UInt32 kFormId = 0x0C;   // TESForm's id (ActorCensus.cpp)
 constexpr UInt32 kRefBase = 0x1C;  // the reference's base form
+
+// Classic 1.2.0416 entries checked against the EXE and TESScript.h /
+// TESScriptRunManager.cpp. Never infer a calling convention from an INI name.
+ScriptEntry ScriptKind(UInt32 address) {
+	switch (address) {
+	case 0x00517330: return ScriptEntry::Runner;
+	case 0x00512870:  // MoveTo
+	case 0x00501D30:  // StopCombat
+	case 0x00501D80:  // StopCombatAlarmOnActor
+		return ScriptEntry::Command;
+	default: return ScriptEntry::Other;
+	}
+}
 
 void WriteSpike(const timed::Spike& spike) {
 	if (InterlockedIncrement(&g_spikeLines) > g_spikeLinesAtMost) {
@@ -62,6 +78,14 @@ void WriteSpike(const timed::Spike& spike) {
 		const auto perMs = static_cast<unsigned long long>(g_ticksPerMs + 0.5);
 		const bool ok = spike.costs.Format(scoped, sizeof(scoped), end, perMs, names, g_count);
 		g_log("%s", ok ? scoped : "Scoped overflow");
+		if (ok && g_scriptTags) {
+			for (UInt32 i = 0; i < g_count; ++i) {
+				const auto& part = spike.of[i];
+				if (g_entry[i] == ScriptEntry::Other || part.longestTicks < perMs) continue;
+				g_log("TimedScript %llu %s %08X %08X %llu", end, names[i], part.longestTagA,
+				      part.longestTagB, part.longestTicks);
+			}
+		}
 		return;
 	}
 	char line[900];
@@ -135,6 +159,12 @@ void InstallSpikeWatch(const char* iniPath, LogFn log) {
 			return;
 		}
 		g_scoped = true;
+		g_scriptTags = GetPrivateProfileIntA("Probe", "CombatScriptTags", 0, iniPath) == 1;
+		if (g_scriptTags) {
+			for (UInt32 i = 0; i < g_count; ++i) {
+				if (i != g_tagIndex) g_entry[i] = ScriptKind(g_spec[i].address);
+			}
+		}
 		log("Timed: Scoped totals and exclusive ticks within %s", within);
 	}
 	g_calls.Watch(root, static_cast<unsigned long long>(ms * g_ticksPerMs), scope);
@@ -175,6 +205,12 @@ void __cdecl Enter(UInt32 index, UInt32* slot) {
 			const UInt32 base = *reinterpret_cast<const UInt32*>(reference + kRefBase);
 			tagB = base != 0 ? *reinterpret_cast<const UInt32*>(base + kFormId) : 0;
 		}
+	} else if (g_entry[index] != ScriptEntry::Other) {
+		const auto tags = ReadScriptContext(g_entry[index], slot, [](UInt32 addr) {
+			return *reinterpret_cast<const UInt32*>(addr);
+		});
+		tagA = tags.script;
+		tagB = tags.owner;
 	}
 	const bool pushed = g_calls.Enter(index, reinterpret_cast<UInt32>(slot), *slot, g_stub, __rdtsc(), tagA, tagB);
 	if (pushed) {

@@ -8,6 +8,18 @@ struct CombatContext {
 	std::uint32_t script{}, owner{};
 };
 
+enum class ScriptEntry { Other, Runner, Command };
+
+// Entry thunk slot 0 holds the return address. ScriptRunner::Run receives
+// script, owner. SCRIPT_FUNCTION_ARGS receives reference third, script fifth.
+template<class Read>
+CombatContext ReadScriptContext(ScriptEntry entry, const std::uint32_t* slot, Read word) {
+	if (entry == ScriptEntry::Other) return {};
+	const bool runner = entry == ScriptEntry::Runner;
+	auto id = [&](std::uint32_t form) { return form ? word(form + 0x0C) : 0u; };
+	return {id(slot[runner ? 1 : 5]), id(slot[runner ? 2 : 3])};
+}
+
 struct CombatScope {
 	CombatContext& current;
 	CombatContext saved;

@@ -15,6 +15,8 @@ import combat_scoped as scoped
 
 def parse(lines):
     steps = lookup.parse(lines, diagnostics=True)
+    if steps[0].mode == 6 and not any(s.hits + s.misses for s in steps):
+        raise ValueError('no shadow comparisons')
     by_step = defaultdict(dict)
     allowed = {
         'bypass',
@@ -77,7 +79,30 @@ def join_rows(lines, size):
     return result
 
 
-def describe_joins(steps, start, joins):
+def script_peaks(lines):
+    """Longest inclusive calls over 1 ms. Never add these to exclusive times."""
+    tags = [line.split()[1:] for line in lines if line.startswith('TimedScript ')]
+    stamps = {row[0] for row in tags}
+    scopes = {}
+    for line in lines:
+        if not stamps or not line.startswith('Scoped '):
+            continue
+        _, end, rate, bad, *fields = line.split()
+        if end in stamps and bad == '0':
+            scopes[end] = int(rate), {k: int(v.split('/')[1]) for k, v in (f.split('=') for f in fields)}
+    peaks = defaultdict(dict)
+    for stamp, name, script, ref, raw in tags:
+        rate, totals = scopes.get(stamp, (0, {}))
+        end, ticks = int(stamp) // 10, int(raw)
+        if not 0 < rate <= ticks <= totals.get(name, 0) or name in peaks[end]:
+            raise ValueError('invalid script duration or scope')
+        if not all(re.fullmatch('[0-9A-F]{8}', form) for form in (script, ref)):
+            raise ValueError('invalid script or owner')
+        peaks[end][name] = script, ref, round(ticks / rate, 4)
+    return peaks
+
+
+def describe_joins(steps, start, joins, peaks):
     calls, totals = Counter(), Counter()
     last_wave = [s for s in steps if s.end > start]
     for s in last_wave:
@@ -85,14 +110,17 @@ def describe_joins(steps, start, joins):
             calls[name] += n
             totals[name] += ms
     print('last wave add calls and ms', [(k, calls[k], round(ms, 2)) for k, ms in totals.most_common()])
+    times = sorted(peaks)
     for s in sorted(last_wave, key=lambda s: s.us - s.ns / 1000, reverse=True)[:3]:
         print(
-            'outside lookup',
+            'compare step' if s.mode == 6 else 'outside lookup',
             s.serial,
             round(s.us / 1000 - s.ns / 1e6, 3),
             'add calls, ms, peak, actor',
             joins[s.serial],
         )
+        for stamp in times[bisect_right(times, s.end - s.us) : bisect_right(times, s.end)]:
+            print('longest inclusive script, reference, ms', peaks[stamp])
 
 
 def align(steps, parts):
@@ -131,7 +159,7 @@ def read(folder):
             ]
     steps, reasons = parse(lines)
     if any(line.startswith('CombatJoinSources ') for line in lines):
-        describe_joins(steps, start, join_rows(lines, len(steps)))
+        describe_joins(steps, start, join_rows(lines, len(steps)), script_peaks(lines))
     if steps[0].mode >= 6:
         expanded = extensions(lines, steps)
         print(
