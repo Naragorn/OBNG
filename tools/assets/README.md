@@ -46,5 +46,29 @@ are never extracted. Loose files and archives are only opened for reading.
   bodies without a bounding-volume tree between the body and the shape. `trees`
   counts existing MOPP blocks. These are inspection leads. No collision data is rebuilt.
 
-The engine plugin does not link the offline inspector. No geometry, collision or BSA
-replacement is enabled by these tools. See [measurements](../../knowledge/asset-optimizer.md).
+## Better Cities preview
+
+The optional OBNG route works on the archive stream already selected by the game.
+Generate the inventory above with `--files` for the active profile, then run
+
+```sh
+python3 tools/assets/shapes.py /path/to/Data build-assets/assets.json > build-assets/OBNG-BetterCities.lst
+```
+
+Only use the output after both commands succeed. The list stores archive offsets,
+lengths and SHA-256 digests for uncompressed, uncontested candidates in
+`Better Cities - Resources.bsa`. It contains no meshes. Regenerate it after a change
+to the archive or profile. The offline tools do not change the game or its files.
+
+For an isolated test put the list beside the test copy of `OBNG.ini`. Under
+`[Route]`, `BetterCitiesShapes=0` is the default and installs no hook. Set it
+to `1` for a read-only match audit or `2` to let OBNG merge compatible siblings
+in memory at model load. Neither mode requires Engine Refinements or the DDS
+worker. The DDS switch is independent. Optional `[Probe]` setting
+`BetterCitiesTrace=1` logs individual loads and preparation ticks.
+
+Missing or invalid lists, unfamiliar hook bytes, other archive layouts, loose
+files and changed payloads leave the original load path in use. A rejected
+copy falls back to the original stream. Restart with the switch at zero to
+disable the route. Combining shapes can change culling, lighting, draw order
+and references to individual shape names. See the [measurements and limits](../../knowledge/asset-optimizer.md).

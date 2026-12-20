@@ -275,3 +275,150 @@ it as a frame-rate improvement.
 **Limitations.** One observation per condition cannot separate run-to-run
 variation from a small change. These are scene intervals and process startup
 times. They do not measure texture quality or establish general FPS gains.
+
+## Better Cities shape merging, phase 3, 2026-12-20
+
+**Read, OBNG `4091a27`, class C.** OBNG owns this optional route.
+`BetterCitiesShapes=0` installs no hook. Mode 1 audits selected payloads.
+Mode 2 builds and checks a temporary NIF only on model load. It requires a
+[local index](../tools/assets/README.md#better-cities-preview). It neither
+requires nor edits Engine Refinements. No scene scans or conversions run
+in the draw loop. The index is read at launch. A changed record must match
+its offset, size and SHA-256 before processing. New records need a new
+index. Loose files and compressed records keep the game's loader.
+
+**Read, Oblivion.exe 1.2.0416.** The call at 0x00439517 in QueuedModel::Run
+(0x00439400) enters BSStream::Load (0x006F9980). The game resolves the file
+before 0x006F99D4 (`E8 17 87 01 00`) calls NiStream::Load (0x007120F0).
+OBNG checks and replaces this single call. BSStream keeps file ownership.
+The buffer overload at 0x00712070 constructs a non-owning NiMemStream
+(0x00748820) and dispatches to the same stream reader. Independent checks
+against the matching sources used ModelLoader.cpp, BSStream.cpp line 148
+and NiStream.cpp line 313.
+
+**Read.** ArchiveFile construction at 0x0042D57C sets vtable 0x00A35DE4.
+The file position, length, archive and data offset are at +0x148, +0x150,
++0x154 and +0x158. The full NiFile buffer can be read directly at cursor
+zero. Otherwise ReadFromArchive (0x0042C3E0) reads at offset zero under
+the archive lock without consuming the stream. See Archive.cpp lines 321
+and 2082, BSFile.h and NiFile.h. Unrecognized code, a missing index,
+unsupported data or a failed copy load preserves or retries the original
+path. The retry branch is covered by a unit test.
+
+**Read, tolerance.** Only opaque sibling shapes with matching transforms,
+flags, render properties and stream layouts qualify. Reparse the result
+and require zero differences in the vertex streams and oriented triangles
+after index rebasing and removal of index-degenerate bridges. The new
+sphere must enclose every original sphere. Larger bounds and the loss of
+individual shape identities are deliberate. No collision shapes are merged.
+
+**Measured, offline.** The selected Better Cities archive yielded 460
+candidate paths, one contested path and 457 distinct uncompressed records
+after alias removal. On that set 453 copies merged and four stayed intact.
+The 5,259 shapes became 3,464. These are counts of shapes in models.
+They do not measure draws saved per frame.
+
+**Measured, loaded assets.** Audit `20261220-204055-slot2` found 14 model
+loads on the route. Anvil loaded ten models (183 to 118 shapes), including
+ships, houses and warehouse sections. The Market District loaded four
+(38 to 30), including balconies and stairs. Using PyFFI 2.2.3 independently
+on both versions of those 14 records matched all 159,071 nondegenerate
+oriented triangles with vertex attributes, transforms and material/base
+texture keys. A second check compared 377 retained blocks, including
+70 physics blocks, after normalizing reference indices and removing visual
+children from node lists. All matched. This checks stored data, not simulated
+behavior.
+
+### Before and after with the active benchmark profile
+
+**Measured, Proton.** Same `OBVRHarnessMOO` save and 107-entry benchmark
+profile (Plugins.txt SHA-256 prefix `cbab68611e861f53`, including Better
+Cities Full and Better Imperial City). Both sides used OBNG
+`4ded0c64861eac70`, OBVR `8bc039e9cb9f4050` and index `6ff2f523132c927a`.
+The switch changed from 0 to 2. DDS processing was off, Engine Refinements
+absent, and trace and summary settings identical. Each run used an
+exclusive headless slot with `--no-steamvr --hz 90 --no-jalod`.
+The Anvil harbor view at 22:00 and ICMarketDistrict01 at noon each had
+18 seconds between marks. The release tools exclude 0.8 to 2.6 seconds
+after each mark for screenshot overhead.
+
+**Measured.** Monitor figures use MangoHud on the 2560×1440 flat backbuffer
+with OBVR rendering disabled. The runner flags the missing stereo display
+in this mode. This was the sole failed assertion in each monitor run.
+VR uses OBVR single pass with the Dream Air stand-in at 4036×3376 per eye.
+VR work sums update and render time outside the pose wait. A late beat
+exceeds 1.5 periods. No SteamVR compositor or reprojection was measured.
+
+**Measured.** Two runs per setting, reversing order on repetition. FPS,
+frame time, VR work and late share are means of the two run values.
+Maxima are the longest observations across both runs. Times are in ms.
+Each pair is original load → OBNG merge.
+
+| Mode | Scene | FPS | Mean | Worst | Work | Worst work | Late % |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Monitor | Anvil | 193.30 → 191.45 | 5.174 → 5.224 | 18.091 → 11.047 | – | – | – |
+| Monitor | Market | 158.70 → 172.50 | 6.313 → 5.821 | 20.687 → 18.346 | – | – | – |
+| OBVR | Anvil | 89.85 → 89.65 | 11.130 → 11.154 | 22.224 → 22.223 | 7.024 → 7.034 | 18.796 → 19.127 | 0.18 → 0.38 |
+| OBVR | Market | 89.35 → 88.95 | 11.195 → 11.242 | 22.223 → 22.231 | 8.400 → 8.437 | 20.754 → 21.139 | 0.76 → 1.18 |
+
+| Run on 2026-12-20 | Mode | Switch | Anvil FPS | Market FPS | Anvil worst | Market worst |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| 204756-slot1 | flat | 0 | 191.5 | 165.8 | 18.091 | 20.687 |
+| 205046-slot1 | flat | 2 | 189.9 | 183.5 | 9.909 | 9.693 |
+| 205417-slot1 | vr | 2 | 89.4 | 89.1 | 22.223 | 22.223 |
+| 210302-slot1 | vr | 0 | 89.8 | 89.4 | 22.224 | 22.223 |
+| 210820-slot1 | vr | 0 | 89.9 | 89.3 | 22.222 | 22.223 |
+| 211157-slot1 | vr | 2 | 89.9 | 88.8 | 22.223 | 22.231 |
+| 211441-slot1 | flat | 2 | 193.0 | 161.5 | 11.047 | 18.346 |
+| 211706-slot1 | flat | 0 | 195.1 | 151.6 | 8.757 | 14.752 |
+
+**Measured.** Per process, preparing all 14 models took 48.2–48.9 ms summed
+over the load events, before the corresponding scene marks. The timer
+covers reading, hashing, merging and checking. It excludes game decoding.
+This is not a measurement of net loading time. All four enabled runs
+reported 14 successful merges, no mismatches, errors or retries.
+
+**Derived.** The Market District monitor pairs gained 17.7 and 9.9 FPS.
+The mean rose by 8.7%. The two enabled runs themselves differed by 22 FPS.
+Anvil lost 1.6 and 2.1 FPS on the monitor (about 1.0% on average). The
+longest monitor frame improved in each first pair and worsened in each
+reversed pair. On OBVR the Market District lost 0.3 and 0.5 FPS and had
+more late beats both times. Anvil tied in the second OBVR pair. Two pairs
+with moving NPCs cannot establish a general speedup or a cause for any one
+long frame. Leave the feature off by default. A useful next test would
+count the actual draws and culled triangles for these models and restrict
+merging where it increases work outside the visible area.
+
+**Measured.** The flat captures showed the same camera views with different
+NPC traffic. A message visible in the first baseline's final Market image
+opened after the end mark. No menu opening was logged in the timed windows.
+The OBVR stand-in supplied timing data. Its black desktop mirror during play
+provided no stereo image comparison.
+
+### Engine Refinements companion check
+
+**Measured, separate OBVR run `20261220-211721-slot2`.** With both OBNG
+features on, the same Better Cities index and profile, a private warm DDS
+cache and Engine Refinements 1.0.0-beta (`128053d80e989c2e`, INI
+`a7b2ef07426102fe`), both scenes completed. xOBSE reported OBNG first.
+OBNG handled stereo, merged all 14 models, removed 73 shapes without error
+or retry and logged 122 cached DDS uploads with no preparation errors or
+D3DX retries. Engine Refinements named OBNG as the owner of 0x0077ACB8
+and 0x00444FB0 and left both alone. It chained ResampleCache to 0x009A1AC8,
+installed StripJoin and HavokStripCache and reported 140,025 EnableChildIndex
+adds. The overlapping empty stream site was also skipped, with no named
+owner in its log. This was a coexistence check excluded from the FPS table.
+
+**Measured, source integrity.** The regenerated index, including hashes
+of all 457 payloads, matched byte for byte. The archive remained 838,437,585
+bytes with the same modification time. A native AddressSanitizer and
+UndefinedBehaviorSanitizer pass produced the same corpus counts and
+identical copies of the 14 loaded models. The preview DLL was used only
+in isolated slots. The two installed DLLs at the end had matching SHA-256
+prefix `89981def461e4548`, distinct from the test binary.
+
+**Unverified.** Alternate plugin load orders, different peer builds, scripts
+that look up retired shape names, lighting and visibility across viewpoints,
+long sessions, a physical headset and native Windows remain outside this
+test. The benchmark binary predates the subsequent combat and animation
+changes on the main branch.
