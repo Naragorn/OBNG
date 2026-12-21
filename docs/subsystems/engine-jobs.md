@@ -156,8 +156,11 @@ at 0°. A second capture measured 3.90 ms packing streams on returns to
 the previous declaration. Native already rejected 63.2% of the vertex
 and pixel constant requests before forwarding.
 
-**Derived.** First test [safe reuse in Classic](../../knowledge/combat-render.md#classic-geometry-and-shader-costs)
-and identify repeated work before the native API. Isolate the native
+**Measured.** [Classic stream reuse](../../knowledge/skinned-vertex-streams.md#reusing-an-equivalent-head-declaration)
+passed the Vilverin and crowd comparisons for the 88-byte head layout.
+The E3 shadow layout still repacks on a change.
+
+**Derived.** Identify repeated work before the native API. Isolate the native
 constant map's mutable state and shared temporary arrays before using
 workers. Keep the [render specification](render-prep-parallel.md)
 and [single-pass design](single-pass-stereo.md) for the VR tests.

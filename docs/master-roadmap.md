@@ -1,6 +1,6 @@
 # OBNG master roadmap
 
-Updated 2026-12-21 against OBNG `798184d` and the local Viblivion
+Updated 2026-12-21 against OBNG `32bdfe2` and the local Viblivion
 `vr-openxr` checkout `bb00a7d`.
 
 ## Project direction
@@ -40,11 +40,17 @@ held 50 for 7.9 seconds at 0°. Repacking on returns to the previous
 vertex declaration took 3.90 of 14.39 ms. Native spent 1.59 of
 4.95 ms on shader program setup including constants.
 
-**Next decision.** Can Classic safely reuse the earlier packed data?
-Compare layout and bytes before allocating additional buffers. In
-Viblivion identify repeated constant computations before Vulkan filters
-the writes. Check the result with the player load. Track skeleton
-updates and actor processing separately in both engines.
+**Measured.** [Equivalent head layouts in Classic](../knowledge/skinned-vertex-streams.md#reusing-an-equivalent-head-declaration)
+passed the Gold Road and E3 checks. With all 50 targeting the player
+in 131914, mean frame time was 22.92 → 16.71 ms at 0° and 20.71 →
+16.58 ms at 180°. Worst frames were 33.70 → 28.91 and 30.09 → 28.38 ms.
+33.8% and 38.6% of candidate frames still missed 60 FPS. The player INI
+selects mode 2. Existing installations with mode 1 keep the old rule.
+
+**Next decision.** Recheck the remaining long frames with the player
+load. Identify repeated constant computations before Vulkan filters
+the writes in Viblivion. Track skeleton updates and actor processing
+separately in both engines.
 Keep [0.1.5](github-release-0.1.5.md) as the stable download. Keep
 [0.2.0 Beta 1](github-release-0.2.0-beta1.md) for internal comparisons.
 Public testing is on hold. The version and release date of the next public

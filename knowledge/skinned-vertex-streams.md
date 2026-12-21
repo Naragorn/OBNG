@@ -402,3 +402,152 @@ equality only; `SameSource` uses it. No key: the answer is memcmp's.
 
 About 0.13 ms a frame in this place (by the sampler's shares; the pass's own time differs by more than that from
 run to run). The share grows with the heads in view. OBNG.dll 7a21897b in both games.
+
+## Reusing an equivalent head declaration
+
+2026-12-21 · Class A · OBNG `32bdfe2`. Follow-up to the
+[combat profile](combat-render.md#classic-geometry-and-shader-costs)
+and the [E3 fix](other-plugins-code-patches.md#stretched-faces-at-the-vilverin-fire-with-reloaded-e3-2026-12-20).
+
+**Measured.** Gold Road layout probe 122218, slot 4, DLL SHA-256 prefix
+`5a7badd4cc530f0f`. The two observed declarations had different handles
+and different device declarations. At the first full pack for each
+they referred to the same partition, record and 3,515-vertex data.
+Both had the vtable at 0x00A89C74, one stream, stride 88 and flag zero.
+All seven words in each of the eight entries matched, including the
+two extra-data selectors. The geometry had no colour array. These
+are the values recorded in [kHead](../src/engine/render/VolatileLayout.h).
+
+**Read.** The [stream packer](../re/functions/0x0076FE20.md) at
+0x0076FE20 calls declaration slot +0x70. At 0x00770120 this calls
+slot +0x74, which reaches 0x00771150. The instruction at 0x00771157
+loads the device declaration at +0x30 and 0x0077115F checks the modified
+flag at +0x28. Changed declarations need regeneration. At 0x007780D0
+the renderer transfers the existing reference to the requested device
+declaration (record +0x0C) and clears the FVF at +0x08. The instructions
+agree with the local NiDX9ShaderDeclaration.cpp and NiGeometryBufferData.cpp.
+
+**Read.** In [the plugin](../plugin/src/FastVolatilePack.cpp),
+`[Route] VolatilePack=1` retains the same-handle rule. Mode 2 adds one
+case for different nonzero handles. A successful full pack must have
+produced the exact head layout in an unshared buffer. The incoming
+declaration must independently match that layout, with the same live
+stride and binding. A failed or incompatible full pack clears eligibility.
+The existing force, allocation, source-byte and last-writer checks stay
+in force. The plugin binds the incoming device declaration through
+0x007780D0 before taking the static early return at 0x0076317C.
+The extra state is 17 32-bit words per record. No extra vertex buffers
+or retained declaration references are needed.
+
+**Derived.** A second buffer would duplicate the same stream on this
+workload. An E3 change from 88 to 72 or back still needs a full pack.
+Neither stride alone nor a repeated handle pair is proof of equivalence.
+Mode 2 inherits mode 1's assumption that the auxiliary mesh arrays are
+stable. It also checks their identities when changing declarations.
+**Unverified.** Mods editing those auxiliary arrays in place, device
+resets, Windows and headset performance.
+
+**Read.** `[Shadow] VolatilePack=2` runs the original full pack on every
+candidate. It compares the written stream bytes, excluding the existing
+unwritten colour gap, and checks the resulting binding including the
+expected device declaration. The count of equivalent declarations is
+a subset of the skip count.
+
+**Measured.** Gold Road shadow 123259, slot 4, DLL `275830fd4eb97c84`,
+INI `f7bf3ea548894ce9` (SHA-256 prefixes). The short check ends 26 s
+after wave50. Through the last summary, 190,709 comparisons had zero
+mismatches. The interval counters reported 142,934 changes of declaration
+that qualified. This includes the approach and the start of the fight.
+Use the separate comparison below for the steady-state frame budget.
+
+**Measured.** The [Vilverin camera turn](../tools/hand-scripts/obng-vilverin-faces.txt)
+used OBVRHarness, Reloaded E3 DLL `d312e404f763a936` and the
+[same preset and overrides](other-plugins-code-patches.md#stretched-faces-at-the-vilverin-fire-with-reloaded-e3-2026-12-20)
+as the original regression, including `UseVanillaShaders = 1`.
+Both exclusive runs used the DLL above and INI `7124c29877905816`
+(the earlier fixed test INI with route mode 2). Set SummaryTimer to 1
+and SummaryEverySeconds to 10 in the slot. Both loaded VolumetricLight
+and 21 SkinVanilla shaders. The stand-in's missing eye texture and
+IPD lines were the only runner problems in these flat tests.
+
+| Run, slot 1 | Equivalent switches | Repacked on declaration change | Result through last summary |
+|---|---:|---:|---|
+| 124918, Shadow VolatilePack=2 | 73,115 | 38,383 | 142,239 proposed skips compared, zero mismatches |
+| 125704, Route VolatilePack=2 | 71,337 | 34,899 | No stretching visible in any of 26 orbit pictures |
+
+**Measured.** The routed pictures were reviewed as full scenes and
+head crops. This is the scene where 0.1.4 had 14 stretched pictures.
+The images sample the camera turn. They do not cover every frame.
+
+### Comparing the two modes
+
+**Read.** The [private builder](../tools/viblivion/pack-compare.sh)
+relinks the current build with a combat census and a [switch](../tools/viblivion/PackCompare.inc)
+that changes only the layout optimization in the same fight. A is the
+old same-handle decision, B allows the new reuse. Each A/B/B/A group
+has four blocks of 12 updates. A full reference pack invalidates the
+saved layout so the candidate cannot use stale evidence. No per-draw
+timers or shadow copies. Use the original player settings on both arms.
+
+**Read.** The [report](../tools/viblivion/pack_compare.py) starts one
+second after each late heading change and stops at the next heading
+or the combat display. Keep only complete groups with a continuous
+count of 50 combat controllers. Within each block, omit the transition
+step and any MangoHud frame that crosses a boundary. Mean FPS is
+1,000 divided by mean frame ms. Also compare elapsed time over all
+12 updates including the transition. Hit counts include all 12.
+
+```bash
+root="$PWD/artifacts/combat/pack-$(date +%s)"
+bash tools/build-plugin.sh --no-deploy
+bash tools/viblivion/pack-compare.sh "$root" "$PWD/build-plugin"
+COMBAT_PLUGIN_DIR="$root" bash tools/viblivion/combat-run.sh classic fifty-hold
+python3 -B tools/viblivion/pack_compare.py "$capture_directory"
+```
+
+**Read.** Pass the inner slot directory. Follow the [harness rules](../AGENTS.md).
+Check exclusive execution and the runner summary. The flat tests
+disable VR rendering and report missing mock headset textures, rate
+and IPD. Do not accept another failure. Omit the light preset to keep
+the rendering workload. The [Gold Road settings](combat-fifty.md#conditions-and-controls)
+use official data, sound off and 2560×1440. No deployment.
+
+**Measured.** Gold Road, 2026-12-21, Classic `32bdfe2`, Linux/Proton,
+OBVRHarnessTall, slot 1, private comparison DLL `840bb57605f89ce5`,
+INI `c597a03660914cb5`. All three fights ran exclusively in flat mode.
+Each runner verdict was FAIL solely for the missing headset lines
+above. Attempts 124013 (stopped while waiting) and 124430 (another
+game running) supplied no samples. Run IDs use the outer directory
+time. The inner directory for 130651 starts at 130652.
+
+**Measured.** Every row covers 50 active combat controllers. PC is the
+number targeting the player throughout those groups. Values read
+mode 1 → mode 2, milliseconds per frame unless specified.
+
+| Run and heading | PC | Groups | Frames | Mean | FPS | Saved ms |
+|---|---:|---:|---:|---:|---:|---:|
+| 124450 0° | 48 | 1 | 20 → 20 | 22.255 → 16.923 | 44.93 → 59.09 | 5.333 |
+| 130651 180° | 49 | 9 | 180 → 180 | 19.684 → 15.326 | 50.80 → 65.25 | 4.358 |
+| 131914 0° | 50 | 16 | 322 → 320 | 22.917 → 16.714 | 43.64 → 59.83 | 6.203 |
+| 131914 180° | 50 | 16 | 320 → 319 | 20.713 → 16.579 | 48.28 → 60.32 | 4.134 |
+
+| Run and heading | p95 | p99 | Worst | Frames over 1/60 s |
+|---|---:|---:|---:|---:|
+| 124450 0° | 25.018 → 18.354 | 25.018 → 18.354 | 25.018 → 18.354 | 20 → 10 |
+| 130651 180° | 21.340 → 16.902 | 22.378 → 21.823 | 23.108 → 22.857 | 180 → 15 |
+| 131914 0° | 27.845 → 21.753 | 30.630 → 25.556 | 33.699 → 28.914 | 322 → 108 |
+| 131914 180° | 25.746 → 21.920 | 27.793 → 24.471 | 30.091 → 28.377 | 319 → 123 |
+
+**Measured.** No complete group qualified at 180° in 124450 or 0° in
+130651. In 131914 the eligible intervals covered 18251.138440–18266.356607
+and 18268.015031–18282.335373 s. All 32 groups improved. Including
+transition updates gave 22.934 → 16.697 and 20.771 → 16.521 ms per
+step, with 70.75 and 49.21 equivalent switches per candidate step.
+
+**Derived.** With all 50 targeting the player, mean frame time fell
+27.1% and 20.0%. The average is near 60 FPS, but 33.8% and 38.6% of
+candidate frames still exceeded the budget. The alternating blocks
+sample a moving fight. They isolate this switch in one build, without
+replaying identical frames. The earlier 14.080 ms scene profile used
+a different fight and instrumentation. **Unverified.** Improvement
+against the complete 0.1.5 release, the player's mod list and VR.

@@ -42,6 +42,13 @@ in the whole-geometry path per detailed step. Native averaged 9.132 ms
 different geometry. The [breakdown](../../knowledge/combat-render.md)
 cannot retroactively partition the 14.080 ms in run 110030.
 
+**Measured.** [VolatilePack mode 2](../../knowledge/skinned-vertex-streams.md#comparing-the-two-modes)
+reduced mean frame time by 6.20 ms at 0° and 4.13 ms at 180° in Classic
+131914. All 32 complete groups with 50 targeting the player improved.
+Worst frames were 33.70 → 28.91 and 30.09 → 28.38 ms respectively.
+This tests one route with official data. Measure the combined package
+and the player load separately.
+
 | Scenario | Purpose | Status and next comparison |
 |---|---|---|
 | 10, 25, 50, 100, 150 cumulative spawns | Find the point where work grows rapidly | Implemented. Track the number targeting the player and the total in combat throughout each window. Checkpoint pictures alone are insufficient. |

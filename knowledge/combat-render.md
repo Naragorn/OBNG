@@ -245,9 +245,12 @@ returns took 4.085 of 15.052 detailed scene ms (27.1%).
 **Derived.** Prioritize the repeated packing. The 0° mean gap to 60 FPS
 is 7.95 ms in this diagnostic. Even eliminating the entire 3.90 ms
 would leave about 4.05 ms at equal load. Real reuse still requires
-checks and binding. There is no measured speedup yet.
+checks and binding. These profiling runs alone measure no speedup.
 
-**Unverified.** Recommended class A experiment in Classic.
+**Measured follow-up.** The [class A implementation](skinned-vertex-streams.md#reusing-an-equivalent-head-declaration)
+found equivalent layouts on the Gold Road and reused one stream. The
+second buffer for incompatible layouts remains an untested alternative.
+The original experiment plan follows.
 
 1. Compare full stream descriptors and written bytes on observed
    returns. The [November head](skinned-vertex-streams.md) had two
