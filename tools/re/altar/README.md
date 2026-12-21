@@ -235,3 +235,13 @@ fields, including cached addresses. HP −1 also marks a failed getter check.
 The addresses only identify objects within this private process. A change or
 a sampled invalid link ends an observed lifetime. A sample can miss reuse
 between ticks. Only freeze a linked pair and always release after the window.
+
+To recheck this specific capture set, set `ALTAR_HIT` to its private root.
+Each `trialN` directory holds its own `AltarLive.log`, `events.txt` and
+the two-row snapshots `<label>.before` and `<label>.after`. The latter
+give the inclusive window ticks. Trial 4 also retains `D.used` (session
+number, sampled generation and manually assigned swing number). The event
+rows use monotonic nanoseconds, most recent sample tick, Linux thread ID,
+hexadecimal RVA, event name and the operands listed in the study. The
+capture tests use the recorded tick IDs and cannot be applied unchanged
+to another launch. Keep this directory outside Git.
