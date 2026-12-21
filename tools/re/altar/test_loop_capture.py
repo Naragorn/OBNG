@@ -8,23 +8,44 @@ import unittest
 from pathlib import Path
 
 from loop import BODY, SIZE, TAG, packet, receive, unpack
-from test_hit_capture import samples
 
 
 class Recording:
     def __init__(self, number):
         self.home = Path(os.environ["ALTAR_LOOP"]) / f"trial{number}"
-        self.samples = samples(self.home)
-        rows = (self.home / "AltarLive.view").read_text().splitlines()
-        self.view = {int(s.split()[0]): s.split() for s in rows}
-        if len(self.view) != len(rows) or self.view.keys() != self.samples.keys():
-            raise ValueError("unpaired view")
+        self.samples = {}
+        self.view = {}
+        self.repeated = []
+        self.read_rows()
         events = (self.home / "events.txt").read_text().splitlines()
         self.events = [s.split() for s in events[1:]]
         self.raw = (self.home / "source/bin/AltarLoop.bin").read_bytes()
         header = (self.home / "AltarLive.private").read_bytes()
         if self.raw[:8] != struct.pack("<I", TAG) + header:
             raise ValueError("mismatched sessions")
+
+    def read_rows(self):
+        lines = (self.home / "AltarLive.log").read_text().splitlines()
+        views = (self.home / "AltarLive.view").read_text().splitlines()
+        for a, b, v in zip(lines[::2], lines[1::2], views, strict=True):
+            hit, row, view = a.split(), b.split(), v.split()
+            if (
+                (len(hit), len(row), len(view)) != (21, 20, 19)
+                or hit[0] != "hit"
+                or not hit[1] == row[0] == view[0]
+            ):
+                raise ValueError("unpaired sample")
+            tick = int(view[0])
+            if tick in self.view:
+                if (
+                    self.view[tick] != view
+                    or self.samples[tick] != (hit, row)
+                    or view[5] != "0"
+                ):
+                    raise ValueError("ambiguous sample")
+                self.repeated.append(tick)
+            self.samples[tick] = hit, row
+            self.view[tick] = view
 
     def entry(self, seq):
         pos = 8 + (seq - 1) * SIZE
@@ -212,3 +233,35 @@ class LoopCapture(unittest.TestCase):
         self.assertEqual(run.entry(19)["status"], 0)
         self.assertEqual(run.entry(20)["target"], run.entry(11)["pose"])
         self.assertEqual(run.entry(20)["count"], 1)
+
+    def test_expired_contact_and_event_only_control(self):
+        run = Recording(3)
+        self.assertEqual(
+            run.repeated, [13617763]
+        )  # Identical idle samples before arming.
+        no = self.verify_swing(run, 4, 1, 5)
+        yes = self.verify_swing(run, 9, 4, 4)
+        self.assertEqual(no["facing"], 0x1FC43)
+        self.assertEqual(no["tick"] - no["key"][-2], 237)
+        self.assertEqual(no["target"], run.entry(9)["target"])
+        self.assertEqual(yes["pose"][0], 15)
+        self.assertGreater(math.dist(no["target"][1:3], yes["pose"][1:3]), 20)
+        self.assertEqual(yes["pose"], run.entry(14)["target"])
+        self.assertEqual(
+            [e[4] for e in run.events],
+            ["contact", "skip", "contact", "skip", "forward", "reaction", "end"],
+        )
+        self.assertEqual(run.events[5][5], run.events[5][6])
+        self.assertEqual(run.events[4][8], "0")
+        window = [
+            (hit, row)
+            for tick, (hit, row) in run.samples.items()
+            if 13647364 <= tick <= 13675726
+        ]
+        self.assertEqual(len(window), 284)
+        for hit, row in window:
+            self.assertEqual(row[1:6], ["2", "4", "0", "14.526538849", "6"])
+            self.assertEqual(
+                hit[2:8], ["1", "16.000000", "0.000000", "1", "122.000000", "0.000000"]
+            )
+            self.assertEqual(row[8:11], ["351.000", "512.000", "-147.832"])

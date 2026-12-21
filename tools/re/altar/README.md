@@ -314,3 +314,17 @@ clang++ -std=c++14 -Wall -Wextra -Werror tools/re/altar/RoundTripTest.cpp -o "$o
 "$out/round"
 python3 -B -m unittest discover -s tools/re/altar -p 'test_loop*.py' -v
 ```
+
+The study's third run is a negative control. To reproduce it in a
+separate private build of cc69565, omit only the call to `forward` in
+LoopView.inl. In LoopSource.inl, at the beginning of `control`, for
+operation 4 with a valid player, call the player's `StopVanityMode()`
+and `SetFirstPerson(true)` before turning. Zoom into first person in
+the other game. Hold one genuine contact beyond the 135-update window
+and submit the next one promptly. Leave the normal builds unchanged.
+The private recordings use three subdirectories named trial1 to trial3,
+each with AltarLive.log, AltarLive.view, AltarLive.private, numbered
+AltarLive.reply files, contact-<swing>, events.txt and source/bin
+(AltarLoop.bin and Harness.log). One pair of identical, pre-arm idle
+samples in trial3 shares a timer value. The check joins by row order
+first and refuses conflicting samples or repeated dispatches at a tick.
