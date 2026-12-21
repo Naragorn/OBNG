@@ -328,3 +328,48 @@ AltarLive.reply files, contact-<swing>, events.txt and source/bin
 (AltarLoop.bin and Harness.log). One pair of identical, pre-arm idle
 samples in trial3 shares a timer value. The check joins by row order
 first and refuses conflicting samples or repeated dispatches at a tick.
+
+### Separate the melee pose
+
+Use the same pinned image, disposable roots, runtime checks, locks,
+native first-person control build and receiver as above. Keep these
+variants out of deployed builds. Add /DALTAR_POSE to /DALTAR_LOOP
+for the timer sampler. This omits the transform and records only during
+a valid owned hold. AltarLive.bones contains repeated little-endian
+<QQQII3d> headers (tick, UE host, mesh, offset, count, root XYZ) followed
+by count transforms of 12 doubles. [pose.py](pose.py) reads the active
+buffer and compares normalized rotations modulo quaternion sign.
+The maximum joint distance is in component space. Compare root positions
+separately. Never join across a lifetime change. The sampled arrays
+can change while read. The reader rechecks index, data and count,
+which cannot guarantee an atomic snapshot.
+
+For the first two comparisons use private, single-event hardware stops
+with a fresh local marker at each armed decision. Match current session,
+epoch, both lifetimes, reference, entry, host, target process, positive
+health, freeze and cell, and check zero flag and the expected magnitude
+before taking the fall-through at 0x14485DB11. Leave the data intact.
+For the split at 0x144865997 check GameThread identity, target, attacker
+and magnitude again. Take 0x144865A7F for the pawn only or 0x144865A19
+for the listeners only. In the latter case omit the call at 0x144865AAB.
+[pose_gates.py](pose_gates.py) bounds these choices in the image with
+stub destinations. These are one-event lab controls.
+
+For the isolated receiver also define /DALTAR_CUE. Keep the paired
+setup and the contact observer at 0x1448527DA as in the round trip.
+Do not intervene on presentation. Observe delivery at 0x1465AC32A,
+the active listener at 0x1447C6758 and the push site 0x14485EBAC.
+The event count in the view is a submission count. Confirm actual
+playback from the listener stops and the separate pose trace.
+The local payload never crosses processes. It can expire before receipt.
+
+Set ALTAR_POSE to the private directory with trial1 to trial6 to include
+[test_pose_capture.py](test_pose_capture.py). Use the same log names
+as the earlier round trip, plus AltarLive.bones. Trials 1 and 4 are receiver
+only. Trial 6 additionally records AltarLive.cue from the private
+diagnostic build. It logs the two weak resolutions before playback,
+one row per slot in the order `anim ADDRESS outer MESH meshOwner PAWN
+cached CACHED ACTIVE target EXPECTED`. The checked-in receiver omits
+that temporary logging. The other controls used the earlier gates
+described in the findings. Build CueTest.cpp with C++20 as for HitSampleTest.cpp. Python
+3.12 or later is required for math.sumprod.

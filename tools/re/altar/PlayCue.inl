@@ -1,0 +1,117 @@
+// Private, pinned melee experiment only. Included in namespace view.
+using altar::cue::Partner;
+using altar::cue::Listener;
+using altar::cue::Stamp;
+struct Payload {
+    Stamp stamp;
+    unsigned char padding[112 - sizeof(Stamp)];
+};
+struct Vector { double x, y, z; };
+struct Geometry {
+    Vector point, normal, direction;
+    unsigned char rest[40];
+};
+struct Reaction {
+    Vector point, direction;
+    const void* attacker;
+    std::uint64_t weapon;
+    unsigned char flags[8];
+};
+static_assert(sizeof(Payload) == 0x70 && sizeof(Geometry) == 0x70);
+static_assert(sizeof(Reaction) == 0x48 && offsetof(Reaction, attacker) == 0x30);
+
+cue::Ticket queued;
+
+Partner partner(const void* ref)
+{
+    const auto* entry = read<const void*>(ref, 0x48);
+    return {ref, entry, read<const void*>(entry, 8), read<const void*>(ref, 0x138)};
+}
+
+bool listeners(const void* pawn, Listener (&pair)[2])
+{
+    if (read<int>(pawn, 0xab0) != 2 || read<int>(pawn, 0xab4) < 2 || read<int>(pawn, 0xabc))
+        return false;
+    const auto* data = read<const void*>(pawn, 0xaa8);
+    for (unsigned i = 0; i < 2; ++i) {
+        const auto* d = read<const char*>(data, 16 * i);
+        if (!d || read<unsigned>(data, 16 * i + 8) != 3 ||
+            read<std::uintptr_t>(d, 0) != exe + 0x0734c0a0 ||
+            read<std::uintptr_t>(d, 0x20) != exe + 0x047c6758)
+            return false;
+        using Resolve = const void* (*)(const void*);
+        const auto* anim = reinterpret_cast<Resolve>(exe + 0x01126290)(d + 0x18);
+        // The animation owner is reached via its outer mesh (0x142E2C4C0).
+        const auto* mesh = read<const void*>(anim, 0x20);
+        const auto* ownerPawn = read<const void*>(mesh, 0xa8);
+        pair[i] = {d, read<std::uint64_t>(d, 0x10),
+            !anim || ownerPawn == pawn, !anim};
+    }
+    return cue::matches(pair, 2);
+}
+
+bool finite(Vector v)
+{
+    return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z);
+}
+
+void play(const Partner& a, const Partner& b)
+{
+    const auto* equipment = read<const void*>(a.host, 0x7d8);
+    if (!equipment || !read<const void*>(b.host, 0x320))
+        return;
+    using Contact = Geometry* (*)(const void*, Geometry*, const void*);
+    using Tag = std::uint64_t* (*)(const void*, std::uint64_t*);
+    Geometry hit {};
+    std::uint64_t weapon = 0;
+    if (reinterpret_cast<Contact>(exe + 0x048542c0)(b.host, &hit, a.host) != &hit ||
+        !finite(hit.point) || !finite(hit.direction) ||
+        reinterpret_cast<Tag>(exe + 0x048bb6c0)(equipment, &weapon) != &weapon)
+        return;
+    const Reaction event {hit.point, hit.direction, a.host, weapon, {}};
+    Listener initial[2] {};
+    if (!listeners(b.host, initial))
+        return;
+    // Resolve the weak listener again after the first callback. No retained array.
+    using Execute = bool (*)(const void*, const Reaction*);
+    for (int i = 1; i >= 0; --i) {
+        Listener now[2] {};
+        if (initial[i].expired)
+            continue;
+        if (!listeners(b.host, now) || now[i].expired || initial[i].object != now[i].object ||
+            initial[i].handle != now[i].handle ||
+            !reinterpret_cast<Execute>(exe + 0x02931ef0)(now[i].object, &event))
+            return;
+    }
+}
+
+bool linked(const void* entry, const Partner& sent)
+{
+    return entry == sent.entry && read<const void*>(entry, 0) == sent.ref &&
+        read<const void*>(entry, 8) == sent.host && read<unsigned char>(entry, 0x10) == 1 &&
+        !(read<unsigned>(sent.host, 8) & 0x60000000u);
+}
+
+void consume(const void* source, const void* target, const Payload* msg, const void* arrow)
+{
+    // Do not call TES lookup or read the timer's mutable lifetime state on GameThread.
+    if (!msg || arrow || !queued.claim(msg->stamp.swing))
+        return;
+    const auto& stamp = msg->stamp;
+    if (linked(source, stamp.player) && linked(target, stamp.target))
+        play(stamp.player, stamp.target);
+}
+
+void enqueue(const void* player, const void* target, Local binding, Word swing)
+{
+    using Sender = void (*)(const void*, const void*, decltype(&consume), const void*, const Payload*,
+        const void* const*);
+    const Payload data {{partner(player), partner(target), binding, swing}, {}};
+    const void* arrow = nullptr;
+    const Stamp check {partner(player), partner(target), local(player, target), swing};
+    if (!cue::current(data.stamp, check))
+        return;
+    queued.publish(data.stamp);
+    reinterpret_cast<Sender>(exe + 0x0659ade0)(player, reinterpret_cast<const void*>(exe + 0x08618960),
+        consume, static_cast<const char*>(target) + 0x48, &data, &arrow);
+}

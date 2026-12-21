@@ -4,6 +4,7 @@ using namespace altar::loop;
 struct Packet { Local binding; Reply result; };
 static_assert(sizeof(Packet) == 76, "Local binding plus reply");
 
+#ifndef ALTAR_CUE
 // CombatEvent_Hit copies seven 16-byte chunks. No projectile or push flag.
 // This diagnostic never runs the retail reverse hit or writes retail HP.
 void reaction(const void* player, const void* target, float loss)
@@ -20,6 +21,8 @@ void reaction(const void* player, const void* target, float loss)
         &event, &arrow);
 }
 
+#endif
+
 Local local(const void* player, const void* npc)
 {
     static Lifetime source, target;
@@ -32,6 +35,10 @@ Local local(const void* player, const void* npc)
     const auto b = observeHit(npc, kBase, target);
     return { run, current ? generation : 0, a.generation, b.generation };
 }
+
+#ifdef ALTAR_CUE
+#include "PlayCue.inl"
+#endif
 
 void sampleLoop(ULONGLONG tick, const Gate& g, const void* player, const void* npc)
 {
@@ -48,6 +55,9 @@ void sampleLoop(ULONGLONG tick, const Gate& g, const void* player, const void* n
     const auto binding = local(player, npc);
     const bool ready = g.valid && g.same && g.mode == 2 && canRelease(g);
     display.observe(ready ? binding : Local {});
+#ifdef ALTAR_CUE
+    queued.observe(ready ? binding : Local {});
+#endif
     std::snprintf(name, sizeof(name), "%s.reply.%u", prefix, sequenceNo);
     Packet packet {};
     Word seq = 0, event = 0;
@@ -60,8 +70,14 @@ void sampleLoop(ULONGLONG tick, const Gate& g, const void* player, const void* n
             else if (display.take(result, binding)) {
                 event = 3;
                 ++total;
+#ifdef ALTAR_CUE
+                enqueue(player, npc, binding, result.key.swing);
+#else
                 reaction(player, npc, result.loss);
+#endif
+#if !defined(ALTAR_POSE) && !defined(ALTAR_CUE)
                 forward(npc, { run, seq, 2, result.pose.x, result.pose.y, result.pose.z });
+#endif
             }
         }
     }

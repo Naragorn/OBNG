@@ -2,6 +2,9 @@
 #ifdef ALTAR_LOOP
 #define ALTAR_HIT
 #include "RoundTrip.h"
+#ifdef ALTAR_CUE
+#include "Cue.h"
+#endif
 #endif
 #include "Live.h"
 #include "Sample.h"
@@ -114,6 +117,9 @@ void observePair(HANDLE file, ULONGLONG tick, const void* npc)
 
 #ifdef ALTAR_LOOP
 #include "LoopView.inl"
+#ifdef ALTAR_POSE
+#include "PoseSample.inl"
+#endif
 #endif
 
 void record()
@@ -147,8 +153,18 @@ void record()
     if (output != INVALID_HANDLE_VALUE)
         observePair(output, tick, npc);
 #ifdef ALTAR_LOOP
+#ifdef ALTAR_CUE
+    if (action == Action::release || output == INVALID_HANDLE_VALUE) {
+        view::queued.observe({});
+        g.valid = false;
+    }
+#endif
     if (output != INVALID_HANDLE_VALUE)
         view::sampleLoop(tick, g, player, npc);
+#ifdef ALTAR_POSE
+    if (output != INVALID_HANDLE_VALUE)
+        pose::sample(tick, g, host);
+#endif
 #endif
     if (action == Action::send)
         action = Action::reject;
