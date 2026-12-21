@@ -6,7 +6,7 @@ import re
 from itertools import pairwise
 from math import ceil, floor, isfinite
 from pathlib import Path
-from statistics import mean
+from statistics import mean, median
 
 import combat
 import combat_breakdown as breakdown
@@ -217,6 +217,11 @@ def gpu_stats(frames, gpu, start, end, shift):
         'gpu_scene',
         'draws',
         'draw_cpu_ms',
+        'state_calls',
+        'state_cpu_ms',
+        'deduped_calls',
+        'pipelines_created',
+        'shaders_compiled',
         'submit_ms',
         'present_ms',
         'fence_ms',
@@ -226,16 +231,28 @@ def gpu_stats(frames, gpu, start, end, shift):
     return {k: mean(float(row[k]) for row in matched) for k in keys} | {'sync_error': mismatch}
 
 
+def frame_origin(raw, phases):
+    """ProfMark(8) ends the work measured by the next FrameStats call, before HarnessTick."""
+    i = next(k for k, row in enumerate(raw) if row['in_world'] == '1')
+    j = next(k for k, row in enumerate(phases) if row['in_world'] == '1')
+    if not 0 <= (len(phases) - j) - (len(raw) - i) <= 1:
+        raise ValueError('incomplete native clocks')
+    offsets = [float(p['t_ms']) - float(r['t_ms']) for p, r in zip(phases[j:], raw[i:])]
+    origin = median(offsets)
+    if any(not isfinite(t) or abs(t - origin) > 2 for t in offsets):
+        raise ValueError('native clocks lost synchronization')
+    return origin / 1000
+
+
 def native_data(folder, idle):
     log = (folder / 'Harness.log').read_text(errors='replace')
     marks = schedule(log, idle, True)
     with (folder / 'FPSFrames.csv').open() as stream:
         raw = list(csv.DictReader(stream))
-    origin = report.number(log, r'^([\d.]+) in world$')
-    offset = origin - next(float(r['t_ms']) for r in raw if r['in_world'] == '1') / 1000
-    frames = [(float(r['t_ms']) / 1000 + offset, float(r['frame_ms']), int(r['in_world'])) for r in raw]
     with (folder / 'FPSPhases.csv').open() as stream:
         phases = list(csv.DictReader(stream))
+    offset = frame_origin(raw, phases)
+    frames = [(float(r['t_ms']) / 1000 + offset, float(r['frame_ms']), int(r['in_world'])) for r in raw]
     lines = (folder / 'stdout.log').read_text(errors='replace').splitlines()
     if any('VK_ERROR_DEVICE_LOST' in line for line in lines):
         raise ValueError('device lost')

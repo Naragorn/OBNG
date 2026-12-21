@@ -30,6 +30,15 @@ class FiftyTest(unittest.TestCase):
 
 
 class WindowTest(unittest.TestCase):
+    def test_native_clock_uses_finished_frames_instead_of_start_of_world(self):
+        raw = [{'t_ms': t, 'in_world': str(int(t > 0))} for t in (0, 10, 20, 30, 40)]
+        phases = [{'t_ms': t, 'in_world': str(int(t > 1000))} for t in (1000, 1010, 1020, 1029, 1040, 1050)]
+        self.assertAlmostEqual(f.frame_origin(raw, phases), 1.0)
+        with self.assertRaises(ValueError):
+            f.frame_origin(raw, phases[:2] + phases[3:])
+        with self.assertRaises(ValueError):
+            f.frame_origin(raw, phases[:2])
+
     def test_require_every_step_including_straddling_runs(self):
 
         log = ['Crowd 10 100 1 4 50 50', 'Crowd 110 190 5 9 50 50', 'Crowd 200 300 10 15 48 48']
@@ -91,6 +100,31 @@ class WindowTest(unittest.TestCase):
             f.align_gpu(frames, gpu[:-4] + gpu[-3:])
         with self.assertRaises(ValueError):
             f.align_gpu(frames, [{'frame': r['frame'], 'cpu_ms': 10} for r in gpu])
+
+    def test_profile_keeps_state_changes_and_pipeline_counts_in_their_window(self):
+        keys = [
+            'gpu_ms',
+            'gpu_scene',
+            'draws',
+            'draw_cpu_ms',
+            'submit_ms',
+            'present_ms',
+            'fence_ms',
+            'lock_wait_ms',
+            'flush_wait_ms',
+            'state_calls',
+            'state_cpu_ms',
+            'deduped_calls',
+            'pipelines_created',
+            'shaders_compiled',
+        ]
+        frames = [(i / 100, 10.0, 1) for i in range(4)]
+        gpu = [dict.fromkeys(keys, i) | {'cpu_ms': 10} for i in range(5)]
+        info = f.gpu_stats(frames, gpu, 0.01, 0.03, 1)
+        for key in keys:
+            self.assertEqual(info[key], 2.5)
+        with self.assertRaises(ValueError):
+            f.gpu_stats(frames, gpu, 0.01, 0.03, 4)
 
     def test_long_hold_adds_two_late_views_without_extra_spawns(self):
         plan = combat.native_plan(combat.fifty(False, hold=True))
