@@ -30,6 +30,15 @@ class Costs:
                 print(f'  return {pc:#x} {calls / self.steps:.1f}/step {calls / self.locks.total():.2%}')
 
 
+def add_native(data, count, parts):
+    data.steps += int(count)
+    for tag in parts:
+        key, value = tag.split('=')
+        ns, calls = value.split('/')
+        data.milliseconds[key] += int(ns) / 1e6
+        data.calls[key] += int(calls)
+
+
 def native(lines, at_ms):
     data = Costs()
     included = set()
@@ -47,12 +56,7 @@ def native(lines, at_ms):
             raise ValueError('missing or overlapping intervals')
         included.add(start)
         end = stop
-        data.steps += int(count)
-        for tag in parts:
-            key, value = tag.split('=')
-            ns, calls = value.split('/')
-            data.milliseconds[key] += int(ns) / 1e6
-            data.calls[key] += int(calls)
+        add_native(data, count, parts)
     if end is None or end < at_ms + 13800:
         raise ValueError('incomplete native window')
     for line in lines:

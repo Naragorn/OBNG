@@ -33,7 +33,25 @@ def events(idle, stress=False, guards=False, sweep=False):
         yield 142, 'sweep', ['player.StopCombatAlarmOnActor']
 
 
+def fifty(idle, hold=False):
+    """Keep the original Gold Road setup. Measure participation independently."""
+    setup = events(idle, stress=True)
+    yield next(setup)
+    yield next(setup)
+    yield 32, 'wave50', [f'player.placeatme 00069AD1 5 {240 + (i // 4) * 70} {i % 4}' for i in range(10)]
+    yield 88, 'turn', ['player.setangle z 180']
+    if hold:
+        yield 122, 'return50', ['player.setangle z 0']
+        yield 139, 'reverse50', ['player.setangle z 180']
+    yield 155 if hold else 103, 'check50', ['tdt']
+    yield 158 if hold else 106, 'end50', ['tdt']
+
+
 def classic(idle, stress=False, guards=False, sweep=False):
+    return classic_plan(events(idle, stress, guards, sweep), 144)
+
+
+def classic_plan(schedule, duration):
     lines = [
         'ini Render Enabled=0',
         'ini Render Stereo=none',
@@ -47,16 +65,20 @@ def classic(idle, stress=False, guards=False, sweep=False):
     ]
     marks = []
     last = 0
-    for t, mark, commands in events(idle, stress, guards, sweep):
+    for t, mark, commands in schedule:
         lines.extend(f'console-at {mark} {cmd}' for cmd in commands)
         marks.extend([f'wait {t - last}', f'mark {mark}'])
         last = t
-    return '\n'.join(lines + marks + [f'wait {144 - last}', ''])
+    return '\n'.join(lines + marks + [f'wait {duration - last}', ''])
 
 
 def native(idle, stress=False, guards=False, sweep=False):
+    return native_plan(events(idle, stress, guards, sweep))
+
+
+def native_plan(schedule):
     lines = ['10:KeepRunning 1']
-    for t, _, commands in events(idle, stress, guards, sweep):
+    for t, _, commands in schedule:
         lines.extend(f'{t}:{cmd}' for cmd in commands)
     return ';'.join(lines)
 
@@ -98,9 +120,16 @@ if __name__ == '__main__':
 
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('engine', choices=('classic', 'native', 'shots'))
-    parser.add_argument('mode', choices=('idle', 'default', 'stress', 'guards', 'exits'))
+    parser.add_argument('mode', choices=('idle', 'default', 'stress', 'guards', 'exits', 'fifty', 'fifty-idle', 'fifty-hold'))
     args = parser.parse_args()
-    if args.engine == 'shots':
+    if args.mode.startswith('fifty'):
+        hold = args.mode == 'fifty-hold'
+        schedule = fifty(args.mode == 'fifty-idle', hold)
+        if args.engine == 'shots':
+            print('31,47,72,87,102,121,138,154,157' if hold else '31,47,72,87,102,105')
+        else:
+            print(classic_plan(schedule, 160 if hold else 108) if args.engine == 'classic' else native_plan(schedule))
+    elif args.engine == 'shots':
         print(shots())
     else:
         render = classic if args.engine == 'classic' else native
