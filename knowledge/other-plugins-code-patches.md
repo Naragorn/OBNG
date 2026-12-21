@@ -233,6 +233,98 @@ Problems section for any further failures. Inspect the `*-orbit-*-game.png`
 pictures in sequence. Gamescope captures can lag the marks and the orbit
 continues while the queue drains, so picture numbers do not identify angles.
 
+### Intermittent startup crash while loading ENB with Reloaded E3 (2026-12-21, open)
+
+**Measured, player report.** Nexus post 182180454 supplied Crash Logger Improved 1.8.0
+and OBNG logs for a failed Windows start and an OBNG log for a start without the local
+wrapper. At 4.52 s, exception C0000005 at 0x08872227 in the game folder's D3D9.DLL
+(0x08800000–0x08C64000, end exclusive). The fault is at offset 0x72227. The second
+start reached the title music. Both logs show Reloaded detected, draw instancing and
+Lighting30 kinds off. Only the second logs GrassFade installing its device hooks.
+Local evidence under `artifacts/reports/2026-12-21-bevilex/player/`.
+
+**Read.** The author's [mod list](https://www.nexusmods.com/oblivion/mods/47591)
+links to [the ENB and SweetFX preset](https://www.nexusmods.com/oblivion/mods/49560).
+The [download](https://www.nexusmods.com/oblivion/mods/49560?tab=files) is
+Bevilex' ENB v1.2, file 1000036554. Its instructions specify 0.181 and Reloaded
+Combined 1922. The report names Reloaded E3. These are the official WrapperVersion
+DLLs' PE image sizes and export addresses relative to the module base.
+
+| Source | Image size | Direct3DCreate9 | Detoured | _TwInit@8 |
+|---|---:|---:|---:|---:|
+| [0.181](http://enbdev.com/mod_tesoblivion_v0181.htm), SHA-256 prefix 7d6c902811ce | 0x18F000 | 0x6A70 | 0x6E3B0 | 0x4C430 |
+| [0.500](http://enbdev.com/mod_tesoblivion_v0500.htm), e746f6b2e083 | 0x464000 | 0x6950 | 0x73680 | 0x50EF0 |
+| Derived from the crash report | 0x464000 | 0x6950 | 0x73680 | 0x50EF0 |
+
+**Derived.** Subtract the named export displacement from each normalized frame
+offset, e.g. 0x72227 − 0x21337 = 0x50EF0. All four values match 0.500. A nearest
+export name does not identify the function that faulted. OBNG's mapped size
+0x6EB000 also matches the published 0.1.5 (62f3728), unlike 0.1.4 (0x6EE000).
+Neither comparison establishes file identity or which preset was active.
+
+**Read.** In both the reference EXE (MD5 cdd2f0c5eff198d4f26b7b5b54ce4930)
+and the slot EXE (12ce4840e11c64820943925f932d488f), NiDX9Renderer::GetSystemDesc
+at 0x00763DE0 calls LoadLibraryA at 0x00763DFB with D3D9.DLL at 0x00A885B4.
+The return address is 0x00763E01, the game frame in the report. Resolution of
+Direct3DCreate9 follows at 0x00763E10 and the call at 0x00763E22. Checked against
+tes4decomp and the game instructions.
+
+**Derived.** This failure is during DLL loading, before this path creates the D3D
+device. The stack does not show the earlier face-stretching path at 0x00763130.
+**Unverified.** Whether any earlier OBNG work contributes to the fault.
+
+**Replay.** Use the E3 setup above, changing Water:bUseWaterDisplacements to 0.
+Use a private OBSE copy per trial. Keep every other DLL fixed and add or omit
+the 0.1.5 release pair. Run `tools/hand-scripts/obng-enb-start.txt` with
+`--save continue --parallel --headless --no-steamvr --exclusive`. Leave out
+`--light` to preserve the renderer settings. Pass each WrapperVersion runtime file
+(`d3d9.dll`, `enbseries.ini`, three FX files, the TGA) via `--game-file` with
+`--env 'WINEDLLOVERRIDES=version=n,b;d3d9=n,b'` and `--env WINEDEBUG=+loaddll`.
+Verify the game-folder D3D9.DLL in proton.log, the plugin set in obse.log and the
+menu mark in OBVR.log. Use the same scene without the wrapper as a control.
+For the reported crash look for C0000005 at D3D9.DLL+0x72227 with the game return
+at 0x00763E01. Count later errors separately.
+
+**Measured, main menu only.** Linux Proton, the published OBNG 0.1.5 pair
+(62f3728) where present, E3 3.6.0mc and ENB's default files without SweetFX.
+The loader trace confirms the local wrapper in each run. All four menu captures
+show the expected ENB version. All four scripts finished. The runner reports
+FAIL in each case solely for the headset texture and IPD checks in flat mode.
+
+| Wrapper | OBNG | Menu runs (slot 4, 2026-12-21) |
+|---|---|---|
+| 0.500 | on | 111718, 112122 |
+| 0.500 | absent | 112020 |
+| 0.181 | on | 112051 |
+
+**Measured.** No matching startup fault in these runs. **Unverified.** The
+cause on Windows remains open. Get the active enbseries.ini including
+the proxy section, any enblocal.ini and the SweetFX setup. Compare repeated
+starts on the affected machine with the wrapper present, changing only
+whether OBNG.dll is loaded. Preserve the crash log from each failed start.
+
+**Measured, separate OBVR finding.** Three Linux Proton runs with an earlier
+scenario (SHA-256 prefix c5a8f4cb599d) requested OBVRHarness from the menu.
+OBVR hand-script-run.py ebce1416, OBVR.dll aedd031bae54, Reloaded E3 d312e404f763,
+OBNG 0.1.5 75457489b06c where present. The wrapper used the vendor preset
+without SweetFX. Every run reached the main menu. Only OBNG.dll differed
+between the two ENB runs' plugin DLL lists. The reporter's module list
+does not contain OBVR.dll.
+
+| Wrapper | OBNG | Run | Result after the menu |
+|---|---|---|---|
+| 0.500 | on | 20261221-111021-slot4 | C0000409 at 0x7818CF7B, OBVR base 0x77F10000 |
+| 0.500 | absent | 20261221-111148-slot4 | C0000409 at 0x7888CF7B, OBVR base 0x78610000 |
+| none | on | 20261221-111639-slot4 | Loaded, Vulkan handles logged and script finished. Runner FAIL for missing eye textures and IPD in flat mode. |
+
+**Read.** Both exception addresses land on the same fast-fail instruction
+at OBVR.dll+0x27CF7B. Both OBVR logs end after identifying the device as DXVK
+on the first camera pass. In OBVR's CameraHook.cpp, GetVulkanContext is the
+next query on that path. **Derived.** The later failure reproduces without
+OBNG. It is a different signature from the Windows report. **Unverified.**
+What triggered that fast fail. Check the first camera pass and DXVK interop
+with the wrapper in OBVR before treating a save-load run as a startup test.
+
 ## Mod Organizer 2's virtual folders beside OBNG 0.1.0 (2026-12-19)
 
 A player's report (Windows 10, GOG, MO2, about 45 plugin DLLs): crash at 0x00575BA9 at the first loading screen.

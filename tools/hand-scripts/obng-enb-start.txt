@@ -1,0 +1,15 @@
+# Test D3D9 wrapper startup in the flat game. Stop at the main menu before loading a save.
+# Run with --save continue --parallel --headless --no-steamvr --exclusive and the files
+# in knowledge/other-plugins-code-patches.md. Verify the local DLL load in proton.log.
+start main-menu
+ini Hands Enabled=1
+ini Hands ReachOpens=0
+ini Render Enabled=0
+ini Render Stereo=none
+ini Render SinglePassStereo=0
+expect HandScript: mark menu
+expect HandScript: finished
+reject HandScript: WARNING
+wait 2
+mark menu
+wait 1
