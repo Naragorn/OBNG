@@ -760,3 +760,227 @@ slowdown for the full set also warrants further isolation.
 both installed OBNG DLLs and INIs, the Linux game's Oblivion.exe and the
 Better Cities resources archive (`8adb651f03a09e85ff022ff9b3e406c1bf74bfc513db82194cacaaa3c78bb390`).
 The tests used private copies. No change was deployed.
+
+## Isolating HavokStripCache and StripJoin
+
+**Measured, 2026-12-21.** The previous all-off versus all-on test changed
+three settings at once. In the two VR Market pairs above, average update
+time rose from 3.597 to 4.213 ms, render time from 4.580 to 4.792 ms and
+GPU scene pass time from 4.798 to 4.953 ms. GPU time overlaps CPU work.
+Do not add it. In the enabled runs, 189 of 216 late beats fell into
+two-second samples with total machine CPU use over 15% (1,632 of
+2,698 beats). Only 55 of 2,900 baseline beats fell into such samples.
+
+**Derived.** The update interval accounted for about 74% of the
+0.828 ms of extra work. At 90 Hz, missing one 11.11 ms deadline adds
+another beat. Total machine CPU use includes the game. The association
+does not identify the process responsible or prove a hook caused it.
+
+### Trace and changes
+
+**Measured.** A separate instrumented build of the old routes ran in
+VR in `20261221-101910-slot1` with the child index on. It is excluded
+from timings. Havok compared 1,809,367 point addresses with the game
+with zero mismatches. A bounded trace (up to 65,536 lookups per sample)
+yielded 1,099,779 replayable queries. Of these, 1,097,328 used the same
+mesh as the preceding query. The largest observed mesh had 308 triangles.
+
+**Read and measured.** Only `RenEyeLeft:0` and `RenEyeRight:0` qualified
+for StripJoin, both before the ready mark, with 37 strips each.
+Neither joined data address appeared in the 9,944,714 draws counted at
+0x007672F0 and 0x00769700. This checks identity, so copies or other draw
+paths are **unverified**. No additional join occurred during either view.
+
+**Read, `fb1a72c`.** The previous collision lookup acquired the bucket
+and binary-searched strip ends even on a hit. For up to 512 triangles,
+each worker now keeps offsets for its most recent mesh. The key
+includes both array handles, the mesh, the revision and the two counts.
+Invalidation still crosses workers. Larger meshes keep the shared path
+with fallback to the game if busy. No allocation per lookup.
+StripJoin reuses degenerate seams, keeps winding and writes directly
+into the pending game buffer. The original arrays survive any refusal.
+The two meshes went from 447 and 452 indices to 538 and 542 in the
+old build and 522 and 518 now. That still adds 141 indices in total.
+
+**Measured, offline.** The same queries matched every recorded offset
+with both implementations. Both meshes passed the previous independent
+ordered, oriented face comparison. Eleven alternating 32-bit Linux
+replays with Clang `-O2` gave the following times. These include the
+replay loop and use the vector wrapper for joining. They exclude engine
+hooks and the in-game allocator.
+
+| Work | Old median (range), ns | New median (range), ns | Change |
+| --- | ---: | ---: | ---: |
+| Collision lookup | 12.557 (12.450–12.764) | 7.756 (7.513–8.285) | −38.2% |
+| Join per mesh | 1487.406 (1449.660–1546.959) | 1305.605 (1240.765–1391.187) | −12.2% |
+
+**Derived.** The trace shows why the old lookup did extra work on
+repeated queries. At the replay rate, even 1.81 million old lookups
+would take about 23 ms across the entire run. This estimate excludes
+plugin overhead. Neither this estimate nor two joins before ready
+account for a sustained 0.828 ms per frame on their own.
+
+### Comparison with the child index held on
+
+**Measured.** The old DLL is the `d193b4e` build above. The new one
+is `fb1a72c`, SHA-256
+`cf28c51a16b81977a2e403561ac3078d392bb40e39cda3003741ba429c692639`.
+The private mode 1 run `20261221-110132-slot4` completed both views.
+HavokStripCache (class A) compared 1,956,409 results with no differences.
+StripJoin (class C) checked both meshes with zero errors. It requires
+the same ordered, oriented nondegenerate faces with zero tolerance.
+The mode 2 runs then replaced both buffers on each of the two meshes.
+Neither the trace nor the mode 1 timings enter the comparison.
+
+**Measured, setup.** Same 107-entry profile, save, pinned OBVR,
+camera checks, capture exclusion, 2560×1440 monitor and 90 Hz
+4036×3376 per eye stand-in as above. Private slots ran exclusively.
+No SteamVR or physical headset. Monitor reports have only the expected
+missing VR headset assertion. The flat renderer and full MangoHud
+window were checked separately. No in-window menu was accepted.
+The executable, mod list, settings and other captured plugin files
+matched within each display. `EnableChildIndex=2` was fixed throughout.
+Every scored launch inserted 136,070 children with zero errors.
+H means HavokStripCache, J means StripJoin. Listed routes ran at 2,
+unlisted strip routes at 0. Child only used the old DLL.
+
+**Measured.** Two complete launches per configuration and display.
+Each table cell below is the arithmetic mean of the two FPS results
+with the longest single frame in ms in parentheses. All 28 completed
+runs count, including those under heavier load.
+
+| Route | Monitor Anvil | Monitor Market | VR Anvil | VR Market |
+| --- | ---: | ---: | ---: | ---: |
+| Child only | 190.45 (15.233) | 152.35 (13.162) | 89.60 (22.224) | 89.00 (22.223) |
+| H old | 192.05 (15.053) | 153.55 (11.984) | 89.35 (22.223) | 89.25 (22.224) |
+| H new | 186.45 (8.914) | 133.90 (14.875) | 89.65 (22.224) | 88.70 (22.224) |
+| J old | 186.25 (15.984) | 148.20 (18.887) | 89.85 (22.223) | 88.70 (22.224) |
+| J new | 177.35 (17.282) | 150.60 (12.294) | 89.50 (22.224) | 89.40 (32.768) |
+| H+J old | 178.95 (13.250) | 156.10 (12.022) | 89.60 (22.224) | 85.10 (33.333) |
+| H+J new | 183.95 (18.239) | 144.15 (13.830) | 89.85 (22.223) | 86.90 (22.224) |
+
+**Measured.** Detailed tables use milliseconds for frame and work
+times. VR work is render plus the following update. Late means more
+than 1.5 periods. CPU is whole-machine utilization sampled every two
+seconds. Other estimates utilization outside the game process by
+subtracting its user and kernel CPU ticks from whole-machine busy
+ticks in complete samples in the scene. Both CPU columns include the
+screenshot interval and their sampling boundaries differ. A dash
+means no process sample was available. Policy records the observed
+CPU governor, S for powersave and P for performance. No governor
+was forced. Idle slots on the game harness do not imply an idle CPU.
+
+
+#### Monitor runs
+
+| Route | Run | Scene | FPS | Mean | P99 | Worst | CPU % | Other % | Policy |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| Child only | 20261221-113400-slot1 | Anvil | 192.2 | 5.203 | 6.678 | 15.233 | 13.97 | 3.6 | S |
+| Child only | 20261221-113400-slot1 | Market | 148.6 | 6.729 | 8.796 | 12.952 | 14.73 | 4.64 | S |
+| Child only | 20261221-132728-slot1 | Anvil | 188.7 | 5.3 | 6.825 | 12.835 | 12.36 | 1.76 | S |
+| Child only | 20261221-132728-slot1 | Market | 156.1 | 6.407 | 8.956 | 13.162 | 12.32 | 2.43 | S |
+| H old | 20261221-113135-slot1 | Anvil | 187.2 | 5.341 | 6.663 | 15.053 | 11.76 | 1.52 | S |
+| H old | 20261221-113135-slot1 | Market | 162.4 | 6.157 | 8.0 | 9.208 | 11.66 | 2.03 | S |
+| H old | 20261221-133326-slot1 | Anvil | 196.9 | 5.078 | 6.607 | 13.572 | 12.81 | 2.12 | S |
+| H old | 20261221-133326-slot1 | Market | 144.7 | 6.909 | 9.199 | 11.984 | 12.34 | 3.04 | S |
+| H new | 20261221-113624-slot1 | Anvil | 195.0 | 5.129 | 6.406 | 8.218 | 12.02 | 1.36 | S |
+| H new | 20261221-113624-slot1 | Market | 124.8 | 8.012 | 10.727 | 14.875 | 33.56 | 23.88 | S |
+| H new | 20261221-121653-slot1 | Anvil | 177.9 | 5.621 | 7.152 | 8.914 | 14.19 | 3.8 | S |
+| H new | 20261221-121653-slot1 | Market | 143.0 | 6.994 | 8.836 | 10.818 | 11.46 | 1.69 | S |
+| J old | 20261221-113850-slot1 | Anvil | 187.3 | 5.339 | 6.863 | 15.984 | 23.3 | 11.93 | P |
+| J old | 20261221-113850-slot1 | Market | 141.4 | 7.074 | 9.469 | 18.887 | 17.31 | 7.89 | P |
+| J old | 20261221-122014-slot1 | Anvil | 185.2 | 5.399 | 7.373 | 12.284 | 13.56 | 3.01 | P |
+| J old | 20261221-122014-slot1 | Market | 155.0 | 6.45 | 8.439 | 9.96 | 12.8 | 2.87 | P |
+| J new | 20261221-114515-slot1 | Anvil | 178.5 | 5.601 | 7.304 | 9.661 | 11.79 | 1.37 | S |
+| J new | 20261221-114515-slot1 | Market | 146.3 | 6.834 | 9.481 | 12.294 | 12.7 | 3.43 | S |
+| J new | 20261221-132958-slot1 | Anvil | 176.2 | 5.675 | 7.05 | 17.282 | 12.57 | 2.06 | S |
+| J new | 20261221-132958-slot1 | Market | 154.9 | 6.454 | 8.507 | 9.727 | 12.23 | 2.77 | S |
+| H+J old | 20261221-115819-slot1 | Anvil | 168.0 | 5.952 | 8.052 | 11.704 | 27.4 | 16.86 | P |
+| H+J old | 20261221-115819-slot1 | Market | 149.5 | 6.689 | 8.752 | 12.022 | 13.07 | 3.77 | P |
+| H+J old | 20261221-124450-slot2 | Anvil | 189.9 | 5.265 | 6.578 | 13.25 | 11.63 | 1.33 | S |
+| H+J old | 20261221-124450-slot2 | Market | 162.7 | 6.148 | 8.155 | 10.813 | 11.13 | 1.62 | S |
+| H+J new | 20261221-120543-slot1 | Anvil | 186.4 | 5.366 | 6.869 | 9.852 | 12.98 | 2.54 | S |
+| H+J new | 20261221-120543-slot1 | Market | 147.8 | 6.767 | 9.218 | 12.615 | 12.59 | 3.08 | S |
+| H+J new | 20261221-130218-slot2 | Anvil | 181.5 | 5.511 | 7.41 | 18.239 | 26.99 | 15.82 | P |
+| H+J new | 20261221-130218-slot2 | Market | 140.5 | 7.116 | 9.876 | 13.83 | 18.14 | 8.91 | P |
+
+#### OBVR runs
+
+| Route | Run | Scene | FPS | Mean | P99 | Worst | Work | Max work | Late % | CPU % | Other % | Policy |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| Child only | 20261221-102428-slot2 | Anvil | 89.4 | 11.188 | 11.12 | 22.224 | 7.539 | 16.922 | 0.69 | 11.39 | – | S |
+| Child only | 20261221-102428-slot2 | Market | 89.0 | 11.234 | 22.222 | 22.223 | 8.643 | 17.36 | 1.11 | 12.8 | – | S |
+| Child only | 20261221-132144-slot2 | Anvil | 89.8 | 11.134 | 11.113 | 22.223 | 7.386 | 15.863 | 0.21 | 9.74 | 1.9 | S |
+| Child only | 20261221-132144-slot2 | Market | 89.0 | 11.234 | 22.221 | 22.223 | 8.099 | 18.91 | 1.11 | 11.37 | 2.87 | S |
+| H old | 20261221-101421-slot1 | Anvil | 88.8 | 11.258 | 22.222 | 22.223 | 7.679 | 14.666 | 1.32 | 13.78 | – | S |
+| H old | 20261221-101421-slot1 | Market | 88.8 | 11.258 | 22.222 | 22.224 | 8.552 | 16.998 | 1.32 | 11.58 | – | S |
+| H old | 20261221-133850-slot1 | Anvil | 89.9 | 11.126 | 11.113 | 22.222 | 7.315 | 19.428 | 0.14 | 8.83 | 1.05 | S |
+| H old | 20261221-133850-slot1 | Market | 89.7 | 11.149 | 11.113 | 22.223 | 8.339 | 16.415 | 0.34 | 9.4 | 1.05 | S |
+| H new | 20261221-112844-slot1 | Anvil | 89.4 | 11.188 | 11.113 | 22.224 | 7.327 | 18.547 | 0.69 | 9.4 | 1.51 | S |
+| H new | 20261221-112844-slot1 | Market | 87.8 | 11.384 | 22.223 | 22.224 | 8.753 | 21.958 | 2.46 | 11.78 | 2.06 | S |
+| H new | 20261221-133559-slot1 | Anvil | 89.9 | 11.126 | 11.113 | 22.223 | 6.734 | 15.008 | 0.14 | 8.39 | 0.8 | S |
+| H new | 20261221-133559-slot1 | Market | 89.6 | 11.157 | 11.115 | 22.223 | 8.193 | 17.342 | 0.41 | 9.61 | 0.85 | S |
+| J old | 20261221-105106-slot2 | Anvil | 89.8 | 11.134 | 11.113 | 22.222 | 6.827 | 18.312 | 0.21 | 8.57 | – | S |
+| J old | 20261221-105106-slot2 | Market | 88.7 | 11.274 | 22.222 | 22.223 | 8.535 | 16.293 | 1.46 | 10.72 | – | S |
+| J old | 20261221-134136-slot1 | Anvil | 89.9 | 11.126 | 11.113 | 22.223 | 6.935 | 16.498 | 0.14 | 8.56 | 0.86 | S |
+| J old | 20261221-134136-slot1 | Market | 88.7 | 11.274 | 22.222 | 22.224 | 8.176 | 16.687 | 1.46 | 10.81 | 1.75 | S |
+| J new | 20261221-112326-slot1 | Anvil | 89.6 | 11.165 | 11.113 | 22.223 | 7.4 | 15.483 | 0.48 | 9.02 | 1.07 | S |
+| J new | 20261221-112326-slot1 | Market | 89.9 | 11.126 | 11.113 | 22.222 | 7.634 | 19.396 | 0.14 | 9.37 | 1.0 | S |
+| J new | 20261221-134422-slot1 | Anvil | 89.4 | 11.188 | 11.115 | 22.224 | 7.62 | 17.499 | 0.69 | 10.09 | 2.1 | S |
+| J new | 20261221-134422-slot1 | Market | 88.9 | 11.25 | 22.221 | 32.768 | 8.417 | 25.086 | 1.18 | 10.91 | 1.77 | S |
+| H+J old | 20261221-105553-slot2 | Anvil | 89.4 | 11.188 | 11.114 | 22.224 | 7.577 | 16.395 | 0.69 | 10.64 | – | S |
+| H+J old | 20261221-105553-slot2 | Market | 80.4 | 12.442 | 22.223 | 33.333 | 9.395 | 29.298 | 11.9 | 20.07 | – | S |
+| H+J old | 20261221-112603-slot1 | Anvil | 89.8 | 11.142 | 11.113 | 22.223 | 7.199 | 14.973 | 0.28 | 8.88 | 0.97 | S |
+| H+J old | 20261221-112603-slot1 | Market | 89.8 | 11.142 | 11.114 | 22.223 | 7.945 | 16.62 | 0.28 | 9.16 | 1.01 | S |
+| H+J new | 20261221-111055-slot1 | Anvil | 89.9 | 11.126 | 11.113 | 22.223 | 7.287 | 12.592 | 0.14 | 9.73 | 1.83 | S |
+| H+J new | 20261221-111055-slot1 | Market | 89.3 | 11.203 | 11.114 | 22.224 | 8.542 | 18.79 | 0.83 | 11.59 | 1.85 | S |
+| H+J new | 20261221-131138-slot2 | Anvil | 89.8 | 11.142 | 11.114 | 22.223 | 7.178 | 15.948 | 0.28 | 9.79 | 1.45 | P |
+| H+J new | 20261221-131138-slot2 | Market | 84.5 | 11.834 | 22.223 | 22.224 | 8.574 | 17.525 | 6.51 | 13.16 | 5.41 | P |
+
+### What slows down
+
+**Measured.** With both old routes active the same VR Market test
+scored 80.4 and 89.8 FPS. Total CPU usage averaged 20.07% and 9.16%.
+In the slower run the update cost 4.491 ms versus 3.894 in the first
+child-only run, rendering 4.904 versus 4.749, and GPU scene passes
+4.985 versus 4.976. All 155 late beats exceeded 11.11 ms of work.
+
+**Measured.** With both new routes the two Market runs had similar
+mean work (8.542 and 8.574 ms), but 12 and 89 late beats respectively.
+All exceeded 11.11 ms of work. On the second run, late beats averaged
+6.615 ms of update and 6.084 of rendering versus 3.851 and 4.436
+on time. The busiest game thread waited on the Linux run queue for
+1.16 and 4.78 ms per complete two-second sample respectively. This
+is much less than the accumulated missed periods. On the monitor,
+the new H-only Market runs scored 124.8 and 143.0 FPS with 23.88%
+and 1.69% utilization outside the process. In Anvil the combined
+monitor comparison reversed between light and heavy background load.
+
+**Derived.** The rate loss is sensitive to slow updates and renders
+at the 90 Hz boundary. Neither single route consistently reproduces
+the combined slowdown. The data do not isolate the effect of CPU
+contention, governor, game state or an interaction between hooks.
+The exact underlying cause is **unverified**. The offline gains did
+not produce a reliable in-game gain. Prefer `EnableChildIndex=2`,
+`HavokStripCache=0`, `StripJoin=0` for this profile. Keep the two
+strip routes available for experiments. The local `strips-startup-preview`
+uses the recommended switches. The `strips-preview` enables all three.
+Both packages retain the player template's `AssetOptimizer=1`. All timing
+runs used `AssetOptimizer=0` to isolate the strip routes.
+
+**Measured, exclusions.** Queue timeouts, an interrupted monitor run
+at 123847 and two failed starts (VR H old, monitor H+J new at 125306)
+provided no complete pair of views. The monitor H old attempt
+`20261221-133231-slot1` crashed before the script started. The last
+H counter was zero. The same setup finished on retry at 133326.
+**Read.** The EXE at 0x004016B0 writes to EDX+8 in the routine
+at 0x00401690 (inferred MemoryHeap::RemoveBlockFromFreeList).
+**Measured.** EDX was 0xFFFFFFFF, fault address 7. The source of
+that invalid link is **unverified**.
+
+**Measured, validation.** 117 engine tests and 77 plugin tests passed,
+as did the strict native build, ASan and UBSan on NativeCacheTest,
+the packaging checks and 14 asset tests. The rebuilt DLL matched
+the timed version. Both installed OBNG DLLs and INIs, the Linux EXE
+and the Better Cities resources BSA matched their initial SHA-256
+values. Private copies only. Nothing deployed.
