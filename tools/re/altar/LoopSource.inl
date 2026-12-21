@@ -1,0 +1,214 @@
+// Included only by the private Linux FpsUnlock.cpp, before HarnessTick.
+#include "RoundTrip.h"
+#include "Oblivion/AI/BaseProcess.h"
+#include "Oblivion/AI/CombatController.h"
+#include "TESShared/TESObjectCELL.h"
+#include "TESShared/TESObjectWEAP.h"
+#include "TESShared/CombatFormulas.h"
+#include "TESShared/TESContainer.h"
+#include "TESShared/InventoryChanges.h"
+#include <sys/mman.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+namespace altar { namespace loop {
+struct Slot {
+    Word command;
+    Key key;
+    Pose from, to;
+    Word done, tick, count, heading;
+    Reply reply;
+    Pose player, target, control;
+    float reach;
+    Word facing, action, tid;
+};
+static_assert(sizeof(Slot) == 212 && offsetof(Slot, done) == 72, "Loop slot");
+struct Wire { Word tag, run; Slot rows[128]; };
+
+static Wire* connect()
+{
+    auto* f = fopen("AltarLoop.bin", "r+b");
+    if (!f) return nullptr;
+    struct stat s {};
+    void* memory = MAP_FAILED;
+    if (fstat(fileno(f), &s) == 0 && s.st_size == sizeof(Wire))
+        memory = mmap(nullptr, sizeof(Wire), PROT_READ | PROT_WRITE, MAP_SHARED, fileno(f), 0);
+    fclose(f);
+    if (memory == MAP_FAILED) return nullptr;
+    auto* w = static_cast<Wire*>(memory);
+    return w->tag == 0x48495431 && w->run ? w : nullptr;
+}
+
+static Actor* lookup(Word id)
+{
+    auto* form = TESForm::GetFormByNumericID(id);
+    return form && form->GetFormType() == ACHR_ID && form->GetFormID() == id
+        ? static_cast<Actor*>(form) : nullptr;
+}
+
+static bool available(Actor* a)
+{
+    return a && !a->GetDeleted() && !a->GetDisabled() && a->GetCurrentAIProcess() &&
+        a->GetCurrentAIProcess()->GetProcessLevel() == 0 && a->Get3D() && !a->IsDead(false);
+}
+
+static Pose readPose(Actor* a)
+{
+    if (!available(a)) return {};
+    const auto& p = a->GetLocationOnReference();
+    return { a->GetActorFloatValue(ActorValue::HEALTH), p.x, p.y, p.z };
+}
+
+struct Instance {
+    Actor* actor = nullptr;
+    const void *process = nullptr, *model = nullptr;
+    Word serial = 0;
+    bool refresh(Actor* next) {
+        const void* p = next ? next->GetCurrentAIProcess() : nullptr;
+        const void* m = next ? next->Get3D() : nullptr;
+        if (actor == next && process == p && model == m) return false;
+        actor = next;
+        process = p;
+        model = m;
+        if (next) ++serial;
+        return true;
+    }
+};
+
+struct Source {
+    Authority authority;
+    Instance player, target;
+    TESObjectCELL* cell = nullptr;
+    Word epoch = 0, index = 0, count = 0, due = 0;
+    float loss = 0;
+
+    void retire() {
+        authority.retire();
+        player.refresh(nullptr);
+        target.refresh(nullptr);
+        cell = nullptr;
+    }
+
+    World refresh(Word session) {
+        if (!pPlayer || Interface::GetLoadingMenuVisible() || Interface::GetMenuMode()) {
+            retire();
+            return {};
+        }
+        auto* room = pPlayer->GetParentCell();
+        if (!room || room->GetFormID() != roomId || pPlayer->GetFormID() != playerId) {
+            retire();
+            return {};
+        }
+        if (cell != room) {
+            retire();
+            cell = room;
+            ++epoch;
+        }
+        auto* npc = lookup(npcId);
+        if (!available(npc) || npc->GetParentCell() != room || !npc->GetObjectReference() ||
+            npc->GetObjectReference()->GetFormID() != 0x25200) npc = nullptr;
+        const bool changed = player.refresh(available(pPlayer) ? pPlayer : nullptr);
+        if (target.refresh(npc) || changed) authority.retire();
+        return { session, roomId, epoch, playerId, player.actor ? player.serial : 0,
+            npcId, npc ? target.serial : 0 };
+    }
+
+    bool validate(Slot& r) {
+        auto* a = player.actor;
+        auto* b = target.actor;
+        if (!a || !b || !matches(readPose(a), readPose(b), r.from, r.to)) return false;
+        auto* item = a->GetCurrentAIProcess()->GetCurrentWeapon(true);
+        auto* weapon = item ? dynamic_cast<TESObjectWEAP*>(item->GetContainerObject()) : nullptr;
+        r.reach = (weapon ? CombatFormulas::CalcWeaponReach(weapon->GetData()->fReach) :
+            a->GetReach()) * a->GetScale();
+        auto* selected = CombatController::GetFacingTarget(a, r.reach);
+        r.facing = selected ? selected->GetFormID() : 0;
+        return selected == b && !b->GetExtra()->GetGhost();
+    }
+
+    bool resolve(Slot& r, World world, Word now) {
+        if (due) {
+            if (world == r.key.world && now < due) return false;
+            due = 0;
+            authority.finish(r.key, world, readPose(target.actor), loss);
+        } else {
+            auto* saved = authority.saved(r.key);
+            const bool check = saved && saved->status == Status::armed && world == r.key.world;
+            const auto outcome = authority.report(r.key, world, now, check && validate(r));
+            if (outcome == Status::apply) {
+                ++count;
+                const auto before = readPose(target.actor);
+                player.actor->AttackHandling(false, nullptr, target.actor);
+                loss = before.hp - readPose(target.actor).hp;
+                due = now + 18;
+                rhi::RequestScreenshot("SourceImpact.png");
+                return false;
+            }
+        }
+        if (const auto* saved = authority.saved(r.key)) r.reply = *saved;
+        return true;
+    }
+
+    void control(Word op) {
+        const char* text = nullptr;
+        switch (op) {
+        case 4: text = "player.setangle z 160"; break;
+        case 5: text = "player.setangle z 77"; break;
+        case 6: retire(); text = "coc ImperialDungeon01"; break;
+        case 7: retire(); text = "coc WeynonPrioryHouse"; break;
+        case 8: HarnessQuit(); return;
+        case 9: text = "\"0001FC43\".setpos x 397"; break;
+        case 10: text = "player.setangle z 340"; break;
+        case 11: text = "\"0001FC43\".setpos y 635"; break;
+        case 12: text = "\"0001FC43\".setpos x 348"; break;
+        case 13: text = "\"0001FC43\".setpos y 510"; break;
+        default: return;
+        }
+        if (!s_pHarnessCompiler) s_pHarnessCompiler = new ScriptCompiler;
+        Script command;
+        command.SetTemporary();
+        command.SetText(text);
+        command.CompileAndRun(s_pHarnessCompiler, SYSTEM_WINDOW_COMPILER, 0);
+    }
+
+    void tick(Wire& w, Word now) {
+        if (index >= 128) return;
+        Slot& r = w.rows[index];
+        const Word op = __atomic_load_n(&r.command, __ATOMIC_ACQUIRE);
+        const auto world = refresh(w.run);
+        if (!op) return;
+        if (op == 2) {
+            r.reply.key = authority.begin(world, now);
+            if (r.reply.key.swing) r.reply.status = Status::armed;
+        } else if (op == 3) {
+            if (!resolve(r, world, now)) return;
+        } else if (op > 3) {
+            control(op);
+        }
+        if (op == 1) r.reply.key.world = world;
+        r.tick = now;
+        r.count = count;
+        r.heading = pPlayer ? static_cast<Word>(pPlayer->GetHeading() * 57.29578f + 360.5f) % 360 : 0;
+        r.player = readPose(player.actor);
+        r.target = readPose(target.actor);
+        r.control = readPose(lookup(0x1cb97));
+        r.action = target.actor ? static_cast<Word>(target.actor->GetAnimAction()) : 0;
+        r.tid = static_cast<Word>(gettid());
+        if (world.valid() && op <= 3) {
+            char name[48];
+            snprintf(name, sizeof(name), "Source%03u.png", index);
+            rhi::RequestScreenshot(name);
+        }
+        ++index;
+        __atomic_store_n(&r.done, index, __ATOMIC_RELEASE);
+    }
+};
+
+static void update()
+{
+    static Wire* wire = connect();
+    static Source source;
+    static Word tick = 0;
+    if (wire) source.tick(*wire, ++tick);
+}
+} }

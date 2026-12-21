@@ -1,0 +1,87 @@
+// Included only by the private ALTAR_LOOP sampler inside Live.cpp.
+namespace view {
+using namespace altar::loop;
+struct Packet { Local binding; Reply result; };
+static_assert(sizeof(Packet) == 76, "Local binding plus reply");
+
+// CombatEvent_Hit copies seven 16-byte chunks. No projectile or push flag.
+// This diagnostic never runs the retail reverse hit or writes retail HP.
+void reaction(const void* player, const void* target, float loss)
+{
+    using Sender = void (*)(const void*, const void*, const void*, const void*, const void*, const void*);
+    struct Event {
+        float magnitude;
+        unsigned char rest[108];
+    } event {loss, {}};
+    static_assert(sizeof(Event) == 0x70 && offsetof(Event, rest) == 4);
+    const void* arrow = nullptr;
+    reinterpret_cast<Sender>(exe + 0x0659ade0)(player, reinterpret_cast<const void*>(exe + 0x08618960),
+        reinterpret_cast<const void*>(exe + 0x0472d390), static_cast<const char*>(target) + 0x48,
+        &event, &arrow);
+}
+
+Local local(const void* player, const void* npc)
+{
+    static Lifetime source, target;
+    static const void* room = nullptr;
+    static Word generation = 0;
+    const auto* current = cell(player) == roomId ? read<const void*>(player, 0x80) : nullptr;
+    if (current && current != room) ++generation;
+    room = current;
+    const auto a = observeHit(player, 7, source);
+    const auto b = observeHit(npc, kBase, target);
+    return { run, current ? generation : 0, a.generation, b.generation };
+}
+
+void sampleLoop(ULONGLONG tick, const Gate& g, const void* player, const void* npc)
+{
+    static Display display;
+    static Word sequenceNo = 1, total = 0;
+    static Lifetime ordinary;
+    static HANDLE trace = INVALID_HANDLE_VALUE;
+    char name[MAX_PATH];
+    if (trace == INVALID_HANDLE_VALUE) {
+        std::snprintf(name, sizeof(name), "%s.view", prefix);
+        trace = CreateFileA(name, GENERIC_WRITE, FILE_SHARE_READ, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (trace == INVALID_HANDLE_VALUE) return;
+    }
+    const auto binding = local(player, npc);
+    const bool ready = g.valid && g.same && g.mode == 2 && canRelease(g);
+    display.observe(ready ? binding : Local {});
+    std::snprintf(name, sizeof(name), "%s.reply.%u", prefix, sequenceNo);
+    Packet packet {};
+    Word seq = 0, event = 0;
+    if (readFile(name, &packet, sizeof(packet))) {
+        seq = sequenceNo++;
+        event = 1;
+        const auto& result = packet.result;
+        if (ready && packet.binding == binding) {
+            if (result.status == Status::armed && display.arm(result.key, binding)) event = 2;
+            else if (display.take(result, binding)) {
+                event = 3;
+                ++total;
+                reaction(player, npc, result.loss);
+                forward(npc, { run, seq, 2, result.pose.x, result.pose.y, result.pose.z });
+            }
+        }
+    }
+    const auto* other = actor(lookup, 0x1cb99);
+    const auto sample = observeHit(other, 0x223ab, ordinary);
+    using Getter = float (*)(const void*, unsigned);
+    auto getter = read<std::uintptr_t>(read<const void*>(player, 0), 0x580);
+    const float hp = binding.source && getter == exe + 0x065f7cf0 ? reinterpret_cast<Getter>(getter)(player, 8) : -1;
+    char line[320];
+    const int n = std::snprintf(line, sizeof(line),
+        "%llu %u %u %u %u %u %u %u %u %u %.6f %.6f %.6f %.3f %.3f %.3f %p %p %.6f\n",
+        tick, binding.session, binding.epoch, binding.source, binding.target, seq, event, total,
+        packet.result.key.swing, sample.generation, packet.result.pose.hp, packet.result.loss,
+        health(other, sample), read<float>(other, 0x64), read<float>(other, 0x68), read<float>(other, 0x6c),
+        player, read<const void*>(player, 0x48), hp);
+    DWORD written = 0;
+    if (n <= 0 || n >= static_cast<int>(sizeof(line)) ||
+        !WriteFile(trace, line, static_cast<DWORD>(n), &written, nullptr) || written != static_cast<DWORD>(n)) {
+        CloseHandle(trace);
+        trace = INVALID_HANDLE_VALUE;
+    }
+}
+} // namespace view

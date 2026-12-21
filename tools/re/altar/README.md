@@ -245,3 +245,67 @@ rows use monotonic nanoseconds, most recent sample tick, Linux thread ID,
 hexadecimal RVA, event name and the operands listed in the study. The
 capture tests use the recorded tick IDs and cannot be applied unchanged
 to another launch. Keep this directory outside Git.
+
+## Relay one live contact
+
+Use only in the isolated lab described above. See [the follow-up
+experiment](../../../knowledge/altar-hit.md#one-live-round-trip) for the
+settings, addresses and limits. Both games must share the same lock
+lifetime. Take a shared lock on `exclusive-gate.lock` then `runs.lock`
+under `~/.local/share/obvr-harness`, close the gate and keep the runs
+lock until both private wrappers and games have exited. Use exclusive
+locks for any performance work. Do not mix the plugins or game directories.
+
+* Build [Live.cpp](Live.cpp) with **only** `/DALTAR_LOOP` added to the
+  original Live command. This includes the hit sampler and [LoopView.inl](LoopView.inl).
+  Use a fresh nonzero session in the four-byte opt-in file.
+* In an isolated source copy of Viblivion at bb00a7d, put
+  `#include "LoopSource.inl"` immediately before the definition of
+  `FpsUnlock::HarnessTick` in src/FpsUnlock.cpp. Add
+  `altar::loop::update();` just before the local static s_iConsoleDone in
+  the RUNNING branch. Add this tools directory to the include path. Compile
+  that unit and relink in private storage with the matching Linux objects.
+  Do not invoke the normal install or post-build commands. No changes to
+  the Vulkan renderer. Start with a disposable harness save.
+* Use [loop.py](loop.py) to `create(path, session)` once for AltarLoop.bin
+  in that binary's working directory before launch. Open
+  `with Bridge(path, session) as b` from **one** controller. The local
+  little-endian Linux x86-64 channel is an eight-byte header plus 128
+  single-use slots, 212 bytes each. Publish the command word last and
+  wait for a matching completion sequence. Stop on timeout. No retry
+  while in flight. Screenshots use the zero-based slot index.
+* In WeynonPrioryHouse use `b.send(1)` to sample, then `b.send(2)` to
+  reserve one ID before the actual attack. Other controls turn the player
+  (4, 5, 10), retire the bindings and change cell (6, 7), request quit
+  (8), or position the one target (9, 11, 12, 13). All run on the source
+  thread. The manual setup commands are separate from hit validation.
+* Freeze a linked pair as above. Read the local session, epoch and actor
+  serials from AltarLive.view. Send `packet(local, key, 1)` with
+  `publish_reply(win64, seq, data)`. Advance the sequence from 1 without
+  gaps. Wait for event 2. Associate the exact armed packet with one input.
+  At the verified retail consumer, check both live entries, references,
+  host, process and current binding before omitting just the matching
+  call. Retain the record's normal cleanup. Capture the nine key words,
+  actual attacker and victim IDs, then each actor's HP and XYZ as eight
+  floats in total. The private debugger and desktop driver stay local.
+* Pass these bytes through `receive(data, key)` and submit the result
+  with `b.send(3, body)`. For a decision (4 or 5) publish
+  `packet(local, key, status, pose, loss)` using the **original** tokens.
+  A second report uses the same body, a repeated reply uses the same
+  bytes at a new sequence. Release the hold before loading another room.
+  Never feed a stale result back with newly sampled tokens.
+
+AltarLive.view rows are tick, local binding (four words), packet sequence,
+event (0 idle, 1 consumed without display, 2 armed, 3 dispatched), total
+dispatches, swing ID, Prior Maborel generation, reply HP and immediate loss,
+Prior HP and XYZ, player reference and entry addresses, player HP. A reply
+field is a diagnostic sample, not the retail AV. Join to AltarLive.log by
+tick. Only the supplied test cell and live, nonlethal outcomes inside the
+existing volume with positive damage can display. The eight-swing session
+does not recycle decisions. Start a new experiment on exhaustion.
+
+```bash
+clang++ -std=c++14 -Wall -Wextra -Werror tools/re/altar/RoundTripTest.cpp -o "$out/round"
+"$out/round"
+python3 -B -m unittest discover -s tools/re/altar -p 'test_loop*.py' -v
+```

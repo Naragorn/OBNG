@@ -1,4 +1,8 @@
 // Private Remastered 19115871 experiment. See knowledge/altar-live.md for the call sites.
+#ifdef ALTAR_LOOP
+#define ALTAR_HIT
+#include "RoundTrip.h"
+#endif
 #include "Live.h"
 #include "Sample.h"
 #ifdef ALTAR_HIT
@@ -108,6 +112,10 @@ void observePair(HANDLE file, ULONGLONG tick, const void* npc)
 }
 #endif
 
+#ifdef ALTAR_LOOP
+#include "LoopView.inl"
+#endif
+
 void record()
 {
     auto tick = GetTickCount64();
@@ -138,6 +146,10 @@ void record()
 #ifdef ALTAR_HIT
     if (output != INVALID_HANDLE_VALUE)
         observePair(output, tick, npc);
+#ifdef ALTAR_LOOP
+    if (output != INVALID_HANDLE_VALUE)
+        view::sampleLoop(tick, g, player, npc);
+#endif
     if (action == Action::send)
         action = Action::reject;
 #endif
