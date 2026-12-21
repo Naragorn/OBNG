@@ -28,6 +28,7 @@ Slot slots[128];
 Slot& Bucket(Id data) { return slots[((data >> 4) * 2654435761u) >> 25]; }
 bool check;
 thread_local Id expectedPoint;
+thread_local Recent recent;
 std::atomic<Id> hits{}, compared{}, errors{};
 std::atomic<Id> otherType{}, invalid{}, failed{}, vtable{}, num{}, count{};
 void *setOriginal = nullptr, *replaceOriginal = nullptr;
@@ -60,7 +61,7 @@ Id __fastcall Resolve(Id data, Id key) {
 		if (check) ++invalid;
 		return Missing;
 	}
-	const auto answer = Bucket(data).Find(data,d.lengths,d.points,
+	const auto answer = Bucket(data).Locate(recent,data,d.lengths,d.points,
 	    {reinterpret_cast<const UInt16*>(d.lengths),d.strips}, d.triangles, key & 0xfffff);
 	if (answer == Missing) {
 		if (check) { ++failed; num = d.strips; count = d.triangles; }

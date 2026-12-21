@@ -52,6 +52,40 @@ public:
 	}
 };
 
+// One private table per worker. Only the most recent small mesh is stored.
+// With at least one triangle per strip, the largest offset is 3*Limit-3.
+class Recent {
+	Key key_{};
+	Id size_ = 0, count_ = 0;
+	static constexpr Id Limit = 512;
+	std::array<std::uint16_t,Limit> offsets_{};
+
+	bool Prepare(Key key, std::span<const std::uint16_t> lengths, Id count) {
+		count_ = 0;
+		Id at = 0;
+		for (Id strip = 0; strip < lengths.size(); ++strip) {
+			const Id length = lengths[strip];
+			if (length < 3 || length - 2 > count - at) return false;
+			const Id end = at + length - 2;
+			for (; at < end; ++at) offsets_[at] = static_cast<std::uint16_t>(at + 2 * strip);
+		}
+		if (at != count) return false;
+		key_ = key;
+		size_ = static_cast<Id>(lengths.size());
+		count_ = count;
+		return true;
+	}
+
+public:
+	static constexpr Id Capacity = Limit;
+	Id Find(Key key, std::span<const std::uint16_t> lengths, Id count, Id triangle) {
+		if (triangle >= count || count > Limit) return Missing;
+		if ((key != key_ || count != count_ || lengths.size() != size_) && !Prepare(key,lengths,count))
+			return Missing;
+		return offsets_[triangle];
+	}
+};
+
 // Physics can run on a different thread from plugin installation. A busy
 // bucket costs one fallback to the game walk, never a wait or allocation.
 class alignas(64) Slot {
@@ -61,6 +95,12 @@ class alignas(64) Slot {
 
 public:
 	void Invalidate() { revision_.fetch_add(1, std::memory_order_release); }
+
+	Id Locate(Recent& local, Id data, Id lengths, Id points, std::span<const std::uint16_t> runs, Id count, Id triangle) {
+		if (count > Recent::Capacity) return Find(data,lengths,points,runs,count,triangle);
+		const auto version = revision_.load(std::memory_order_acquire);
+		return local.Find({data,lengths,points,version},runs,count,triangle);
+	}
 
 	Id Find(Id data, Id lengths, Id points, std::span<const std::uint16_t> runs, Id count, Id triangle) {
 		if (busy_.test_and_set(std::memory_order_acquire)) return Missing;

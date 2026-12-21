@@ -38,25 +38,36 @@ std::atomic<unsigned> candidates{}, shared{}, skipped{}, errors{}, accepted{}, s
 bool verifyOnly;
 std::atomic<unsigned> seen{}, otherType{}, vt{}, refCount{}, flags{};
 
-// Replace owns both newly allocated arrays on return. No partial edits on
-// allocation failure. Let the original release the old buffers and recompute
-// the triangle count (71A0A4..71A107, NiTriStripsData::Replace).
-bool Commit(UInt32 data, const sj::Indices& joined) {
+// Build directly in game memory. Until Replace takes both buffers, a
+// refused join or a failed second allocation leaves the old mesh intact.
+struct Pending {
 	using Alloc = UInt16*(__cdecl*)(UInt32);
-	using ReplaceFn = void(__thiscall*)(UInt32,UInt16,UInt16*,UInt16*);
-	auto allocate = reinterpret_cast<Alloc>(kAlloc);
-	auto indices = allocate(static_cast<UInt32>(joined.size() * 2));
-	if (!indices) return false;
-	auto length = allocate(2);
-	if (!length) {
-		reinterpret_cast<void(__cdecl*)(void*)>(kFree)(indices);
-		return false;
+	UInt16* indices = nullptr;
+	bool failed = false;
+	Pending() = default;
+	Pending(const Pending&) = delete;
+	Pending& operator=(const Pending&) = delete;
+	~Pending() {
+		if (indices) reinterpret_cast<void(__cdecl*)(void*)>(kFree)(indices);
 	}
-	*length = static_cast<UInt16>(joined.size());
-	std::memcpy(indices,joined.data(),joined.size() * 2);
-	reinterpret_cast<ReplaceFn>(kReplace)(data,1,length,indices);
-	return true;
-}
+
+	std::span<UInt16> Allocate(std::size_t n) {
+		indices = reinterpret_cast<Alloc>(kAlloc)(static_cast<UInt32>(n * sizeof(UInt16)));
+		failed = !indices;
+		return {indices,failed ? 0u : n};
+	}
+
+	// 71A0A4..71A107 releases the old arrays and recomputes triangle count.
+	bool Commit(UInt32 data, std::size_t n) {
+		using ReplaceFn = void(__thiscall*)(UInt32,UInt16,UInt16*,UInt16*);
+		auto length = reinterpret_cast<Alloc>(kAlloc)(sizeof(UInt16));
+		if (!length) return false;
+		*length = static_cast<UInt16>(n);
+		reinterpret_cast<ReplaceFn>(kReplace)(data,1,length,indices);
+		indices = nullptr;
+		return true;
+	}
+};
 
 void Join(const Geometry& shape) {
 	if (verifyOnly) ++seen;
@@ -77,13 +88,16 @@ void Join(const Geometry& shape) {
 		return;
 	}
 	const auto count = d.strips;
-	const auto joined = sj::Build({reinterpret_cast<const UInt16*>(d.lengths),count},
-	                              {reinterpret_cast<const UInt16*>(d.indices),n},d.vertices,d.triangles);
-	if (joined.empty()) { ++skipped; return; }
-	if (!verifyOnly && !Commit(shape.data,joined)) { ++errors; return; }
+	Pending pending;
+	const auto size = sj::BuildInto({reinterpret_cast<const UInt16*>(d.lengths),count},
+	    {reinterpret_cast<const UInt16*>(d.indices),n},d.vertices,d.triangles,
+	    [&](std::size_t capacity) { return pending.Allocate(capacity); });
+	if (pending.failed) { ++errors; return; }
+	if (!size) { ++skipped; return; }
+	if (!verifyOnly && !pending.Commit(shape.data,size)) { ++errors; return; }
 	strips += count;
 	before += n;
-	after += static_cast<unsigned>(joined.size());
+	after += static_cast<unsigned>(size);
 	++accepted;
 }
 
