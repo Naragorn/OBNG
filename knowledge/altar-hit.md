@@ -9,6 +9,10 @@ confirmed one Viblivion-controlled attack, a rejection, duplicate
 suppression and horizontal position agreement. The retail-only study
 below establishes the normal path and its controls first.
 
+**Measured.** The [isolated pose](#separating-the-visible-reaction-from-gameplay)
+now plays after one Viblivion decision with no sampled local HP or
+position change. See also [transition damage](#damage-during-the-cell-transition).
+
 **Measured.** The player swung an Akaviri Dai-Katana at Valen Dreth.
 UE reported contact. The bundled TES engine calculated 9.676320,
 applied a scaled loss of 3.870528 HP, then ForceAV brought
@@ -30,7 +34,7 @@ contact. The paired test below supplies the Viblivion decision.
 | Damage | **Measured** TES weapon calculation 0x146823460 and handoff 0x1465A62D4. | High for this player, weapon and target. |
 | Health | **Measured** AV 8 stores 0x146883E6B and 0x146883EA3, then ForceAV 0x146A0A7E3. | High. **Derived** script attribution from the actor's compiled block and matching runtime values. |
 | Displacement | **Measured** UE 0x14485EBAC followed by a TES position write at 0x14658C62C. | High for the endpoints. **Unverified** exact contribution of each motion source. |
-| Target response | **Measured** return 0x14472D390, paired host 0x14485E3C0 and visible change in the scene. | High for event delivery. **Unverified** exact pose driver. |
+| Target response | **Measured** return 0x14472D390, paired host 0x14485E3C0 and visible change in the scene. | High for event delivery. **Measured** the [isolated cue](#a-direct-listener-cue-after-a-real-decision) resolves to 0x1447D94F0 in the later test. |
 
 ## Reading the installed build
 
@@ -354,9 +358,8 @@ The handler checks +0x350 and +0x3A0 and can defer work via 0x1447D98E8.
 from forward delivery through the first position change in C and C2.
 **Unverified.** The actual event-to-pose connection may run later or use a different
 path. Do not equate OnCombatHitTaken, Pushback or the separate melee
-notify with a particular animation starting. The next animation check
-needs the target instance and an animation update trace across frames,
-including a comparison with the same delivery suppressed.
+notify with a particular animation starting. The [later split tests](../tools/re/altar/pose-evidence.md)
+track the actual listener and the active transforms.
 
 ### Exactly once and retirement
 
@@ -672,10 +675,8 @@ the correct pair. The source selected Valen with reach 84.48 in both.
 
 **Derived.** The trace proves host delivery independently of displacement.
 **Unverified.** A short flinch between screenshots, a procedural pose
-or a particular montage. This is the first missing presentation step.
-Trace the host's changed fields into the animation update and compare
-bone transforms with and without the confirmed event, holding actor
-XYZ fixed. Do not enable the normal push flag to obtain a visible cue.
+or a particular montage. The [follow-up](#separating-the-visible-reaction-from-gameplay)
+measures bone transforms while keeping actor XYZ fixed.
 
 ### Unloading and other targets
 
@@ -805,3 +806,189 @@ files. clang-tidy checked HitSample and RoundTrip with their tests.
 Warning-as-error builds passed for Watch, Live, ALTAR_HIT and ALTAR_LOOP.
 The two earlier capture manifests and regenerated replay plan matched.
 The native runs used the linked binaries above.
+
+## Separating the visible reaction from gameplay
+
+**Read.** Same 19115871 image as above. The byte at +0x12 of the
+112-byte input becomes +0x2D of the pawn event (0x14472D6D2–0x14472D6D7).
+With zero, the attacker's 0x14485DB0D–0x14485DB11 skips to 0x14485E381.
+The victim's 0x14485E5B8 takes the state-only path via 0x14485E674
+and jumps over push at 0x14485E694. With one the attacker can enter
+reaction and the victim can enter push at 0x14485E699. The attacker
+also checks ignored tags at 0x14485DB17 and magnitude at 0x14485DB9B.
+**Derived.** The previous magnitude-only event missed a necessary
+branch. Changing that byte on the shared event opens both paths.
+
+**Read.** Ordinary melee at 0x14485E204 calls 0x1448542C0 with victim,
+scratch buffer and attacker. Point, normal and direction are at +0,
++0x18 and +0x30 (writes at 0x14485490C, 0x144854D12 and 0x144854D29).
+0x14485E2D3 obtains a weapon tag from attacker+0x7D8 via 0x1448BB6C0.
+0x14485E2D8–0x14485E36B constructs a 72-byte cue, matching the fields
+at 0x147D10560–0x147D10720. Point, direction, attacker and tag start
+at +0, +0x18, +0x30 and +0x38. Flags start at +0x40. Magnitude and
+normal are separate arguments to 0x144865960. This function can request
+vocalization (0x1448659DD or 0x1448659FE–0x144865A14), walks listeners
+on victim+0xAA8 at 0x144865A19–0x144865A7D, then calls the distinct
+pawn OnHitReaction at 0x144865AAB → 0x1446B70F0 (name at 0x147CF05C0,
+0x140B1CC06). Only the cue goes to the listeners.
+
+**Read.** 0x1447CFC4D stores the pawn at animation instance+0x348.
+0x1447D03D7 and 0x1447D0446 bind 0x1447C6758 at pawn+0xAA8 via
+0x142AFE530. The listener table 0x14734C0A0 at 0x142AFE599, weak
+reference at +0x18 and thunk at +0x20 match 0x144865A59's call
+through slot +0x60 → 0x142931EF0. At 0x142931F04 the weak reference
+resolves via 0x141126290. 0x142931F28 invokes the thunk, which jumps
+through +0x398. The procedural implementation 0x1447D9780 can defer work
+or skip the state write at 0x1447D9B77 when the gain check at
+0x1447D9B40 fails. A call alone does not establish a rendered pose.
+
+**Measured.** In [the split tests](../tools/re/altar/pose-evidence.md),
+the listener path alone produced 57.64° and 77.86° peak joint changes.
+The separate pawn event produced 4.55° to 6.85° in the same scene.
+The direct receiver below uses only the listener path.
+
+### A direct listener cue after a real decision
+
+**Read.** In [the private receiver](../tools/re/altar/PlayCue.inl)
+the existing sender 0x14659ADE0 queues a different callback and 112
+bytes of local data. 0x14659B0BB–0x14659B124 installs table 0x148619530,
+callback +0x18 and the two entries. Slot +8 → 0x1465AC2A0 copies the
+payload and calls through +0x18 at 0x1465AC32A. The private callback
+does not send 0x14472D390, call the general pawn event or send a
+position. It visits the two checked slots in reverse order and calls only live
+listeners using the same point, direction and tag helpers. Only ordinary
+non-power melee is represented. No damage field enters this cue.
+
+**Read.** The revised timer checks the held pair and currently observed
+local generations and publishes a one-use swing number. An observed
+invalidation or release cancels pending delivery. Only the queued
+callback can claim it. GameThread checks the two entry backlinks,
+hosts, active flags, listener identities and weak animation owners.
+It does not run a TES lookup or read the timer's mutable bindings.
+**Unverified.** An unload and reuse fully between timer samples
+can evade invalidation despite the atomic claim. A later submission
+can supersede a pending one. Neither this single-swing experiment nor
+the debugger's contact suppression is a production integration.
+
+**Measured.** Trial 5 used separate threads but required two live
+listeners. One queue stop, no invocation, 7.14° peak. Piner moved
+through 113 positions with unchanged HP. **Unverified.** Which guard
+refused this specific submission. **Measured.** Trial 6 resolved
+both slots. The first weak reference was null. The second resolved
+to 0xF73D0BA0, owned through its outer mesh by Valen (0xC514EEF0).
+**Read.** 0x142E2C4C0 follows outer+0xA8. The revised receiver skips
+expired slots and refuses a live listener owned by another pawn.
+
+**Measured.** Trial 6, session 962757608, tools 58c860c plus private
+logging. No presentation stepping. The debugger still isolated the
+two real retail contacts. The first expired (1664 → 1853). No native
+attack, queue or listener. Swing 2 issued at 1957, pending at 1987,
+applied at 2000 (16 → 9.055) and settled at 2049 with 15 HP at
+(356.702, 491.992, −153.901). Repeating the report at 2111 returned
+the same decision, attack count one. Exactly one queue stop at
+16471482, Windows thread 460 versus timer 1360. One listener passed
+0x1447C6758 on that thread, weapon tag 0x1234B, flags zero, actual
+slot +0x398 = 0x1447D94F0. No second invocation or 0x14485EBAC stop.
+Event-impact shows the torso and head leaning sideways. Joint 286
+turned 70.02° with a maximum joint displacement of 46.784 across
+the skeleton. Over 234 held samples the UE root stayed
+(501.491, −731.520, −123.215), retail XYZ (351, 512, −147.832),
+HP 16, modifier zero, player HP 193.075211 and Piner HP 122.
+
+**Read.** This is VHitReactionKeyframeAnimInstance (0x14464F206,
+0x14464F227 → 0x144651410, table 0x147C57018 at 0x144651432).
+Its state write is 0x1447D9745, separate from the procedural one.
+**Derived.** The private path demonstrates visible recoil without
+local damage or translation on this pair. Keep the confirmed pose
+separate from any authoritative position update. **Unverified.**
+Other skeletons, a named clip, simultaneous cues, secondary scripts
+and movement between samples. See [private checks and hashes](../tools/re/altar/pose-evidence.md).
+
+## Damage during the cell transition
+
+**Read.** The relevant path starts in UE. 0x144869647 reads movement
+component velocity Z at pawn+0x770 → +0xE0 (alternate source at
+0x14486963B). 0x144869656 negates it. Subject to the state tests at
+0x144869670–0x144869683, 0x144869685 compares it to FallVelocityMin.
+0x144869696 adds to the component's +0x11A4 timer. Some branches
+clear or retain it. On the send branch, 0x144869713–0x144869741 queues
+Send_Fall_Damage_Timer (0x147D75F70) with that float, the entry via
++0x7B8 → +0x120 and callback 0x146556090. 0x14486974D clears it.
+
+**Read.** After the entry check and cast, the bundled engine rejects
+times below the setting returned at 0x144593610 (+0x268). For an
+unmounted actor 0x14655616A–0x1465561DE multiplies
+`(FallTimeBase + FallTimeMult * timer)` by
+`(FallDamageBase + FallDamageMult * AV26 / 100)`. See getters at
+0x1445935C0, 0x144593660, 0x1445934D0 and 0x144593520, metadata
+0x147AF95C8–0x147AF96A8 and slot +0x458 → 0x1465AE0F0.
+Rank >= 4 can apply a further factor at 0x1465561D3. Guards at
+0x1465561F6–0x146556227 can prevent dispatch. At 0x146556268 it
+calls +0x4B0 → 0x1465A84F0 with no attacker (R9=0), joining the
+earlier health path at 0x1465A86C1. For the player the distinct
++0x5B8 → 0x1465F7940 updates +0x6B4 at 0x1465F7A70. For an NPC's
+first process modifier see 0x146883E6B above. [The bounded test](../tools/re/altar/fall.py)
+runs the actual consumer with synthetic getter values and stops
+before damage. It exercises threshold equality, skill scaling, rank
+and two refusal branches. The synthetic values are not game settings.
+
+**Measured.** Trial 7, session 2412056035, retail only. No attack,
+timer hold, source or packet. Valen and Piner read 16 and 122 HP
+before leaving (16683355) and after two returns (16713354 and
+16734859). The observed generations advanced 1 → 2 → 3. On the third
+departure the player reached Z −1180.638 in ImperialDungeon01 at
+16740252. The last row, 16741657, had the new room and epoch 4
+but both player and target generations zero. No monitored fall
+dispatch before a retail crash. The crash report lists a read at
+0x20, PC 0x143322D6F, returns 0x14470594E and 0x144590DBB.
+
+**Derived.** The crashing detach used a null receiver. See the
+[stack and call path](../tools/re/altar/pose-evidence.md#the-two-detach-failures).
+Its connection to the vertical excursion is **unverified**.
+
+**Measured.** Trial 8, session 1189913599, same retail-only setup.
+On the second departure the player fell in ImperialDungeon01,
+sampled Z −2703.518 at 17017671. At the stop labelled by that last
+sample, Z was already −79.092. GameThread 474410 sent 1.954980
+from movement+0x11A4 at 0x144869741. Main 474794 used the same
+entry 0x5178B3C8 and no attacker at 0x146556268. Damage 161.872360
+reached 0x1465A84F0. At 0x1465A86C1 AV 8 received −161.872360 via
+0x1465F7940. HP was 201 before departure and 51.733429 at the
+first valid return sample (17029691). The sampler gates player HP
+outside the test cell. Recovery is visible on reentry. These two
+samples cannot measure the immediate loss.
+
+**Measured.** On the next return the controller was idle, both cell
+IDs correct and Valen linked. At 17067973 Valen and the player still
+reached Z −2165.346 and −2167.640. No additional timer was sent
+before leaving again. A second crash had the same read at 0x20 and
+the same top three frames. **Derived.** The current link and idle
+checks alone are insufficient to resume play or change cell safely.
+Falling and a damage dispatch are separate observations.
+
+**Measured.** Trial 9, session 482347088. Two more player sends
+in ImperialDungeon01 reached the same callback, no attacker, and
+the same AV 8 call. Timer 1.958180 → −162.137283 at 17304950,
+1.958642 → −162.175537 at 17353751. At 17347454, before the latter
+departure, Valen and Piner still read 16 and 122. The driver stopped
+further changes after the second fall. The sampler gates player HP
+outside Weynon. No inference about final HP or death. See the
+[capture checks](../tools/re/altar/test_fall_capture.py) at 051d84b.
+
+**Derived.** The player took local fall damage without an attack,
+freeze or reply. The earlier round-trip trial 2 is consistent with
+the same mechanism. **Unverified.** Its exact writer for Valen and
+Piner, whether the floor was absent, and the role of streaming,
+collision and timer reset order. None of the three traced player
+falls proves a timed landing for either NPC. Next, observe floor
+queries, collision registration and movement state from map attach
+through the first supported update for each actor. Trace the timer
+and the actual modifier write on that same return.
+
+**Derived.** Keep fall decisions with Viblivion too. Invalidate
+the old binding on exit, keep presentation actors out of autonomous
+movement while their destination is unready, and require explicit
+world and floor readiness before applying a fresh authoritative
+pose. The next isolation test must cover fall reports independently
+of melee. A fixed delay, an HP restore and global fall immunity
+would all obscure the fault or affect unrelated actors.
