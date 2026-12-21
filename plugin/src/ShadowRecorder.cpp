@@ -1,5 +1,6 @@
 #include "ShadowRecorder.h"
 #include "AssetOptimizer.h"
+#include "NativeCaches.h"
 
 #include <windows.h>
 
@@ -166,6 +167,7 @@ static void LogAssetSummaries() {
 	LogArchiveLooseCheckSummary();
 	LogTextureLockSkipSummary();
 	LogAssetOptimizerSummary();
+	LogNativeCaches();
 }
 
 void SummaryIfDue(UInt32 tick, const shadow::PlannerSample* planner, bool resetPlanner) {

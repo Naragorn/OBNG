@@ -29,6 +29,7 @@ target_sources(shadow PRIVATE src/DetectionProbe.cpp src/DetectionCache.cpp src/
                               src/CombatEventTrial.cpp src/CombatEvents.cpp src/CombatStop.cpp)
 target_sources(shadow PRIVATE src/DdsFiles.cpp src/DdsCache.cpp src/AssetOptimizer.cpp)
 target_sources(shadow PRIVATE src/BetterCitiesShapes.cpp)
+target_sources(shadow PRIVATE src/NativeCaches.cpp src/HavokStripCache.cpp src/EnableChildIndex.cpp src/StripJoin.cpp)
 target_include_directories(shadow PUBLIC src ${CMAKE_CURRENT_SOURCE_DIR}/../src)
 target_link_libraries(shadow PUBLIC detour bcrypt)
 
