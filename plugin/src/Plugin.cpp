@@ -271,6 +271,11 @@ bool ActiveIniPath(char* path, size_t length) {
 	return true;
 }
 
+void ReadVolatilePack(obng::plugin::Settings& settings, const char* path) {
+	settings.shadow.volatilePack = GetPrivateProfileIntA("Shadow", "VolatilePack", 0, path);
+	settings.route.volatilePack = GetPrivateProfileIntA("Route", "VolatilePack", 0, path);
+}
+
 bool ReadSettings(obng::plugin::Settings* settings) {
 	char path[MAX_PATH] = {};
 	if (!ActiveIniPath(path, sizeof(path))) {
@@ -294,7 +299,7 @@ bool ReadSettings(obng::plugin::Settings* settings) {
 	s.sqrt = GetPrivateProfileIntA("Shadow", "Sqrt", 0, path) != 0;
 	s.actorUpdate = GetPrivateProfileIntA("Shadow", "ActorUpdate", 0, path) != 0;
 	s.gridUpdate = GetPrivateProfileIntA("Shadow", "GridUpdate", 0, path) != 0;
-	s.volatilePack = GetPrivateProfileIntA("Shadow", "VolatilePack", 0, path) != 0;
+	ReadVolatilePack(*settings, path);
 	s.fpuControlWord = GetPrivateProfileIntA("Probe", "FpuControlWord", 1, path) != 0;
 	s.havokPlanner = GetPrivateProfileIntA("Probe", "HavokPlanner", 1, path) != 0;
 	s.callCounters = GetPrivateProfileIntA("Probe", "CallCounters", 0, path) != 0;
@@ -326,7 +331,6 @@ bool ReadSettings(obng::plugin::Settings* settings) {
 	r.sqrt = GetPrivateProfileIntA("Route", "Sqrt", 0, path) != 0;
 	r.actorUpdate = GetPrivateProfileIntA("Route", "ActorUpdate", 0, path) != 0;
 	r.gridUpdate = GetPrivateProfileIntA("Route", "GridUpdate", 0, path) != 0;
-	r.volatilePack = GetPrivateProfileIntA("Route", "VolatilePack", 0, path) != 0;
 	r.actorBatch = GetPrivateProfileIntA("Route", "ActorBatch", 0, path) != 0;
 	r.constantArrange = GetPrivateProfileIntA("Route", "ConstantArrange", 0, path) != 0;
 	r.actorBatchTicks = GetPrivateProfileIntA("Route", "ActorBatchTicks", 0, path) != 0;

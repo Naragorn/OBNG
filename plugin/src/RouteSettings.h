@@ -118,7 +118,7 @@ struct RouteSettings {
 	bool occlusionCullFlat = false;       // [Route] OcclusionCullFlat: without the route's eye data the culler runs with the one camera of the flat game (the render target as the port); not for OBVR's dual pass
 	UInt32 occlusionCullTrace = 0;        // [Route] OcclusionCullTrace: eye passes to log in detail (camera, surfaces, control rectangles, first tests); 0 off
 	float occlusionCullTraceDepth = -1.0f;  // [Route] OcclusionCullTraceDepth: >= 0 puts a traced test's second query at this depth instead of the bound's far one
-	bool volatilePack = false;  // [Route] VolatilePack: reuse unchanged geometry under the same vertex declaration (FastVolatilePack.cpp).
+	UInt32 volatilePack = 0;  // 1 = same declaration, 2 = also allow equivalent single-stream layouts.
 	bool gridUpdate = false;   // [Route] GridUpdate: the cells' selected update (0x007073A0 called by TESObjectCELL::UpdateSelectedNodes 0x004D4970) runs the flat selected run (FastSceneUpdate.cpp); off until measured
 	bool constantArrange = false;  // [Route] ConstantArrange: the constant map's entry arranging 0x009A97B0 left out when nothing is to swap (FastConstantArrange.cpp); off until its gate is clean
 	bool actorBatch = false;   // [Route] ActorBatch: inside the frame's loop over the high actors 0x00677EC0 ApplyAnimData's update is noted and run after the loop (ActorBatch.cpp); needs ActorUpdate; off until measured

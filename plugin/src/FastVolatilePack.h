@@ -10,7 +10,11 @@
 //     packer as static for that call - the packer's own early-out returns
 //     without touching the record or the buffers. Everything else packs as
 //     before (InstallRouteVolatilePack).
-//   [Shadow] VolatilePack=1: the same decision, but a pack that would be
+//   [Route] VolatilePack=2 also accepts another declaration for the measured
+//     single-stream head layout. It checks the original pack and live
+//     declaration independently, then rebinds the device declaration. The
+//     72-byte shadow stream still requires a pack on every layout change.
+//   [Shadow] VolatilePack=1 or 2: the corresponding decision. A pack that would be
 //     skipped runs, and what it writes is compared with the record's last
 //     pack byte for byte, leaving out the entry the packer does not write
 //     (the colour entry of a data without colours); the game gets the

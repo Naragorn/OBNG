@@ -52,6 +52,7 @@ struct Fake {
 	int actorTimingInstalls = 0;
 	int volatileShadowInstalls = 0;
 	int volatileRouteInstalls = 0;
+	uint32_t volatileSetting = 0;
 	int actorBatchInstalls = 0;
 	ShadowSettings sceneShadowSeen;
 	RouteSettings sceneRouteSeen;
@@ -165,11 +166,13 @@ uint32_t FakeInstallRouteActorUpdate(const RouteSettings& settings) {
 
 uint32_t FakeInstallShadowVolatilePack(const ShadowSettings& settings) {
 	++g_fake->volatileShadowInstalls;
+	g_fake->volatileSetting = settings.volatilePack;
 	return settings.volatilePack ? 2u : 0u;
 }
 
 uint32_t FakeInstallRouteVolatilePack(const RouteSettings& settings) {
 	++g_fake->volatileRouteInstalls;
+	g_fake->volatileSetting = settings.volatilePack;
 	return settings.volatilePack ? 2u : 0u;
 }
 
@@ -829,17 +832,26 @@ void TestLoadActorUpdate() {
 	g_fake = &batchOff;
 	ResetForTest();
 	Check(Load(Game(), kHost) && batchOff.actorBatchInstalls == 0 && batchOff.Logged("Route: 1 of 1 detours made"), "not asked: not installed");
+}
 
+void TestLoadVolatilePack() {
 	Section("Load with the volatile pack: routed two detours, the shadow wins, neither beside the PackCache probe");
 	Fake vpRoute;
 	vpRoute.iniSettings.shadow = NoShadow();
-	vpRoute.iniSettings.route.volatilePack = true;
+	vpRoute.iniSettings.route.volatilePack = 2;
 	g_fake = &vpRoute;
 	ResetForTest();
 	Check(Load(Game(), kHost) && vpRoute.volatileRouteInstalls == 1 && vpRoute.Logged("Route: 2 of 2 detours made"), "routed: two of two");
+	Check(vpRoute.volatileSetting == 2, "route receives the equivalent-layout setting");
+	Fake legacy;
+	legacy.iniSettings.shadow = NoShadow();
+	legacy.iniSettings.route.volatilePack = 1;
+	g_fake = &legacy;
+	ResetForTest();
+	Check(Load(Game(), kHost) && legacy.volatileSetting == 1, "same-handle mode remains available");
 	Fake vpBoth;
 	vpBoth.iniSettings.shadow = NoShadow();
-	vpBoth.iniSettings.shadow.volatilePack = true;
+	vpBoth.iniSettings.shadow.volatilePack = 2;
 	vpBoth.iniSettings.route.volatilePack = true;
 	vpBoth.made = 0;
 	vpBoth.menuMade = 0;
@@ -848,6 +860,7 @@ void TestLoadActorUpdate() {
 	Check(Load(Game(), kHost) && vpBoth.volatileShadowInstalls == 1 && vpBoth.volatileRouteInstalls == 0 && vpBoth.Logged("Shadow: 2 of 2 detours made") &&
 	          vpBoth.Logged("Route: the volatile pack skipped - its shadow takes the same entries and wins") && vpBoth.Logged("Route: 0 of 2 detours made"),
 	      "both asked: the shadow installs, the route is said and counted as not made");
+	Check(vpBoth.volatileSetting == 2, "shadow receives the equivalent-layout setting");
 	Fake vpProbe;
 	vpProbe.iniSettings.shadow = NoShadow();
 	vpProbe.iniSettings.shadow.packCache = true;
@@ -861,7 +874,9 @@ void TestLoadActorUpdate() {
 	          vpProbe.Logged("Shadow: the volatile pack skipped - the PackCache probe takes the same entries") &&
 	          vpProbe.Logged("Route: the volatile pack skipped - the PackCache probe takes the same entries"),
 	      "beside the probe: neither, both said");
+}
 
+void TestLoadActorTiming() {
 	Section("Load with the actor update timing probe: alone it takes the entry, beside the route it does not");
 	Fake timing;
 	timing.iniSettings.shadow = NoShadow();
@@ -884,6 +899,8 @@ void TestLoadActorUpdate() {
 
 int main() {
 	TestLoadActorUpdate();
+	TestLoadVolatilePack();
+	TestLoadActorTiming();
 	TestLoadSqrt();
 	TestLoadFixes();
 	TestQuery();
