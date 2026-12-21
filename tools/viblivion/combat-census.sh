@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build the one-file diagnostic against an existing beta 1 build. No deployment.
+# Build the private diagnostic against an existing beta 1 build. No deployment.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 base="$PWD/artifacts/builds/release-0.2.0-beta1"
@@ -7,6 +7,7 @@ src="$base/plugin/src"
 build="$base/build-plugin"
 out="${1:?new absolute output directory for the private diagnostic}"
 [[ $out == /* && ! -e $out ]]
+[[ $# == 1 || ( $# == 2 && ( $2 == --render || $2 == --slots ) ) ]]
 sdk="$HOME/tools/xwin"
 exe="$HOME/.local/share/Steam/steamapps/common/Oblivion/Oblivion.exe"
 verify() {
@@ -19,11 +20,27 @@ mkdir -p "$out/census" "$out/timed"
 sed -e '/^void __fastcall Step/i #include "CombatCensus.inc"' \
     -e '/reinterpret_cast<StepFn>(kUpdateStep)(main);/a\    RecordCrowd();' \
     -e '/^bool Patch(LogFn log) {/a\    censusLog = log;' "$src/StepHooks.cpp" > "$out/StepHooks.cpp"
-clang-cl --target=i686-pc-windows-msvc /nologo -TP -DNOMINMAX -DWIN32_LEAN_AND_MEAN \
+sources=(StepHooks)
+headers=()
+if [[ $# == 2 ]]; then
+    flags=()
+    if [[ $2 == --slots ]]; then
+        flags+=(--slots)
+        sources+=(FastVolatilePack)
+    fi
+    python3 -B tools/viblivion/render_probe.py "$out" --classic-source "$src" "${flags[@]}"
+    sources+=(TimedCalls OcclusionCull AlphaGeometryIndex DrawInstancing RouteStereoDraw)
+    headers+=("/FI$PWD/tools/viblivion/RenderPacks.h")
+fi
+objects=()
+for unit in "${sources[@]}"; do
+  objects+=("$out/$unit.obj")
+  clang-cl --target=i686-pc-windows-msvc /nologo -TP -DNOMINMAX -DWIN32_LEAN_AND_MEAN \
   -D_CRT_SECURE_NO_WARNINGS "-I$src" "-I$base/src" "-I$PWD/tools/viblivion" /winsysroot "$sdk" \
   -fms-compatibility-version=19.44 /DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++20 -MT \
-  /W4 /WX /permissive- /utf-8 "/Fo$out/StepHooks.obj" -c -- "$out/StepHooks.cpp"
-lld-link /nologo "$build/CMakeFiles/OBNG.dir/src/Plugin.cpp.obj" "$out/StepHooks.obj" \
+  /W4 /WX /permissive- /utf-8 "${headers[@]}" "/Fo$out/$unit.obj" -c -- "$out/$unit.cpp"
+done
+lld-link /nologo "$build/CMakeFiles/OBNG.dir/src/Plugin.cpp.obj" "${objects[@]}" \
   "/out:$out/census/OBNG.dll" "/implib:$out/OBNG.lib" /dll /version:0.0 "/winsysroot:$sdk" \
   /manifest:no /machine:X86 /INCREMENTAL:NO "$build/plugin_entry.lib" "$build/shadow.lib" \
   "$build/detour.lib" kernel32.lib user32.lib gdi32.lib winspool.lib shell32.lib ole32.lib \
