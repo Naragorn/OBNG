@@ -1,6 +1,9 @@
 // Private Remastered 19115871 experiment. See knowledge/altar-live.md for the call sites.
 #include "Live.h"
 #include "Sample.h"
+#ifdef ALTAR_HIT
+#include "HitSample.h"
+#endif
 #include <PluginAPI.h>
 #include <Windows.h>
 #include <cstdio>
@@ -71,6 +74,40 @@ void apply(Action action, const Request& request, const Binding& b)
     }
 }
 
+#ifdef ALTAR_HIT
+// Only the two pinned NPCs. Never call a getter on an unexpected implementation.
+float health(const void* ref, const HitSample& sample)
+{
+    using Getter = float (*)(const void*, unsigned);
+    auto slot = read<std::uintptr_t>(read<const void*>(ref, 0), 0x580);
+    if (!sample.generation || slot != exe + 0x065ae560)
+        return -1;
+    return reinterpret_cast<Getter>(slot)(ref, 8);
+}
+
+void observePair(HANDLE file, ULONGLONG tick, const void* npc)
+{
+    static Lifetime target, control;
+    auto* other = actor(lookup, 0x1cb97);
+    const auto a = observeHit(npc, kBase, target);
+    const auto b = observeHit(other, 0x223ad, control);
+    char line[512];
+    int n = std::snprintf(line, sizeof(line),
+        "hit %llu %u %.6f %.6f %u %.6f %.6f %.3f %.3f %.3f %lu %p %p %p %p %p %p %p %p %p\n",
+        tick, a.generation, health(npc, a), a.modifier, b.generation, health(other, b), b.modifier,
+        read<float>(other, 0x64), read<float>(other, 0x68), read<float>(other, 0x6c), owner,
+        reinterpret_cast<void*>(exe), target.ref, target.entry, target.host, target.process, control.ref,
+        control.entry, control.host, control.process);
+    DWORD written = 0;
+    if (n <= 0 || n >= static_cast<int>(sizeof(line))
+        || !WriteFile(file, line, static_cast<DWORD>(n), &written, nullptr)
+        || written != static_cast<DWORD>(n)) {
+        CloseHandle(file);
+        output = INVALID_HANDLE_VALUE;
+    }
+}
+#endif
+
 void record()
 {
     auto tick = GetTickCount64();
@@ -98,6 +135,12 @@ void record()
         if (deadline && action == Action::freeze)
             action = Action::reject;
     }
+#ifdef ALTAR_HIT
+    if (output != INVALID_HANDLE_VALUE)
+        observePair(output, tick, npc);
+    if (action == Action::send)
+        action = Action::reject;
+#endif
     if (output != INVALID_HANDLE_VALUE) {
         char line[512];
         int n = std::snprintf(line, sizeof(line),

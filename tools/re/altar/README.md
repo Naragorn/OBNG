@@ -197,3 +197,41 @@ reader with Live. Its earlier recording used the build at `2b57a9a`.
 | freeze-g/source/bin/Harness.log | `b4509844970758fea68f462a03f5bae7b1b683566d4e54f484c7c1089ef88032` |
 | freeze-g/sent.txt | `f04be24cff65a4d53da0e156e13edbacf42111a018c0dbbf43b83dd21ce23691` |
 | freeze-g/AltarLive.log | `c0186dbc576fedb7232b28f18eff62ae9de984fdfadf8b0ada7bd4223c7603c2` |
+
+## Trace a single melee hit
+
+See [the hit study](../../../knowledge/altar-hit.md) for addresses, capture
+IDs, controls, and limits. Use the same environment as the complete checks
+above, plus the installed master. No debugger or game is needed for these
+checks. The unit tests with private inputs skip if their variables are absent.
+
+```bash
+export ALTAR_ESM="/path/to/OblivionRemastered/Content/Dev/ObvData/Data/Oblivion.esm"
+clang++ -std=c++20 -Wall -Wextra -Werror tools/re/altar/HitSampleTest.cpp -o "$out/hit"
+"$out/hit"
+python3 -B -m unittest discover -s tools/re/altar -p 'test_hit*.py' -v
+```
+
+[hit.py](hit.py) executes two short, independent ranges of the hash-checked
+image on synthetic objects. Delivery stops before the computation. A separate
+run starts after scaling and checks the modifier write and readback. A cleanup
+check counts calls with stubbed releases. [hit_gate.py](hit_gate.py) models
+one outstanding decision. It does not communicate with a simulation.
+
+For the private live diagnostic, use the live build above with
+`/DALTAR_HIT` and name the DLL `AltarHit.dll`. Use it alone. The same opt-in
+file and freeze/release commands apply. This build rejects movement requests.
+Use the OBVR gate and runs locks for the entire game lifetime. Use a new
+private game folder, prefix, display, source directory and disposable test
+save. Leave installations alone. Keep the executable, plugin, captures and
+logs private. Do not mix the resulting log with the earlier capture suite.
+
+The extra row immediately before each ordinary sample starts with `hit`.
+It holds tick, then generation, current HP and process AV 8 modifier for
+Valen and again for Brother Piner, then Piner XYZ, Windows timer thread ID,
+image base and four addresses per actor (reference, entry, host, process).
+Join by tick. Generation zero means unavailable. Ignore that actor's remaining
+fields, including cached addresses. HP −1 also marks a failed getter check.
+The addresses only identify objects within this private process. A change or
+a sampled invalid link ends an observed lifetime. A sample can miss reuse
+between ticks. Only freeze a linked pair and always release after the window.
