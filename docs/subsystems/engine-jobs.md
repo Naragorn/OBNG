@@ -2,7 +2,7 @@
 
 [Master roadmap](../master-roadmap.md) · [Combat and actors](combat-and-actors.md) · [Native platform](engine-presentation.md)
 
-Updated 2026-12-20. The [actor frame](actor-frame-parallel.md),
+Updated 2026-12-21. The [actor frame](actor-frame-parallel.md),
 [actor batch](actor-batch.md) and [render preparation](render-prep-parallel.md)
 specs hold the original designs, measurements and reasons for stopping.
 This page tracks what to try next. Use [P0](combat-and-actors.md#p0-measure-the-whole-frame)
@@ -150,9 +150,17 @@ walls, piles, pushing, waking, knockdown and high-speed contacts.
 
 ## P3 Render preparation
 
-**Mapped, further work open.** Use the [render specification](render-prep-parallel.md)
-and [single-pass design](single-pass-stereo.md) to separate scene cost
-from submission. Repeat the crowd and Market profiles after P0.
+**Measured.** The [Gold Road profiles](../../knowledge/combat-render.md)
+put 75.5% of the detailed Classic scene time in the two primitive paths
+at 0°. A second capture measured 3.90 ms packing streams on returns to
+the previous declaration. Native already rejected 63.2% of the vertex
+and pixel constant requests before forwarding.
+
+**Derived.** First test [safe reuse in Classic](../../knowledge/combat-render.md#classic-geometry-and-shader-costs)
+and identify repeated work before the native API. Isolate the native
+constant map's mutable state and shared temporary arrays before using
+workers. Keep the [render specification](render-prep-parallel.md)
+and [single-pass design](single-pass-stereo.md) for the VR tests.
 
 1. Measure culling, visibility, light selection, sorting, material and
    shader setup, bone palettes, draw count and device time. Map writes to

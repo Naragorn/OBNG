@@ -3,7 +3,8 @@
 [Master roadmap](../master-roadmap.md) · [Engine jobs](engine-jobs.md) · [Viblivion](engine-presentation.md)
 
 Updated 2026-12-21. The benchmark and the first five Classic routes exist.
-The next task is to break down **scene rendering during a fight**.
+The [scene profiles](../../knowledge/combat-render.md) point to repeated
+work inside the primitive draws in both engines.
 Track mass entry, guard pursuit and combat exits separately.
 The [package comparison](../../knowledge/combat-beta1.md) is the baseline
 for player impact. Older instrumented steps explain where to look.
@@ -32,6 +33,14 @@ The 444 complete frame intervals averaged 9.002 ms, worst 12.034.
 Render through present took 4.648 ms per step and the AI phase 3.793.
 These are short instrumented samples with official data and sound off.
 The longer 50–51 window included three frames above 16.67 ms.
+
+**Measured.** Separate ten-second windows at 0° held 50 combatants in
+Classic 113909 and native 115108. Classic averaged 21.370 ms per frame
+(worst 29.690) with 6.164 ms in the partitioned skin path and 3.016
+in the whole-geometry path per detailed step. Native averaged 9.132 ms
+(worst 12.339) with 2.225 ms on the GPU. The two cameras showed
+different geometry. The [breakdown](../../knowledge/combat-render.md)
+cannot retroactively partition the 14.080 ms in run 110030.
 
 | Scenario | Purpose | Status and next comparison |
 |---|---|---|

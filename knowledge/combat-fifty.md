@@ -4,6 +4,8 @@
 Classic diagnostic built against `5bced45` · native Viblivion fork `bb00a7d`.
 See [P0](../docs/subsystems/combat-and-actors.md#p0-measure-the-whole-frame)
 and the [older package comparison](combat-beta1.md).
+The [follow-up scene profiles](combat-render.md) split rendering in new
+fights holding 50 active for ten seconds at each heading.
 
 ## Where the frame went
 

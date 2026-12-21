@@ -1,6 +1,6 @@
 # OBNG master roadmap
 
-Updated 2026-12-21 against OBNG `ebb5ee3` and the local Viblivion
+Updated 2026-12-21 against OBNG `798184d` and the local Viblivion
 `vr-openxr` checkout `bb00a7d`.
 
 ## Project direction
@@ -32,10 +32,19 @@ scene timer and 6.67 ms in process lists. Native averaged 9.84 ms
 (worst 11.33). These short flat runs used official data with sound off.
 The images and profilers differ. A sustained 60 FPS test remains open.
 
-**Next decision.** How much of the [scene cost at 50 active combatants](../knowledge/combat-fifty.md)
-can we remove without changing the image? Time visibility, render passes
-and submission inside the existing Classic routes. Keep a second line
-of investigation on skeleton updates and actor processing in both engines.
+**Measured.** The [scene profiles](../knowledge/combat-render.md)
+held 50 active for ten seconds at each heading. At 0° the two primitive
+paths took 9.18 of 12.15 ms in Classic. The walk took 0.68 ms. A
+[separate Classic capture](../knowledge/combat-render.md#classic-geometry-and-shader-costs)
+held 50 for 7.9 seconds at 0°. Repacking on returns to the previous
+vertex declaration took 3.90 of 14.39 ms. Native spent 1.59 of
+4.95 ms on shader program setup including constants.
+
+**Next decision.** Can Classic safely reuse the earlier packed data?
+Compare layout and bytes before allocating additional buffers. In
+Viblivion identify repeated constant computations before Vulkan filters
+the writes. Check the result with the player load. Track skeleton
+updates and actor processing separately in both engines.
 Keep [0.1.5](github-release-0.1.5.md) as the stable download. Keep
 [0.2.0 Beta 1](github-release-0.2.0-beta1.md) for internal comparisons.
 Public testing is on hold. The version and release date of the next public
@@ -91,7 +100,7 @@ The P1 experiments can proceed independently once P0 identifies their cost.
 
 | Priority | Work and current state | Decision or deliverable |
 |---|---|---|
-| P0 | [Account for the frame](subsystems/combat-and-actors.md#p0-measure-the-whole-frame). Package comparison and first active-count profiles complete. | Split scene time, then repeat with the player load. Track mass entry, flight, exits and isolated stalls separately. |
+| P0 | [Account for the frame](subsystems/combat-and-actors.md#p0-measure-the-whole-frame). Package comparison, active-count and scene profiles complete. | Test draw preparation, then repeat with the player load. Track mass entry, flight, exits and isolated stalls separately. |
 | P1 | [Skeleton workers](subsystems/engine-jobs.md#p1-skeletons). Classic prototype off. Native dependencies mapped. | Resolve the lifetime risk and measure isolated work against synchronous execution. |
 | P1 | [Detection and actor search](subsystems/combat-and-actors.md#p1-detection-and-actor-search). Event work partly optimized. Sight and candidate selection open. | Compare candidates, visibility, decisions and frame cost on each engine. |
 | P1 | [Havok manifold](subsystems/engine-jobs.md#p1-contact-matching). Mapped, rebuild open. | Verify faster single-thread contact matching before changing the physics schedule. |
