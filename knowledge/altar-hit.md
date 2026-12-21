@@ -4,6 +4,11 @@
 and [capture checks](../tools/re/altar/test_hit_capture.py) `d7202e0`.
 Follow-up to [live movement](altar-live.md).
 
+**Measured.** The [subsequent live round trip](#one-live-round-trip)
+confirmed one Viblivion-controlled attack, a rejection, duplicate
+suppression and horizontal position agreement. The retail-only study
+below establishes the normal path and its controls first.
+
 **Measured.** The player swung an Akaviri Dai-Katana at Valen Dreth.
 UE reported contact. The bundled TES engine calculated 9.676320,
 applied a scaled loss of 3.870528 HP, then ForceAV brought
@@ -16,8 +21,8 @@ left Valen at 16 HP in place for the whole observation window.
 **Derived.** Keep Viblivion in charge of every lasting outcome. UE can
 supply a contact candidate and play the swing. The retail damage call
 has side effects, and the reaction path can move the actor. Neither is
-ready to run freely for a proxy. The experiment isolates one contact.
-It does not yet show a confirmed Viblivion hit on a retail pawn.
+ready to run freely for a proxy. The initial experiment isolated one
+contact. The paired test below supplies the Viblivion decision.
 
 | Step | Evidence in this build | Confidence |
 |---|---|---|
@@ -377,7 +382,7 @@ were unchanged between the return snapshot and tick 9782367.
 identity. A production protocol needs explicit retirement on the simulation
 thread before reuse. **Unverified.** Complete unload and reuse between
 samples, retirement during callback execution, network retries and durable
-exactly-once effects. No authoritative Viblivion result was applied. A
+exactly-once effects. No authoritative Viblivion result was applied in that study. A
 synthetic decision and a later independent retail swing cannot prove that.
 
 ### Limits and private evidence
@@ -438,7 +443,7 @@ A component can contribute a calculation without owning the outcome.
 | Displacement | Viblivion owns collision and the final transform. UE can smooth visual motion. Letting it move the capsule can feed new positions back to TES. A presentation-only offset needs a check that it never enters reverse transforms. |
 | Reaction | Reuse the artwork and a confirmed visual event if it can be separated from pushback. Local prediction can make the swing responsive. Predicting a target reaction also needs cancellation on rejection. Directly invoking the full retail handler is unsafe for this purpose. |
 
-**Derived.** For the next one-cell test, issue one swing ID in Viblivion.
+**Derived.** The original proposal for a one-cell test was to issue one swing ID in Viblivion.
 Attach session, cell generation, both reference and instance IDs, simulation
 tick and target to the request. Validate on the simulation thread. Repeated
 reports for this swing and target must return the same decision without a
@@ -453,3 +458,350 @@ actors, shield execution, full renderer replacement, multiplayer or VR
 behavior follows from this test. If the reaction needs a second autonomous
 game world, the [separate presentation client](../docs/subsystems/engine-presentation.md#presentation-research)
 remains the cleaner experiment.
+
+## One live round trip
+
+2026-12-21 · OBNG `0434eeb` (trial 1) and `cc69565` (trial 2) · Linux
+Viblivion `bb00a7d` · private Steam build 19115871 as identified above.
+[Protocol and checks](../tools/re/altar/README.md#relay-one-live-contact).
+
+**Measured.** In trial 2 a real Remastered contact reached Viblivion,
+which rejected it when the player was facing away. On the next swing
+Viblivion selected Valen, ran one attack and returned 15 HP and a
+20.812-unit horizontal displacement. Remastered received one host event,
+showed the swing and reproduced the final X/Y to within 0.001 units.
+Its own target stayed at 16 HP. Repeating the contact and the reply
+caused no second native attack call, movement or presentation. This is a
+one-cell experiment.
+
+**Derived.** The reply can be authoritative for this attack even though
+the retail copy still has a different health value. That difference is
+intentional evidence of isolation. It rules out trusting retail health
+for the next attack, UI, death or saves. A second simulation still exists
+and can diverge independently, as the reload below demonstrates.
+
+```text
+Viblivion issues key -> one local input -> UE contact -> matched consumer
+                                                       | skip one reverse call
+      current pair + age + target selection <-----------+ report actual contact
+                       |
+           reject or run one native attack
+                       |
+           sample changed health and pose
+                       |
+         bound reply -> one host event + absolute XYZ
+                        (local TES health remains observable)
+```
+
+### Where the decision lives
+
+**Read.** Native Linux source bb00a7d, src/Oblivion/Misc/Main.cpp:2395
+calls the harness on the game update path before the frame hook. The
+private insertion runs in the RUNNING branch of src/FpsUnlock.cpp
+(original line 1231). Its counter measures visits to this point. It is
+neither elapsed time nor the number of physics steps.
+
+**Read.** src/Oblivion/AI/Actor.cpp:6803 (classic marker 0x005FEBF0)
+will use a supplied target directly. Its ghost case returns early.
+The natural selection at 6857–6867 uses current weapon or unarmed reach
+and actor scale. src/Oblivion/AI/CombatController.cpp:534 (0x006156C0)
+checks strike angle and distance, using the combat target when present
+or searching high-process actors and followers. These are source
+markers in the fork, not addresses used to call into the Linux executable.
+
+**Read.** The private [source adapter](../tools/re/altar/LoopSource.inl)
+therefore repeats selection on the live source thread and requires
+the selected actor to be the bound target. It checks the current room,
+loaded living actors, native generations, reported pair and age. Each
+attacker and victim sample must be within 4 horizontal units and 12
+vertical units of its own native position. The latter allows the floor
+difference seen in the [movement test](altar-live.md). Health must be
+positive. Different builds and saves need not agree on the amount.
+Neither the reported HP nor the UE damage float sets native damage.
+
+**Read.** The only commit point in this diagnostic invokes native
+AttackHandling with animation scaling disabled, no arrow and the checked
+target. Actor.cpp:6999–7004 sets script action flags, 7169 calls DoDamage,
+7235 can stagger and 7259–7272 can send HitMe and set a velocity modifier.
+AttackedBy follows at 7279. **Derived.** Treat this as a mutating action.
+A request for a damage estimate alone would already risk equipment,
+script and combat side effects. An explicit target also skips normal
+selection, so accepting the supplied reference alone is insufficient.
+
+**Read.** [The decision model](../tools/re/altar/RoundTrip.h) reserves
+before entering engine code. It rejects a report older than 135 source
+updates. It records the immediate HP change at the call and takes a
+separate HP and position snapshot after at least 18 source updates. There is one
+outstanding swing at a time, at most eight in a session. A repeated key
+returns its retained result. Retirement invalidates all older keys.
+References alone do not identify an instance. A change to the native
+actor, process or model retires that binding. The display checks its own
+observed room and actor lifetimes plus the original source key. Its
+dispatch consumes the reservation before entering retail code.
+
+### A return without the normal reverse damage call
+
+**Read.** In the installed PE identified above, 0x1465A51B5–0x1465A51F0
+passes the attacker, name (0x148618960), callback (0x14472D390), address
+of the target entry field, event data and address of the projectile
+entry to 0x14659ADE0. The copies at 0x14659AFF2–0x14659B04F and
+0x14659B0D6–0x14659B124 cover seven 16-byte chunks. The private
+[receiver](../tools/re/altar/LoopView.inl) follows this forward route
+with the immediate loss as the first float, remaining bytes zero and a
+null projectile. It also forwards one absolute XYZ via 0x146A06370.
+No retail AV setter is part of this adapter. Reply HP is logged separately.
+
+**Read.** 0x14472D6D2–0x14472D6D7 copies payload byte +0x12 into
+event +0x2D. In the target host function R14D is cleared at 0x14485E429.
+The comparison at 0x14485E5B8 branches to 0x14485E699 on a nonzero
+byte. The zero route writes pawn fields and jumps at 0x14485E694 to
+0x14485EC0F, past both push calls. **Derived.** This isolates the
+known push branch. It does not certify the rest of the callback as
+visual only. The first float is a diagnostic signal, not a reconstruction
+of the original multi-field event or its pre-scaling damage.
+
+### What crossed the boundary
+
+**Measured.** Each trial used two fresh private directories under
+`/tmp/altar-loop.uDLXpXxM`, an independent Proton prefix, private displays,
+the earlier disposable quicksave and OBVRHarnessTall (SHA-256
+`0fec42bd053fec13c49a42e59d00072b7aad65ea12a7504743229966b6f32fac`).
+The private native build compiled the instrumented FpsUnlock unit
+and linked matching objects from the Linux build. The Vulkan renderer
+ran throughout. Native used the official list and harness god mode.
+The two games used their own player, equipment, AI and quest state.
+The retail view had a drawn sword, the native HUD showed fists.
+Both had player 00000014 and Valen 0001FC43 in cell 000260DF.
+Retail ran with the console AI toggle and a held clock in the hit
+windows. Native Valen was restrained. No deployment or game save test.
+
+**Measured.** An external controller requested an ID from Viblivion
+before one short primary input. A private debugger matched the live
+entries and consumer 0x1448527DA, skipped just the call for this pair
+as in the earlier isolation test and published the observed IDs and
+poses. The contact coordinates came from the live actors. HP and local
+lifetimes were timer samples. The controller took a pending sample on
+each side before submitting the report. The game decided the result.
+Native thread IDs 356790, 371518 and 382267 respectively matched
+the process IDs of the three private Linux executables. Trial 2
+retail contact was on Main (371370) and forward delivery on GameThread
+(370856). The debugger and private files were part of the apparatus.
+
+**Measured.** Trial 2, session 2478205512, source epoch 1, source
+instances 1 and 1, retail binding (1, 1, 1) following the session
+field. Slots are one-based in the private channel. All counts below
+refer to this diagnostic. The native player stayed at 80 HP and
+the local player at 201 during the two windows.
+
+| Phase | Native update and observation | Retail observation |
+|---|---|---|
+| Swing 1 | Issued 2037. At 2065 pending, target 16 HP at (351, 512). At 2079 heading 340°, reach 84.48, no selected actor. Rejected, count 0. | Actual contact at sample 13355824. No host event, HP loss or position change at rejection or replay. |
+| Swing 2 | Issued 2193. At 2222 still 16 HP, same position. Heading 160°, reach 84.48, selected 0001FC43. | Contact at 13359319. Sword in motion in Accept-pending.png. Same actor, position, HP and zero modifier. |
+| Native attack | Harness.log at 2236 records 16 → 9.055. By 2285, 15 HP at (356.70404, 491.98523, −153.90146). Count 1. | Reply 5 at 13360823 carried 15 and 6.945. One 0x14472D390 → 0x14485E3C0 with Valen's host and flag zero. No 0x14485EBAC stop. |
+| Confirmation | Slots 11–14, including duplicate at 2332 and final check at 3074, agree exactly on HP and XYZ. | From 13360914, (356.704, 491.985, −147.832). Same after reply 6. One dispatch in total. Local HP 16. |
+
+**Measured.** All 56 paired rows from 13355324 through the dispatch
+row had the starting XYZ. All 175 subsequent rows through 13378314
+had the returned X/Y. GameHour was 14.562027931 throughout. The
+local floor remained 6.069 units higher. Duplicate reports repeated
+the original body including issue tick, and repeated presentation packets
+were byte-identical at new file sequence numbers. No extra entry into
+the native attack site or dispatch to the host. A moving control,
+Brother Piner 0001CB97, went from (518.941, 189.135) to (488.725,
+207.077) to (522.374, 213.395) on the source at updates 2193, 2222,
+2285. He retained 43 HP. His separately simulated retail copy held
+122 HP and stayed in place during this window. No movement command
+targeted him.
+
+### Why the first reply was wrong
+
+**Measured.** Trial 1, session 2823702919. The first three attempts
+had no matching consumer stop. They were closed with invalid zero
+pose reports and do not count as rejected contacts. After adjustment
+to 166° and (351, 512) in retail, the native target was still at
+(348, 510), within the stated tolerance. Swing 4 at 340° was rejected
+and swing 5 at 160° accepted. A fixed sample 18 updates after the call
+gave (351.208, 497.190) at 5499. The retail copy held that exact X/Y
+to its logged precision across 107 samples. Native motion continued
+through (352.609, 491.594) at 5513 and reached (353.053, 489.820)
+by 5545. It stayed there at 5963. The cached reply remained unchanged.
+The resulting horizontal error was 7.598 units.
+
+**Derived.** The error was already in the first snapshot. Reapplying
+an impulse or replacing a cached decision on retry would hide the
+cause and break the one-decision rule. **Read.** In cc69565 the source
+observes the restrained target for at least 18 updates and requires
+four consecutive unchanged comparisons of health and XYZ. After 135
+updates without stability it reports an incomplete presentation and
+keeps the attack consumed. **Unverified.** This criterion does not
+predict later script changes or suit a walking victim. The two trials
+also differed in initial placement. Their position errors are observations
+of these windows, not a controlled performance comparison.
+
+### Rejection and visible reaction without a position command
+
+**Measured.** Trial 3, session 1576442759, used cc69565 with the
+[two private control edits](../tools/re/altar/README.md#relay-one-live-contact)
+and capture checks aeee221. The native camera was set to first person
+for operation 4 and the display's absolute position command was omitted.
+Both targets were in clear view. The camera change also changed the
+observed native player instance to 2. Both contacts still referred to
+the correct pair. The source selected Valen with reach 84.48 in both.
+
+* **Measured.** Swing 1 was deliberately held from issue 2493 to
+  report 2730, 237 updates apart. The source rejected it despite
+  valid geometry. No damage, movement or dispatch. Native Source005
+  and retail Expire-impact show the standing target after rejection.
+* **Measured.** Swing 2 was issued at 2886, sampled pending at 2939,
+  applied at 2977 (16 → 9.055) and returned at 3027 with 15 HP at
+  (356.706, 491.980). The issue-to-application age was 91 updates.
+  Source008 shows Valen facing the player. In SourceMotion, requested
+  six updates after the call, his mouth is open. In Source010 he is
+  farther back with a changed stance. The sampled native action code was
+  0xFFFFFFFF at pending and completion. No particular animation is
+  identified by that code.
+* **Measured.** Retail Event-pending shows the blade moving. At
+  13659177 a single event reached the expected host with value 6.945
+  and flag zero. Event-arrival, Event-impact and Event-after show
+  Valen still upright under the talk prompt, with no clear recoil in
+  the captured frames. Across 284 paired samples from 13647364 to
+  13675726, including the duplicate, XYZ stayed (351, 512, −147.832),
+  HP stayed 16, modifier zero. No stop at 0x14485EBAC. In contrast,
+  trial 1 Front-impact showed a shifting target when the transform was
+  included. The initial third-person images partly obscured the actor.
+
+**Derived.** The trace proves host delivery independently of displacement.
+**Unverified.** A short flinch between screenshots, a procedural pose
+or a particular montage. This is the first missing presentation step.
+Trace the host's changed fields into the animation update and compare
+bone transforms with and without the confirmed event, holding actor
+XYZ fixed. Do not enable the normal push flag to obtain a visible cue.
+
+### Unloading and other targets
+
+**Measured.** Both games left for ImperialDungeon01 and reentered
+WeynonPrioryHouse. These were cell transitions, not process restarts.
+In trial 1 at source update 6308 and retail sample 12865888 both
+bindings were invalid. By update 6996 and sample 12881257 the new
+epoch and both instance numbers were 2 on both sides. The old report
+at 7017 returned invalid. The byte-for-byte accepted packet at
+12881855 was consumed without dispatch. Native HP 15, retail HP 16
+and both positions were unchanged across this replay. The copies
+still disagreed by the earlier snapshot error.
+
+**Measured.** Trial 2 also rejected the old body (update 3784)
+and consumed the old packet without dispatch (13394417). The native
+target remained at the accepted XYZ and 15 HP. The retail reload
+itself was unsafe. Valen still had 16 HP at 13388017. At 13390515
+his Z was −972.327 and the player's −1010.295. By 13391425 Valen
+read −50.820488, Piner 59.291542 and the player 137.948883, before
+the delayed packet. No new contact, forward hit or monitored push
+accompanied the change. **Unverified.** The cause of the vertical
+excursion and the exact damage writer. **Derived.** The ordering excludes the
+delayed packet as its trigger. Do not treat this reload as a clean
+world-state test.
+
+**Read.** The independent retail target was Prior Maborel 0001CB99,
+base 000223AB (master offsets 0x107129E and 0xB34ECE). **Measured.**
+He initially returned GetDead 1 despite a 70 HP reading. An attempt
+on the body yielded no contact. Used the console to resurrect him in
+the disposable mirror, moved Valen aside and positioned the Prior at
+(351, 512). In trial 1 samples 12957359–12959453, a direct swing with
+no active marker hit the Prior. The consumer ran normally, returning
+9.676320 with flag 1 to a different host and entering 0x14485EBAC.
+His HP fell 70 → 66.129471, X/Y changed to (364.331, 465.226), a
+48.637-unit displacement. The source attack count stayed 1. After
+release, a further event from the Prior to the player carried 5 and
+the local player went from 201 to 188.5 across 12961456–12961573.
+**Derived.** A health getter alone cannot establish a live target.
+An unmarked attack on another actor still ran, including consequences
+for the player. The test did not intercept all combat in either game.
+
+### What the prototype costs and leaves open
+
+**Read.** [The master checks](../tools/re/altar/test_hit_script.py)
+found the identical compiled Valen script and relevant form links at
+the same offsets in both installed masters. **Derived.** The immediate
+9.055 followed by 15 agrees with its player-hit rule. **Unverified.**
+The exact source script instruction executed in this native build.
+Local reverse-call suppression can bypass local OnHit listeners, quest
+rules, armor wear, skill progress and mod hooks. Replaying all of them
+in retail risks double effects. Keep gameplay scripts on the source
+and explicitly map any required UI and audio notifications. No test
+with custom scripts, saves shared across games or general OBSE mods.
+
+**Measured.** The settled reply waited 49 source updates after application
+in trial 2 and 50 in trial 3. The test deliberately paused for a pending
+sample and used a debugger, file relay, screenshots and a nominal
+100 ms receiver timer. **Derived.** Waiting for a final transform
+adds delay. A real client should separate the confirmed hit cue from
+subsequent absolute motion samples, each with a sequence and binding.
+Keep only the simulation owner able to commit damage. **Unverified.**
+Wall-clock latency and frame cost. These were functional runs under
+shared locks, with no benchmark or VR conclusion.
+
+**Unverified.** A full gameplay loop still needs an authoritative
+attack start tied to source equipment, input, stamina, cooldown and
+animation phase. The lab issues a token before the input and associates
+the matching consumer while armed. No swing ID exists in the original
+retail record. The lab does not prove that a late physical callback
+from another swing could never be attributed to a newly armed ID.
+The explicit attack here does not play a second native player swing.
+Also open are independent receiver readiness after load, source-only
+persistence, death, block and zero-damage presentation, movement with
+active retail AI and exactly-once behavior across crashes. The protocol
+retains decisions only in memory. An invalidation after native damage
+can cancel presentation but cannot undo the native attack.
+
+### Rechecking the round trip
+
+**Measured.** Each functional pair took the shared exclusive-gate lock,
+then the shared runs lock, released the gate and held the runs lock
+through both exits. Private Vulkan processes quit through the harness.
+The Windows sessions used console quit and window close followed by
+termination of only their own private timeout wrappers. No clean retail
+exit claim. The read-only shader-cache warnings persisted. No shared
+installation, real saves, main worktree, sibling source or P0 files
+were changed. Temporary retail mirrors and prefixes were removed after
+comparing the log copies.
+
+**Measured.** Private evidence root at capture time was
+`/tmp/altar-loop.uDLXpXxM`. For [capture checks](../tools/re/altar/test_loop_capture.py)
+set `ALTAR_LOOP` to that directory. The table gives SHA-256 per run.
+Logs and images are local temporary evidence, outside version control.
+The diagnostic DLL hashes identify the loaded builds, not later relinks.
+
+| Trial | Private input | SHA-256 |
+|---|---|---|
+| 1 | AltarLive.log | `a0a1c6dc892c0a2f3cbf90ac1e9b0b5d4fb83253cd4aea1f1e7790bac6c1970e` |
+| 1 | AltarLive.view | `2b7fd13d37463410fe1e79440fb24fe812bec0ae4c891fa0606c913836511f72` |
+| 1 | events.txt | `52269b047461948e128a1dba990c98c87120e736718dcb4150c6d08b21be9cec` |
+| 1 | operations.jsonl | `576f46f5f63152d9e6f172365eff92a79f00d322b5aff441e6b60431dad2ce3d` |
+| 1 | source/bin/AltarLoop.bin | `cddcbb8e27d1fa58ac7f2437ecd0d552a6d000f0e3d1a6412344d44544361641` |
+| 1 | source/bin/Harness.log | `fec08b3d71507c8f79ba2bf50d080a841d999727cf4a453240e0f9712c858712` |
+| 1 | source/bin/Oblivion | `8c30de986d4ebd5dc90b55bcad18ea7a1302357fe3a681f2a132ba0702a8710f` |
+| 1 | AltarHit.dll | `ca5620cfafcdeb77f90159d046d8c8c02d70214d51096a68ab0a6aa2f9ec9f0c` |
+| 2 | AltarLive.log | `1c21bc0b907a264bd9e9d0f841f6e5a2a2ac94e5b0d3486f36a78facc2df4318` |
+| 2 | AltarLive.view | `9587bb632db6ef760ff723d103b6f4d06a7692c08ad4529110324536f2fb3be6` |
+| 2 | events.txt | `cc1e8962d2a42bad9a1d2252754c6c1e7f64527cd3bf1376bd316ab0e3ec2175` |
+| 2 | operations.jsonl | `2d1b69ceaf28ad6fc225bbffb11fe4ae7e6da8a7e8fdf6c34404e4f481990490` |
+| 2 | source/bin/AltarLoop.bin | `670a69e530d8fdf15f874e24cdb17365d45dbf109644b1cba50d5e919816a02a` |
+| 2 | source/bin/Harness.log | `c5e6e27d46b467c39f7d4cc04db07cc0c33ec7a607ab3be1da58eabced1ee2e4` |
+| 2 | source/bin/Oblivion | `182bf6e3236b11b9a532cffe2b8ffd3b9fe097e63e5c769af699f16020a2b292` |
+| 2 | AltarHit.dll | `28885a52377ce82c3f8bb823b4903d9204a188d33417ed65ad7808a63d0037af` |
+| 3 | AltarLive.log | `e250ad8ce91009ef081f1ac2116ad7582d6d0d15f743a592b86247ee3b2d00e0` |
+| 3 | AltarLive.view | `ca6a5d85055a3db04da4f0d2cc9ad19b384b7e6decfe7bb048cc3d8938188736` |
+| 3 | events.txt | `5b9703106527a4d7f7e68bdfeaeba77c1f62f99372d89b07cdcfaf8af5afde26` |
+| 3 | operations.jsonl | `a46ce86745e2106b526e357574f013dd307f3d58a9b223f9b5a65439ebe288e6` |
+| 3 | source/bin/AltarLoop.bin | `b8c17902f85f539202d72b2f2e6d87286ae142f50e161786f1235448000a976e` |
+| 3 | source/bin/Harness.log | `2db5e95b270554484466414d2b4dab2a1bec61b15c9c1d9f5d173d55e0cd4c7a` |
+| 3 | source/bin/Oblivion | `18c12f7bdd110894bfd18a24529af6a365405e937e42ec22d96a943f6ff26e16` |
+| 3 | AltarHit.dll | `6d66ce50829bacd23bd8c15b34c3d4c36616bc21a1b834fd5c2a924b4f7d3ad3` |
+
+**Measured.** With all local inputs, 57 Python tests passed without
+skips. Five C++ test executables passed, including the C++14 decision
+model. Ruff lint and format checks covered the nine hit and loop Python
+files. clang-tidy checked HitSample and RoundTrip with their tests.
+Warning-as-error builds passed for Watch, Live, ALTAR_HIT and ALTAR_LOOP.
+The two earlier capture manifests and regenerated replay plan matched.
+The native runs used the linked binaries above.
