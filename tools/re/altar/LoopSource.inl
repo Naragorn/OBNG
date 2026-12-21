@@ -79,7 +79,8 @@ struct Source {
     Authority authority;
     Instance player, target;
     TESObjectCELL* cell = nullptr;
-    Word epoch = 0, index = 0, count = 0, due = 0;
+    Word epoch = 0, index = 0, count = 0, applied = 0;
+    Settle settle;
     float loss = 0;
 
     void retire() {
@@ -127,10 +128,15 @@ struct Source {
     }
 
     bool resolve(Slot& r, World world, Word now) {
-        if (due) {
-            if (world == r.key.world && now < due) return false;
-            due = 0;
-            authority.finish(r.key, world, readPose(target.actor), loss);
+        if (applied) {
+            const auto pose = readPose(target.actor);
+            if (world == r.key.world && !settle.ready(now, pose)) {
+                if (now - applied == 6) rhi::RequestScreenshot("SourceMotion.png");
+                if (now - applied == 18) rhi::RequestScreenshot("SourceMoving.png");
+                return false;
+            }
+            applied = 0;
+            authority.finish(r.key, world, pose, loss, settle.stable());
         } else {
             auto* saved = authority.saved(r.key);
             const bool check = saved && saved->status == Status::armed && world == r.key.world;
@@ -139,8 +145,14 @@ struct Source {
                 ++count;
                 const auto before = readPose(target.actor);
                 player.actor->AttackHandling(false, nullptr, target.actor);
-                loss = before.hp - readPose(target.actor).hp;
-                due = now + 18;
+                const auto impact = readPose(target.actor);
+                loss = before.hp - impact.hp;
+                applied = now;
+                settle.start(now, impact);
+                char line[128];
+                snprintf(line, sizeof(line), "Altar swing %u applied at %u HP %.6f -> %.6f",
+                    r.key.swing, now, before.hp, impact.hp);
+                HarnessLog(line);
                 rhi::RequestScreenshot("SourceImpact.png");
                 return false;
             }

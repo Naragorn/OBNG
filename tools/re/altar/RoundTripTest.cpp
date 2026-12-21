@@ -105,6 +105,45 @@ void presentation()
     assert(!view.take(yes, local));
 }
 
+void stopAfterMotion()
+{
+    Settle sample;
+    sample.start(100, start);
+    // Flat samples before an impulse do not finish the observation window.
+    for (Word i = 101; i < 118; ++i) assert(!sample.ready(i, start));
+    for (Word i = 118; i < 152; ++i)
+        assert(!sample.ready(i, {15, 350, 510.0f - (i - 118), -154}));
+    assert(!sample.ready(152, finalPose));
+    assert(!sample.ready(153, finalPose));
+    assert(!sample.ready(154, finalPose));
+    assert(!sample.ready(155, finalPose));
+    assert(sample.ready(156, finalPose));
+    assert(sample.stable());
+
+    sample.start(200, start);
+    for (Word i = 201; i < 218; ++i) assert(!sample.ready(i, start));
+    assert(sample.ready(218, start) && sample.stable());
+    sample.start(300, start);
+    for (Word i = 301; i < 300 + maxAge; ++i)
+        assert(!sample.ready(i, {15, 350, 480.0f - (i - 300), -154}));
+    assert(sample.ready(300 + maxAge, finalPose));
+    assert(!sample.stable());
+}
+
+void incomplete()
+{
+    Display view;
+    Authority source;
+    auto key = source.begin(room, 1);
+    assert(view.arm(key, local));
+    assert(source.report(key, room, 5, true) == Status::apply);
+    assert(source.finish(key, room, finalPose, 3, false));
+    assert(source.report(key, room, 200, true) == Status::unsettled);
+    assert(!view.take(*source.saved(key), local));
+    assert(!view.take({key, Status::accepted, finalPose, 3}, local));
+    assert(view.arm(source.begin(room, 201), local));
+}
+
 void limits()
 {
     Authority source;
@@ -142,5 +181,7 @@ int main()
     staleAndMismatched();
     presentation();
     limits();
+    incomplete();
+    stopAfterMotion();
     spatialChecks();
 }

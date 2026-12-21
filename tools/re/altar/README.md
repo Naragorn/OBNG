@@ -289,7 +289,7 @@ locks for any performance work. Do not mix the plugins or game directories.
   actual attacker and victim IDs, then each actor's HP and XYZ as eight
   floats in total. The private debugger and desktop driver stay local.
 * Pass these bytes through `receive(data, key)` and submit the result
-  with `b.send(3, body)`. For a decision (4 or 5) publish
+  with `b.send(3, body)`. For a decision (4, 5 or 6) publish
   `packet(local, key, status, pose, loss)` using the **original** tokens.
   A second report uses the same body, a repeated reply uses the same
   bytes at a new sequence. Release the hold before loading another room.
@@ -303,6 +303,11 @@ field is a diagnostic sample, not the retail AV. Join to AltarLive.log by
 tick. Only the supplied test cell and live, nonlethal outcomes inside the
 existing volume with positive damage can display. The eight-swing session
 does not recycle decisions. Start a new experiment on exhaustion.
+Status 6 means the attack ran but no settled pose was obtained. It
+consumes the reservation without presenting an unconfirmed transform.
+Set `ALTAR_NATIVE_ESM` to the classic Oblivion.esm and `ALTAR_LOOP`
+to the private round-trip evidence root to include both master checks
+and the live channel, duplicate, cell and control assertions.
 
 ```bash
 clang++ -std=c++14 -Wall -Wextra -Werror tools/re/altar/RoundTripTest.cpp -o "$out/round"

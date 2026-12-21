@@ -9,10 +9,15 @@ from pathlib import Path
 from tools.re.moo.audit import fields, records
 
 
-@unittest.skipUnless(os.getenv("ALTAR_ESM"), "requires the installed Remastered master")
 class HitScript(unittest.TestCase):
+    master = "ALTAR_ESM"
+
+    def setUp(self):
+        if not os.getenv(self.master):
+            self.skipTest("requires " + self.master)
+
     def record(self, offset, expected_tag, expected_id):
-        with Path(os.environ["ALTAR_ESM"]).open("rb") as file:
+        with Path(os.environ[self.master]).open("rb") as file:
             file.seek(offset)
             header = file.read(20)
             size = struct.unpack_from("<I", header, 4)[0]
@@ -48,3 +53,13 @@ class HitScript(unittest.TestCase):
         base = dict(self.record(0xB34B39, "NPC_", 0x223AD))
         self.assertEqual(int.from_bytes(placed[b"NAME"], "little"), 0x223AD)
         self.assertEqual(base[b"EDID"].rstrip(b"\0"), b"BrotherPiner")
+
+    def test_control_is_prior_maborel(self):
+        placed = dict(self.record(0x107129E, "ACHR", 0x1CB99))
+        base = dict(self.record(0xB34ECE, "NPC_", 0x223AB))
+        self.assertEqual(int.from_bytes(placed[b"NAME"], "little"), 0x223AB)
+        self.assertEqual(base[b"EDID"].rstrip(b"\0"), b"PriorMaborel")
+
+
+class SourceScript(HitScript):
+    master = "ALTAR_NATIVE_ESM"

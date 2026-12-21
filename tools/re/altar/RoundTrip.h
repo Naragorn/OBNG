@@ -25,7 +25,7 @@ struct Key {
     }
 };
 struct Pose { float hp, x, y, z; };
-enum class Status : Word { invalid, armed, apply, pending, accepted, rejected };
+enum class Status : Word { invalid, armed, apply, pending, accepted, rejected, unsettled };
 struct Reply { Key key; Status status; Pose pose; float loss; };
 static_assert(sizeof(Key) == 36 && sizeof(Reply) == 60, "Private wire layout");
 
@@ -47,6 +47,27 @@ inline bool safe(Pose p, float loss)
     return live(p) && p.x >= 170 && p.x <= 510 && p.y >= 340 && p.y <= 560 &&
         p.z >= -210 && p.z <= -100 && loss > 0 && loss <= 100;
 }
+
+// One final pose for a restrained target. Do not send an in-flight sample as settled.
+class Settle {
+    Pose previous {};
+    Word started = 0, quiet = 0;
+public:
+    void start(Word now, Pose initial) {
+        started = now;
+        previous = initial;
+        quiet = 0;
+    }
+    bool stable() const { return quiet >= 4; }
+    bool ready(Word now, Pose current) {
+        const bool same = current.hp == previous.hp && current.x == previous.x &&
+            current.y == previous.y && current.z == previous.z;
+        quiet = same ? quiet + 1 : 0;
+        previous = current;
+        const Word age = now - started;
+        return age >= maxAge || (age >= 18 && stable());
+    }
+};
 
 // Single owner. Retain all eight decisions for this short session. Never recycle an ID.
 class Authority {
@@ -86,14 +107,14 @@ public:
         entry->status = Status::pending;
         return Status::apply;
     }
-    bool finish(Key k, World world, Pose pose, float loss) {
+    bool finish(Key k, World world, Pose pose, float loss, bool stable = true) {
         auto* entry = find(k);
         if (!entry || entry->status != Status::pending) return false;
         if (!(k.world == world)) {
             retire();
             return false;
         }
-        *entry = {k, Status::accepted, pose, loss};
+        *entry = {k, stable ? Status::accepted : Status::unsettled, pose, loss};
         return true;
     }
 };
@@ -127,7 +148,7 @@ public:
     bool take(const Reply& result, Local current) {
         observe(current);
         if (!armed.swing || !(armed == result.key)) return false;
-        if (result.status == Status::rejected) armed = {};
+        if (result.status == Status::rejected || result.status == Status::unsettled) armed = {};
         if (result.status != Status::accepted || !safe(result.pose, result.loss)) return false;
         armed = {};
         return true;

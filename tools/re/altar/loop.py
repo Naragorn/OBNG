@@ -28,7 +28,7 @@ def contact(key, source, target, poses):
 
 
 def packet(local, key, status, pose=EMPTY, loss=0):
-    if local[0] != key[0] or not all(local) or status not in (1, 4, 5):
+    if local[0] != key[0] or not all(local) or status not in (1, 4, 5, 6):
         raise ValueError("unexpected reply")
     return struct.pack("<14I5f", *local, *key, status, *pose, loss)
 

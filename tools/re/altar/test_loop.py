@@ -43,6 +43,7 @@ class TestLoop(unittest.TestCase):
     def test_packet_bound_to_session(self):
         data = packet(self.local, self.key, 4, (15, 359, 462, -154), 3)
         self.assertEqual(len(data), 76)
+        self.assertEqual(len(packet(self.local, self.key, 6)), 76)
         self.assertEqual(
             struct.unpack("<14I5f", data),
             (*self.local, *self.key, 4, 15, 359, 462, -154, 3),
