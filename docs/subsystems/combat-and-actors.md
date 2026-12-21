@@ -2,9 +2,9 @@
 
 [Master roadmap](../master-roadmap.md) · [Engine jobs](engine-jobs.md) · [Viblivion](engine-presentation.md)
 
-Updated 2026-12-20. The benchmark and the first five Classic routes exist.
-The next task is to explain the remaining cost in **ordinary frames during
-a fight**. Track mass entry, guard pursuit and combat exits separately.
+Updated 2026-12-21. The benchmark and the first five Classic routes exist.
+The next task is to break down **scene rendering during a fight**.
+Track mass entry, guard pursuit and combat exits separately.
 The [package comparison](../../knowledge/combat-beta1.md) is the baseline
 for player impact. Older instrumented steps explain where to look.
 
@@ -18,6 +18,21 @@ The latter used packaged Classic DLLs and INIs, sound off and full
 rendering. Flat runs reported missing simulated headset metadata.
 The scripts finished. They provide no evidence for headset performance.
 
+**Measured.** The [active-count study](../../knowledge/combat-fifty.md)
+uses controller counts throughout the fight. In three seconds with 50
+active, Classic 110030 averaged 24.490 ms (worst 36.426) and native
+102729 averaged 9.843 ms (worst 11.329). Classic spent 14.080 ms per
+step in the scene timer, 6.668 in process lists and 1.721 in cell
+animation. Even at 180° with 52 active the later ten-second Classic
+window averaged 20.073 ms, worst 28.674.
+
+**Measured.** A separate interval in native run 102729 covered
+445 consecutive updates at exactly 50, with 22,250 controller calls.
+The 444 complete frame intervals averaged 9.002 ms, worst 12.034.
+Render through present took 4.648 ms per step and the AI phase 3.793.
+These are short instrumented samples with official data and sound off.
+The longer 50–51 window included three frames above 16.67 ms.
+
 | Scenario | Purpose | Status and next comparison |
 |---|---|---|
 | 10, 25, 50, 100, 150 cumulative spawns | Find the point where work grows rapidly | Implemented. Track the number targeting the player and the total in combat throughout each window. Checkpoint pictures alone are insufficient. |
@@ -25,7 +40,7 @@ The scripts finished. They provide no evidence for headset performance.
 | `stress` | Exercise large teams | Implemented. Test-only player combat limit of 200. Keep default-limit results separate. |
 | `guards` and `exits` | Separate guard joins and mass cleanup | Implemented. Replace five bandits with guards in each of the last two waves. In `exits`, clear the alarm at +22 s after the last wave. |
 | Official data, player load, add or remove Maskar or Walkers | Separate engine changes from encounter changes | Classic controls exist. Compare engines first with matching official data. Native parity with the player load remains open. |
-| 50 fighting actors, facing the fight and facing away | Bound the cost of visible actors | Open for current builds. Keep actor count, equipment, camera position and time fixed. Check changes in simulation as well as rendering. |
+| `fifty`, `fifty-hold` and `fifty-idle` | Separate 50 requested spawns from measured participation and change heading | Implemented. The two combat schedules have captures. A turn changes both view and simulation. Exact camera and actor matching, and an idle comparison, remain open. |
 | 50 fighting actors, full and reduced resolution, sound on and off | Identify GPU and audio sensitivity | Open. Change one variable at a time. Repeat on each platform and use the same crowd without combat where possible. |
 
 **Measured.** [Original stress comparison](../../knowledge/viblivion.md#frame-times),
@@ -55,7 +70,7 @@ the player. Report default and stress separately.
    [the view check](../../tools/viblivion/combat_release.py) is save-specific.
 2. First establish the uninstrumented distribution. Report mean, p95,
    p99, worst frame, missed budgets and actual participation per window.
-   Keep the +5 to +15 s sustained window separate from spawn, the debug
+   Keep the +5 to +15 s early window separate from spawn, the debug
    display, the earlier +21 to +24 s late samples and the scripted exit.
    Record long frames crossing a boundary and apply the same rule to both
    builds. Retain the reason for every excluded run.

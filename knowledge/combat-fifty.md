@@ -1,0 +1,338 @@
+# Gold Road with 50 active combatants
+
+2026-12-21 · OBNG tools `6bf54ab` and clock alignment `ebb5ee3` · private
+Classic diagnostic built against `5bced45` · native Viblivion fork `bb00a7d`.
+See [P0](../docs/subsystems/combat-and-actors.md#p0-measure-the-whole-frame)
+and the [older package comparison](combat-beta1.md).
+
+## Where the frame went
+
+**Measured.** The two completed timed runs shared three seconds after
+the second turn with 50 active combat controllers, 48 targeting the player.
+Times are milliseconds. These are flat, sound-off tests with official data.
+
+| Run | Full frames | Mean | p95 | p99 | Worst | Above 16.67 ms |
+|---|---:|---:|---:|---:|---:|---:|
+| Classic 110030 | 122 | 24.490 | 31.065 | 33.805 | 36.426 | 122 |
+| Viblivion 102729 | 304 | 9.843 | 10.554 | 10.862 | 11.329 | 0 |
+
+**Measured.** We selected the overlap after inspecting participation.
+For each run, take 3.1–6.1 s after the `return50` heading command (0°).
+The controller count was 50 from +1.843 to +6.217 in Classic and about
++3.061 to +9.788 in Viblivion. Round the common range inward to tenths.
+The images around this interval show different crowd positions. The
+heading command does not ensure identical geometry, camera or simulation.
+
+| Classic 110030 | ms per step | Inside the timer |
+|---|---:|---|
+| Swap | 14.562 | Scene 14.080, display 0.072, rest 0.410 |
+| Process lists | 6.668 | High actors 6.580, including skeleton 2.284, detection 0.584 and combat updates 0.284 |
+| Cell animation | 1.721 | |
+| RunAnimations | 0.648 | |
+| Scripts | 0.270 | |
+| Temporary effects | 0.099 | |
+| Rest of step including muted audio | 0.436 | |
+| Whole step | 24.404 | 123 steps, 6,150 controller updates |
+
+**Measured.** Classic ticks 9935.1006995–9938.1006995 s. The longest step
+was 37.926 ms, including 19.022 in the scene timer and 12.472 in process
+lists. The step timer ends on the game thread. MangoHud uses its own
+frame boundaries, so individual durations differ.
+
+**Measured.** Native ticks 7983.791–7986.791 s. Across 305 phase rows,
+render through present averaged 5.539 ms, AI and world update 3.686 and
+the animation group 0.574. GPU time averaged 3.008 ms. Two complete
+component buckets inside this interval (7984.049–7986.066) had 206 steps
+and 10,300 controller updates. Process lists took 3.269 ms per step,
+skeleton 0.973, detection 0.445 and controller updates 0.145.
+
+**Derived.** The Classic gap to 60 FPS here was **7.82 ms at the mean**
+and **17.14 ms at p99**. Even the whole 6.668 ms process-list cost is
+smaller than the mean gap. Swap and cell animation alone consumed
+16.283 ms. Start with the scene path. The whole scene timer is an upper
+bound on the time a scene optimization could save in that path.
+**Unverified.** This short overlap cannot prove sustained 60 FPS,
+an x64 speedup or a particular gain from worker threads.
+
+## What counts
+
+**Read.** In this installed Classic image (MD5 `12ce4840e11c64820943925f932d488f`),
+the debug display at 0x0061EB80 reads the total at 0x0061EBF8 from
+0x00B3B914 and the player target count at 0x0061EBFE from 0x00B3B90C.
+The matching decompilation identifies both globals in CombatController.cpp
+at lines 748 and 751. The constructor at 0x0061BB60 increments the total.
+Viblivion exposes both getters in CombatController.h and adjusts its total
+in CombatController.cpp at lines 3310 and 6438.
+
+**Derived.** Count active combat controllers, including actors fighting
+someone other than the player. A target count of 49 and a total of 50
+is possible. The counters cannot prove a particular attack animation,
+identity, a type such as NPC versus creature, or that all 50 original
+bandits are still present. Neither number is the spawn command count.
+
+**Read.** [The private Classic overlay](../tools/viblivion/CombatCensus.inc)
+reads both counters after every update via the existing StepHooks.cpp
+call to 0x0040D800 at 0x0040F270. It records consecutive identical readings
+as one span with the first and last tick and step, renewing at one second.
+Native logs them directly in FPSFrames.csv. The [report](../tools/viblivion/combat_fifty.py)
+checks the command sequence, play state, time coverage and step continuity.
+The default summaries include all complete frames inside the window.
+The separate 50-only result keeps frames bracketed by consecutive readings
+of exactly 50. Adjacent spans join only across gaps up to 50 ms with
+no intervening count change. This restriction applies only to the 50-only
+result. Its longest continuous duration matters. Pooling short
+intervals can hide the cost of joining, leaving or a long stall.
+
+## Conditions and controls
+
+**Measured.** Linux, flat 2560×1440, Gold Road, OBVRHarnessTall,
+no SteamVR, audio off, iPresentInterval=0, time of day fixed at noon. Full settings
+without the light preset to preserve the measured render load. The runs
+take the OBVR exclusive locks in sequence. Classic uses a private slot
+with the official plugin list, Walkers features off and the installed DLL
+environment. Native uses the same official list with its own renderer.
+These are different software stacks. Keep the results separate from the
+Maskar and Walkers package comparison and from real VR.
+
+**Read.** OBVR checkout at review `a905a7ff`. SHA-256 prefixes of
+hand-script-run.py and hand_script_runner.py are `43a1aac81a72b84c`
+and `2c34eec36ef038a2`. The [official plugin list](../tools/viblivion/official-plugins.txt)
+is `45279405127a6861`. The control builds use OblivionSettings
+`0bf793eed7da904d` and the Classic census INI `2f72a33ba485cb5d`.
+
+**Read.** Set the test-session player target limit to 200. Spawn ten groups
+of five BanditMeleeMale4B (00069AD1) at 32 s, cycling through four directions.
+The early sample at +5 to +15 s captures a fight still growing. Further
+samples run at +44 to +54 s and 4–14 s after changing player heading to
+180 degrees at 88 s. In the extended scenario reset heading to 0 at 122 s,
+measure at 127–137 s, turn at 139 s and measure at 143–153 s. Enable
+debug text only after measurements. Turning the player can also change
+position and simulation. The opposite view still contains some attackers.
+
+**Measured.** The first native pilot 101326 placed every group ahead and
+ended with 46 active. It used a different script and is excluded. The first
+Classic attempt 102106 found all four slots taken and started no game.
+The first complete captures on the four-direction script show why a
+checkpoint is insufficient. Times are milliseconds. Miss is the percentage
+above 16.67 ms using the exact 60 Hz interval.
+
+| Run | View | Targeting player | Total | Frames | Mean | p95 | p99 | Worst | Miss |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Native 101646 | Early | 23–35 | 23–37 | 1624 | 6.153 | 7.446 | 8.469 | 23.623 | 0.06% |
+| Native 101646 | 0° | 49 | 50–51 | 1257 | 7.949 | 10.089 | 15.501 | 26.145 | 0.64% |
+| Native 101646 | 180° | 49 | 50–51 | 1929 | 5.182 | 5.723 | 6.153 | 8.119 | 0% |
+| Classic 102326 | Early | 20–24 | 20–24 | 673 | 14.838 | 19.078 | 21.482 | 22.376 | 14.56% |
+| Classic 102326 | 0° | 39–44 | 39–44 | 456 | 21.862 | 26.253 | 27.692 | 30.330 | 100% |
+| Classic 102326 | 180° | 44–45 | 44–45 | 533 | 18.720 | 22.226 | 24.921 | 29.936 | 92.31% |
+
+**Measured.** In native 101646 the render phase changed from 3.974 to
+1.572 ms, the AI phase from 3.663 to 3.395 ms. Of those two windows,
+213 and 1679 complete frames respectively were bracketed at exactly 50,
+averaging 7.583 and 5.183 ms. Their longest uninterrupted spans were just
+0.838 and 0.758 s. Classic 102326 reached 49 only after the measured windows.
+
+## Repeat the experiment
+
+**Read.** Use the [harness rules](../AGENTS.md). Each run measures alone.
+The private [Classic build helper](../tools/viblivion/combat-census.sh) consumes
+the existing Beta 1 build tree and ZIP. It links a replacement StepHooks
+object into a separate DLL. The census-only version keeps the packaged
+INI. The timed version adds function timers. Never install either DLL.
+The [native build procedure](viblivion.md#repeating-the-checks) produces
+the probe binary. Run from the Linux checkout.
+
+```bash
+diagnostic="$PWD/artifacts/combat/p0/experiment-$(date +%s)"
+bash tools/viblivion/combat-census.sh "$diagnostic"
+COMBAT_PLUGIN_DIR="$diagnostic/census" bash tools/viblivion/combat-run.sh classic fifty-hold
+COMBAT_PLUGIN_DIR="$diagnostic/timed" bash tools/viblivion/combat-run.sh classic fifty-hold
+VIBLIVION_EXE="$PWD/artifacts/combat/OblivionSettings" bash tools/viblivion/combat-run.sh native fifty-hold
+VIBLIVION_EXE="$PWD/artifacts/combat/OblivionBreakdown" VK_RHI_PROFILE=1 bash tools/viblivion/combat-run.sh native fifty-hold
+python3 -B tools/viblivion/combat_fifty.py "$capture_directory"
+```
+
+**Read.** The short script is `fifty`. Its same-spawn control is `fifty-idle`
+with `--idle` on the reporting command. For Classic point the report at
+the inner slot directory. For native use the directory with FPSFrames.csv.
+Only the known flat-mode failure for absent stand-in eye textures, rate and
+IPD is accepted by the report. Investigate every other harness failure.
+Check the images separately. The display is outside the measurement windows.
+
+**Read.** All timings include callees. Classic Main::Swap (0x0040D4D0)
+includes Main::DrawWorld (0x0040C830). The latter calls
+[NiDrawScene](../re/functions/0x0070C0B0.md) (0x0070C0B0). Its timer
+covers visibility as well as drawing and combines all callers.
+Do_DisplayFrame (0x00769340) is the display timer.
+ProcessLists::UpdateProcessLists (0x00678510) includes
+UpdateHighList (0x00677EC0). The actor timers cover
+Animation::UpdateSceneGraphNoController (0x00471F20, labelled skeleton),
+Animation::UpdateMovementNoWorldUpdate (0x00471C00), HighProcess::RunDetection
+(0x006411E0) and CombatController::Update (0x006245B0). These individual
+timers do not cover every cost of fighting or animating an actor.
+The [update step](../re/functions/0x0040D800.md)
+calls TES::RunAnimations (0x00440400), RunScripts (0x004402F0), process
+lists, UpdateTempEffects (0x0067ACA0), UpdateCellAnimations (0x004424D0)
+and Swap in separate places. Native ProfMark 2–3 includes scripts and
+process lists in its AI phase. ProfMark 7–8 includes drawing and present.
+Component totals are inclusive. GPU time can overlap the CPU.
+
+## Native timings and GPU check
+
+**Read.** Main.cpp calls FrameStats before HarnessTick. The first
+in-world frame interval ends after the first in-world ProfMark(8).
+Align the first in-world rows in both CSVs and take the median difference
+between phase end time and relative frame time. Reject an unpaired row
+except the final phase without a following FrameStats, or more than 2 ms
+of drift. **Measured.** This moves the estimated clock origin in 102729
+by 3.330 ms compared with anchoring to the in-world message. The median
+offset was 7,856,401.893 ms and the maximum deviation was 1.072 ms.
+
+**Measured.** Native 102729 (`fifty-hold`, OblivionBreakdown SHA-256 prefix
+`0a06decd2c64c78a`, VK_RHI_PROFILE=1) reached exactly 50 from about
+125.07 to 131.79 s. At about 131.80 s the count reached 51. The preset 127–137 s
+window had 1017 complete frames, 9.819 ms mean, 12.201 p95, 14.782 p99,
+18.706 worst and 0.295% over budget. It included 525 complete frames
+bracketed by exactly 50, mean 9.106 ms, worst 12.034 ms. The longest
+continuous part of those frames was 4.781 s.
+
+**Measured.** Take complete one-second timing buckets within that window
+and wholly inside the 50-controller span. Ticks 7986066–7990072 ms on
+the harness clock gave 445 steps, **22,250 CombatController::Update calls**
+and 48 targets on the player. The phase log has 445 rows. The frame log
+has 444 full frame intervals inside those boundaries, mean 9.002 ms,
+p95 10.876, p99 11.757, worst 12.034 and zero over 16.67 ms.
+
+| Main-thread phase | ms per step | Included cost |
+|---|---:|---|
+| Render through present | 4.648 | 1.580 CPU draw time, 1.160 state, 0.125 present, 0.017 submit, 0.001 fence |
+| AI and world update | 3.793 | 3.355 process lists, 0.148 scripts |
+| Temporary effects, cell animation and physics | 0.507 | Combined timer |
+| Interface | 0.035 | |
+| I/O, pre-update, trees and grid | 0.006 | |
+| Outside the phase sum | about 0.013 | Boundary and rounding differences included |
+
+**Measured.** Inside process lists, the high actor list consumed 3.258 ms.
+The skeleton timer accounted for 1.040 ms, detection 0.414 and combat
+controller updates 0.158. The 0.381 ms detection-pair time is nested.
+The separate RunAnimations timer averaged 0.198 ms. Never add nested
+measurements to the phase table.
+
+**Measured.** In that same interval Vulkan averaged 2,638 draws and 1.900 ms
+of GPU time, including 1.435 ms of scene work. The profiler recorded 47,103
+state calls and 19,553 deduplicated calls per frame on average. No new
+pipelines or shader compilations appeared. The Vulkan rows lack absolute
+time. Match CPU frame durations by a unique index offset, reject nonconsecutive
+frame IDs and check each window. For 102729 the Vulkan row index is the
+FPSFrames row index plus 14 in the fight. Mean absolute duration difference,
+clipped to 3 ms per row, was 0.054 ms for the four buckets. Use the alignment
+for interval averages only. It does not apply to the loading screen.
+
+**Measured.** All three over-budget frames in the 127–137 s window
+occurred with 51 active. The worst frame at 7993.907 s included 8.303 ms
+in the AI phase, 1.390 in the animation group and 8.839 in render.
+**Unverified.** Whether the extra actor contributed to this spike is open.
+
+**Derived.** Native has CPU room in this short official-data sample.
+The renderer and actor update warrant more investigation than individual
+team queries. Comparing a different fight with different probes cannot
+establish a performance improvement. The GPU profile and the lock census
+add work. Lock entries alone do not measure contention.
+
+## Classic timings
+
+**Measured.** The private timed Classic DLL and INI have SHA-256 prefixes
+`4d5f5f89b09e51fc` and `8cbde141002c955a`. Run 110030 used slot 2,
+held the exclusive lock, and finished the script at 160.02 s. The runner
+reported only the expected flat-mode headset failure. Both Classic
+captures with a summary are usable for flat timing alone.
+
+| Window | Targeting player | Total | Frames | Mean | p95 | p99 | Worst | Miss | Scene | Process lists |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Early | 20–21 | 20–21 | 696 | 14.349 | 16.553 | 18.282 | 20.034 | 4.17% | 8.757 | 3.665 |
+| First 0° | 37–43 | 39–45 | 403 | 24.741 | 29.269 | 36.303 | 46.058 | 100% | 14.256 | 6.680 |
+| First 180° | 44–45 | 46–47 | 531 | 18.810 | 22.765 | 27.346 | 28.274 | 95.10% | 9.826 | 5.739 |
+| Late 0° | 48–49 | 50–52 | 435 | 22.937 | 27.514 | 31.065 | 33.805 | 100% | 13.052 | 6.394 |
+| Late 180° | 49 | 52 | 498 | 20.073 | 23.491 | 26.346 | 28.674 | 100% | 10.769 | 6.005 |
+
+**Measured.** Inside the preset late 0° window exactly 50 lasted only
+1.193 s of complete frames, 46 frames averaging 25.927 ms, worst 33.805.
+Extending to the full 50 interval after the turn and rounding inward to
+9933.9–9938.2 gave 178 frames averaging 24.043 ms, p95 30.732, p99 33.805,
+worst 36.426, all over budget. The 179 steps had 8,950 controller updates.
+Scene time was 13.844 ms and process lists 6.531. A later 50 interval
+after script completion is excluded.
+
+**Derived.** The two late windows differed by 2.864 ms on the mean.
+Scene time alone differed by 2.283 ms. This supports investigating
+visibility and drawing. The change in heading is no measure of savings
+at equal image quality.
+
+### Incomplete runs
+
+**Measured.** Run 103422 finished the
+script at 160.01 s. The runner was terminated before producing its final
+summary (exit 143). Exclude this capture from runner-validated results.
+The retry 104350 also exited 143, after the first turn. Its headless
+game outlived the exclusive lock and was stopped. Discard 104350 entirely.
+
+**Measured.** Replaying the saved script and OBVR.log through the
+OBVR harness's own parse_scenario, evaluate and stand_in_loaded_problem
+returned no errors for 103422. The headset check reported only the same
+missing flat eye textures, rate and IPD as 102326. The separate schedule,
+frame and counter checks passed. The final counter and frame data extend
+15.6 and 16.6 s past script completion. These offline checks cannot
+recover the runner's final exclusivity or shutdown verdict.
+
+**Measured, exploratory only.** In 103422, 127–137 s had 48–51 active
+and averaged 24.026 ms, worst 40.401. The last 180° window had 50–51
+and averaged 19.702 ms, worst 24.920. Within that window take the longest
+continuous stretch of at least a second with exactly 50, rounding both
+ends inward to 0.1 s. For harness ticks 8553.2–8558.8 s the count was
+48 targeting the player and 50 total. There were 14,700 controller updates
+in 294 steps. The 293 full frames averaged 19.048 ms, p95 21.203,
+p99 22.808, worst 23.749. The scene timer took 9.830 ms per step and
+process lists 5.886, including skeleton 1.949, detection 0.531 and
+combat updates 0.211. The separate cell-animation branch took 1.810 ms.
+Of the 293 frames, 291 exceeded 16.67 ms.
+
+**Measured, exploratory only.** At the other heading the 48–51
+sample's longest step lasted 40.308 ms, including 22.675 in the
+scene timer and 11.009 in process lists. The two views differ in
+simulation and elapsed time as well as what is visible.
+
+**Derived, exploratory only.** At 180° Classic would need to save
+2.38 ms per frame on average and 6.14 ms at p99 with exactly 50.
+Even eliminating the entire 0.211 ms combat controller and 0.531 ms
+detection costs would fall short. At 0° the 48–51 sample needed 7.36 ms
+on average.
+
+## What to measure next
+
+**Measured.** In Classic 103422 and 110030 the extra timers for
+NiCullingProcess::Cull (0x0070DFB0) and FinishAccumulating (0x007AE070)
+refused a second patch. Both entries already had jumps installed by
+[OBNG's occlusion routes](../plugin/src/OcclusionCull.cpp). Treat both
+times as unknown. Do_DisplayFrame alone cannot exclude a driver or GPU
+wait earlier in the scene.
+
+**Derived.** Prioritize these tests before choosing a rebuild.
+
+1. In a private Classic build, record the outer pass at 0x007C78D0 and
+   the finish at 0x007AE070 from inside those routes. Count visits, passes
+   (0x007A9820) and shapes (0x007693E0). Keep nested calls separate.
+   Avoid a clock read for every object. Compare the same camera and fight
+   with and without counters, then vary just the resolution and measure
+   GPU work. A view change alone also changes the load on actors.
+2. In both engines, split high actor updates into skeleton, pose and other
+   work. Check which outputs the main thread needs immediately before
+   moving any work to a worker. For native, attribute the cost of state
+   calls by caller and verify redundant calls before changing submission.
+3. Repeat with the player load, then sound and VR separately. Match
+   participants and scene content as well as requested spawns. Keep the
+   entry and exit spikes from the [combat event study](combat-events.md)
+   separate from the steady-state budget.
+
+**Unverified.** Recoverable milliseconds, the contribution of the
+profilers, sustained throughput in VR, the effect of x64 alone and
+the corresponding cost with Maskar remain open. No player settings or
+shipped game paths changed in this study.
