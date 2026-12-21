@@ -3,14 +3,17 @@
 2026-12-20, static inspection for the [engine spec](../docs/subsystems/engine-presentation.md).
 **Derived.** The installed game's reverse paths require live, typed gameplay objects.
 A FormID-to-asset table alone cannot supply them. Whether the renderer can be driven through
-a different boundary is **unverified**.
+a different boundary is **unverified**. The subsequent [one-actor replay and
+pause checks](altar-proxy.md) use the installed simulation and track where it
+changes the result.
 
 ## Scope and reproducibility
 
 **Read.** Local Steam OblivionRemastered-Win64-Shipping.exe, PE32+ x86-64, preferred base
 0x140000000, SHA-256 `b7be7e6ebe9424f6fdf274f5e7a59372de103e043ab5b66c60e021c0c89df457`.
 All addresses below are preferred VAs in this image only. Subtract the preferred base for
-an RVA. No addresses here apply to the 2006 EXE or to Viblivion. No game was run.
+an RVA. No addresses here apply to the 2006 EXE or to Viblivion. This initial
+inspection was static.
 
 **Read.** To repeat, check the hash and sections with sha256sum and objdump -h. Locate the
 ASCII diagnostics with strings -a -t x. Map file offsets through the containing section

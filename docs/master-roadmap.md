@@ -1,6 +1,6 @@
 # OBNG master roadmap
 
-Updated 2026-12-20 against OBNG `67dc869` and the local Viblivion
+Updated 2026-12-21 against OBNG `677bd9a` and the local Viblivion
 `vr-openxr` checkout `bb00a7d`.
 
 ## Project direction
@@ -37,7 +37,7 @@ build are undecided.
 | OBNG Classic | Maintaining the original 32-bit game, xOBSE and OBVR compatibility. Five combat settings tested together. | [Combat and actors](subsystems/combat-and-actors.md) |
 | Viblivion x64 | Phase 2 has started. Phase 1 still has hardware and compatibility work. | [Three phases and fork strategy](subsystems/engine-presentation.md#viblivion-roadmap) |
 | Shared engine work | Portable calculations run in both test environments. Skeleton workers remain experimental. | [Jobs, animation, physics and rendering](subsystems/engine-jobs.md) |
-| Presentation research | Direct Altar substitution stopped on the tested Linux fork. Independent client proposed. | [Renderer options](subsystems/engine-presentation.md#presentation-research) |
+| Presentation research | [One NPC replayed](../knowledge/altar-proxy.md) through a retail actor. Remastered still changed placement and damage. Keep Vulkan working. | [Renderer options](subsystems/engine-presentation.md#presentation-research) |
 
 ## What success means
 
