@@ -15,11 +15,46 @@ copy it in and play, there is nothing to set up.
   picture size and 90 Hz.
 - Smooth travel, on a fast flight of 90 seconds round the Imperial City: 0 stutters on a normal screen (35 to 43
   without OBNG), and 99 % fewer in VR (usually 1, about 110 without).
+- [Lighting 3.0](#lighting-30) is on by default. You can keep Oblivion's original lighting and the other optimizations.
 - No graphics setting is lowered. Oblivion.exe and your saves stay untouched.
 
 Measured with 108 plugins (Better Cities, Unique Landscapes and more), view distances at the top, Ryzen 7 7800X3D and
 RTX 4090, in scripted runs on Linux, where the game runs through DXVK. Windows without DXVK is not measured yet.
-Your PC and mods will give other numbers. `docs/nexusmods-page.md` says how the numbers are made.
+Your PC and mods will give other numbers. See [how we measured the full plugin](docs/nexusmods-page.md).
+
+## Lighting 3.0
+
+**Prefer Oblivion's original lighting?** In `Data/OBSE/Plugins/OBNG.ini`, find `[Probe]`, change
+`Lighting30Kinds=1` to `Lighting30Kinds=0` and restart the game. The other optimizations stay on.
+Set it back to `1` and restart to compare the same save. With Oblivion Reloaded, OBNG automatically
+leaves shader selection to the game.
+
+With `1`, OBNG uses Oblivion's own Lighting 3.0 shader on more objects. It handles several lights in one
+pass and calculates the direction to a lamp or torch per pixel. The original shader blends directions
+from the corners of each triangle. This can change how light falls across a floor, making some tiles
+brighter and others darker. Skin, parallax surfaces and terrain keep their usual lighting.
+
+| Original lighting · `0` | Lighting 3.0 · `1` (default) |
+| --- | --- |
+| ![Prison floor in front of the guard with original lighting](docs/lighting-30/prison-0.png) | ![Prison floor with Lighting 3.0, darker on the left and brighter on the right](docs/lighting-30/prison-1.png) |
+| ![Gold Road camp with original lighting and HDR](docs/lighting-30/camp-0.png) | ![Gold Road camp with Lighting 3.0 and HDR, showing the tent and foreground rock](docs/lighting-30/camp-1.png) |
+
+- **Prison, four extra lights for the test.** Look at the floor in front of the guard. With Lighting 3.0,
+  the sampled tile on the left was 9.5% darker and the one on the right 8.5% brighter across 12 pairs (median).
+- **Gold Road camp, HDR on.** The side of the foreground rock was 0.6% darker and the tent roof 1.0% brighter
+  across six pairs (median). Grass placement varies between loads.
+
+**How much time does it save?** In separate tests with OBNG running on both sides, the prison fight took
+less CPU time with Lighting 3.0. On the Gold Road the average barely changed.
+
+| CPU time per frame (lower is better) | Original · mean / worst | Lighting 3.0 · mean / worst |
+| --- | ---: | ---: |
+| Prison fight | 7.08 / 30.44 ms | 4.65 / 29.13 ms |
+| Looking around on the Gold Road | 5.06 / 28.31 ms | 4.98 / 22.67 ms |
+
+We ran each scene twice per setting on November 25–26, 2026, using development builds on Linux with
+bloom and a simulated 90 Hz headset, without SteamVR. These times exclude the wait for the headset.
+[See the capture details and measurements](knowledge/lighting-passes.md#lighting-30-comparison).
 
 ## Installing
 

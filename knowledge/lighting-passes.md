@@ -945,3 +945,40 @@ Standing, ms a frame (inclusive):
   that run the culler sent about 40 tests a pass against about 300 and found 1 000 - 2 000 hidden a window against
   about 100 000. Why it tested so little there was not read; a culler that left out 240 a pass in every run would
   take about 0.7 ms off the scene (240 draws at 2.8 us).
+
+## Lighting 3.0 comparison
+
+**Measured** in the [player comparison](../README.md#lighting-30) from the runs below. OBNG is present on
+both sides. The numbers 0 and 1 refer to `[Probe] Lighting30Kinds`. The shipped player INI sets 1.
+
+**Derived** from the November 25–26 captures above (7f8caf4 and f5f8c81). Recounted at 4e23506 with
+`tools/re/ride-frame-split.py` (`--skip-pictures`, live menus excluded). For each setting, pool both
+runs' samples. CPU time is the render plus the following update between pose waits, in ms. Take the
+arithmetic mean and maximum of those sums. The earlier tables report medians and p99. All eight runs
+passed, exclusive on Linux with bloom, the Dream Air stand-in at 90 Hz and no SteamVR.
+
+| Scene and marks | Setting | Runs | Samples | Mean (ms) | Worst (ms) |
+| --- | ---: | --- | ---: | ---: | ---: |
+| Prison fight, arrived to done | 0 | 20261125-155036, 20261125-155621 | 11,278 | 7.08 | 30.44 |
+| Prison fight, arrived to done | 1 | 20261125-155329, 20261125-155912 | 11,297 | 4.65 | 29.13 |
+| Gold Road, s1,s2,s3 to s1-walk,s2-walk,s3-walk | 0 | 20261126-093149, 20261126-094013 | 3,283 | 5.06 | 28.31 |
+| Gold Road, same sweeps | 1 | 20261126-093602, 20261126-094425 | 3,391 | 4.98 | 22.67 |
+
+The third sweep is partial. The road means differ by less than the spread between repeats. The market runs
+above varied with the crowd and failed the export check. They are excluded. **Unverified** for the current
+release, flat play and native Windows.
+
+**Measured** in separate still scenes at 72 Hz. The [four PNGs](../docs/lighting-30/) are unchanged
+`OBVR-Eye-Left-<mark>.png` previews. Use the same marks' `-f00.png` frames for the numbers. The selected
+pairs are close to the medians on both sampled surfaces. Each pair uses a fixed save and camera.
+
+| Scene | Runs (0 then 1) | Preview | Measurement |
+| --- | --- | --- | --- |
+| obng-lighting-still-lights, four extra lights (0122881) | 20261125-132011, 20261125-144439 | d04 | d01 through d12 |
+| obng-lighting-road-still, HDR with the fix (735f4e5) | 20261219-192018, 20261219-193320 | e05 | e01 through e06 |
+
+**Derived** with `tools/re/run-pictures.py` at 4e23506. For each region take the median percentage change
+in the sum of the mean RGB channels, 1 relative to 0 at each mark. The two floor regions under “Measured
+with more lights” above give −9.5% (left) and +8.5% (right) with specular fade enabled. Use exactly the
+twelve numbered marks, excluding `done`. The HDR regions above give −0.6% (rockSide) and +1.0% (tentRoof).
+Grass varies between loads. The figures describe those regions only.

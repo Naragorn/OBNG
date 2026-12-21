@@ -18,9 +18,30 @@ Nothing to set up: copy it in and play.
 [*]In VR: Anvil's harbour and the Imperial City market at 89 - 90 fps instead of 45 - 81.
 [*]On a normal screen: 33 to 48 % more frames in busy towns.
 [*]Smooth travel: no stutters on the measured flight on a normal screen, 99 % fewer in VR.
+[*]Lighting 3.0 is on by default. You can keep Oblivion's original lighting and the other optimizations.
 [*]No graphics setting is lowered for it.
 [*]Oblivion.exe and your saves stay untouched. Delete three files and it is gone.
 [/list]
+
+[size=4][b]Lighting 3.0[/b][/size]
+[b]Prefer Oblivion's original lighting?[/b] Open [b]Data/OBSE/Plugins/OBNG.ini[/b], find [b]Lighting30Kinds=1[/b] under [Probe], change it to [b]Lighting30Kinds=0[/b] and restart the game. The other optimizations stay on. Set it back to 1 and restart to compare the same save. With Oblivion Reloaded, OBNG automatically leaves shader selection to the game.
+
+With 1, OBNG uses Oblivion's own Lighting 3.0 shader on more objects. It handles several lights in one pass and calculates the direction to a lamp or torch per pixel. The original shader blends directions from the corners of each triangle. This can change how light falls across a floor, making some tiles brighter and others darker. Skin, parallax surfaces and terrain keep their usual lighting.
+
+[url=https://github.com/Naragorn/OBNG#lighting-30][b]Compare both scenes side by side[/b][/url] or open the individual screenshots below.
+[list]
+[*][b]Prison, four extra lights for the test[/b] · [url=https://raw.githubusercontent.com/Naragorn/OBNG/main/docs/lighting-30/prison-0.png]Original (0)[/url] · [url=https://raw.githubusercontent.com/Naragorn/OBNG/main/docs/lighting-30/prison-1.png]Lighting 3.0 (1)[/url]
+Look at the floor in front of the guard. With Lighting 3.0, the sampled tile on the left was 9.5% darker and the one on the right 8.5% brighter (median of 12 pairs).
+[*][b]Gold Road camp, HDR on[/b] · [url=https://raw.githubusercontent.com/Naragorn/OBNG/main/docs/lighting-30/camp-0.png]Original (0)[/url] · [url=https://raw.githubusercontent.com/Naragorn/OBNG/main/docs/lighting-30/camp-1.png]Lighting 3.0 (1)[/url]
+The side of the foreground rock was 0.6% darker and the tent roof 1.0% brighter (median of six pairs). Grass placement varies between loads.
+[/list]
+
+[b]How much time does it save?[/b] We kept OBNG running with both settings and measured CPU time per frame, excluding the wait for the headset. Lower is better.
+[list]
+[*]In the [b]prison fight[/b], the average fell from 7.08 ms with original lighting to 4.65 ms with Lighting 3.0. The worst frame went from 30.44 ms to 29.13 ms.
+[*]Looking around on the [b]Gold Road[/b], the average barely changed from 5.06 ms to 4.98 ms. The worst frame went from 28.31 ms to 22.67 ms.
+[/list]
+We [url=https://github.com/Naragorn/OBNG/blob/main/knowledge/lighting-passes.md#lighting-30-comparison]ran each scene twice per setting[/url] on November 25–26, 2026, using development builds on Linux with bloom and a simulated 90 Hz headset, without SteamVR. The fps figures below compare the whole plugin on and off.
 
 [size=4][b]Numbers in VR[/b][/size]
 Measured at the picture size of a Pimax Dream Air (4036 x 3376 for each eye) at 90 Hz, with a load order of 108 plugins (Better Cities, Unique Landscapes and more) and the view distances at the top. PC: Ryzen 7 7800X3D, RTX 4090.
@@ -51,7 +72,7 @@ The videos show both side by side, played in real time, with the frame rate, the
 [size=4][b]How it does that[/b][/size]
 [list]
 [*]People far away or behind you are updated less often. Shadows of people who stand still are redrawn less often.
-[*]Lights on an object are drawn in one go instead of one pass a light.
+[*]Lighting 3.0 lets the game draw several lights on an object in one pass where possible.
 [*]Many copies of the same object are drawn together.
 [*]Loading while you travel is cut into small steps. Files, skins, faces, voices and music are made ready before they are needed, so the picture does not wait for them.
 [*]Short waits the game took when people come into view, when you leave an area or when a menu opens are spread over several frames or left out.

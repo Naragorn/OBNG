@@ -5,11 +5,11 @@ is BBCode in `docs/nexus-description.bbcode`. Written 2026-11-30 for the first r
 2026-12-06 for players on a normal screen too (OBVR ships OBNG for VR players already) and measured again 2026-12-08
 (the build with OblivionPerfFix's fifteen routes, the mod list at 101 plugins); the texts were brought up to the
 flight's work of 2026-12-09 that evening (the stutters, the new parts, the files OBNG leaves, 109 plugins - the
-Linux runs load the Windows list's 101 and 8 more). Nothing is published yet - the checklist at the end says what
-is open, and which numbers of the text still wait for the last measurement.
+Linux runs load the Windows list's 101 and 8 more). The checklist at the end records the first release work.
+The [live page](https://www.nexusmods.com/oblivion/mods/56922) has since been edited separately.
 
-The numbers on the page come from `tools/release/` (below); when a build changes them, run the measurement again and
-change the description's list with it.
+The full-plugin benchmarks come from `tools/release/` (below). The Lighting 3.0 comparison uses separate
+[runs with OBNG active on both sides](../knowledge/lighting-passes.md#lighting-30-comparison).
 
 ## General
 
@@ -30,8 +30,10 @@ change the description's list with it.
 
 ## Description (BBCode)
 
-`docs/nexus-description.bbcode`, pasted into the editor's BBCode view. It uses `[size]`, `[b]`, `[list]`, `[list=1]`,
-`[*]` and `[url=...]` only.
+For the **Lighting 3.0** update, keep the live page's other edits. In the editor's BBCode view, copy the
+Lighting 3.0 section from [the template](nexus-description.bbcode) between **What you get** and **Numbers in VR**.
+Also add the lighting bullet in **What you get** and update the one about lights in **How it does that**.
+Preview the links after the images are on GitHub. The side-by-side link opens the README at the comparison.
 
 ## Files tab
 
@@ -83,7 +85,17 @@ Third-party content: yes - minimp3 by lieff (CC0), built into OBNG.dll.
 
 ## Media tab
 
-All of it is made by `tools/release/` and lies in `artifacts/release/` (not in Git):
+For the Lighting 3.0 gallery, upload the four unedited [captures](lighting-30/) in pairs. Use the captions
+below to keep the setting visible when players switch between images. OBNG is active in all four.
+
+| File | Caption |
+| --- | --- |
+| [prison-0.png](lighting-30/prison-0.png) | Prison with four extra lights · Original lighting (Lighting30Kinds=0) |
+| [prison-1.png](lighting-30/prison-1.png) | Prison with four extra lights · Lighting 3.0 (Lighting30Kinds=1, default) |
+| [camp-0.png](lighting-30/camp-0.png) | Gold Road camp with HDR · Original lighting (Lighting30Kinds=0) |
+| [camp-1.png](lighting-30/camp-1.png) | Gold Road camp with HDR · Lighting 3.0 (Lighting30Kinds=1, default) |
+
+The other media come from `tools/release/` and live in `artifacts/release/` (outside Git).
 
 | What | File | From |
 | --- | --- | --- |
