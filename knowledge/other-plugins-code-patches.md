@@ -657,3 +657,35 @@ views completed. This run is outside the timing table.
 **Unverified.** This is an explicit profile for one pair of builds and
 one load order. There is no global priority mechanism. Hook installation
 alone cannot establish which inputs every route will handle in play.
+
+### Native strip and child routes with Engine Refinements
+
+**Read.** OBNG `d193b4e` can own all three additional routes. The
+private companion profile for Engine Refinements 1.0.0-beta retains
+the six earlier settings and changes exactly three more in a copy
+of `551a43ade35d944a`. Its new SHA-256 prefix is `cf2ecf683cecae94`.
+The original DLL (`128053d80e989c2e`) is unchanged. Set these options
+explicitly in the companion profile when using the corresponding
+OBNG routes. OBNG does not rewrite another plugin's settings.
+
+| Peer section | Peer setting | OBNG [Route] setting |
+| --- | --- | --- |
+| Startup | `bIndexEnableChildren=0` | `EnableChildIndex=2` |
+| Havok | `bCacheStripLookups=0` | `HavokStripCache=2` |
+| Render | `bJoinTriangleStrips=0` | `StripJoin=2` |
+
+**Measured, 20261221-092047-slot1.** xOBSE loaded OBNG first. All three
+peer options logged zero. OBNG reported 140,025 child adds without
+errors, 1,792,892 resolved collision offsets and 74 strips joined into
+two on two meshes. OBNG sorted 6,634 topics at startup. The peer kept
+its distant LOD file index, texture lock site B and resampling chain.
+Site A remained with OBNG. With a warm DDS cache and BetterCitiesShapes
+also active, OBNG recorded 121 cached uploads without retries or
+preparation errors and five merges out of 14 matches without errors.
+Single-pass VR completed Anvil and the Market District. This was
+a coexistence check outside the [timing series](asset-optimizer.md#native-strip-and-child-routes).
+
+**Unverified.** This result does not cover a reversed load order,
+other versions or an unmodified companion INI. An input skipped by
+one of the three native routes follows the game's fallback. The peer
+does not get a second attempt at that input with the settings above.

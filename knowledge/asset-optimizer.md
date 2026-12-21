@@ -556,3 +556,207 @@ covered the visibility and merge tests and the 457-record corpus, with
 identical corpus counts and active output bytes.
 
 See the [OBNG-first companion profile](other-plugins-code-patches.md#obng-first-profile-for-engine-refinements-100-beta) for the separate coexistence check.
+
+## Native strip and child routes
+
+**Read, OBNG `d193b4e`, Oblivion 1.2.0416.** The three independent `[Route]`
+keys take `0` for off, `1` for comparison (inspection for StripJoin) and
+`2` for use. A missing key leaves that route off. Each installer checks
+the original instructions or vtable entries it relies on. None edits
+a NIF, a BSA, a plugin file or a save. They work with the DDS scanner
+and the Better Cities merger switched off. Their only shared resource
+with the latter is the loaded geometry. See also the
+[separate companion profile](other-plugins-code-patches.md#native-strip-and-child-routes-with-engine-refinements).
+
+**Read, EnableChildIndex, class A.** The two sites 0x004067C7 and
+0x004645B0 call TESDataHandler::CompileFiles (0x0044F3D0). The game
+adds children at 0x0042657D via 0x00424A70 and removes them at 0x004E29CC
+via 0x00424B10. The extra lookup at 0x00424A9D uses 0x0041E210 with type
+0x40. The check and insertion at 0x00424ADD..0x00424AF7 use the list
+at extra + 12 and AddHead at 0x00446CB0. Cross-checks in TESDataHandler.cpp
+and ExtraDataList.cpp. The index lives on the loading thread for this call
+only. A new extra goes through the game. Existing lists seed lazily.
+Removal drops the entry. A changed head triggers a rescan. The original
+allocator and linked-list order remain in use. A nested call, a failed
+update or allocation disables indexing for that load. The development
+probe `[Probe] NativeLoadTiming=1` times the same calls including index
+cleanup with the feature both off and on.
+
+**Read, HavokStripCache, class A.** hkNiTriStripsShape::getChildShape
+at 0x00915D00 reads the strip count, lengths and points at +44h, +48h
+and +4Ch. The walk at 0x00915D3F..0x00915DA1 subtracts length minus two
+triangles for each strip crossed. Cross-checks in hkNiTriStripsShape.cpp
+and NiTriStripsData.cpp. A binary search over cumulative triangle counts
+gives the strip number. The absolute point offset is the low 20 bits
+of the key plus twice that number. The game reads the three indices and
+builds the collision shape itself. Meshes with 8 to 4,096 strips are eligible. The
+128 fixed slots need no frame allocation and never wait for another
+worker. Occupied or invalid slots take the game walk. SetStripArrays at
+0x00719F40, Replace at 0x0071A040 and destruction at 0x0071A113 calling
+0x00719F80 invalidate the slot, including reuse of the same addresses.
+The data vtable at 0x00A7F32C is visible at 0x00719FA9.
+
+**Read, StripJoin, class C.** NiTriStrips constructors 0x007199F0 and
+0x00719A2D supply vtable 0x00A7F27C. NiStream's two passes at 0x007144A6
+and 0x00714506 agree with NiStream.cpp. Use +3Ch at 0x00A7F2B8
+(NiGeometry::PostLinkObject, 0x007232B0) after all links resolve.
+Require the earlier +20h link at 0x00A7F29C to still target 0x00719AB0.
+Require static NiTriStripsData with exactly the stream and geometry
+references, no skin or controller, no live renderer, locked, pooled or
+extra data, valid vertices and a result that fits 16 bits. Check the
+ordered, oriented, nondegenerate triangles for exact equality on each
+candidate. Only degenerate bridges may change. Allocate both arrays
+through 0x00401F00, release on failure via 0x00401F20, then hand both
+to the game's Replace at 0x0071A040. Its stores at 0x0071A0D0..0x0071A0F7
+reset the arrays and triangle count. Cross-checks in NiGeometry.h,
+NiTriStripsData.cpp and OBNG's existing allocator use in VoiceDecode.cpp.
+
+**Measured, 20261220-225239-slot1.** With all three keys at 1, all
+1,685,743 resolved point addresses agreed with the live walk at 0x00915DA1.
+Of 140,025 adds, the index predicted 136,070 insertions, 3,955 requests
+used the original path and the game produced zero discrepancies. No
+duplicate or removal occurred here. Those branches, invalid buffers,
+reused addresses, thread contention, limits and winding changes are
+covered by NativeCacheTest. StripJoin inspected two candidates, 74 strips,
+899 input and 1,080 output indices. No buffers were replaced in this run.
+Earlier probes 224608 and 224957 are excluded from the timing set. The latter showed that
+an installer-thread check excluded real physics queries. The tested
+build uses per-slot arbitration instead.
+
+**Unverified.** Independent modifications of a live length array outside
+the observed invalidation sites, or of a list tail behind the engine's
+back, are outside this model. Degenerate bridges can increase index
+traffic. The per-mesh check does not establish a draw-call reduction,
+pixel identity or equivalence to the companion's eligibility rules.
+
+### Anvil and Market District comparison, 2026-12-20/21
+
+**Measured, `d193b4e`.** In the full comparison the same DLL
+`f94285c2a6c18d7ecf8927ade873b66f93b248390b36c8896529486dfd6fc478`
+ran with all three keys at 0 or all three at 2. Both used
+`[Probe] NativeLoadTiming=1`, five-second summaries and
+`AssetOptimizer=0`. BetterCitiesShapes,
+Engine Refinements and Engine Tweaks were off. The save was OBVRHarnessMOO
+and the load order was the 107-entry Better Cities and Unique Landscapes
+benchmark profile (`Plugins.txt` SHA-256 `cbab68611e861f53d78c66eb17c18b4ae917c59bec54ce0d75c3ccb614251dcd`).
+OBVR DLL `f8b603559aa38c4d` was fixed. The stand-in was pinned
+to `ffb7669bb2ad79a9` for the VR tests. Both sides had the same executable, plugins, list files,
+save and game settings within each display mode.
+
+**Measured, setup.** Private Proton slots with `--exclusive`, `--parallel`,
+`--headless`, `--no-steamvr`, `--hz 90` and `--no-jalod`. Same Anvil at 22:00 and
+ICMarketDistrict01 at noon as the preceding comparison. Each scoring
+window spans 18 seconds. The harness screenshot interval from 0.8 to
+2.6 seconds after each mark is omitted. Both scores require complete
+capture coverage, fixed camera poses and no menu inside the window.
+The monitor used MangoHud at 2560×1440 with stereo disabled. The runner
+marks flat mode as failed for missing headset textures and refresh rate.
+Only this single expected assertion was allowed, after verifying the
+flat renderer and the frame log. VR used single-pass stereo with two
+4036×3376 eyes, the Dream Air stand-in at 90 Hz. SteamVR compositing,
+reprojection and physical headset behavior remain unverified.
+
+**Measured, aggregation.** Two runs per condition in reversed order.
+Average the two run values for FPS, mean frame time, p99, work and
+late share. Worst is the longest individual sample in either run.
+VR work is update plus render. A late beat exceeds 1.5 refresh periods.
+Compile time covers CompileFiles including index cleanup, one sample
+per process. The cache and join counts are the last summaries across
+the entire run. A resolved offset includes initial construction.
+A joined mesh ends with one strip.
+
+| Display | Scene | Routes | FPS | Mean ms | p99 ms | Worst ms | Work ms | Worst work ms | Late % |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| monitor | Anvil | off | 194.80 | 5.133 | 6.583 | 17.112 | – | – | – |
+| monitor | Anvil | on | 181.65 | 5.516 | 7.721 | 11.997 | – | – | – |
+| monitor | Market | off | 162.35 | 6.170 | 8.216 | 10.643 | – | – | – |
+| monitor | Market | on | 157.15 | 6.364 | 8.457 | 12.727 | – | – | – |
+| VR | Anvil | off | 89.80 | 11.138 | 11.114 | 22.223 | 7.564 | 16.563 | 0.24 |
+| VR | Anvil | on | 89.50 | 11.172 | 11.114 | 22.224 | 7.219 | 16.837 | 0.55 |
+| VR | Market | off | 89.55 | 11.165 | 11.119 | 22.225 | 8.177 | 16.248 | 0.48 |
+| VR | Market | on | 83.35 | 12.012 | 22.223 | 22.244 | 9.005 | 21.148 | 8.11 |
+
+| Run | Display | Routes | Compile ms | Anvil FPS | Market FPS | Cached offsets | Meshes | Strips | Input indices | Output indices |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 20261220-234428-slot2 | monitor | on | 2512.948 | 190.0 | 156.0 | 2633598 | 2 | 74 | 899 | 1080 |
+| 20261220-234759-slot1 | monitor | off | 7591.714 | 195.4 | 168.9 | 0 | 0 | 0 | 0 | 0 |
+| 20261221-082442-slot1 | VR | on | 2579.804 | 89.5 | 85.9 | 2236416 | 2 | 74 | 899 | 1080 |
+| 20261221-082722-slot1 | VR | off | 7821.439 | 89.8 | 89.7 | 0 | 0 | 0 | 0 | 0 |
+| 20261221-083008-slot1 | VR | off | 7967.027 | 89.8 | 89.4 | 0 | 0 | 0 | 0 | 0 |
+| 20261221-083745-slot1 | VR | on | 2639.255 | 89.5 | 80.8 | 1672249 | 2 | 74 | 899 | 1080 |
+| 20261221-084646-slot1 | monitor | off | 8188.624 | 194.2 | 155.8 | 0 | 0 | 0 | 0 | 0 |
+| 20261221-090028-slot1 | monitor | on | 2712.376 | 173.3 | 158.3 | 1718992 | 2 | 74 | 899 | 1080 |
+
+**Measured.** Average duration of CompileFiles by display mode.
+
+| Display | Off (ms) | All on (ms) | Seconds saved | Reduction |
+| --- | ---: | ---: | ---: | ---: |
+| Monitor | 7890.169 | 2612.662 | 5.278 | 66.89% |
+| VR | 7894.233 | 2609.530 | 5.285 | 66.94% |
+| Both | 7892.201 | 2611.096 | 5.281 | 66.92% |
+
+**Measured, excluded attempts.** Flat 20261220-225524-slot1 opened a
+menu in Anvil. 225800-slot1 used an earlier OBVR build and 230714-slot1
+was interrupted. The VR attempt at 235111-slot1 did not reach gameplay and
+20261221-000433-slot1 stopped before Anvil. The previous boot's VR
+baseline (20261220-235637-slot1, 89.6 / 89.9 FPS) is shown separately
+to avoid pairing across a reboot. Monitor attempts 084917 and 085054 on 2026-12-21 did not acquire
+the machine. Within each monitor pair both runs share one boot.
+
+**Measured, CPU saturation.** The first VR run after reboot
+(20261221-082203-slot1, all three routes active) produced 31.5 / 78.5 FPS,
+31.771 / 12.737 ms mean, 100.858 / 44.446 ms worst and 62.30 / 12.98%
+late beats. Six consecutive two-second machine-wide CPU load samples
+in Anvil were 99.5–99.8%. After observing this, the same filter was
+applied to all runs. Three consecutive samples of at least 90% in
+either window exclude the entire process from the paired table.
+The saturated run is retained here. The responsible process is unverified.
+
+**Derived.** The mod compilation step fell by 5.281 s (66.92%) across
+the eight scored runs. The measured interval excludes game launch, save
+loading and later cell loads. The same 140,025 add calls in every
+enabled run produced 136,070 indexed insertions, 3,955 original calls
+and zero errors. OBNG joined 74 strips into two on two meshes in each
+run. Index count rose by 20.1%. This is a more selective operation
+than the companion's earlier 15-object measurement. It does not show
+that 72 draw calls disappeared in either view.
+
+**Derived.** Monitor FPS changed by −6.75% in Anvil and −3.20% in
+the Market District. The direction in the Market District reversed
+between the pairs. The worst monitor frame improved in Anvil and
+worsened in the Market District. VR in Anvil stayed close to 90 Hz
+with a slightly lower mean work time. In the Market District, both
+VR repeats got slower. Mean work rose from 8.177 to 9.005 ms and
+late beats rose from 0.48% to 8.11%. This combined run cannot assign
+the frame-time change to a specific hook. The two samples also
+vary in NPC activity and total machine load. In particular, average
+CPU use in the second enabled monitor Anvil window was 20.0%
+versus 11.9% in its paired baseline. These figures describe this
+profile and route. They do not establish an overall FPS win.
+
+### EnableChildIndex alone
+
+**Measured, `d193b4e`.** One additional run per display mode kept
+EnableChildIndex at 2 with HavokStripCache and StripJoin at 0. The same
+save, launch inputs, timing and checks applied. The attempt at 090927
+lost its runner during the scenario and was dropped.
+
+| Run | Scene | Compile ms | FPS | Mean ms | Worst ms | Work ms | Worst work ms | Late % |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 20261221-091536-slot1 (VR) | Anvil | 2594.237 | 88.0 | 11.361 | 22.224 | 7.895 | 20.311 | 2.25 |
+| 20261221-091536-slot1 (VR) | Market | 2594.237 | 88.0 | 11.361 | 22.228 | 9.047 | 17.423 | 2.25 |
+| 20261221-091819-slot1 (monitor) | Anvil | 2506.312 | 196.0 | 5.102 | 10.741 | – | – | – |
+| 20261221-091819-slot1 (monitor) | Market | 2506.312 | 147.2 | 6.795 | 27.050 | – | – | – |
+
+**Derived.** The child index alone reproduced the startup improvement
+on both displays. Prefer just that route for a loading-time trial.
+All three are individually selectable in the native preview. Keep
+the two strip routes experimental pending isolated timings. In particular,
+a single child-only sample with a 27.050 ms monitor frame in the Market
+District does not establish a smoother frame rate. The measured VR
+slowdown for the full set also warrants further isolation.
+
+**Measured, integrity.** The initial and final SHA-256 values matched for
+both installed OBNG DLLs and INIs, the Linux game's Oblivion.exe and the
+Better Cities resources archive (`8adb651f03a09e85ff022ff9b3e406c1bf74bfc513db82194cacaaa3c78bb390`).
+The tests used private copies. No change was deployed.
