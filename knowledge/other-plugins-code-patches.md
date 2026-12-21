@@ -325,6 +325,89 @@ OBNG. It is a different signature from the Windows report. **Unverified.**
 What triggered that fast fail. Check the first camera pass and DXVK interop
 with the wrapper in OBVR before treating a save-load run as a startup test.
 
+### Replaying the RBS ENB preset with SweetFX (2026-12-21)
+
+**Read.** In Nexus post 182183565 the player calls his setup very similar to
+[RBS ENB](https://www.nexusmods.com/oblivion/mods/48865). The main archive
+has SHA-256 prefix `36f52f298a9f`. The two Cyrodiil `ENB Priset` trees differ
+only in two interior night values under `[FIRE]`. Both enable the proxy and
+its functions, naming `d3d9_SFX.dll` (`db54714aa742`). Neither provides ENB's
+`d3d9.dll`. The player's crash module list shows neither `d3d9_SFX.dll` nor
+`dxgi.dll`. **Unverified.** His actual INI and proxy chain.
+
+**Replay.** Use the menu test above at 80b0573, E3 3.6.0mc, the 0.500
+wrapper DLL only and the complete Cyrodiil OR v6.5.0 **ENB** folder
+(`enbseries.ini` prefix `98a81afbc575`). Keep E3's own settings. Pass each
+top-level file via `--game-file`. In a local subclass of the runner, after
+`super().build_mirror()`, copy the preset's `SweetFX` tree to
+`self.game_dir / "SweetFX"` in the locked parallel slot. Preserve
+`plugin-logs/log.log`, SweetFX's diagnostics. Check the actual DLL loads
+in `proton.log` as well as the script and the menu capture.
+
+**Measured, Proton.** Slot 2, same plugin DLLs apart from the OBNG 0.1.5
+pair. Both ENB and the local SweetFX proxy loaded in every trial. The
+two Wine-only trials have byte-identical SweetFX logs. The shader files
+named in the four E4002 diagnostics exist in the slot. None of the four
+early exits produced an exception record in Crash Logger. Run IDs below
+are the times the runner assigned before waiting for its exclusive lock.
+
+| D3DX9_43 | D3DCompiler_43 | OBNG on | OBNG absent | Outcome |
+|---|---|---|---|---|
+| Wine | Wine | 121447 | 121715 | Exited during CreateDevice. SweetFX failed to open four nested includes in Main.h (E4002). |
+| Microsoft | Wine | 122117 | — | Exited during CreateDevice. Compiler rejected `__fx_2_0__` (E5033). |
+| Wine | Microsoft | 122159 | — | Exited during CreateDevice. Failed to open LumaSharpen.h from Main.h (X1507). |
+| Microsoft | Microsoft | 121811 | 122042 | Menu visible, script finished. Only the flat headset check failed. |
+
+**Measured.** Two more slot 2 starts with both Microsoft DLLs and OBNG
+gave the same menu result and headset warning. Run 123441 used the optional
+no-letterbox enbeffect.fx (archive `f5ff26984729`, shader `3d37af1da87d`).
+Run 123800 used the Cyrodiil OR v4.1.0 ENB files (`enbseries.ini`
+`0e839d2e8b4a`). E3 remained installed for both.
+
+**Measured.** The working pair comes from Steamworks Shared's DirectX
+Jun2010 x86 CABs. SHA-256 prefixes `0b28546be22c` for `d3dx9_43.dll` and
+`2f23182ec6f4` for `d3dcompiler_43.dll`. Supply them via `--game-file`
+and use `--env 'WINEDLLOVERRIDES=version=n,b;d3d9=n,b;d3dx9_43=n;d3dcompiler_43=n'`
+only for the test process. No changes to the game, shared prefix or system DLLs.
+**Read.** Both Microsoft files report version 9.29.952.3111. The Windows
+report already lists that version of d3dx9_43.dll with the same mapped size
+(0x1FF000). Its module list has no D3DCompiler_43 entry at the time of the fault.
+
+**Measured, without OBVR.** A second local runner used the same exclusive
+slot mechanism, Proton, game settings, RBS, Microsoft pair and E3. It omitted
+OBVR.dll, added Pluggy and ProtoEngineRefinements, and removed nine local
+DLLs absent from the player's list. With OBNG, xOBSE reported 24 plugins
+loaded correctly. All 24 DLL names occur in the player's longer list. Stop
+six seconds after E3 logs weather, with a gamescope capture. Check the
+menu visually, both proxy loads in the loader trace, and the absence of
+OBVR.dll. No hand script or headset check runs inside this game.
+
+| Slot 3 | OBNG on | OBNG absent | Captures |
+|---|---|---|---|
+| Local files | 122030 | 122221 | Both at the main menu |
+| Additional directory entries and empty preload lists | 122507, 122635, 123513 | 122539 | All four at the main menu |
+
+**Measured.** The four larger trials had empty OBNG menu texture, play texture and
+equip model lists. An extra directory under Data with 188 subdirectories
+and 188,082 empty files brought OBNG's count from 32,538 to the reported
+220,809. The three listing times were 1,363, 1,333 and 1,320 ms in order.
+The Windows log reports 711 ms. Of 135 Settings, Route, Shadow and Fix
+lines before `Probes: off`, 131 match exactly in 122507. Differences are
+the INI path, two thunk addresses and the bytes at 0x0040C91B, where
+both runs declined the actor shadow hook.
+**Unverified.** Matching the count does not recreate the assets or the
+timing of Windows startup.
+
+**Measured.** Across both sets, all ten starts with both Microsoft DLLs
+reached the menu (seven with OBNG and three without). No match to the
+Windows exception in any of the 14 starts. Local logs and captures are
+under `artifacts/reports/2026-12-21-bevilex/rbs/`.
+
+**Derived.** The local shader failure occurs after loading the proxy and
+entering CreateDevice. It also happens without OBNG. The Windows fault
+above is earlier, while loading the wrapper in the adapter query. The
+Proton result gives no basis for changing Windows DLLs or OBNG's hooks.
+
 ## Mod Organizer 2's virtual folders beside OBNG 0.1.0 (2026-12-19)
 
 A player's report (Windows 10, GOG, MO2, about 45 plugin DLLs): crash at 0x00575BA9 at the first loading screen.
