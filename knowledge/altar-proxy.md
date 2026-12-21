@@ -126,16 +126,18 @@ They do not construct game objects, execute casts, run the queue or render.
 
 ## Decision for the next experiment
 
+**Measured follow-up, 2026-12-21.** [Live movement during freeze](altar-live.md)
+confirmed a stationary clock and visible movement from a running Viblivion
+fight. The retail game could still apply a local hit with AI off.
+
 **Derived.** The existing actor supplies identity, type and lifetime services.
 An external client needs a durable instance ID in addition to the FormID, a
 sequence number for moves and a single owner of damage. A local hit should be
 an input to Viblivion. Only its resolved outcome should update the display.
 
-**Unverified.** In an isolated runtime, observe a confirmed reason 4, advancing
-UE frames, a stationary retail simulation clock, and a visible move with a
-matching acknowledgement. Independently check for retail damage, including a
-late hit and an old completion after retirement and ID reuse. If the pause also
-prevents presentation or still requires a second gameplay simulation, keep the
+**Unverified.** Check explicit acknowledgements, a late hit and an old
+completion after retirement and ID reuse. If presentation still requires a
+second gameplay simulation, keep the
 installed route out of the playable architecture. This test makes no claim about
 arbitrary ESP actors, OBSE plugins, concurrent streaming, animation fidelity or VR.
 

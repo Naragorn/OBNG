@@ -37,7 +37,7 @@ build are undecided.
 | OBNG Classic | Maintaining the original 32-bit game, xOBSE and OBVR compatibility. Five combat settings tested together. | [Combat and actors](subsystems/combat-and-actors.md) |
 | Viblivion x64 | Phase 2 has started. Phase 1 still has hardware and compatibility work. | [Three phases and fork strategy](subsystems/engine-presentation.md#viblivion-roadmap) |
 | Shared engine work | Portable calculations run in both test environments. Skeleton workers remain experimental. | [Jobs, animation, physics and rendering](subsystems/engine-jobs.md) |
-| Presentation research | [One NPC replayed](../knowledge/altar-proxy.md) through a retail actor. Remastered still changed placement and damage. Keep Vulkan working. | [Renderer options](subsystems/engine-presentation.md#presentation-research) |
+| Presentation research | **Measured.** [One NPC moved live](../knowledge/altar-live.md) during a retail clock freeze. With retail AI off, 64/64 combat X/Y samples matched. A local hit still moved and damaged him. Keep Vulkan working. | [Renderer options](subsystems/engine-presentation.md#presentation-research) |
 
 ## What success means
 

@@ -110,3 +110,90 @@ indicators and cell match. Verify appearance independently in the captures.
 | AltarWatch.dll | `049af68f6cd828d1de292f9c86c8af3dc3b495a03a34d7684f8890e8045949c5` |
 | Harness.log | `67f894237469fb6d00863ddb09925c27c36730d6cbadece58bb16376dcb1b07c` |
 | AltarWatch.txt | `83784089dad6f0686ebc2223849858941f970b9e930f481f76e53c2f3a0e210d` |
+
+## Live experiment
+
+The [December 21 report](../../../knowledge/altar-live.md) covers the simultaneous
+runs. This diagnostic can change game state. Keep it out of both installations.
+The adapter assumes the exact shipping hash above. A matching OBSE runtime
+version alone cannot check the addresses. Use the same private mirror setup
+as above with a fresh prefix, no existing AltarLive files and the live DLL
+alone. Keep the receiver's working path short and ASCII.
+
+1. With the same SDK and compiler flags, substitute `Live.cpp`, `Live.obj` and
+   `AltarLive.dll` in the two build commands. Check the shipping EXE first.
+   Place the live DLL in the mirror's OBSE/Plugins. Set `bin` to that mirror's
+   Win64 directory. Create `AltarLive.private` there before starting the game.
+   It contains one fresh nonzero little-endian uint32 run ID.
+2. Launch with the private OBSE loader. Load the disposable save, enter
+   WeynonPrioryHouse, bring the existing actor to the player and verify the
+   pair in `AltarLive.log`. Check the global AI state and use `tai` if needed.
+   For F and G, use AI off, position the NPC near (340, 475), set the player
+   heading to 160 and close the console. Keep both actors in this room.
+3. Use a new empty source directory for each run. Prepare a private copy
+   of the Viblivion runner using that directory as `run` and the OBNG root
+   as `root`. Omit the cleanup of the fixed work directory and saves. Use
+   1280×720 at 45 Hz, disable bFPSLog and bFPSLogFrames, set iMaxFPS to 45
+   and use the same save, plugins, binary, audio and shot method as above.
+   Set sHarnessShots to 11,12,13,14,15,16 and the quit time to 19 seconds.
+   The receiver used a second private headless display capped at 15 Hz.
+4. Send freeze. Wait for mode 2, reasons 4 and 0, linked state 6, unchanged
+   binding 1 and a stationary GameHour. Start the follower **before** the
+   source writes its log. Start Viblivion in another shell with the output
+   of `--scene` as its console script. Keep the source and receiver running
+   together. Save screenshots independently.
+5. Release after the follower exits, including on failure. Close the console
+   first. Verify mode 1, empty reasons and advancing GameHour. Restore AI,
+   quit without saving and retain the evidence outside the game folders.
+
+```bash
+python3 -B tools/re/altar/live.py --scene > "$out/scene.txt"
+python3 -B tools/re/altar/live.py "$bin" freeze
+python3 -B tools/re/altar/live.py "$bin" "$LIVE_SOURCE/bin/Harness.log" > "$out/sent.txt"
+python3 -B tools/re/altar/live.py "$bin" release
+```
+
+[The sender](live.py) publishes numbered files atomically using hard links
+within Win64. Keep one writer. Each request is 24 bytes, little-endian
+uint32 run, sequence, operation and three floats. Only XYZ is forwarded.
+The file transport and nominal 100 ms timer are deliberately limited to
+this short diagnostic. The follower has an 80 second deadline. After 90
+seconds the receiver attempts release on its owning thread when it still
+owns the controller and sees reason 4 followed by 0. A blocked thread or
+additional pause can delay release. Discard the private session if the
+hold cannot be cleared. Never force a different pause off.
+
+[The receiver](Live.cpp) logs tick, mode, first two reasons, GameHour,
+state, actor and player cell IDs, NPC XYZ, unchanged binding, player XYZ,
+request sequence, action and requested XYZ. The row precedes dispatch.
+[Actions](Live.h) are 0 reject, 1 freeze, 2 send, 3 release and 4 idle.
+A release can proceed after losing the actor. A move requires the original
+binding and the same room. The scope is one unbroken pairing lifetime.
+A matching address after reuse would be insufficient.
+
+### Recheck the live captures
+
+```bash
+for test in Sample Live Observation; do
+  clang++ -std=c++20 -Wall -Wextra -Werror "tools/re/altar/${test}Test.cpp" -o "$out/$test"
+  "$out/$test"
+done
+export ALTAR_LIVE="$PWD/artifacts/altar/20261221"
+(cd "$ALTAR_LIVE" && sha256sum --check --quiet sha256.txt)
+python3 -B -m unittest discover -s tools/re/altar -v
+```
+
+[Capture tests](test_live_capture.py) check A–G against their own source logs,
+numbered requests and the last hold in each cumulative receiver log. They
+include the failed floor check and both AI controls. The camera, AI console
+response and health values require visual checks. The SHA-256 values below
+identify the original files. The read-only Watch probe now shares its layout
+reader with Live. Its earlier recording used the build at `2b57a9a`.
+
+| Local file | SHA-256 |
+|---|---|
+| AltarLive.dll | `d58d720983b2171716a186616eaafd396e0500fae7f2453d3a996f95fb4a206f` |
+| session.log | `faba6dcefa77894611ec024d4f694e8e2b018def62500b1ee6f85b1c8809acdb` |
+| freeze-g/source/bin/Harness.log | `b4509844970758fea68f462a03f5bae7b1b683566d4e54f484c7c1089ef88032` |
+| freeze-g/sent.txt | `f04be24cff65a4d53da0e156e13edbacf42111a018c0dbbf43b83dd21ce23691` |
+| freeze-g/AltarLive.log | `c0186dbc576fedb7232b28f18eff62ae9de984fdfadf8b0ada7bd4223c7603c2` |

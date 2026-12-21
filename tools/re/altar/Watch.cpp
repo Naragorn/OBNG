@@ -1,6 +1,6 @@
 // Diagnostic for Steam 19115871 in a disposable mirror. No game state writes.
 // See knowledge/altar-pairing.md and the lab report for both layout checks.
-#include "Observation.h"
+#include "Sample.h"
 #include <PluginAPI.h>
 #include <Windows.h>
 #include <cstdio>
@@ -13,33 +13,12 @@ namespace
 {
 using namespace altar;
 using Messages = OBSEMessagingInterface;
-using Lookup = const void* (*)(std::uint32_t);
 Lookup lookup;
 UINT_PTR timer;
 DWORD owner;
 HANDLE output = INVALID_HANDLE_VALUE;
 wchar_t report[MAX_PATH];
 unsigned samples;
-
-template <class T> T read(const void* ptr, unsigned offset)
-{
-    T result { };
-    if (ptr)
-        std::memcpy(&result, static_cast<const char*>(ptr) + offset, sizeof(result));
-    return result;
-}
-
-const void* actor(std::uint32_t id)
-{
-    auto* ref = lookup(id);
-    return read<unsigned char>(ref, 8) == 0x32 && read<unsigned>(ref, 0x10) == id ? ref : nullptr;
-}
-
-unsigned cell(const void* ref)
-{
-    const auto* c = read<const void*>(ref, 0x80);
-    return read<unsigned char>(c, 8) == 0x30 ? read<unsigned>(c, 0x10) : 0;
-}
 
 void CALLBACK sample(HWND, UINT, UINT_PTR token, DWORD)
 {
@@ -52,14 +31,10 @@ void CALLBACK sample(HWND, UINT, UINT_PTR token, DWORD)
         output = INVALID_HANDLE_VALUE;
         return;
     }
-    const auto* npc = actor(kNpc);
-    const auto* player = actor(0x14);
-    const auto* pair = read<const void*>(npc, 0x48);
-    const unsigned flags = read<unsigned>(npc, 0xc);
-    Reading r { npc ? kNpc : 0, read<unsigned>(read<const void*>(npc, 0x50), 0x10), cell(npc), cell(player),
-        read<float>(npc, 0x64), read<float>(npc, 0x68), read<float>(npc, 0x6c),
-        pair && read<const void*>(pair, 0) == npc, read<const void*>(pair, 8) != nullptr,
-        read<unsigned char>(pair, 0x10) == 1, read<unsigned char>(npc, 0xe0) != 0, (flags & 0x800u) != 0 };
+    const auto* npc = actor(lookup, kNpc);
+    const auto* player = actor(lookup, 0x14);
+    const auto r = inspect(npc, player);
+    const auto flags = read<unsigned>(npc, 0xc);
     char row[512];
     int n = std::snprintf(row, sizeof(row),
         "%llu %u %08x %08x %08x %08x %.3f %.3f %.3f %d %d %d %d %08x %.3f %.3f %.3f\n", GetTickCount64(),

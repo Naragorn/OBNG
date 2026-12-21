@@ -108,8 +108,10 @@ animation, hits, cell streaming, Havok and Chaos responsibilities, and
 direct accesses into game memory. **Read.** The [pairing study](../../knowledge/altar-pairing.md)
 found enough evidence to stop a direct substitution on the tested fork.
 **Measured, 2026-12-21.** A [recorded NPC](../../knowledge/altar-proxy.md)
-appeared in Remastered through an existing retail reference. The remaining
-asset, physics and animation questions are open.
+appeared in Remastered through an existing retail reference. The
+[live follow-up](../../knowledge/altar-live.md) moved that actor from
+Viblivion combat while the retail clock held. Damage, physics, animation
+and asset mapping remain open.
 
 **Phase 2 — one-cell prototype.** Proposed. First replay a recorded
 spawn, movement, teleport, equip, hit and unload trace in a test reader.
@@ -119,7 +121,7 @@ before extending to live world changes, weather, streaming or VR.
 
 | Original option | Current decision |
 |---|---|
-| Replace the installed Remastered simulation through Altar | Direct substitution stopped. The one-NPC replay still had two sources of gameplay changes. Reopening conditions are below. |
+| Replace the installed Remastered simulation through Altar | Direct substitution stopped. Live movement works for one existing pair. The retail game still resolves hits during freeze. Reopening conditions are below. |
 | Build a separate UE5 client | Open research. Needs a scene and asset pipeline, materials, animation, landscapes and synchronization. Remastered asset support remains unverified. |
 | Develop native Vulkan | Keep working throughout. Candidates include physically based materials, shadows, screen-space reflections, ambient occlusion, volumetric light and fog, vegetation, water, GPU-driven draws, GPU skinning and temporal upscaling. Measure quality and cost per eye. |
 
@@ -195,11 +197,16 @@ console commands. The first two kept X/Y. The third moved 183.834 units.
 A local attack changed health from 16 to 15 with AI off. The link was lost
 on leaving the cell and restored on return. The games ran sequentially.
 
-**Derived.** Keep this as a research path. The current adapter leaves a
-second simulation in control of the actor. A proxy needs a per-instance ID,
+**Measured, 2026-12-21.** In [two live fights](../../knowledge/altar-live.md)
+the original-side freeze callback held GameHour. With retail AI off,
+the next retail actor reading matched 64/64 X/Y requests. Height and
+pose remained local. The same eight waypoints produced 0/8 matches with
+retail AI on and 8/8 with it off. A local attack still displaced the actor
+and changed health from 16 to 15 during the hold.
+
+**Derived.** Keep this as a research path. A proxy needs a per-instance ID,
 ordered movement acknowledgements and a single authority for damage.
-**Unverified.** [The pause request](../../knowledge/altar-proxy.md#what-the-pause-does)
-may allow Altar to continue presenting while the retail world stays still.
+First isolate local motion and damage on one actor with a bystander control.
 To reopen this route, demonstrate live creation, teleport and acknowledgement,
 a hit resolved once, unload and safe ID reuse with only Viblivion advancing
 gameplay. The independent UE5 experiment has a separate scope.
