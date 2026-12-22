@@ -1206,6 +1206,22 @@ folder, archives included, a loose file hiding the archives': 35,340 textures,
 Oblivion Overhaul's armour, one lich texture. The largest are three of
 2048x2048, 22 MB each. Only those near the player are in memory.
 
+The 8-bit ones among them are small already. **Measured**: 160 textures of 24 or
+32 bits have 256 pixels or more a side, 91 of them in xxsnusdungeons, 30 in
+Maskar's. Copies written by the pinned texconv (`-dx9 -sepalpha -nogpu`, DXT1
+without alpha, DXT5 with) and compared with the original's top level:
+
+| | textures | MB with mipmaps | loss |
+|---|---:|---:|---|
+| colour | 81 | 266 to 46 | median 40 dB, worst 26.6 dB |
+| normal maps | 78 | 294 to 63 | median 2.7 degrees mean error, worst 11.8 |
+| colour, 36 dB or better | 61 | 185 to 35 | |
+| normal maps, 2 degrees or less | 22 | 69 to 16 | |
+
+With those two limits 83 textures would shrink from 254 to 51 MB. They are never
+all in memory at once. **Unverified**: what a load of one costs and gains.
+Nothing is built.
+
 ## Records to clean, counted (2026-12-22)
 
 **Measured** with `tools/count/count_dirty_plugins.py` over the 101 active
