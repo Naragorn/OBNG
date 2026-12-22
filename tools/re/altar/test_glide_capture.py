@@ -151,6 +151,34 @@ class GlideCapture(unittest.TestCase):
         self.assertEqual([r[4] for r in trace.of("place")], ["6"] * 3)
         self.assertEqual(trace.of("turn"), [])
 
+    def test_target_swings_and_the_authority_decides(self):
+        trace = Trace(23)
+        shown = {int(r[3]): int(r[1]) for r in trace.of("act") if r[6] == "01"}
+        touched = {int(r[3]): int(r[1]) for r in trace.of("blow")}
+        self.assertEqual((len(shown), len(touched)), (52, 42))
+        for number, tick in touched.items():
+            self.assertGreaterEqual(tick - shown[number], 180)
+        log = (trace.home / "Harness.log").read_text().splitlines()
+        rows = [line.split()[3:] for line in log if " Altar blow " in line]
+        self.assertEqual(sum(r[-1] == "kept" for r in rows), len(shown))
+        self.assertFalse([r for r in rows if r[-1] == "alone"])
+        done = {int(r[0]): r for r in rows if r[1] == "settled"}
+        # No line for a blow whose successor reached its own hit moment first.
+        self.assertEqual(set(shown) - set(done), {12, 22, 23})
+        for number, r in done.items():
+            hit = number in touched
+            self.assertEqual((r[5], r[7], r[9]), (str(int(hit)),) * 3)
+            self.assertEqual(float(r[13]) < float(r[11]), hit)
+        self.assertFalse(set(touched) - set(done))
+        steps = pairs(trace)
+        self.assertGreater(len(steps), 1000)
+        for a, b in steps:
+            self.assertLess(math.dist(a[10:12], b[4:6]), 0.1)
+            self.assertLess(math.dist(a[13:15], b[7:9]), 0.1)
+        own = [s for s in swings(trace) if "error" not in s]
+        self.assertEqual([s["reply"]["status"] for s in own], [4] * 3)
+        self.assertEqual(trace.of("fall") + trace.of("kept"), [])
+
     def test_feet_stand_while_the_body_moves(self):
         natural = slip(Trace(15).home / "feet-natural.jsonl", "14")
         self.assertLess(slip(Trace(16).home / "feet.jsonl", "1fc43"), natural + 0.05)

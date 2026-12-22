@@ -337,7 +337,7 @@ step had been carried out. No fall was reported.
 
 ## Walking
 
-Viblivion's frame carries the pace of both actors as well (92 bytes). It is
+Viblivion's frame carries the pace of both actors as well. It is
 measured over the last 130 ms. Below 30 units per second it is zero.
 [Gait.h](../tools/re/altar/Gait.h) turns it into the two values the game itself
 walks by.
@@ -376,3 +376,57 @@ actor was that fast.
 
 **Limits.** Moves below 30 units per second still slide. Sneaking, swimming,
 jumping and turning on the spot are not transferred.
+
+## The target's own swings
+
+Viblivion decides when Valen attacks. Remastered plays the swing and reports whether
+it touched the player. Viblivion then decides about hit and damage.
+[Swing.h](../tools/re/altar/Swing.h) holds the rules of both sides.
+
+**Read, Remastered.** The combat controller (0x1466CEA30) sends the label
+Start_attack (0x148627180) with the animation group through 0x146597FC0. Its receiver
+0x14472F880 puts an input tag on the pawn, for groups 20 and 21
+Input.Action.Combat.Attack.Light, for 22 to 26 Attack.Power. A key press sets the same
+tags. Weapon_Drawn_Sync (0x148619220, sender 0x14659C940, receiver 0x144730990) sets
+the drawn weapon at pawn+0x810. The plugin sends both, the game picks the animation.
+
+**Read, Viblivion bb00a7d.** Action 2 is an attack and the groups have the same
+numbers. The hit moment calls the virtual Actor::AttackHandling without a target. The
+linker's `--wrap` leads that call through LoopSource.inl.
+
+**Rule.** The frame (104 bytes) carries the number and group of Valen's latest swing.
+The plugin answers with the latest swing on screen and the last one that touched the
+player. Viblivion holds its own hit moment back for up to 30 updates. On a contact it
+checks both places against its last updates, checks that Valen faces the player within
+his reach and calls the original function. Without a contact the swing is a miss. A
+swing that Remastered did not show is Viblivion's alone.
+
+**Read.** A pawn with bRestrictedMeleeTargeting (+0x868) reports contacts only with
+targets on its list AllowedMeleeTargets (+0x818), tested in 0x144864560. **Measured.**
+Trial 22: Valen has the restriction and an empty list. None of his first 69 swings
+touched the player. After the byte had been cleared by hand 45 of the next 62 did. The
+plugin clears it while Valen is bound and puts it back afterwards.
+
+**Read.** The movement update calls slot +0xC28 (0x142FCFF40), which divides the path
+of the animation by the time and gives a speed. **Measured.** Trial 22: during swings
+Valen stood up to 10.39 units beside his place, before the first swing 1.53 at most. The
+plugin returns zero there for the bound pair.
+
+**Measured.** Trial 22, light swings about 430 ms apart: contacts came 28 to 162 ms or
+199 to 399 ms after the order. Each of the early ones followed a swing without a
+contact, or one whose contact had been early as well. **Derived.** They belong to the
+swing before. The plugin counts a contact within 180 ms for that one.
+
+**Measured.** Trial 23, the build with all of this, 52 swings in two couplings with a
+cell change between them: 42 touched the player, the first one included. Viblivion let
+all 42 land and took the health from 80 to 70.20. The other ten cost nothing. Contacts
+came 221 to 595 ms (light) or 290 to 896 ms (power) after the order. In 1253 steps Valen
+stood at most 0.05 units beside his place, the player 0.044. The restriction read 1
+before and after each coupling and 0 in the first one, where it was looked at. The
+player's own three swings were accepted and nobody fell.
+
+Three of the ten (12, 22, 23) have no settled line in the log: the next swing reached its
+hit moment while they still waited. They count as misses like the others.
+
+**Limits.** One room, one weapon and one pair of actors. Remastered shows neither the
+player's lost health nor a reaction to the hit. Blocking was not tested.

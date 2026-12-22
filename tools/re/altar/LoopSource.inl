@@ -1,5 +1,5 @@
 // Included only by the private Linux FpsUnlock.cpp, before HarnessTick.
-#include "Stream.h"
+#include "Swing.h"
 #include "Oblivion/AI/BaseProcess.h"
 #include "Oblivion/AI/CombatController.h"
 #include "TESShared/TESObjectCELL.h"
@@ -7,12 +7,18 @@
 #include "TESShared/CombatFormulas.h"
 #include "TESShared/TESContainer.h"
 #include "TESShared/InventoryChanges.h"
+#include "TESShared/TESAnimGroup.h"
+#include "TESShared/BSAnimGroupSequence.h"
 #include <fcntl.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
 namespace altar { namespace loop {
+// The game's own hit, past the wrapper at the end of this file.
+void strike(Actor* a, bool useAnimMult, ArrowProjectile* arrow, Actor* victim)
+    asm("__real__ZN5Actor14AttackHandlingEbP15ArrowProjectilePS_");
+
 struct Slot {
     Word command;
     Key key;
@@ -90,10 +96,14 @@ struct Source {
     float loss = 0;
     stream::History past;
     bool followed = false, walking = false;
+    swing::Attacks attacks;
+    swing::Judge judge;
+    Word clock = 0;
 
     void retire() {
         authority.retire();
         past.clear();
+        judge.clear();
         walking = false;
         player.refresh(nullptr);
         target.refresh(nullptr);
@@ -122,9 +132,55 @@ struct Source {
         if (target.refresh(npc) || changed) {
             authority.retire();
             past.clear();
+            judge.clear();
         }
         return { session, roomId, epoch, playerId, player.actor ? player.serial : 0,
             npcId, npc ? target.serial : 0 };
+    }
+
+    stream::Act attack(Actor* a) {
+        if (!available(a)) return attacks.observe(false, 0, false);
+        auto* sequence = a->GetCurrentAIProcess()->GetAnimActionAnimSeq();
+        auto* group = sequence ? sequence->GetAnimGroup() : nullptr;
+        return attacks.observe(a->GetAnimAction() == ANIM_ACTION_ATTACK, group ? group->GetType() : 0,
+            a->IsWeaponDrawn());
+    }
+
+    // Viblivion's own hit moment of the target. True keeps it back until Remastered has reported.
+    bool keeps(Actor* a, bool useAnimMult) {
+        if (!a || a != target.actor) return false;
+        attacks.landed();
+        const bool kept = judge.hold(attacks.serial(), clock, useAnimMult);
+        char line[80];
+        snprintf(line, sizeof(line), "Altar blow %u at %u %s", attacks.serial(), clock, kept ? "kept" : "alone");
+        HarnessLog(line);
+        return kept;
+    }
+
+    void settleBlow(World world, Word now) {
+        static const int in = open("AltarBlow.bin", O_RDONLY | O_CLOEXEC);
+        swing::Note note {};
+        if (in >= 0 && pread(in, &note, sizeof(note), 0) == sizeof(note)) judge.hear(note, world, now);
+        const auto call = judge.poll(now);
+        if (call != swing::Call::contact && call != swing::Call::miss) return;
+        const auto& n = judge.contact();
+        const auto before = readPose(player.actor);
+        const bool close = call == swing::Call::contact && past.saw(now, n.to, n.from);
+        const bool lands = close && faces(target.actor, player.actor);
+        if (lands) strike(target.actor, judge.heavy(), nullptr, player.actor);
+        char line[128];
+        snprintf(line, sizeof(line), "Altar blow %u settled at %u contact %d close %d lands %d HP %.6f -> %.6f",
+            judge.settled(), now, call == swing::Call::contact, close, lands, before.hp, readPose(player.actor).hp);
+        HarnessLog(line);
+    }
+
+    static float reachOf(Actor* a) {
+        auto* item = a->GetCurrentAIProcess()->GetCurrentWeapon(true);
+        auto* weapon = item ? dynamic_cast<TESObjectWEAP*>(item->GetContainerObject()) : nullptr;
+        return (weapon ? CombatFormulas::CalcWeaponReach(weapon->GetData()->fReach) : a->GetReach()) * a->GetScale();
+    }
+    static bool faces(Actor* a, Actor* b) {
+        return available(a) && available(b) && CombatController::GetFacingTarget(a, reachOf(a)) == b;
     }
 
     // Every update, whether or not a command waits.
@@ -138,7 +194,8 @@ struct Source {
             a.pace = past.pace(true);
             b.pace = past.pace(false);
         }
-        const auto frame = stream::seal({ world.valid() ? world : World {}, now, a, b, 0 });
+        const auto act = attack(target.actor);
+        const auto frame = stream::seal({ world.valid() ? world : World {}, now, a, b, act, 0 });
         if (out >= 0 && pwrite(out, &frame, sizeof(frame), 0) != sizeof(frame)) HarnessLog("Altar stream failed");
     }
 
@@ -156,10 +213,7 @@ struct Source {
         auto* a = player.actor;
         auto* b = target.actor;
         if (!a || !b || !past.saw(now, r.from, r.to)) return false;
-        auto* item = a->GetCurrentAIProcess()->GetCurrentWeapon(true);
-        auto* weapon = item ? dynamic_cast<TESObjectWEAP*>(item->GetContainerObject()) : nullptr;
-        r.reach = (weapon ? CombatFormulas::CalcWeaponReach(weapon->GetData()->fReach) :
-            a->GetReach()) * a->GetScale();
+        r.reach = reachOf(a);
         auto* selected = CombatController::GetFacingTarget(a, r.reach);
         r.facing = selected ? selected->GetFormID() : 0;
         return selected == b && !b->GetExtra()->GetGhost();
@@ -233,7 +287,9 @@ struct Source {
     }
 
     void tick(Wire& w, Word now) {
+        clock = now;
         const auto world = refresh(w.run);
+        settleBlow(world, now);
         publish(world, now);
         walk();
         if (index >= 128) return;
@@ -267,11 +323,19 @@ struct Source {
     }
 };
 
+static Source source;
 static void update()
 {
     static Wire* wire = connect();
-    static Source source;
     static Word tick = 0;
     if (wire) source.tick(*wire, ++tick);
+}
+
+// Every virtual call arrives here, linked with --wrap. Only the target's own melee hit can be kept.
+void wrapped(Actor* a, bool useAnimMult, ArrowProjectile* arrow, Actor* victim)
+    asm("__wrap__ZN5Actor14AttackHandlingEbP15ArrowProjectilePS_");
+void wrapped(Actor* a, bool useAnimMult, ArrowProjectile* arrow, Actor* victim)
+{
+    if (arrow || victim || !source.keeps(a, useAnimMult)) strike(a, useAnimMult, arrow, victim);
 }
 } }

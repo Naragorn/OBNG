@@ -23,7 +23,7 @@ def sites():
 class Sites(unittest.TestCase):
     def test_list_is_complete(self):
         names = [row[4] for row in sites()]
-        self.assertEqual(len(names), 24)
+        self.assertEqual(len(names), 25)
         for name, count in (("fall", 1), ("lost", 2), ("level", 4), ("fade", 5)):
             self.assertEqual(names.count(name), count)
         self.assertEqual(names.count("beforeMove"), 1)

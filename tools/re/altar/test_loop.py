@@ -56,12 +56,16 @@ class TestLoop(unittest.TestCase):
     def test_stream_is_one_file_for_both_sides(self):
         create(self.wire, 25)
         stream = self.root / "AltarPose.bin"
-        self.assertEqual(stream.read_bytes(), bytes(92))
+        blows = self.root / "AltarBlow.bin"
+        self.assertEqual(stream.read_bytes(), bytes(104))
+        self.assertEqual(blows.read_bytes(), bytes(72))
         view = self.root / "view"
         view.mkdir()
         share(self.wire, view)
-        stream.write_bytes(b"x" * 92)
-        self.assertEqual((view / "AltarLive.stream").read_bytes(), b"x" * 92)
+        stream.write_bytes(b"x" * 104)
+        self.assertEqual((view / "AltarLive.stream").read_bytes(), b"x" * 104)
+        (view / "AltarLive.blow").write_bytes(b"y" * 72)
+        self.assertEqual(blows.read_bytes(), b"y" * 72)
         with self.assertRaises(FileExistsError):
             share(self.wire, view)
 

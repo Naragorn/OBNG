@@ -63,6 +63,15 @@ void turn(std::uintptr_t movement, float seconds)
     if (!strides[0].leads(movement) && !strides[1].leads(movement))
         reinterpret_cast<decltype(&turn)>(exe + 0x02fef550)(movement, seconds);
 }
+// The path an animation covers, as a speed. Attacks step forward by up to 10 units within a frame or two.
+altar::gait::Vector* animated(std::uintptr_t movement, altar::gait::Vector* out, const altar::gait::Vector* path,
+    float seconds, const altar::gait::Vector* speed)
+{
+    if (!strides[0].leads(movement) && !strides[1].leads(movement))
+        return reinterpret_cast<decltype(&animated)>(exe + 0x02fcff40)(movement, out, path, seconds, speed);
+    *out = {};
+    return out;
+}
 void afterMove(std::uintptr_t movement, float seconds, const void* place, const void* velocity)
 {
     for (const auto& stride : strides) {
@@ -91,6 +100,69 @@ bool held(const void* player, const void* npc)
     const auto* controller = altar::read<const void*>(reinterpret_cast<const void*>(exe + 0x0941f808), 0);
     return controller && controller == heldController && altar::read<unsigned char>(controller, 0x10) == 2
         && view::local(player, npc) == view::bound;
+}
+
+// A pawn under this restriction reports contacts only with the targets on its list. Remastered fills the
+// list for its own fights, so the target's blows at the player would pass through. Put back afterwards.
+constexpr std::uintptr_t restrictedAt = 0x868;
+void allow(std::uintptr_t pawn, bool ours)
+{
+    static std::uintptr_t opened = 0;
+    if (pawn && pawn == opened && !ours)
+        *reinterpret_cast<unsigned char*>(pawn + restrictedAt) = 1;
+    if (!pawn || !ours) {
+        opened = 0;
+        return;
+    }
+    if (peek<unsigned char>(pawn, restrictedAt) == 1) {
+        *reinterpret_cast<unsigned char*>(pawn + restrictedAt) = 0;
+        opened = pawn;
+    }
+}
+
+// The combat AI's own two messages to its pawn. The game picks the animation, as for a key press.
+altar::swing::Show show;
+template <class Argument> void order(const void* ref, unsigned send, unsigned label, unsigned function, Argument value)
+{
+    using Post = void (*)(const void*, const void*, const void*, const Argument*);
+    reinterpret_cast<Post>(exe + send)(
+        ref, reinterpret_cast<const void*>(exe + label), reinterpret_cast<const void*>(exe + function), &value);
+}
+
+bool answer(altar::loop::Pose from, altar::loop::Pose to)
+{
+    static HANDLE out = INVALID_HANDLE_VALUE;
+    if (out == INVALID_HANDLE_VALUE) {
+        char name[MAX_PATH];
+        std::snprintf(name, sizeof(name), "%s.blow", prefix);
+        out = CreateFileA(name, GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING,
+            FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (out == INVALID_HANDLE_VALUE)
+            return false;
+    }
+    const auto note = altar::swing::seal({ track.wanted().world, show.current(), show.touched(), from, to, 0 });
+    DWORD count = 0;
+    SetFilePointer(out, 0, nullptr, FILE_BEGIN);
+    return WriteFile(out, &note, sizeof(note), &count, nullptr) && count == sizeof(note);
+}
+
+void strike(ULONGLONG tick, const void* npc, bool runs, altar::loop::Pose from, altar::loop::Pose to)
+{
+    if (!track.leads()) {
+        show.restart();
+        return;
+    }
+    const auto& act = track.wanted().act;
+    const auto next = show.observe(act, runs, tick);
+    if (next.draw)
+        order(npc, 0x0659c940, 0x08619220, 0x04730990, act.drawn != 0);
+    // Announced first. Without the announcement Viblivion settles this swing alone.
+    const bool told = next.strike && answer(from, to);
+    if (told)
+        order(npc, 0x06597fc0, 0x08627180, 0x0472f880, act.group);
+    if (next.draw || next.strike)
+        log("act %llu %lu %u %u %u %d%d\n", tick, GetCurrentThreadId(), act.serial, act.group, act.drawn, next.draw,
+            told);
 }
 
 altar::stream::Frame latest()
@@ -140,10 +212,13 @@ void follow(ULONGLONG tick)
         else
             strides[i].release();
     }
+    const auto body = peek<std::uintptr_t>(peek<std::uintptr_t>(reinterpret_cast<std::uintptr_t>(npc), 0x48), 8);
+    allow(body, track.leads());
     if (step.player)
         put(player, track.wanted().player);
     if (step.target)
         put(npc, track.wanted().target);
+    strike(tick, npc, runs, b.at, a.at);
     if (step.verdict == altar::place::Verdict::none || (step.verdict == shown && !step.player && !step.target))
         return;
     shown = step.verdict;

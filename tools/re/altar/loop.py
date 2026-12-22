@@ -9,7 +9,8 @@ from pathlib import Path
 SIZE = 212
 LIMIT = 128
 TAG = 0x48495431
-STREAM, FRAME = "AltarPose.bin", 92
+STREAM, FRAME = "AltarPose.bin", 104
+BLOWS, NOTE = "AltarBlow.bin", 72
 EMPTY = (0,) * 4
 BODY = struct.Struct("<9I8f")
 
@@ -20,13 +21,15 @@ def create(path, run):
     with Path(path).open("xb") as file:
         file.write(struct.pack("<II", TAG, run))
         file.truncate(8 + SIZE * LIMIT)
-    with (Path(path).parent / STREAM).open("xb") as file:
-        file.truncate(FRAME)
+    for name, size in ((STREAM, FRAME), (BLOWS, NOTE)):
+        with (Path(path).parent / name).open("xb") as file:
+            file.truncate(size)
 
 
 def share(path, win64):
-    """One file under two names. The authority writes it, the presentation reads it."""
+    """Two files under two names each. One carries the pair, the other the target's blows back."""
     os.link(Path(path).parent / STREAM, Path(win64) / "AltarLive.stream")
+    os.link(Path(path).parent / BLOWS, Path(win64) / "AltarLive.blow")
 
 
 def contact(key, source, target, poses):

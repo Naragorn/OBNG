@@ -18,16 +18,18 @@ struct Stand {
     float yaw; // Radians, clockwise from north, as both engines store it.
     Pace pace {};
 };
-struct Frame { World world; Word tick; Stand player, target; Word check; };
-static_assert(sizeof(Frame) == 92, "Private stream layout");
+struct Act { Word serial, group, drawn; }; // The target's latest attack, see Swing.h.
+struct Frame { World world; Word tick; Stand player, target; Act act; Word check; };
+static_assert(sizeof(Frame) == 104, "Private stream layout");
 
-inline Word sum(const Frame& f)
+inline Word hash(const void* data, std::size_t size)
 {
-    const auto* bytes = reinterpret_cast<const unsigned char*>(&f);
-    Word hash = 2166136261u;
-    for (unsigned i = 0; i < offsetof(Frame, check); ++i) hash = (hash ^ bytes[i]) * 16777619u;
-    return hash;
+    const auto* bytes = static_cast<const unsigned char*>(data);
+    Word sum = 2166136261u;
+    for (std::size_t i = 0; i < size; ++i) sum = (sum ^ bytes[i]) * 16777619u;
+    return sum;
 }
+inline Word sum(const Frame& f) { return hash(&f, offsetof(Frame, check)); }
 
 inline Frame seal(Frame f)
 {

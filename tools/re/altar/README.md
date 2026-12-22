@@ -378,7 +378,7 @@ described in the findings. Build CueTest.cpp with C++20 as for HitSampleTest.cpp
 
 See [the cell study](../../../knowledge/altar-cell.md) for addresses, results
 and limits. Same private mirror, disposable save and OBVR run lock as above. No
-debugger. The plugin replaces the operand of 18 fixed call sites and six table
+debugger. The plugin replaces the operand of 18 fixed call sites and seven table
 entries, after it has checked every original value. Otherwise it changes nothing
 and stops recording.
 
@@ -406,14 +406,18 @@ AltarLive.cell rows start with their kind, then the tick:
   actors (1 player, 2 Valen), shown X, Y, heading of player and Valen, the same six
   from Viblivion, then both pawns' yaw in degrees. Written when something moves or
   the verdict changes. The next row shows the result.
+- `act`: thread, Valen's swing, animation group, weapon out, then two digits: 1 if
+  the weapon was drawn or put away, 1 if the swing was started.
+- `blow`: thread, swing, 1 if the contact was sent. Swing 0 is a repeated contact.
 - `spot`: thread, pawn, 1 if its place is Viblivion's, wanted and used UE X, Y.
 - `melee`, `bash`: thread, attacker, victim, power, route (0 passed on, 1 dropped,
-  2 captured), victim's modifier.
+  2 captured), victim's modifier, hand.
 
 Leave a cell only when the player's verdict is 0. Bind only when the last column
 is 1.
 
 ```bash
+clang++ -std=c++14 -Wall -Wextra -Werror tools/re/altar/SwingTest.cpp -o "$out/Swing" && "$out/Swing"
 for t in Body Ready Own Stream Gait Place; do
   clang++ -std=c++20 -Wall -Wextra -Werror "tools/re/altar/${t}Test.cpp" -o "$out/$t" && "$out/$t"
 done
@@ -421,15 +425,15 @@ python3 -B -m unittest discover -s tools/re/altar -p 'test_[cg]*.py' -v
 ```
 
 test_cell.py checks the site list against `ALTAR_EXE`. `ALTAR_CELL` selects the
-private recordings trial4 to trial21, `ALTAR_CELL_GATED` the tick at which the
+private recordings trial4 to trial23, `ALTAR_CELL_GATED` the tick at which the
 gated rounds of trial 8 began.
 
 ### One hit without a debugger
 
 Build with `/DALTAR_LOOP /DALTAR_CUE /DALTAR_CELL /DALTAR_OWN` and Viblivion as
 in [Relay one live contact](#relay-one-live-contact). Once `create()` has made
-the channel, `share(channel, win64)` gives the plugin the stream under its own
-name. Hold the pair, then:
+the channel, `share(channel, win64)` gives the plugin the stream and the file for
+Valen's blows under its own names. Hold the pair, then:
 
 ```python
 with Bridge(channel, session) as bridge:
@@ -447,3 +451,12 @@ reported too and uses up the swing. It never retries.
 frame is too far away. Then call it again. It raises if the grant was refused. For
 tests operation 15 lets Viblivion's player walk to the target, 16 stops him, 18
 frees Valen to fight and 19 restrains him.
+
+### Valen's own swings
+
+Same build. Link Viblivion with
+`-Wl,--wrap=_ZN5Actor14AttackHandlingEbP15ArrowProjectilePS_`, so that
+[LoopSource.inl](LoopSource.inl) sees every hit moment. After `join()` and operation
+18 nothing else is needed. [Swing.h](Swing.h) holds the rules, Harness.log one line
+for each decision (`Altar blow N ...`). See
+[the target's own swings](../../../knowledge/altar-cell.md#the-targets-own-swings).

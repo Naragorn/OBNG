@@ -21,6 +21,7 @@
 #endif
 #include "Own.h"
 #include "Place.h"
+#include "Swing.h"
 #include "Gait.h"
 #endif
 #include <PluginAPI.h>

@@ -33,10 +33,25 @@ altar::own::Route capture(std::uintptr_t source, std::uintptr_t target, Subject 
     return publish(report) ? route : Route::drop;
 }
 
-void note(const char* kind, Subject a, Subject b, float power, altar::own::Route route)
+// The target's blow at the player goes to Viblivion, once for each swing it asked for.
+void struck(std::uintptr_t source, std::uintptr_t target, Subject a, Subject b)
 {
-    log("%s %llu %lu %x %x %.3f %u %.6f\n", kind, GetTickCount64(), GetCurrentThreadId(), a.id, b.id, power,
-        static_cast<unsigned>(route), subject(peek<std::uintptr_t>(b.ref, 0x48)).modifier);
+    const auto* player = actor(lookup, altar::loop::playerId);
+    const auto* npc = actor(lookup, altar::loop::npcId);
+    if (a.id != altar::loop::npcId || b.id != altar::loop::playerId || !held(player, npc)
+        || peek<std::uintptr_t>(reinterpret_cast<std::uintptr_t>(npc), 0x48) != source
+        || peek<std::uintptr_t>(reinterpret_cast<std::uintptr_t>(player), 0x48) != target)
+        return;
+    const auto swing = show.touch(GetTickCount64());
+    const bool sent = swing && answer(standing(npc, health(npc, { view::bound.target, 0 })),
+        standing(player, view::playerHealth(player, view::bound.source)));
+    log("blow %llu %lu %u %d\n", GetTickCount64(), GetCurrentThreadId(), swing, sent);
+}
+
+void note(const char* kind, Subject a, Subject b, float power, altar::own::Route route, int hand)
+{
+    log("%s %llu %lu %x %x %.3f %u %.6f %d\n", kind, GetTickCount64(), GetCurrentThreadId(), a.id, b.id, power,
+        static_cast<unsigned>(route), subject(peek<std::uintptr_t>(b.ref, 0x48)).modifier, hand);
 }
 
 void melee(std::uintptr_t source, bool first, std::uintptr_t target, int hand, float power)
@@ -45,7 +60,8 @@ void melee(std::uintptr_t source, bool first, std::uintptr_t target, int hand, f
     const auto route = capture(source, target, a, b, true);
     if (route == altar::own::Route::original)
         reinterpret_cast<decltype(&melee)>(exe + 0x06557770)(source, first, target, hand, power);
-    note("melee", a, b, power, route);
+    struck(source, target, a, b);
+    note("melee", a, b, power, route, hand);
 }
 
 void bash(std::uintptr_t source, std::uintptr_t target)
@@ -54,5 +70,5 @@ void bash(std::uintptr_t source, std::uintptr_t target)
     const auto route = capture(source, target, a, b, false);
     if (route == altar::own::Route::original)
         reinterpret_cast<decltype(&bash)>(exe + 0x06557b30)(source, target);
-    note("bash", a, b, 0, route);
+    note("bash", a, b, 0, route, 0);
 }
