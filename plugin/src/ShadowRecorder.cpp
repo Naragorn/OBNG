@@ -84,6 +84,7 @@
 #include "SoundAttachSpread.h"
 #include "MenuTextureKeep.h"
 #include "AttachBoundBatch.h"
+#include "HeadTurnBounds.h"
 #include "GrassChunkIndex.h"
 #include "GridMovePauseAhead.h"
 #include "ScriptRunProbe.h"
@@ -284,6 +285,7 @@ void SummaryIfDue(UInt32 tick, const shadow::PlannerSample* planner, bool resetP
 	LogLightAttachSpreadSummary();
 	LogGrassChunkIndexSummary();
 	LogAttachBoundBatchSummary();
+	LogHeadTurnBoundsSummary();
 	LogTaskEndSummary();
 	LogFaceGenCacheSummary();
 	LogFaceGenLoadSummary();

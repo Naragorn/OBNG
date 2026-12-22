@@ -65,7 +65,7 @@ OBVR's 1.3 ms in Present is a finding for OBVR.
 **Measured.** Four runs, 2026-12-22, all PASS: `combat-road-fifty-hold-20261222-`
 160409 and 164744 (main 594b3f2 with the census, DLL 528e68515236df49), 161226
 (scene stages), 162126 (shader slots). All use the installed Linux INI
-(9a0b50bd43bfe908), LightListIndex=1 and AssetOptimizer=0 included, the two scene runs with timers added. The game
+(65e2bb901d5bf5e9), LightListIndex=1 and AssetOptimizer=0 included, the two scene runs with timers added. The game
 now loads about six seconds faster, so the capture began inside the early window. That window
 is left out on both sides, and `combat-vr.txt` starts the capture ten seconds
 earlier from now on.
@@ -105,6 +105,38 @@ function, as [in the harbour](render-thread-hardware-profile.md). A leaner draw
 path was put at 0.5 to 1 ms there. Against a gap of 5.6 ms that is no lever by
 itself, and at 45 fps it does not show. Fewer draws, or the preparation on
 another thread, would be the structural changes.
+
+## The head turn's bounds
+
+**Read.** `BSFaceGenNiNode::UpdateDownwardPass 0x0055D4C0` turns the head bone
+and has `BSBipNode::UpdateNodeButSkip 0x0047CA90` (its only call, at 0x0055D78B)
+update the bone's other children. Each update ends in `NiNode::UpdateUpwardPass
+0x00709EC0`, which merges the bounds of every node up to the scene's root again.
+`[Route] HeadTurnBounds=1` runs that pass at most once, and not at all inside
+OBNG's skeleton run, which rebuilds those bounds itself.
+
+**Measured.** Four runs, 2026-12-22, all PASS: `combat-road-fifty-hold-20261222-`
+174133 and 175436 (HeadTurnBounds=2, the game's own way), 174554 and 175015
+(HeadTurnBounds=1); one DLL (46f443bfe96b1242, census build), the installed INI
+otherwise. From the samples between `wave50` and `check50`, per frame:
+
+| | the game's way | routed |
+|---|---:|---:|
+| merging bounds, all callers | 0.456, 0.495 ms | 0.237, 0.275 ms |
+| of it under the head turn | 0.227, 0.261 ms | 0.030, 0.026 ms |
+
+The whole frame does not show it: 15.71 -> 15.79 ms of work, p99 19.32 -> 19.71,
+45 fps on both sides. The five windows go from -6.5 % to +6.2 %, the spread of
+the fight. The longest frame is 45.4 ms routed and 41.3 ms the game's way, the
+latter outside the windows; the 37 samples of the 45.4 ms frame lie in no one place.
+
+**Measured.** Three flights over cell borders with the route on (runs
+`obng-profile-ic-flight-quiet/20261222-175939`, `-180324`, `-180707`) reached
+their end without a crash: 450 turns in the last five seconds, 0.76 us each, no
+upward pass. That is a check because `AttachBoundBatch`, which also leaves
+upward passes out, crashed in two of five such flights. Three flights do not
+rule out a rare crash. The route is off in `plugin/OBNG.ini` and not in the
+player INI.
 
 ## Repeat
 
