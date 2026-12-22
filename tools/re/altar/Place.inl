@@ -56,6 +56,13 @@ bool resolve(std::uintptr_t movement, const void* adjustment, const void* hit, c
         return false;
     return reinterpret_cast<decltype(&resolve)>(exe + 0x02ff5820)(movement, adjustment, hit, rotation);
 }
+// After a move the pawn turns towards the rotation its controller wants, at up to 600 degrees a second.
+// That may be the player while Viblivion has the target look elsewhere.
+void turn(std::uintptr_t movement, float seconds)
+{
+    if (!strides[0].leads(movement) && !strides[1].leads(movement))
+        reinterpret_cast<decltype(&turn)>(exe + 0x02fef550)(movement, seconds);
+}
 void afterMove(std::uintptr_t movement, float seconds, const void* place, const void* velocity)
 {
     for (const auto& stride : strides) {

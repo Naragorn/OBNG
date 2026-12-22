@@ -221,6 +221,7 @@ bool begin()
         { { 0x07d040e8, {}, 0, 0x04817c60 }, reinterpret_cast<void*>(beforeMove) },
         { { 0x07d04300, {}, 0, 0x02fd1430 }, reinterpret_cast<void*>(afterMove) },
         { { 0x07d03e40, {}, 0, 0x02ff5820 }, reinterpret_cast<void*>(resolve) },
+        { { 0x07d041a8, {}, 0, 0x02fef550 }, reinterpret_cast<void*>(turn) },
 #endif
     };
     const Diversion list[] {

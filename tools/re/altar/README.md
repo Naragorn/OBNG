@@ -378,7 +378,7 @@ described in the findings. Build CueTest.cpp with C++20 as for HitSampleTest.cpp
 
 See [the cell study](../../../knowledge/altar-cell.md) for addresses, results
 and limits. Same private mirror, disposable save and OBVR run lock as above. No
-debugger. The plugin replaces the operand of 18 fixed call sites and five table
+debugger. The plugin replaces the operand of 18 fixed call sites and six table
 entries, after it has checked every original value. Otherwise it changes nothing
 and stops recording.
 
@@ -421,7 +421,7 @@ python3 -B -m unittest discover -s tools/re/altar -p 'test_[cg]*.py' -v
 ```
 
 test_cell.py checks the site list against `ALTAR_EXE`. `ALTAR_CELL` selects the
-private recordings trial4 to trial19, `ALTAR_CELL_GATED` the tick at which the
+private recordings trial4 to trial20, `ALTAR_CELL_GATED` the tick at which the
 gated rounds of trial 8 began.
 
 ### One hit without a debugger

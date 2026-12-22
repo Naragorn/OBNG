@@ -117,6 +117,23 @@ class GlideCapture(unittest.TestCase):
             self.assertLess(math.dist(a[10:12], b[4:6]), 4)
             self.assertLess(math.dist(a[13:15], b[7:9]), 4)
 
+    def test_controller_does_not_turn_the_target(self):
+        # The controller's wanted rotation was held 180 degrees off by hand, the
+        # column behind the pawn says whether the original turn was allowed.
+        trace = Trace(20)
+        joins = [int(r[1]) for r in trace.of("place")]
+        rows = [list(map(float, r[1:])) for r in trace.of("glide")]
+        worst = {"0": [], "1": []}
+        for start, end in pairwise([*joins, math.inf]):
+            own = [r for r in rows if start <= r[0] < end]
+            switch = {r[3] for r in trace.of("turn") if start <= int(r[1]) < end}
+            off = [
+                abs(math.remainder(a[15] - b[9], math.tau)) for a, b in pairwise(own)
+            ]
+            worst[switch.pop()].append(max(off))
+        self.assertLess(max(worst["0"]), 0.01)
+        self.assertEqual(sum(w > 0.1 for w in worst["1"]), 3)
+
     def test_feet_stand_while_the_body_moves(self):
         natural = slip(Trace(15).home / "feet-natural.jsonl", "14")
         self.assertLess(slip(Trace(16).home / "feet.jsonl", "1fc43"), natural + 0.05)

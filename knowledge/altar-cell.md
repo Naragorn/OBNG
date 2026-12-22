@@ -303,11 +303,32 @@ swings were accepted, one of them after a cell change.
 **Limits.** The figures can now stand inside each other or inside furniture as far as
 Viblivion puts them there. All other actors are still parted.
 
-**Open.** In trial 19 the first join after a cell change ended with verdict 8, and so
-did a second try at the same place. Valen's position was right, but his heading
-stayed 0.3 to 0.4 rad off for 20 steps. Seven other joins worked, one of them after
-another cell change. In trial 17 his heading was exact at the same place with the
-second change active. The cause is unknown.
+## Keeping the heading
+
+In trial 19 the first join after a cell change ended with verdict 8, and so did a
+second try. Valen's place was right, but his heading stayed 0.3 to 0.4 rad off.
+Viblivion had him look away from the player, Remastered turned him towards the player.
+
+**Read.** After each move the slot +0x8B8 (0x142FEF550) turns a pawn towards the
+wanted rotation of its controller (slot +0x7A0, stored at controller+0x310), when
+bit 4 at +0x2D8 is set. The rate is at +0x2C0, yaw at +0x2C8.
+
+**Measured.** Trial 20: the bit is set at rest as well. A written heading normally
+moves the wanted rotation along, so nothing is left to turn. **Derived.** It fails only
+while the game keeps its own wanted rotation. The 0.345 rad in 33 ms of trial 19 are
+600 degrees per second. Released, Valen stood exactly towards the player.
+
+The plugin skips the turn for the bound pair. In trial 20 the wanted rotation was
+held 180 degrees off by hand, in one session with a switch in the test build:
+
+| Rate, degrees per second | Largest error, original turn | Without the turn |
+|---|---|---|
+| 200, the value at rest | 0.177 and 0.117 rad | 0.000 and 0.000 |
+| 600, as in trial 19 | 0.524 rad, not there for 48 steps | 0.000, one swing accepted |
+
+**Limits.** What made the game hold the rotation in trial 19 is unknown, it did not
+happen by itself in trial 20. The final build differs from the tested one by the
+removed switch and log lines only and was not run in the game.
 
 ## Walking
 
