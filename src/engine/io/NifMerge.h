@@ -40,7 +40,8 @@ inline void Faces(Indices& out, const Geometry& g, unsigned base) {
 	}
 }
 
-inline bool CheckedGroup(const SceneData& src, const SceneData& dst, const Rewrite& edits, const Cluster& cluster) {
+// Everything but the growth limit, which each planner sets for itself.
+inline bool SameGroup(const SceneData& src, const SceneData& dst, const Rewrite& edits, const Cluster& cluster) {
 	const auto& group = cluster.shapes;
 	const auto first = group.front();
 	const auto& oldShape = src.blocks[first];
@@ -53,7 +54,7 @@ inline bool CheckedGroup(const SceneData& src, const SceneData& dst, const Rewri
 	auto merged = dst.blocks[combined.data].geo;
 	if (!dst.AddTangents(combined, merged) || merged.strips.size() > 1) return false;
 	auto bound = ReadSphere(merged.bounds);
-	if (bound != cluster.coverage.bound || cluster.coverage.Cost() > MaxGrowth) return false;
+	if (bound != cluster.coverage.bound) return false;
 	unsigned base = 0;
 	Indices before, after;
 	for (auto id : group) {
@@ -70,6 +71,10 @@ inline bool CheckedGroup(const SceneData& src, const SceneData& dst, const Rewri
 	}
 	Faces(after, merged, 0);
 	return base == merged.count && before == after;
+}
+
+inline bool CheckedGroup(const SceneData& src, const SceneData& dst, const Rewrite& edits, const Cluster& cluster) {
+	return cluster.coverage.Cost() <= MaxGrowth && SameGroup(src, dst, edits, cluster);
 }
 }  // namespace merge
 

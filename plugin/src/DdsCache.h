@@ -29,6 +29,7 @@ private:
 
 	void WarmStream();
 	void Add(Key key, Bytes data, bool stream);
+	void AddPacked(const Key& key, mips::View data, bool stream);
 	void Flush();
 	void MakeReady(const Key& key, Bytes tail);
 	void ScanFolder(const Path& textures);

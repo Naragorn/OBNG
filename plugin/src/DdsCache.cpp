@@ -94,6 +94,19 @@ void DdsCache::Flush() {
 	batch_.reset();
 }
 
+// Made here, without texconv. Kept on disk too, so that an archive's texture
+// has its mipmaps at its first load of the next session (WarmStream).
+void DdsCache::AddPacked(const Key& key, mips::View data, bool stream) {
+	auto tail = BoxTail(data);
+	const Batch scratch(cache_, tool_);
+	if (tail.empty() || scratch.Folder().empty() || !Publish(Object(key, stream), scratch.Folder(), key, tail)) {
+		++failed_;
+		return;
+	}
+	++built_;
+	MakeReady(key, std::move(tail));
+}
+
 void DdsCache::Add(Key key, Bytes data, bool stream) {
 	if (!examined_.insert(key).second) return;
 	const auto size = Candidate(data, data.size()).tail;
@@ -102,6 +115,10 @@ void DdsCache::Add(Key key, Bytes data, bool stream) {
 	if (!previous.empty()) {
 		++reused_;
 		MakeReady(key, std::move(previous));
+		return;
+	}
+	if (PackedSize(data)) {
+		AddPacked(key, data, stream);
 		return;
 	}
 	if (staged_.size() >= 32 || stagedBytes_ + data.size() > kBatch) Flush();

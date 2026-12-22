@@ -984,3 +984,63 @@ the packaging checks and 14 asset tests. The rebuilt DLL matched
 the timed version. Both installed OBNG DLLs and INIs, the Linux EXE
 and the Better Cities resources BSA matched their initial SHA-256
 values. Private copies only. Nothing deployed.
+
+## Merging shapes in every mod's meshes (2026-12-22)
+
+`[Route] MeshMerge` 0 off, 1 count only, 2 on. `MeshMergeRadius` (512) limits
+a joined shape. `[Probe] MeshMergeTrace=1` names each merged model.
+
+**Read.** `BSStream::Load` 0x006F9980 loads every model, loose or from an
+archive, through the one call at 0x006F99D4. A compressed archive file only
+skips forward (Seek 0x0042BB30), so its bytes, once read, are loaded from
+memory (0x00712070), merged or not. BetterCitiesShapes patches the same call:
+with MeshMerge on it finds other bytes there and stays out.
+
+**Rule.** Shapes join when their properties have the same content, their
+vertex data the same layout, and every node on the way is fixed scenery.
+Refused: animation, skins, alpha blending, moving bodies, `Prn` attachments,
+arrows and quivers, and the folders of armour, clothes, weapons, creatures,
+characters, effects, menus, sky and lockpicking. Nodes all stay.
+
+**Measured, offline** over the Windows mod list (101 plugins, 39 archives,
+25,206 NIFs, 79,032 shapes), each result checked for its triangles and its
+vertex places:
+
+| limit (radius / growth) | shapes fewer | files |
+|---|---:|---:|
+| old rule (same node, same property blocks) | 588 | |
+| 512 / 1.25 (used) | 5,741 | 1,670 |
+| 1024 / 1.5 | 6,281 | 1,689 |
+| none | 6,384 | 1,692 |
+
+Better Cities 2,193, the game's own meshes 1,449, xxsnusdungeons 663, Unique
+Landscapes 400. A model costs 9 us in the median, 330 us at the 99th
+percentile, 15 to 28 ms in the one worst case.
+
+**Measured, in the game** (harness, no SteamVR, Linux mod list, not
+exclusive): 219 models read, 9 merged, 140 shapes fewer, 132 of them in
+BruMagesGuild01, no retries, short reads or errors. 25.3 ms in all, longest
+7.68 ms. Eye pictures at four marks in that hall: at most 0.04 % of the pixels
+differ from a run without it. Two runs without it differ by up to 2.68 %.
+Scenario `tools/hand-scripts/obng-mesh-merge-pictures.txt`.
+**Unverified:** the frame time, the look of Better Cities and the other mods,
+the native Windows game.
+
+## Textures: what the optimizer covers (2026-12-22)
+
+**Measured** over the same list: 40,597 textures, 32,529 outside the menu
+folders with mipmaps already. Of 286 without, 64 pixels or more a side, 275
+were covered. The other 11 were 24-bit. No 16-bit file and none with a side
+that is no power of two. 24-bit and the 16-bit formats (565, X1555, 1555,
+4444) now get their mipmaps from `BoxTail` in OBNG, as texconv cannot write
+them back in their own format.
+
+## A crash that is not OBNG's (2026-12-22)
+
+**Measured.** One of four runs of `obng-mesh-merge.txt` ended at
+OBVR.dll+1F2129 reading C3800088 (MeshMerge off). **Read.** OBVR's
+`SayAtMark` (src/game/AlchemyBench.cpp) reads `b.candidates.refs[0]`'s and
+`b.lastSeenRef`'s 3D at a hand script's mark after a cell change freed them.
+The other three runs, one with the OBNG build from before this work, logged
+garbage from the same line. Only a hand script's mark reaches it. Scenarios
+that change cells set `Alchemy Enabled=0`. For OBVR to fix.

@@ -1,5 +1,6 @@
 #include "AssetOptimizer.h"
 #include "BetterCitiesShapes.h"
+#include "MeshMerge.h"
 
 #include <windows.h>
 #include <atomic>
@@ -164,6 +165,8 @@ void StartAssetOptimizer() {
 }
 
 void InstallAssetOptimizer(const char* iniPath, LogFn log) {
+	// Both use the one load call. The general merge covers what the Better Cities list does.
+	InstallMeshMerge(iniPath, log);
 	InstallBetterCitiesShapes(iniPath, log);
 	if (GetPrivateProfileIntA("Route", "AssetOptimizer", 1, iniPath) != 1 || g_enabled.load()) return;
 	if (!LocateTool()) {
@@ -180,6 +183,7 @@ void InstallAssetOptimizer(const char* iniPath, LogFn log) {
 }
 
 void LogAssetOptimizerSummary() {
+	LogMeshMerge();
 	LogBetterCitiesShapes();
 	if (!g_enabled.load()) return;
 	const auto hits = g_hits.exchange(0), retry = g_retry.exchange(0), errors = g_errors.exchange(0);

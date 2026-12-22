@@ -1,0 +1,28 @@
+# Places whose meshes MeshMerge joins: a vanilla guild hall, a market and a harbour.
+# Run with [Log] SummaryTimer=1. Compare MeshMerge=0 with 2, both --exclusive.
+ini SelfCheck ShowPanel=0
+ini Render SinglePassStereo=1
+ini Performance Enabled=0
+expect Single-pass stereo: OBNG took the eyes ok (0)
+expect HandScript: finished
+reject HandScript: WARNING
+console-at ready coc BrumaMagesGuild
+console-at guild CloseAllMenus
+console-at leave coc ICMarketDistrict01
+console-at market CloseAllMenus
+console-at pier cow Tamriel -47 -9
+console-at arrive CloseAllMenus
+wait 12
+mark ready
+wait 13
+mark guild
+wait 14
+mark leave
+wait 13
+mark market
+wait 14
+mark pier
+wait 14
+mark arrive
+wait 14
+mark end
