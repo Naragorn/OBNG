@@ -62,11 +62,16 @@ here on 2026-12-22, the open points are in the
 [handoff](subsystems/combat-and-actors.md#where-the-vr-fight-stands-2026-12-22-handoff).
 Windows and a real headset are open.
 
+**Mod files at load.** Meshes, mipmaps and archives are improved while loading,
+for every mod. Hiding deleted objects and compressing large textures are
+built on a branch and wait for their first run in the game. Stopped here on
+2026-12-22, see the [handoff](subsystems/mod-assets.md#where-it-stands-2026-12-22-handoff).
+
 **Next decision.** Identify repeated constant computations before Vulkan filters
 the writes in Viblivion. Track skeleton updates and actor processing
 separately in both engines.
 Keep [0.1.5](github-release-0.1.5.md) as the stable download. The next version is
-[0.2.0](github-release-0.2.0.md) ([what is open](handoff-0.2.0.md)), built from `main`, with the distant view
+[0.2.0](github-release-0.2.0.md), built from `main`, with the distant view
 without a LOD generator. Beta 1 is dropped (Nadi, 2026-12-22). The release date
 is undecided.
 

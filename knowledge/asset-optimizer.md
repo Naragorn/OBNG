@@ -1220,7 +1220,37 @@ without alpha, DXT5 with) and compared with the original's top level:
 
 With those two limits 83 textures would shrink from 254 to 51 MB. They are never
 all in memory at once. **Unverified**: what a load of one costs and gains.
-Nothing is built.
+
+### The route: CompressTextures
+
+Built in 805926d on the branch `claude/texture-compress`, off, not yet run in the game
+([handoff](../docs/subsystems/mod-assets.md)).
+
+Class C: another picture on purpose, within a tolerance. `[Route] CompressTextures`
+(src/engine/io/DdsCompress.h, plugin/src/PackedTextures.cpp) takes textures of
+24 or 32 bits with 256 pixels or more a side when the game creates them. A
+thread of its own has the pinned texconv write a DXT1 copy, or DXT5 where the
+alpha is used. OBNG decodes the copy's top level and keeps it only at 36 dB or
+more, for the colours that can be seen and for the alpha. A copy that is kept is
+used from the texture's next load on; one that is not leaves a mark, so it is
+not tried again. The copies are read from the disk when needed, none stays in
+memory.
+
+**Measured** outside the game with the real converter
+(plugin/tests/PackedTexturesWindowsTest.cpp under Wine, copies of the textures
+counted above, 157 of 159 eligible): 81 copies used, 231 to 50 MB; 76 keep their
+original. A second session found all 81 again, none wrong. The longest key and
+read took 15.2 ms, with three such tests side by side on a busy machine. The key
+alone takes 5.8 ms for 22 MB (32-bit build, Linux).
+
+**Measured**, twelve textures with mipmaps of their own: the copy's next two
+levels follow the original's own, not a plain average of the top level (27.7 dB
+against the original where the average is at 15.2). Only the top level is held to
+the 36 dB. In one of the four with a top level above 36 dB a lower level fell
+just under it (35.7).
+
+Normal maps are judged by the same 36 dB, not by an angle. **Unverified**: the
+look in the game, the load time in the game, memory saved in play.
 
 ## Records to clean, counted (2026-12-22)
 
@@ -1232,6 +1262,42 @@ eight plugins listed there with some (Knights 255, Thieves Den 135, Frostcrag 94
 Battlehorn 72, Mehrunes Razor 15, Quest Of The Week 7, Orrery 2, Vile Lair 1).
 The same records are counted too low (Frostcrag 64 of 73, Knights 33 of 121):
 cells with children are counted apart, sorted fields are not sorted.
+
+**Measured**: 587 of the 589 records are empty. 585 are objects (REFR), 3 people
+(ACHR), 1 a creature (ACRE). Four have no record in a master.
+In the masters, 6 have an enable parent and 3 a door's other side.
+
+### The route: DeletedReferences
+
+Built in ad82ee9 on the branches `claude/deleted-references` and
+`claude/texture-compress`, off, not yet run in the game
+([handoff](../docs/subsystems/mod-assets.md)). Class C: hidden instead of deleted.
+
+What the game does (**read**, in the shipped bytes and in tes4decomp):
+
+- `TESDataHandler::ConstructObject(TESFile*, bool)` 0x0044DCF0 (`__thiscall`, `ret 8`)
+  makes an object from a record. Its calls: 0x0044F21C all plugins at the start,
+  0x004D14EE a cell's temporary references, 0x0045BFD7 an object put back for a
+  savegame, 0x00461479 the savegame's own objects. The route takes the first three.
+- At the start only the temporary references of ESPs are read. Those of masters come
+  with their cell (LoadTempDataFromFile 0x004D1340), and one whose form exists
+  already is skipped.
+- A deleted record whose object does not exist makes a reference without a base
+  object. The master's record is then skipped, because the form exists.
+- Where the object exists, `TESObjectREFR::Load` 0x004D9D00 takes all its extra data
+  away, a door's other side included. That is what other mods trip over.
+- `InitItem` 0x004DF820 sets the disabled flag from the enable parent. The
+  route therefore takes the link away (SetEnableStateParent 0x00420280 with null).
+- `Load` must not run on an empty record: the chunk reader would go on into the next record.
+- Offsets in TESFile: tag 0x23C, length 0x240, flags 0x244, form id 0x248. In a form,
+  flags at 8: deleted 0x20, disabled 0x800, persistent 0x400. A reference's extra list is at 0x44.
+
+**Derived**: whatever hangs on a hidden object as its enable parent is hidden too. TES4Edit's
+cleaning does the same.
+
+Places to look at (**read** from the plugins): Tamriel cells (-4,-5) 90 objects of
+Knights, (-21,18) 45, (33,-29) 24; Frostcrag (15,35) 12; Battlehorn (-22,24) 27,
+(-23,24) 23. Test rooms: TestShrine 70, TestBrumaHouseInt 57, TestParadiseCave 48.
 
 ## A crash that is not OBNG's (2026-12-22)
 
