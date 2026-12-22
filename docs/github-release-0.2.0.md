@@ -7,7 +7,8 @@ There is no Beta 1 any more: its combat changes are on `main`, its
 
 Before publishing: play it on Windows with JALOD, build with `bash tools/build-plugin.sh --no-deploy`
 and `python3 -B tools/release/package.py`, record the checksums here, and
-complete the list of changes since 0.1.5 below.
+complete the list of changes since 0.1.5 below. From 0.2.0 on, publish on Nexus first and on GitHub
+last: the GitHub release is what makes players' games announce the new version.
 
 ## Release text
 
@@ -15,6 +16,8 @@ complete the list of changes since 0.1.5 below.
 
 - Large fights run smoother.
 - Distant buildings from LOD packs such as JALOD work without a LOD generator.
+- From now on a message box in the main menu tells you when a newer OBNG is out. OBNG asks GitHub once per game start
+  and sends nothing about you or your game. To turn it off, set `CheckForUpdates=0` under `[Updates]` in `OBNG.ini`.
 
 ### Recommended extra mod: JALOD
 
