@@ -29,6 +29,11 @@ target_sources(shadow PRIVATE src/DetectionProbe.cpp src/DetectionCache.cpp src/
                               src/CombatEventTrial.cpp src/CombatEvents.cpp src/CombatStop.cpp)
 target_sources(shadow PRIVATE src/DdsFiles.cpp src/DdsCache.cpp src/AssetOptimizer.cpp)
 target_sources(shadow PRIVATE src/BetterCitiesShapes.cpp)
+target_sources(shadow PRIVATE src/UpdateFetch.cpp src/UpdateNotice.cpp)
+# The update notice compares plugin/VERSION's one line with the latest release.
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS VERSION)
+file(STRINGS VERSION OBNG_VERSION LIMIT_COUNT 1)
+set_source_files_properties(src/UpdateNotice.cpp PROPERTIES COMPILE_DEFINITIONS "OBNG_VERSION=\"${OBNG_VERSION}\"")
 target_sources(shadow PRIVATE src/NativeCaches.cpp src/HavokStripCache.cpp src/EnableChildIndex.cpp src/StripJoin.cpp)
 target_include_directories(shadow PUBLIC src ${CMAKE_CURRENT_SOURCE_DIR}/../src)
 target_link_libraries(shadow PUBLIC detour bcrypt)

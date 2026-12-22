@@ -96,6 +96,10 @@ held 90 fps. Working out the distant view adds about half a second to the start 
 `Data/OBSE/Plugins` then holds `OBNG.dll` and `OBNG.ini`. Every part of OBNG has its own line in `OBNG.ini`; 0
 switches that part off. To remove OBNG, delete those two files and `OBNG-LICENSE.txt`.
 
+When a newer OBNG is out, a message box in the main menu says so. For that OBNG asks GitHub once per game start; nothing
+about you or your game is sent. "Skip this version" keeps the box away until the next release. To turn the check off, set
+`CheckForUpdates=0` under `[Updates]` in `OBNG.ini`.
+
 For VR you need OBVR 0.3 or newer, which is not released yet; it will come with OBNG. On a normal screen OBNG does
 not need OBVR.
 

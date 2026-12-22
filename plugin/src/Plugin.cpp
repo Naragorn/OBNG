@@ -124,6 +124,7 @@
 #include "ShadowListByDistance.h"
 #include "ShadowRecorder.h"
 #include "ShadowTimeInfo.h"
+#include "UpdateNotice.h"
 
 #include <windows.h>
 
@@ -596,6 +597,7 @@ uint32_t InstallProbesSideEffect(const obng::plugin::ShadowSettings& settings) {
 		obng::plugin::InstallWanderNearDelay(path, &Log);  // the wander: an actor on its own wander point waits the normal delay
 		obng::plugin::InstallWanderGiveUp(path, &Log);  // HighProcess's path setup slot: a furniture choice that never gets its path, dropped
 		InstallLateProbes(path);
+		obng::plugin::InstallUpdateNotice(path, &Log);  // [Updates] a request on a thread of its own and a step hook (no patch)
 	}
 	obng::plugin::InstallActorCensus(settings, &Log);
 	obng::plugin::InstallLockProbe(settings, &Log);  // its two detours are not among the counted ones
