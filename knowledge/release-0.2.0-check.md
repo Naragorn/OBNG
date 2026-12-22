@@ -69,3 +69,10 @@ flight's end. EngineCrashFixes was in both with all 8 fixes installed; FreedList
 `artifacts/accept-0.2.0-20261222/` (not in Git): `fly.sh <old|new> <plan>` flies one run, `TIMED=1` alone on the machine,
 `calm.py` prints the table. The flight needs its capture to start 44 s after the game (58 in the scenario file is timed
 for the game without OBNG: the capture then begins 9 - 10 s into the flight and the run fails).
+
+The crash: `plans/crash.txt` is the flight without its `Performance` lines, so it needs no machine of its own;
+`crash-noobng.txt` is the same with `SinglePassStereo=0` and without the line that expects OBNG's stereo.
+`watch.sh <tag> <key> <runs>` flies it in parallel slots with EngineCrashFixes (key 1 fix, 2 probe, 0 off; `DLL=` another
+build, `SIDE=old|new|none`, `PLAN=`), `last-series.sh` is the final series. The test build that forces the case:
+`cmake -DECF_LIST_WALK_STRESS=ON` in EngineCrashFixes, `tests/harness/ListWalkStress.h`. Look at `CrashLogger.log` even
+when a run passes: that is how the fix's own false report was found.

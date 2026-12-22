@@ -419,3 +419,20 @@ Oblivion.exe 1.2.416 (llvm-objdump over the original, md5 cdd2f0c5...) and in te
   (the summary's "with a reader" counts; 0 over a long run would make the fix moot for play). Then `=2` on the same
   runs: no crash, the "kept" count 0, "waited" > 0 if the window opened, the IO queue's frame times unchanged within
   noise (`--exclusive`, the same headset and rate both sides), and the peer sessions' regression scenarios.
+
+## The loading thread changes the actor lists while the main thread walks them (2026-12-22)
+
+- **Read:** each frame the main thread walks the process manager's lists (0x00B3BD00): `UpdateLowList` 0x00673C10,
+  `UpdateMiddleLowList` 0x00673E90, `UpdateMiddleHighList` 0x00674200. Each loads the next node before it updates the
+  actor. `ReferenceProcessList::RemoveReference` 0x0067B320 frees the actor's node, or for the first actor the second
+  node, whose content moves into the first. `AddReference` 0x0067B260 and it take no lock.
+- **Measured:** a cell loading in the background applies the save's changes on the loading thread, and
+  `Actor::LoadGame` 0x006022F0 and `FinishInitLoadGame` 0x00602A70 move actors between the lists there. 12 removals fell
+  into a walk of the low list in six flights. When the removed node is the walk's next one, the game crashes: three of
+  three forced cases, one of them without OBNG.
+- **Consequence for a rebuild:** code that walks these lists, or updates actors on several threads, must expect
+  the loading thread to change them. EngineCrashFixes' `ProcessListWalk` makes the two list functions take turns and
+  keeps removed nodes until a walk is over; it patches all three walks' entries, both functions' entries and the calls at
+  0x0067B3C9 and 0x0067B3EA. A route of OBNG's at one of these places makes it refuse, and the crash is back.
+  Today only the step timing in `plugin/src/FastSceneUpdate.cpp` patches one (0x00673C10), a probe that is off.
+- Runs and addresses of the crashes: [the 0.2.0 check](release-0.2.0-check.md#a-crash-on-the-flight-in-both-versions).
