@@ -74,7 +74,8 @@ inline std::string FixedPath(Text path) {
 	return out;
 }
 
-inline unsigned Repairs(const SceneData& s, Document& doc) {
+// `lists`: empty and repeated entries may go. Bodies and animated models keep every place.
+inline unsigned Repairs(const SceneData& s, Document& doc, bool lists) {
 	unsigned fixes = 0;
 	for (unsigned id = 0; id < s.blocks.size(); ++id) {
 		const auto& b = s.blocks[id];
@@ -95,7 +96,7 @@ inline unsigned Repairs(const SceneData& s, Document& doc) {
 			const float clamped = alpha > 1 ? 1.f : 0.f;
 			std::memcpy(item.bytes.data() + at, &clamped, 4);
 			++fixes;
-		} else if (b.type == "NiNode" || b.mesh) {
+		} else if (lists && (b.type == "NiNode" || b.mesh)) {
 			const Fields f(item);
 			auto clean = [&](std::size_t at) {
 				std::set<unsigned> seen;
@@ -270,18 +271,21 @@ inline unsigned Merge(const SceneData& s, Document& doc) {
 	return merged;
 }
 
-inline Tidied Tidy(View input, const Options& options) {
+inline Tidied Tidy(View input, Options options) {
 	try {
 		std::vector<std::size_t> links;
 		const SceneData s(input, &links, true);
 		Document doc(s, links);
+		// Morphs count on the vertices, and controllers change shapes and properties one by one.
+		options.bodies |= s.animated;
+		options.distant &= !s.animated;
 		Tidied out;
 		bool skinned = false;
 		if (options.look) {
 			if (options.distant) out.fixes += Far(s, doc);
 			Shapes(s, doc, options, out);
 			skinned = Skins(s, doc, out);
-			out.fixes += Repairs(s, doc);
+			out.fixes += Repairs(s, doc, !options.bodies);
 		}
 		if (options.collision && !options.distant && !options.bodies) out.collision = collide::Tidy(s, doc, options.trees);
 		if (options.look && !options.bodies && !skinned) out.blocks = Merge(s, doc);

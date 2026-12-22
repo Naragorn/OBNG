@@ -31,7 +31,7 @@ struct Reader {
 	unsigned count = 0;
 	std::vector<std::size_t>* links = nullptr;
 	std::size_t blockCountAt = 0, typeTableAt = 0;
-	bool skins = false;  // Read skinned shapes too. Without it they are refused.
+	bool moving = false;  // Read skinned and animated models too. Without it they are refused.
 
 	View Take(std::size_t size) {
 		Require(size <= input.size() - pos, "truncated");
@@ -192,7 +192,7 @@ inline std::vector<Block> Header(Reader& r) {
 inline void Net(Reader& r, Block& b) {
 	b.name = r.String();
 	b.extras = r.Refs();
-	Require(r.Ref() == None, "controller");
+	Require(r.Ref() == None || r.moving, "controller");
 }
 
 inline void Object(Reader& r, Block& b) {
@@ -209,7 +209,7 @@ inline void Object(Reader& r, Block& b) {
 		b.mesh = true;
 		b.data = r.Ref();
 		b.skin = r.Ref();
-		Require(b.data != None && (r.skins || b.skin == None) && !r.Flag(), "skin-or-shader");
+		Require(b.data != None && (r.moving || b.skin == None) && !r.Flag(), "skin-or-shader");
 	}
 }
 

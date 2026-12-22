@@ -1,5 +1,5 @@
 #pragma once
-#include "NifReader.h"
+#include "NifAnimation.h"
 
 #include <algorithm>
 #include <map>
@@ -57,19 +57,25 @@ struct SceneData {
 	std::vector<unsigned> parent, users, extraUsers;
 	unsigned root = None;
 	std::size_t blockCountAt = 0, typeTableAt = 0;
+	bool animated = false;
 
-	explicit SceneData(View source, std::vector<std::size_t>* links = nullptr, bool skins = false) : input(source) {
+	explicit SceneData(View source, std::vector<std::size_t>* links = nullptr, bool moving = false) : input(source) {
 		Reader r{input};
-		r.skins = skins;
+		r.moving = moving;
 		r.links = links;
 		blocks = Header(r);
 		blockCountAt = r.blockCountAt;
 		typeTableAt = r.typeTableAt;
 		for (auto& b : blocks) {
-			if ((!skins && b.type.find("Skin") != Text::npos) || b.type.find("Controller") != Text::npos ||
-			    b.type.find("Morph") != Text::npos) throw Rejected{"animated"};
+			const auto has = [&](Text part) { return b.type.find(part) != Text::npos; };
+			animated |= has("Controller") || has("Interpolator") || has("Morph");
+			if (!moving && (animated || has("Skin"))) throw Rejected{"animated"};
 		}
-		for (auto& b : blocks) ReadBlock(r, b);
+		for (auto& b : blocks) {
+			b.start = r.pos;
+			if (moving && animation::Read(r, b)) b.end = r.pos;
+			else ReadBlock(r, b);
+		}
 		Require(r.Word() == 1, "roots");
 		root = r.Ref();
 		Require(root != None && r.pos == input.size(), "footer");

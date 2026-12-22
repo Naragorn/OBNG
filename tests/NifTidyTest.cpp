@@ -1,5 +1,6 @@
 #include "Check.h"
 #include "NifFixture.h"
+#include "engine/io/NifScenery.h"
 #include "engine/io/NifTidy.h"
 
 #include <set>
@@ -251,6 +252,48 @@ void SkinParts() {
 	Check(refused && cut.bytes == broken, "a cut part is refused untouched");
 }
 
+// A node moved by a transform controller, over a shape with two strips.
+Bytes Animated(unsigned keys = 2) {
+	Raw f;
+	f.head({"NiNode", "NiTransformController", "NiTransformInterpolator", "NiTransformData", "NiTriStrips", "NiTriStripsData"}, {0, 1, 2, 3, 4, 5});
+	auto object = [&](unsigned controller) {
+		f.text("Part"); f.u32(0); f.u32(controller); f.u16(14);
+		for (int i = 0; i < 13; ++i) f.f32(i == 3 || i == 7 || i == 11 || i == 12);
+		f.u32(0); f.u32(None);
+	};
+	object(1); f.u32(1); f.u32(4); f.u32(0);
+	f.u32(None); f.u16(8); for (int i = 0; i < 4; ++i) f.f32(1); f.u32(0); f.u32(2);
+	for (int i = 0; i < 8; ++i) f.f32(0);
+	f.u32(3);
+	f.u32(1); f.u32(4); f.u32(1); f.u32(2); for (int i = 0; i < 4; ++i) f.f32(0); f.u32(0); f.u32(0);
+	f.u32(keys); f.u32(3); for (int i = 0; i < 2 * 7; ++i) f.f32(0);
+	f.u32(0);
+	object(None); f.u32(5); f.u32(None); f.u8(0);
+	f.u32(0); f.u16(5); f.u8(0); f.u8(0); f.u8(1);
+	for (float x : {0.f, 0.f, 0.f, 1.f, 0.f, 0.f, 0.f, 1.f, 0.f, 1.f, 1.f, 0.f, 0.f, 0.f, 0.f}) f.f32(x);
+	f.u16(0); f.u8(0); for (int i = 0; i < 4; ++i) f.f32(1);
+	f.u8(0); f.u16(0x4000); f.u32(None); f.u16(2); f.u16(2); f.u16(3); f.u16(3); f.u8(1);
+	for (unsigned i : {0u, 1u, 2u, 2u, 1u, 3u}) f.u16(i);
+	f.u32(1); f.u32(0);
+	return f.bytes;
+}
+
+void Moving() {
+	const auto src = Animated();
+	const auto out = Tidy(src, {});
+	Check(out.draws == 1 && out.vertices == 0 && out.blocks == 0, "an animated model only gets its strips joined");
+	if (!out.bytes.empty()) {
+		const SceneData s(out.bytes, nullptr, true);
+		Check(s.animated && s.blocks[5].geo.count == 5, "vertices nothing draws stay, a morph may count them");
+		Check(Drawn(SceneData(src, nullptr, true)) == Drawn(s), "the same triangles");
+	}
+	Check(scenery::Merge(src).bytes.empty(), "and its shapes are never joined");
+	Check(Tidy(Animated(3), {}).bytes.empty(), "a wrong number of keys is refused");
+	bool all = true;
+	for (std::size_t i = 0; i < src.size(); ++i) all &= Tidy(View(src).first(i), {}).bytes.empty();
+	Check(all, "refuse all truncated copies");
+}
+
 void Names() {
 	Check(tidy::FixedPath("Data/Textures//a\nb.dds") == "Textures\\a\\nb.dds", "slashes, a lost letter and a leading folder");
 	Check(tidy::FixedPath("textures\\a.dds") == "textures\\a.dds", "a good path stays");
@@ -271,6 +314,7 @@ int main() {
 	Trees();
 	Broken();
 	SkinParts();
+	Moving();
 	Names();
 	return Failures();
 }
