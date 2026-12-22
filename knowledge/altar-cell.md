@@ -327,8 +327,13 @@ held 180 degrees off by hand, in one session with a switch in the test build:
 | 600, as in trial 19 | 0.524 rad, not there for 48 steps | 0.000, one swing accepted |
 
 **Limits.** What made the game hold the rotation in trial 19 is unknown, it did not
-happen by itself in trial 20. The final build differs from the tested one by the
-removed switch and log lines only and was not run in the game.
+happen by itself in trial 20.
+
+**Measured.** Trial 21 ran the build without the test switch. All three joins worked:
+in the fight, after a cell change with Valen looking away from the player, and with
+the wanted rotation held elsewhere at 600 degrees per second. Six of six swings were
+accepted. The largest distance was 0.05 units for both, the heading was exact once a
+step had been carried out. No fall was reported.
 
 ## Walking
 

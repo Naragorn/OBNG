@@ -134,6 +134,23 @@ class GlideCapture(unittest.TestCase):
         self.assertLess(max(worst["0"]), 0.01)
         self.assertEqual(sum(w > 0.1 for w in worst["1"]), 3)
 
+    def test_final_build_keeps_place_and_heading(self):
+        trace = Trace(21)
+        rows = pairs(trace)
+        self.assertGreater(len(rows), 800)
+        away = 0
+        for a, b in rows:
+            self.assertLess(math.dist(a[10:12], b[4:6]), 0.1)
+            self.assertLess(math.dist(a[13:15], b[7:9]), 0.1)
+            self.assertLess(abs(math.remainder(a[15] - b[9], math.tau)), 0.01)
+            to_player = math.atan2(a[10] - a[13], a[11] - a[14])
+            away += abs(math.remainder(a[15] - to_player, math.tau)) > 1.5
+        self.assertGreater(away, 100)
+        done = [s for s in swings(trace) if "error" not in s]
+        self.assertEqual([s["reply"]["status"] for s in done], [4] * 6)
+        self.assertEqual([r[4] for r in trace.of("place")], ["6"] * 3)
+        self.assertEqual(trace.of("turn"), [])
+
     def test_feet_stand_while_the_body_moves(self):
         natural = slip(Trace(15).home / "feet-natural.jsonl", "14")
         self.assertLess(slip(Trace(16).home / "feet.jsonl", "1fc43"), natural + 0.05)
