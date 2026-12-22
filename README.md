@@ -156,13 +156,14 @@ and *verified* only after the in-game differential check. Details in
 
 ## Supporting the work
 
-OBNG is free and stays free. If you want to buy me a coffee:
+OBNG is free and stays free forever. If you want to buy me a coffee (Ko-fi) or a Lamborghini (Crypto) or become a
+sponsor (Patreon):
 
 - **Ko-fi:** https://ko-fi.com/somadb (the name is from another project of mine,
   but the money goes to me, the maker of OBNG).
 - **Patreon:** https://www.patreon.com/naragorn
 
-Patrons get new [OBVR](https://github.com/Naragorn/OBVR) builds early and can vote on the next game to bring to VR.
+Sponsors/Patrons get new OBNG builds early and can vote on the next game to bring to VR or modernize.
 
 Crypto:
 
