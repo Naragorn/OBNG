@@ -1244,8 +1244,8 @@ alone takes 5.8 ms for 22 MB (32-bit build, Linux).
 **Measured**, twelve textures with mipmaps of their own: the copy's next two
 levels follow the original's own, not a plain average of the top level (27.7 dB
 against the original where the average is at 15.2). Only the top level is held to
-the 36 dB. In two of the four with a top level above 36 dB a lower level fell
-just under it (35.7 the lowest).
+the 36 dB. In one of the four with a top level above 36 dB a lower level fell
+just under it (35.7).
 
 Normal maps are judged by the same 36 dB, not by an angle. **Unverified**: the
 look in the game, the load time in the game, memory saved in play.
