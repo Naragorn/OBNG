@@ -53,3 +53,9 @@ default off) are built on this; `plugin/src/<Name>Logic.h` has the full reading.
 - **What a modern engine does instead [derived].** Weak or generation-checked handles for every cross-object pointer
   (an actor in a trap list, the faded horse, a list position held across a script call), or an owner that unregisters
   the object from every index at its destruction - which is what the fixes do by hand.
+
+## An actor list walked while the loading thread frees its next node (0x0067425E, 0x005E1DD9, 0x00673C6E; 2026-12-22)
+
+At a cell change while travelling. Forced in a test build it crashes without OBNG at 0x00673C6E [measured]. Mechanism:
+[threads](threading.md#the-loading-thread-changes-the-actor-lists-while-the-main-thread-walks-them-2026-12-22). Fixed by
+EngineCrashFixes' `ProcessListWalk`.

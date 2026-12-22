@@ -66,7 +66,7 @@ Windows and a real headset are open.
 the writes in Viblivion. Track skeleton updates and actor processing
 separately in both engines.
 Keep [0.1.5](github-release-0.1.5.md) as the stable download. The next version is
-[0.2.0](github-release-0.2.0.md), built from `main`, with the distant view
+[0.2.0](github-release-0.2.0.md) ([what is open](handoff-0.2.0.md)), built from `main`, with the distant view
 without a LOD generator. Beta 1 is dropped (Nadi, 2026-12-22). The release date
 is undecided.
 
