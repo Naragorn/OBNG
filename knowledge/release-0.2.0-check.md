@@ -55,10 +55,13 @@ flight's end. EngineCrashFixes was in both with all 8 fixes installed; FreedList
   notes return addresses in Oblivion.exe only, so it cannot show a frame of OBNG's.
 - **Measured (a test build that holds the removal until the node is the walk's next one):** with the game's own code two
   of two flights crashed, at 0x00673C6E in the low walk with the item 0x0000000A and the next pointer 0 - the values of
-  the 0.2.0 crash. With the fix none of two did, over 48 and 52 such meetings. Two plain flights with the fix passed.
+  the 0.2.0 crash. With the fix none of two did, over 48 and 52 such meetings (both left a false
+  crash report: the fix's log read past the thread's stack; gone in f980982). Two plain flights with the fix passed.
 - **Derived:** this is the cause of the 0.2.0 crash, and of the 0.1.5 one too (there the node went to a cell's reference
   list). It is the engine's fault; the fix is EngineCrashFixes' `ProcessListWalk`, not a change in OBNG.
-- **Unverified:** the same crash without OBNG in the game.
+- **Measured (22:01, OBNG.dll replaced by an empty DLL, dual pass):** the same test build without the fix crashes without
+  OBNG too, at 0x00673C6E with the item 0x0000000A and the next pointer 0, at the first such meeting. With the fix's
+  last build (f980982) one more forced flight, 41 meetings, and one plain flight passed.
 - One in five on each side shows no regression, and is far too few to exclude one.
 
 ## Repeat
