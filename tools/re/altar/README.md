@@ -277,8 +277,8 @@ locks for any performance work. Do not mix the plugins or game directories.
 * In WeynonPrioryHouse use `b.send(1)` to sample, then `b.send(2)` to
   reserve one ID before the actual attack. Other controls turn the player
   (4, 5, 10), retire the bindings and change cell (6, 7), request quit
-  (8), or position the one target (9, 11, 12, 13). All run on the source
-  thread. The manual setup commands are separate from hit validation.
+  (8), position the one target (9, 11, 12, 13), let the player fall (14) or
+  step after the target (15, 16). All run on the source thread. The manual setup commands are separate from hit validation.
 * Freeze a linked pair as above. Read the local session, epoch and actor
   serials from AltarLive.view. Send `packet(local, key, 1)` with
   `publish_reply(win64, seq, data)`. Advance the sequence from 1 without
@@ -401,6 +401,8 @@ AltarLive.cell rows start with their kind, then the tick:
   delayed releases, X and Y: refused. Then hold before, hold after, phase.
 - `fall`: thread, actor, entry, seconds, modifier before and after, Z. `kept` is a
   report that was not passed on. `lost`: rescue from below, Z before and after.
+- `place`: thread, order, verdict (see [Place.h](Place.h), 6 sent, 7 arrived),
+  moved actors (1 player, 2 Valen), then both positions before the move.
 - `melee`, `bash`: thread, attacker, victim, power, route (0 passed on, 1 dropped,
   2 captured), victim's modifier.
 
@@ -408,14 +410,14 @@ Leave a cell only when the player's verdict is 0. Bind only when the last column
 is 1.
 
 ```bash
-for t in Body Ready Own; do
+for t in Body Ready Own Place; do
   clang++ -std=c++20 -Wall -Wextra -Werror "tools/re/altar/${t}Test.cpp" -o "$out/$t" && "$out/$t"
 done
 python3 -B -m unittest discover -s tools/re/altar -p 'test_cell*.py' -v
 ```
 
 test_cell.py checks the site list against `ALTAR_EXE`. `ALTAR_CELL` selects the
-private recordings trial4 to trial8, `ALTAR_CELL_GATED` the tick at which the
+private recordings trial4 to trial10, `ALTAR_CELL_GATED` the tick at which the
 gated rounds of trial 8 began.
 
 ### One hit without a debugger
@@ -426,10 +428,16 @@ players to the target, then:
 
 ```python
 with Bridge(channel, session) as bridge:
-    result = Relay(win64, bridge).swing(attack)
+    relay = Relay(win64, bridge)
+    relay.follow()  # Move Remastered's pair to Viblivion's.
+    result = relay.swing(attack)
 ```
 
 `attack` sends one click to the private window. Hold it for about 180 ms at
 15 FPS, shorter clicks were lost. The relay reserves, arms, waits for
 AltarLive.contact.<swing>, submits it and publishes the reply. A miss is
 reported too and uses up the swing. It never retries.
+
+Call `follow()` before every swing. It raises if the order was refused or did
+not arrive. Operations 15 and 16 move Viblivion's player after the target for a
+test (X, then Y).

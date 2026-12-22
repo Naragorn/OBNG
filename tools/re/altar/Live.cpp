@@ -20,6 +20,7 @@
 #error "Ownership needs the cell gate and the loop"
 #endif
 #include "Own.h"
+#include "Place.h"
 #endif
 #include <PluginAPI.h>
 #include <Windows.h>
@@ -47,6 +48,9 @@ ULONGLONG deadline;
 bool busy;
 #ifdef ALTAR_CELL
 bool placed; // The whole scene passed the cell gate and nothing structural changed since.
+#endif
+#ifdef ALTAR_OWN
+place::Follow orders; // Where Viblivion wants the pair. Unsettled orders block the next swing.
 #endif
 
 bool readFile(const char* path, void* dest, DWORD size)
@@ -181,6 +185,10 @@ void record()
 #endif
     if (output != INVALID_HANDLE_VALUE)
         view::sampleLoop(tick, g, player, npc);
+#ifdef ALTAR_OWN
+    if (output != INVALID_HANDLE_VALUE)
+        trace::follow(tick, player, npc);
+#endif
 #ifdef ALTAR_POSE
     if (output != INVALID_HANDLE_VALUE)
         pose::sample(tick, g, host);

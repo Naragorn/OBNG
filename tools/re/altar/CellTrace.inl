@@ -147,6 +147,7 @@ void detach(std::uintptr_t entry)
 }
 
 #ifdef ALTAR_OWN
+#include "Place.inl"
 #include "OwnHit.inl"
 #endif
 

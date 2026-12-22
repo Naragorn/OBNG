@@ -31,12 +31,8 @@ altar::own::Route capture(std::uintptr_t source, std::uintptr_t target, Subject 
     const auto route = contacts.observe(a.id, b.id, same, key, now);
     if (route != Route::capture)
         return route;
-    const auto pose = [](const void* ref, float hp) {
-        return altar::loop::Pose { hp, altar::read<float>(ref, 0x64), altar::read<float>(ref, 0x68),
-            altar::read<float>(ref, 0x6c) };
-    };
-    const Report report { *key, a.id, b.id, pose(player, view::playerHealth(player, now.source)),
-        pose(npc, health(npc, { now.target, 0 })) };
+    const Report report { *key, a.id, b.id, standing(player, view::playerHealth(player, now.source)),
+        standing(npc, health(npc, { now.target, 0 })) };
     return publish(report) ? route : Route::drop;
 }
 

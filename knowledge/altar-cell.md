@@ -157,7 +157,50 @@ modifier 0. A reserved contact was rejected while Viblivion's player faced away.
 After the 90 s hold had expired Remastered refused to arm.
 
 **Limits.** One player, one weapon class, one room, one target, at most eight
-swings per session. Bash was diverted but not exercised. Viblivion's changed
-position after a hit is not yet applied in Remastered, so the next swing needs
-both sides aligned again. Input still comes from a script. No statement about
+swings per session. Bash was diverted but not exercised. Positions are the subject of the
+next section. Input still comes from a script. No statement about
 latency or frame time.
+
+## Positions follow Viblivion
+
+Between two swings the relay waits until Viblivion's pair rests in two equal
+observations and sends both positions as one 80-byte order.
+[Place.h](../tools/re/altar/Place.h) decides, the plugin moves the player and
+Valen through the paired sender 0x146A06370 of the
+[movement study](altar-live.md#call-sites). Each keeps its own ground height.
+
+An order is refused without the current binding (1), during an open swing (2),
+if it is not newer than the last one (3), outside the room (4) or more than 160
+units away (5). A new swing cannot be armed until both actors stand within one
+unit of the order (7). After 20 samples without that the order is lost (8) and
+swings stay closed until a new one arrives.
+
+**Measured.** Trial 10, session 1296245663. After the freeze Remastered received
+no position command from the console or the test driver, apart from the cell
+change itself.
+
+| Swing | Before it | Viblivion | Valen after it (Viblivion) |
+|---|---|---|---|
+| 1 | Valen to (348, 510) | accepted | (353.05, 489.82) |
+| 2 | Valen follows | rejected, out of reach | same |
+| 3 | player follows | accepted | (358.11, 469.64) |
+| 4, 5, 6 | both follow | accepted three times | (363.16, 449.46), (368.21, 429.28), (373.27, 409.10) |
+| 7 | reserved to test an order during a swing, no attack | rejected | same |
+| 8 | cell change and new epoch, both follow | accepted, loss 7.134 | (381.41, 393.49) |
+
+**Measured.** All seven valid orders were confirmed on the next sample, about
+0.13 s later, to the logged precision of 0.001 units. Between orders neither
+actor moved, also not during the seven swings. Valen stayed at 16 HP with
+modifier 0. No fall was reported. The refusals for an order during a swing, an
+old one, a distant one and one from before the cell change all left both actors
+in place.
+
+**Measured.** In swing 2 Remastered reported a contact that Viblivion rejected
+at a distance of 127 units. The two reach rules differ.
+
+**Limits.** Viblivion's player stepped up through a test command (operations 15
+and 16), not by walking. The move in Remastered is a jump of about 21 units, not
+a glide. Orders carry no heading, both players were turned once by hand and the
+step keeps the direction. Only resting poses are sent, so a walking opponent is
+not covered. The screenshot shows the player in front of Valen and proves nothing
+about his place. The room bounds are fixed in the code.

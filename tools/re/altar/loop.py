@@ -33,6 +33,13 @@ def packet(local, key, status, pose=EMPTY, loss=0):
     return struct.pack("<14I5f", *local, *key, status, *pose, loss)
 
 
+def order(local, key, tick, player, target):
+    """Where the authority has the pair. Only from a live observation."""
+    if local[0] != key[0] or not all(local) or not all(key[:7]) or not tick:
+        raise ValueError("unbound placement")
+    return struct.pack("<12I8f", *local, *key[:7], tick, *player, *target)
+
+
 def unpack(raw):
     fields = struct.unpack_from("<14I18f3I", raw, 72)
     return {
@@ -84,7 +91,7 @@ class Bridge:
             self.cursor += 1
         else:
             raise RuntimeError("channel full")
-        if not 1 <= op <= 14 or (op == 3 and not all(body[:9])):
+        if not 1 <= op <= 16 or (op == 3 and not all(body[:9])):
             raise ValueError("invalid command")
         if os.pwrite(fd, BODY.pack(*body), pos + 4) != BODY.size:
             raise OSError("short command")
@@ -109,12 +116,24 @@ def receive(data, expected):
 
 
 def publish_reply(root, seq, data):
-    if seq < 1 or len(data) != struct.calcsize("<14I5f"):
+    if len(data) != struct.calcsize("<14I5f"):
         raise ValueError("invalid presentation packet")
+    publish(root, "reply", seq, data)
+
+
+def publish_order(root, seq, data):
+    if len(data) != struct.calcsize("<12I8f"):
+        raise ValueError("invalid placement")
+    publish(root, "place", seq, data)
+
+
+def publish(root, kind, seq, data):
+    if seq < 1:
+        raise ValueError("invalid sequence")
     with tempfile.NamedTemporaryFile(dir=root, delete=False) as out:
         out.write(data)
     tmp = Path(out.name)
     try:
-        os.link(tmp, root / f"AltarLive.reply.{seq}")
+        os.link(tmp, root / f"AltarLive.{kind}.{seq}")
     finally:
         tmp.unlink()

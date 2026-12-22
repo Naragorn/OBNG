@@ -163,6 +163,7 @@ struct Source {
 
     void control(Word op) {
         const char* text = nullptr;
+        char line[64];
         switch (op) {
         case 4: text = "player.setangle z 160"; break;
         case 5: text = "player.setangle z 77"; break;
@@ -175,6 +176,16 @@ struct Source {
         case 12: text = "\"0001FC43\".setpos x 348"; break;
         case 13: text = "\"0001FC43\".setpos y 510"; break;
         case 14: text = "player.setpos z 1500"; break;
+        // One step after the target, back to the distance and direction the scene began with.
+        case 15:
+        case 16: {
+            const auto to = readPose(target.actor);
+            if (!live(to)) return;
+            snprintf(line, sizeof(line), op == 15 ? "player.setpos x %.3f" : "player.setpos y %.3f",
+                op == 15 ? to.x - 25.845f : to.y + 103.21f);
+            text = line;
+            break;
+        }
         default: return;
         }
         if (!s_pHarnessCompiler) s_pHarnessCompiler = new ScriptCompiler;

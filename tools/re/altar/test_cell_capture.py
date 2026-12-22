@@ -113,6 +113,45 @@ class CellCapture(unittest.TestCase):
         routes = [row[6] for row in trace.of("melee")]
         self.assertEqual(routes, ["2"] * 3)
 
+    def test_presentation_follows_the_authority(self):
+        trace = Trace(10)
+        acts = [
+            json.loads(line)
+            for line in (trace.home / "relay.jsonl").read_text().splitlines()
+        ]
+        swings = [a for a in acts if a["act"] == "swing"]
+        self.assertEqual([s["reply"]["status"] for s in swings], [4, 5, 4, 4, 4, 4, 4])
+        self.assertEqual([s["event"] for s in swings], [3, 1, 3, 3, 3, 3, 3])
+        rows = {}
+        for r in trace.of("place"):
+            rows.setdefault(int(r[3]), []).append((int(r[4]), [*map(float, r[6:])]))
+        verdicts = [tuple(v for v, _ in rows[n]) for n in sorted(rows)]
+        done = (6, 7)
+        self.assertEqual(
+            verdicts, [(1,), *[done] * 6, (3,), (5,), (2,), (1,), (1,), done]
+        )
+        for number, found in rows.items():
+            if len(found) < 2:
+                continue
+            raw = (trace.home / f"AltarLive.place.{number}").read_bytes()
+            wanted = struct.unpack("<12I8f", raw)[12:]
+            at = found[1][1]
+            for got, want in zip(
+                at[:2] + at[3:5], wanted[1:3] + wanted[5:7], strict=True
+            ):
+                self.assertAlmostEqual(got, want, delta=0.002)
+        # Between orders nobody moves, and nothing local reaches the health of either NPC.
+        held = [
+            r.split()
+            for r in (trace.home / "AltarLive.log").read_text().split("\n")[:-1]
+            if not r.startswith("hit ")
+        ]
+        held = [r for r in held if r[1] == "2" and r[2] == "4"]
+        spots = {(*r[8:10], *r[12:14]) for r in held}
+        self.assertEqual(len(spots), 9)
+        self.assertEqual(trace.of("fall") + trace.of("kept"), [])
+        self.assertEqual({s["after"]["valen"] for s in swings}, {16.0})
+
     def test_gated_changes(self):
         """Leave only behind the finished verdict. No owned actor falls or is rescued."""
         rows = [

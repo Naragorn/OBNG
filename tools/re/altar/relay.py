@@ -5,9 +5,10 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
-from loop import packet, publish_reply, receive
+from loop import order, packet, publish_order, publish_reply, receive
 
 MISS = (0,) * 8
+MOVING, THERE = 6, 7
 
 
 @dataclass(frozen=True)
@@ -40,6 +41,17 @@ def views(win64):
     return result
 
 
+def places(win64):
+    """Verdict rows per order: the refusal or the send, then the outcome."""
+    rows = (win64 / "AltarLive.cell").read_bytes().split(b"\n")[:-1]
+    found = {}
+    for row in rows:
+        if row.startswith(b"place "):
+            f = row.split()
+            found.setdefault(int(f[3]), []).append((int(f[4]), int(f[5])))
+    return found
+
+
 def wait(check, seconds, what):
     end = time.monotonic() + seconds
     while time.monotonic() < end:
@@ -63,6 +75,39 @@ class Relay:
             4,
             "presentation did not take the packet",
         )
+
+    def rest(self, seconds=4):
+        """The authority's pair once two observations agree. Never a pose in motion."""
+        last = self.bridge.send(1)
+
+        def same():
+            nonlocal last
+            time.sleep(0.1)
+            now = self.bridge.send(1)
+            still = all(now[k] == last[k] for k in ("key", "player", "target"))
+            last = now
+            return now if still else None
+
+        return wait(same, seconds, "authority did not come to rest")
+
+    def follow(self):
+        """Move the presentation's pair to the authority's. Return the moved mask."""
+        local = views(self.win64)[-1].local
+        if not all(local):
+            raise RuntimeError("no current binding")
+        now = self.rest()
+        seq = 1 + len(list(self.win64.glob("AltarLive.place.*")))
+        data = order(local, now["key"], now["tick"], now["player"], now["target"])
+        publish_order(self.win64, seq, data)
+
+        def outcome():
+            rows = places(self.win64).get(seq, [])
+            return rows if rows and (rows[0][0] != MOVING or len(rows) > 1) else None
+
+        rows = wait(outcome, 5, "presentation did not take the placement")
+        if rows[-1][0] != THERE:
+            raise RuntimeError(f"placement ended with verdict {rows[-1][0]}")
+        return rows[0][1]
 
     def swing(self, attack, patience=1.7):
         """Reserve, arm, swing, report, decide, show. A miss is still reported."""

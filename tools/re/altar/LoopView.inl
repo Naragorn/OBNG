@@ -72,6 +72,10 @@ void sampleLoop(ULONGLONG tick, const Gate& g, const void* player, const void* n
     queued.observe(ready ? binding : Local {});
 #endif
     std::snprintf(name, sizeof(name), "%s.reply.%u", prefix, sequenceNo);
+    bool settled = true;
+#ifdef ALTAR_OWN
+    settled = orders.settled();
+#endif
     Packet packet {};
     Word seq = 0, event = 0;
     if (readFile(name, &packet, sizeof(packet))) {
@@ -79,7 +83,7 @@ void sampleLoop(ULONGLONG tick, const Gate& g, const void* player, const void* n
         event = 1;
         const auto& result = packet.result;
         if (ready && packet.binding == binding) {
-            if (result.status == Status::armed && display.arm(result.key, binding)) event = 2;
+            if (result.status == Status::armed && settled && display.arm(result.key, binding)) event = 2;
             else if (display.take(result, binding)) {
                 event = 3;
                 ++total;
