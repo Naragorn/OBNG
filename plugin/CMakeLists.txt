@@ -28,7 +28,7 @@ add_library(shadow STATIC src/Memory.cpp src/ShadowRecorder.cpp src/ShadowTimeIn
 target_sources(shadow PRIVATE src/DetectionProbe.cpp src/DetectionCache.cpp src/AllyProbe.cpp src/CombatTrace.cpp src/CombatLookup.cpp src/PeriodicAllies.cpp
                               src/CombatEventTrial.cpp src/CombatEvents.cpp src/CombatStop.cpp)
 target_sources(shadow PRIVATE src/DdsFiles.cpp src/DdsCache.cpp src/AssetOptimizer.cpp)
-target_sources(shadow PRIVATE src/BetterCitiesShapes.cpp src/MeshMerge.cpp src/CollisionTree.cpp src/ArchiveInflate.cpp)
+target_sources(shadow PRIVATE src/BetterCitiesShapes.cpp src/MeshMerge.cpp src/CollisionTree.cpp src/ArchiveInflate.cpp src/DeletedReferences.cpp)
 target_sources(shadow PRIVATE src/UpdateFetch.cpp src/UpdateNotice.cpp)
 # The update notice compares plugin/VERSION's one line with the latest release.
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS VERSION)

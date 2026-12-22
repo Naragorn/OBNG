@@ -3,6 +3,7 @@
 
 #include "GrassFadeFix.h"
 #include "ArchiveInflate.h"
+#include "DeletedReferences.h"
 #include "AssetOptimizer.h"
 #include "NativeCaches.h"
 #include "GrassFadePatchLogic.h"
@@ -487,6 +488,7 @@ bool StartSummaryTimerSideEffect(const obng::plugin::ShadowSettings&) {
 
 void InstallLateProbes(const char* path) {
 	obng::plugin::InstallArchiveInflate(path, &Log);  // [Route] the two calls of zlib's inflate 0x007425A0
+	obng::plugin::InstallDeletedReferences(path, &Log);  // [Route] three calls of ConstructObject 0x0044DCF0
 	obng::plugin::InstallAssetOptimizer(path, &Log);
 	obng::plugin::InstallNativeCaches(path, &Log);
 	obng::plugin::InstallActorFarUpdate(path, &Log);  // before the census: the route has the entry first
