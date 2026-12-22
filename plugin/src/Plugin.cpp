@@ -2,6 +2,7 @@
 // and ShadowLogic.
 
 #include "GrassFadeFix.h"
+#include "ArchiveInflate.h"
 #include "AssetOptimizer.h"
 #include "NativeCaches.h"
 #include "GrassFadePatchLogic.h"
@@ -91,6 +92,7 @@
 #include "MenuTextureKeep.h"
 #include "AttachBoundBatch.h"
 #include "HeadTurnBounds.h"
+#include "NodeByName.h"
 #include "GrassChunkIndex.h"
 #include "GridMovePauseAhead.h"
 #include "ArchiveNamesKeep.h"
@@ -484,6 +486,7 @@ bool StartSummaryTimerSideEffect(const obng::plugin::ShadowSettings&) {
 }
 
 void InstallLateProbes(const char* path) {
+	obng::plugin::InstallArchiveInflate(path, &Log);  // [Route] the two calls of zlib's inflate 0x007425A0
 	obng::plugin::InstallAssetOptimizer(path, &Log);
 	obng::plugin::InstallNativeCaches(path, &Log);
 	obng::plugin::InstallActorFarUpdate(path, &Log);  // before the census: the route has the entry first
@@ -531,6 +534,7 @@ uint32_t InstallProbesSideEffect(const obng::plugin::ShadowSettings& settings) {
 		obng::plugin::InstallSoundAttachSpread(path, &Log);  // [Route] TESObjectREFR::AttachSound's entry 0x004D9310 (not with a [Timed] line on it)
 		obng::plugin::InstallAttachBoundBatch(path, &Log);  // [Route] TESObjectCELL::UpdateReferences3DandProcess 0x004CB790 and NiNode::UpdateUpwardPass 0x00709EC0
 		obng::plugin::InstallHeadTurnBounds(path, &Log);  // [Route] BSBipNode::UpdateNodeButSkip 0x0047CA90
+		obng::plugin::InstallNodeByName(path, &Log);  // [Route] NiNode::GetObjectByName 0x0070AC00
 		obng::plugin::InstallGrassChunkIndex(path, &Log);  // [Route] TallGrassShaderProperty::ContainsChunk 0x007C2EC0 and the five writers of the chunk lists
 		obng::plugin::InstallLightAttachSpread(path, &Log);  // [Route] the calls of TESObjectCELL::AttachLights at 0x004D641F and 0x004D6483 (after GridMovePauseAhead: it asks whether a move is near)
 		obng::plugin::InstallMenuTextureKeep(path, &Log);  // [Route] the tile's call of NiSourceTexture::Create at 0x0059147C

@@ -1140,6 +1140,53 @@ as they were, no crash.
 
 **Unverified:** native Windows, and long play.
 
+## Packed archives unpacked in one go (2026-12-22)
+
+Guides tell players to repack the game's BSA archives without compression.
+`[Route] ArchiveInflate` makes that less needed: 0 off, 1 compare, 2 on.
+
+**Read.** The game has zlib 1.2.1. Its inflate 0x007425A0 is called at two
+places: 0x0042C798 in CompressedArchiveFile::ReadF 0x0042C6F0 and 0x0045068B in
+TESFile's 0x00450550 (packed records). The archive files' buffers
+(0x00B04360) are 2 MB, and 128 KB once 0x0042BA50 has run. From then on every
+larger file is read and unpacked in pieces.
+
+**Built.** `src/engine/io/Inflate.h`, OBNG's own code, unpacks a whole stream
+at once. It accepts only a stream that ends well, fills its room exactly and has
+the right checksum. Anything else goes to the game's zlib. Class A. A file
+larger than the buffers is read whole at its first read, straight to where the
+caller wants it if that read takes all of it. Limits: 32 MB, 4 MB when it has to
+wait in the file's buffer.
+
+**Measured, outside the game.** The EXE's own inflate, mapped into a test
+process, against ours. All 41,418 packed files of four archives gave the same
+bytes, none was refused:
+
+| archive | the game's | ours | longest file |
+|---|---:|---:|---:|
+| Oblivion - Textures - Compressed (18,005 files) | 5,202 ms | 3,598 ms | 18.2 / 13.3 ms |
+| Oblivion - Meshes (20,182) | 2,814 ms | 2,048 ms | 18.5 / 12.1 ms |
+| DLCShiveringIsles - Meshes (3,014) | 510 ms | 371 ms | 4.3 / 3.0 ms |
+| Knights (217) | 124 ms | 83 ms | 5.7 / 4.0 ms |
+
+A further 122,295 random streams agreed with zlib-ng, broken ones included.
+libdeflate, built for 64 bits, needs 0.74 of our time. BMI2, larger tables and
+-O3 changed ours by 7 % at most.
+
+**Measured in the game, mode 1** (the fight of the tutorial, the Linux mod
+list, other runs beside it, so the times are rough): 11,021 records 199 to
+151 ms, 233 big files 261 to 193 ms, 1,444 small files, 0 different. The gain is
+about a tenth of a second at a start, and none in the frame rate.
+
+**In the game, mode 2** (f5362cc, DLL b3a285a66af99d24, slot runs
+places 20261222-210900 and fight 20261222-211059, both PASS): 435 and 233 big
+files, 1,642 and 1,446 small ones, 11,079 and 11,021 records, 0 refused. The
+longest on the main thread took 5.1 ms. Windows is **unverified**.
+
+**The stall in the fight** (docs/performance-backlog.md row 13: 23 to 25 ms on
+the main thread, November) did not show: no texture of 3 ms or more was loaded on the main
+thread during the fight. **Unverified** with the Windows mod list.
+
 ## Textures: what the optimizer covers (2026-12-22)
 
 **Measured** over the same list: 40,597 textures, 32,529 outside the menu
@@ -1148,6 +1195,43 @@ were covered. The other 11 were 24-bit. No 16-bit file and none with a side
 that is no power of two. 24-bit and the 16-bit formats (565, X1555, 1555,
 4444) now get their mipmaps from `BoxTail` in OBNG, as texconv cannot write
 them back in their own format.
+
+## Uncompressed textures, counted (2026-12-22)
+
+**Measured** with `tools/count/count_textures.py` over the Windows game's Data
+folder, archives included, a loose file hiding the archives': 35,340 textures,
+34,369 of them DXT. Outside the menus 822 are uncompressed: 140 normal maps
+(294 MB) and 682 others (374 MB). 447 have 256 pixels or more a side and hold
+657 MB of it. They come from few mods: a dungeon mod (xxsnusdungeons), Maskar's
+Oblivion Overhaul's armour, one lich texture. The largest are three of
+2048x2048, 22 MB each. Only those near the player are in memory.
+
+The 8-bit ones among them are small already. **Measured**: 160 textures of 24 or
+32 bits have 256 pixels or more a side, 91 of them in xxsnusdungeons, 30 in
+Maskar's. Copies written by the pinned texconv (`-dx9 -sepalpha -nogpu`, DXT1
+without alpha, DXT5 with) and compared with the original's top level:
+
+| | textures | MB with mipmaps | loss |
+|---|---:|---:|---|
+| colour | 81 | 266 to 46 | median 40 dB, worst 26.6 dB |
+| normal maps | 78 | 294 to 63 | median 2.7 degrees mean error, worst 11.8 |
+| colour, 36 dB or better | 61 | 185 to 35 | |
+| normal maps, 2 degrees or less | 22 | 69 to 16 | |
+
+With those two limits 83 textures would shrink from 254 to 51 MB. They are never
+all in memory at once. **Unverified**: what a load of one costs and gains.
+Nothing is built.
+
+## Records to clean, counted (2026-12-22)
+
+**Measured** with `tools/count/count_dirty_plugins.py` over the 101 active
+plugins of the Windows list: 589 deleted references in 11 plugins, 424 records
+the same as their masters'. Checked against LOOT's masterlist, which holds
+TES4Edit's numbers by checksum: the deleted references agree for each of the
+eight plugins listed there with some (Knights 255, Thieves Den 135, Frostcrag 94,
+Battlehorn 72, Mehrunes Razor 15, Quest Of The Week 7, Orrery 2, Vile Lair 1).
+The same records are counted too low (Frostcrag 64 of 73, Knights 33 of 121):
+cells with children are counted apart, sorted fields are not sorted.
 
 ## A crash that is not OBNG's (2026-12-22)
 
