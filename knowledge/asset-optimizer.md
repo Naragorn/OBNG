@@ -1178,6 +1178,11 @@ list, other runs beside it, so the times are rough): 11,021 records 199 to
 151 ms, 233 big files 261 to 193 ms, 1,444 small files, 0 different. The gain is
 about a tenth of a second at a start, and none in the frame rate.
 
+**In the game, mode 2** (f5362cc, DLL b3a285a66af99d24, slot runs
+places 20261222-210900 and fight 20261222-211059, both PASS): 435 and 233 big
+files, 1,642 and 1,446 small ones, 11,079 and 11,021 records, 0 refused. The
+longest on the main thread took 5.1 ms. Windows is **unverified**.
+
 **The stall in the fight** (docs/performance-backlog.md row 13: 23 to 25 ms on
 the main thread, November) did not show: no texture of 3 ms or more was loaded on the main
 thread during the fight. **Unverified** with the Windows mod list.
@@ -1190,6 +1195,27 @@ were covered. The other 11 were 24-bit. No 16-bit file and none with a side
 that is no power of two. 24-bit and the 16-bit formats (565, X1555, 1555,
 4444) now get their mipmaps from `BoxTail` in OBNG, as texconv cannot write
 them back in their own format.
+
+## Uncompressed textures, counted (2026-12-22)
+
+**Measured** with `tools/count/count_textures.py` over the Windows game's Data
+folder, archives included, a loose file hiding the archives': 35,340 textures,
+34,369 of them DXT. Outside the menus 822 are uncompressed: 140 normal maps
+(294 MB) and 682 others (374 MB). 447 have 256 pixels or more a side and hold
+657 MB of it. They come from few mods: a dungeon mod (xxsnusdungeons), Maskar's
+Oblivion Overhaul's armour, one lich texture. The largest are three of
+2048x2048, 22 MB each. Only those near the player are in memory.
+
+## Records to clean, counted (2026-12-22)
+
+**Measured** with `tools/count/count_dirty_plugins.py` over the 101 active
+plugins of the Windows list: 589 deleted references in 11 plugins, 424 records
+the same as their masters'. Checked against LOOT's masterlist, which holds
+TES4Edit's numbers by checksum: the deleted references agree for each of the
+eight plugins listed there with some (Knights 255, Thieves Den 135, Frostcrag 94,
+Battlehorn 72, Mehrunes Razor 15, Quest Of The Week 7, Orrery 2, Vile Lair 1).
+The same records are counted too low (Frostcrag 64 of 73, Knights 33 of 121):
+cells with children are counted apart, sorted fields are not sorted.
 
 ## A crash that is not OBNG's (2026-12-22)
 
