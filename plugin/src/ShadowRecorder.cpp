@@ -85,6 +85,7 @@
 #include "MenuTextureKeep.h"
 #include "AttachBoundBatch.h"
 #include "HeadTurnBounds.h"
+#include "NodeByName.h"
 #include "GrassChunkIndex.h"
 #include "GridMovePauseAhead.h"
 #include "ScriptRunProbe.h"
@@ -286,6 +287,7 @@ void SummaryIfDue(UInt32 tick, const shadow::PlannerSample* planner, bool resetP
 	LogGrassChunkIndexSummary();
 	LogAttachBoundBatchSummary();
 	LogHeadTurnBoundsSummary();
+	LogNodeByNameSummary();
 	LogTaskEndSummary();
 	LogFaceGenCacheSummary();
 	LogFaceGenLoadSummary();
