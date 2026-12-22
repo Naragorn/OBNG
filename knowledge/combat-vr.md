@@ -138,6 +138,40 @@ upward passes out, crashed in two of five such flights. Three flights do not
 rule out a rare crash. The route is off in `plugin/OBNG.ini` and not in the
 player INI.
 
+## The search for a node by name
+
+**Read.** `NiNode::GetObjectByName 0x0070AC00` compares its own name, then asks
+each child through its vtable (+0x58); `NiAVObject::GetObjectByName 0x007073F0`
+is the leaf's version. No other class has one of its own. `Actor::ProcessTracking
+0x00603500` alone searches three bones per actor per frame, before it asks
+whether the actor is visible. `[Route] NodeByName=1` does the same walk in one
+function, without the virtual call per node, and remembers nothing between
+searches.
+
+**Measured.** With NodeByName=2 (the game decides, OBNG is compared), run
+`combat-road-fifty-hold-20261222-190907`: 124,087,904 searches, 0 different. A
+child node's own search counts as one, so this is not the number of callers.
+
+**Measured.** Four runs, 2026-12-22, all PASS: `combat-road-fifty-hold-20261222-`
+191539 and 210042 (NodeByName=0), 200947 and 205621 (NodeByName=1); one DLL
+(f7c405c60e2ac41e, census build of 34a6b7c) and the installed INI otherwise. From
+the samples between `wave50` and `check50`, per frame:
+
+| | the game's way | routed |
+|---|---:|---:|
+| NiNode's search | 0.215, 0.255 ms | - |
+| NiAVObject's search | 0.119, 0.134 ms | - |
+| OBNG's walk | - | 0.258, 0.313 ms |
+| together | 0.334, 0.389 ms | 0.258, 0.313 ms |
+
+That is 0.08 ms less, a fifth of the search. The whole frame does not show it:
+16.30 -> 16.71 ms of work, p99 20.87 -> 20.94, 45 fps on both sides. The two runs
+of the game's way are 1.4 ms apart, and all five windows read 1.3 to 3.8 % more
+with the route, so these runs show neither a gain nor rule out a small loss.
+**Derived:** most of the cost is reading the nodes, which the route still does;
+more needs fewer searches (keeping the bones found), not a faster one. The route
+is off in `plugin/OBNG.ini` and not in the player INI.
+
 ## Repeat
 
     COMBAT_VR=1 COMBAT_PLUGIN_DIR=<package> python3 tools/run-with-windows-mods.py -- \
