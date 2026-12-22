@@ -190,3 +190,16 @@ Status: class A, check and served paths exercised on Windows below. Prior art in
 - **Unverified.** The failure inputs occurred only in unit tests. No evidence
   ties them to the reported GOG/MO2 startup crash (`other-plugins-code-patches.md`).
   No timing comparison, SteamVR, GOG or MO2 in these runs.
+
+## A conversation over open menus (2026-12-22, from OBVR's tablet)
+
+- **Read.** Every conversation's menu is made in DialogMenu::Create 0x0059ED30 (cdecl, speaker and greet topic),
+  called from the NPC's activation for the player's own talk and for an actor's forced greeting alike. It adds the
+  dialogue to the interface manager's stack (+0xE0) and closes nothing below it: vanilla pauses the world behind its
+  menus, so no actor can greet there.
+- **Measured.** With the world running behind the inventory (OBVR), a guard's arrest left the stack at pages + Dialog:
+  both drawn, and the inventory back after the goodbye (OBVR `tablet-guard-arrest.txt`, 20261222-081133-slot1/2).
+- **Read.** Dropping a fading menu's timer (0x00583CF0) makes the fade walk 0x00583F40 hide it in the same pass
+  (0x00583D50 answers 1 for a menu without a timer).
+- **Derived.** An engine that lets the world run behind menus has to close or suspend them when a conversation starts.
+  OBVR closes them at the entry of 0x0059ED30.
