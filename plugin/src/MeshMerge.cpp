@@ -4,9 +4,12 @@
 #include <atomic>
 #include <cstring>
 #include <string>
+#include <string_view>
 
+#include "CollisionTree.h"
 #include "Memory.h"
 #include "engine/io/NifScenery.h"
+#include "engine/io/NifTidy.h"
 
 namespace obng::plugin {
 namespace {
@@ -38,10 +41,22 @@ using Seek = void(__thiscall*)(File*, SInt32, SInt32);
 const auto original = reinterpret_cast<Load>(kLoadStream);
 
 LogFn g_log = nullptr;
-bool g_merge = false, g_trace = false;
+struct Mode {
+	UInt32 mode = 0;  // 0 off, 1 count only, 2 on
+	bool On() const { return mode == 2; }
+};
+Mode g_merge, g_tidy, g_collision;
+bool g_trace = false, g_trees = false;
 nif::scenery::Limits g_limits;
 std::atomic<unsigned> g_seen{}, g_merged{}, g_removed{}, g_refused{}, g_retries{}, g_short{}, g_errors{};
+std::atomic<unsigned> g_vertices{}, g_lists{}, g_blocks{}, g_fixes{}, g_boxes{}, g_trees_wanted{}, g_points{}, g_tidied{};
 std::atomic<long long> g_ticks{}, g_longest{};
+
+void Count(const nif::tidy::Tidied& t) {
+	g_tidied += !t.bytes.empty() || !std::strcmp(t.reason, "tidied");
+	g_vertices += t.vertices; g_lists += t.shapes; g_blocks += t.blocks; g_fixes += t.fixes + t.collision.repaired;
+	g_boxes += t.collision.boxes; g_trees_wanted += t.collision.trees; g_points += t.collision.points;
+}
 
 UInt32 Kind(const File* file) { return static_cast<UInt32>(reinterpret_cast<std::uintptr_t>(file->vtable)); }
 
@@ -54,24 +69,55 @@ bool LoadBytes(void* stream, const nif::Bytes& bytes) {
 	return reinterpret_cast<LoadMemory>(kLoadMemory)(stream, bytes.data(), static_cast<SInt32>(bytes.size()));
 }
 
-nif::MergedModel Prepare(const nif::Bytes& bytes) {
+// What a model becomes. Nothing in `bytes` when it stays as it is.
+struct Prepared {
+	nif::Bytes bytes;
+	nif::MergedModel merged;
+	nif::tidy::Tidied tidied;
+};
+
+struct Steps { bool merge, tidy, distant; };
+
+Steps StepsFor(std::string_view name) {
+	const bool distant = nif::tidy::IsFar(name);
+	return {g_merge.mode && nif::scenery::PathAllowed(name), (g_tidy.mode || g_collision.mode) && nif::tidy::PathAllowed(name), distant};
+}
+
+Prepared Prepare(const nif::Bytes& bytes, const Steps& steps) {
 	LARGE_INTEGER from, to;
 	QueryPerformanceCounter(&from);
-	auto model = nif::scenery::Merge(bytes, g_limits);
+	Prepared out;
+	if (steps.merge) {
+		out.merged = nif::scenery::Merge(bytes, g_limits);
+		if (g_merge.On()) out.bytes = std::move(out.merged.bytes);
+	}
+	if (steps.tidy) {
+		// Off, a step is left out. Counting only, it runs on its own and is thrown away.
+		const auto& input = out.bytes.empty() ? bytes : out.bytes;
+		out.tidied = nif::tidy::Tidy(input, {g_tidy.On(), g_collision.On(), g_trees, steps.distant});
+		if (!out.tidied.bytes.empty()) out.bytes = std::move(out.tidied.bytes);
+		if (g_tidy.mode == 1 || g_collision.mode == 1) {
+			auto counted = nif::tidy::Tidy(input, {g_tidy.mode == 1, g_collision.mode == 1, true, steps.distant});
+			Count(counted);
+		}
+		Count(out.tidied);
+	}
 	QueryPerformanceCounter(&to);
 	const auto took = to.QuadPart - from.QuadPart;
 	g_ticks += took;
 	for (auto seen = g_longest.load(); took > seen && !g_longest.compare_exchange_weak(seen, took);) {}
-	return model;
+	return out;
 }
 
 bool __fastcall LoadModel(void* stream, void*, File* file) {
 	if (!file || !Known(file)) return original(stream, file);
 	const auto* name = static_cast<const char*>(stream) + kName;
 	nif::Bytes bytes;
-	nif::MergedModel model;
+	Prepared model;
+	Steps steps;
 	try {
-		if (!nif::scenery::PathAllowed({name, strnlen(name, kNameSize)})) return original(stream, file);
+		steps = StepsFor({name, strnlen(name, kNameSize)});
+		if (!steps.merge && !steps.tidy) return original(stream, file);
 		const auto size = reinterpret_cast<GetSize>(file->vtable[kSizeSlot])(file);
 		if (!size || size > kMaxModel) return original(stream, file);
 		bytes.resize(size);
@@ -93,23 +139,23 @@ bool __fastcall LoadModel(void* stream, void*, File* file) {
 	}
 	++g_seen;
 	try {
-		model = Prepare(bytes);
+		model = Prepare(bytes, steps);
 	} catch (...) {
 		++g_errors;
 		model = {};
 	}
-	if (model.bytes.empty()) {
-		if (std::strcmp(model.reason, "unchanged")) ++g_refused;
-		return LoadBytes(stream, bytes);
-	}
-	if (g_trace) g_log("MeshMerge: %s, %u shapes fewer in %u groups", name, model.removed, model.groups);
-	if (g_merge && !LoadBytes(stream, model.bytes)) {
+	if (model.merged.removed) ++g_merged;
+	else if (steps.merge && std::strcmp(model.merged.reason, "unchanged")) ++g_refused;
+	g_removed += model.merged.removed;
+	const auto& t = model.tidied;
+	if (g_trace && (model.merged.removed || !model.bytes.empty()))
+		g_log("MeshMerge: %s, %u shapes fewer; %u vertices, %u equal blocks, %u fixes, %u boxes, %u trees", name, model.merged.removed,
+		      t.vertices, t.blocks, t.fixes, t.collision.boxes, t.collision.trees);
+	if (!model.bytes.empty()) {
+		if (LoadBytes(stream, model.bytes)) return true;
 		++g_retries;
-		return LoadBytes(stream, bytes);
 	}
-	++g_merged;
-	g_removed += model.removed;
-	return g_merge || LoadBytes(stream, bytes);
+	return LoadBytes(stream, bytes);
 }
 
 bool Slot(UInt32 vtable, UInt32 slot, UInt32 target) {
@@ -121,8 +167,14 @@ bool Slot(UInt32 vtable, UInt32 slot, UInt32 target) {
 
 void InstallMeshMerge(const char* ini, LogFn log) {
 	if (!ini || g_log) return;
-	const auto mode = GetPrivateProfileIntA("Route", "MeshMerge", 0, ini);
-	if (mode != 1 && mode != 2) return;
+	const auto mode = [&](const char* key) {
+		const auto n = GetPrivateProfileIntA("Route", key, 0, ini);
+		return Mode{n == 1 || n == 2 ? static_cast<UInt32>(n) : 0};
+	};
+	g_merge = mode("MeshMerge");
+	g_tidy = mode("MeshTidy");
+	g_collision = mode("MeshCollision");
+	if (!g_merge.mode && !g_tidy.mode && !g_collision.mode) return;
 	const bool known = Verify(kCall, kExpected, sizeof(kExpected)) && Verify(kLoadMemory, kMemoryStart, sizeof(kMemoryStart)) &&
 	                   Slot(kArchiveFile, kSeekSlot, 0x0042C360) && Slot(kArchiveFile, kSizeSlot, 0x00430010) &&
 	                   Slot(kLooseFile, kSeekSlot, 0x0042FF80) && Slot(kLooseFile, kSizeSlot, 0x00430010) &&
@@ -131,7 +183,6 @@ void InstallMeshMerge(const char* ini, LogFn log) {
 		log("MeshMerge: unknown code or another plugin's hook, using originals");
 		return;
 	}
-	g_merge = mode == 2;
 	g_trace = GetPrivateProfileIntA("Probe", "MeshMergeTrace", 0, ini) == 1;
 	g_limits.radius = GetPrivateProfileIntA("Route", "MeshMergeRadius", 512, ini);
 	g_log = log;
@@ -143,7 +194,9 @@ void InstallMeshMerge(const char* ini, LogFn log) {
 		log("MeshMerge: hook unavailable, using originals");
 		return;
 	}
-	log("MeshMerge: %s, radius %.0f", g_merge ? "on" : "counting only", g_limits.radius);
+	g_trees = g_collision.On() && InstallCollisionTree(log);
+	log("MeshMerge: joining %u, tidying %u, collision %u (0 off, 1 counting, 2 on), radius %.0f", g_merge.mode, g_tidy.mode,
+	    g_collision.mode, g_limits.radius);
 }
 
 void LogMeshMerge() {
@@ -155,5 +208,10 @@ void LogMeshMerge() {
 	      "%.1f ms in all, longest %.2f ms",
 	      g_seen.load(), g_merged.load(), g_removed.load(), g_refused.load(), g_retries.load(), g_short.load(), g_errors.load(),
 	      ms(g_ticks.load()), ms(g_longest.load()));
+	g_log("MeshMerge: %u models tidied, %u vertices fewer, %u meshes in a new order, %u equal blocks, %u fixes; "
+	      "collision %u boxes, %u search trees, %u points fewer",
+	      g_tidied.load(), g_vertices.load(), g_lists.load(), g_blocks.load(), g_fixes.load(), g_boxes.load(), g_trees_wanted.load(),
+	      g_points.load());
+	if (g_trees) LogCollisionTree(g_log);
 }
 }  // namespace obng::plugin
