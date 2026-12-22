@@ -257,6 +257,88 @@ A player's report (Windows 10, GOG, MO2, about 45 plugin DLLs): crash at 0x00575
   and the archives exist before the fonts are asked for (read in the decompilation), so it is a weak candidate. 0.1.1
   writes "Font file not found" with the path into OBNG.log.
 
+## Engine Refinements alongside OBNG, 2026-12-20
+
+**Measured.** The functional run `proto-counter-check/20261220-184329-slot1` used
+the 107-entry Better Cities and Unique Landscapes profile from `ef7ac44`,
+OBNG 0.1.4 (`4ad7183`) and [Engine Refinements 1.0.0-beta](https://www.nexusmods.com/oblivion/mods/56849?tab=description)
+(`128053d80e989c2e`, repack INI with exit, grass and ready-lock counts and
+strip, cell and grass snapshot verification). No Engine Tweaks. Linux with
+Proton, OBVR stand-in at 90 Hz, full Dream Air resolution for texture testing.
+The Market District and Anvil camera positions appear in OBVR.log before
+console exit. The exit counters cover startup, travel and both scenes combined.
+The harness recorded PASS before the supervising process exited with status
+143. The data below comes from the plugin's own completed counter lines.
+
+| Mechanism | Measured activity | Derived interpretation |
+|---|---|---|
+| HavokStripCache, 0x00915D3F | 218,875 cached lookups compared with a walk, zero differences, 1,630,950 other walks | Strong candidate for a separate collision lookup experiment. Verification also ran the original search. |
+| EnableChildIndex, 0x0042657D | 140,025 inserts, 3,955 parents, 100,921 children on one parent, no duplicates | Repeated membership checks on a long list merit an isolated startup test. Verification was off. |
+| StripJoin, 0x00A7F29C | 6,721 strips became 15 on 15 objects. Index count grew from 29,333 to 45,144 | Test draw calls, geometry and index cost together. Strip count alone gives no frame-time saving. |
+| BillboardBatch and LODRootRefresh | 1,686 billboard and 795 distant updates deferred, six flushes. One partial and one full root refresh | Test LOD-heavy transitions and invalidation next. |
+| CellPropsOnce | 50 repeat rebuilds skipped, zero geometries compared | The verification had no geometry coverage. |
+| GrassRetain | Four snapshots, 16 destroys skipped, zero mismatches, 337 empty builds, zero cache hits and deferrals | A grass-heavy route would test reuse and its time budget. |
+| Equipment cleanup | 84 nodes cleared across 33 actor releases, zero outside the root | A lifetime safeguard. No prevented crash established. |
+| LODFileIndex | 123 folders listed, 529 loose checks passed to the OS, no negative answers served | Limited opportunity on this route. Compare with OBNG's existing loose file listing before adding an index. |
+| SceneGraphMath and corpse settling | Morph and four scene graph operations installed. No corpses processed | Isolate the arithmetic with stepped comparisons. This run cannot evaluate sleeping bodies. |
+| TopicSort, VoiceCache, loader and resampling | 6,634 topics sorted. No voice lines, zero grid crossings recorded, 19 actor finishes, zero qualifying resamples | OBNG already routes topic sorting and voice decoding. This sample gives no evidence for additional voice or resample reuse. |
+
+**Read.** [The source at tag 1.0.0b](https://gitlab.com/arafuse/protopluginobse/-/tree/1.0.0b/ProtoPlugin/Refinements)
+uses a table on the main thread for eligible collision data with at least
+16 strips. Its ResampleCache considers textures with a non-power-of-two
+dimension and a default 20 ms build threshold. OBNG's [DDS route](asset-optimizer.md)
+accepts only powers of two. Both patch the same 2D call.
+
+**Measured.** In `obng-dds-bc-both/20261220-185251-slot1` with `9dd1bf2`,
+Engine Refinements identified OBNG at 0x007610D3 and declined its ResampleCache.
+OBNG logged 113 cached uploads, zero retries and zero preparation errors.
+Other overlaps include the ready-texture site A (0x0077ACB8), the grid
+crossing (0x00444FB0) and the stream cleanup area (0x00713CC2). The governor
+failed its cycle calibration under Proton. **Derived.** Keep OBNG as the base
+and test the two indices independently. **Unverified.** Isolated FPS effects,
+native Windows behavior, long play and alternative plugin load orders.
+
+### Shared texture creation with Engine Refinements 1.0.0-beta
+
+**Read, `e90ed6e`.** The only caller at 0x007610D3 reaches the game's
+0x009A1AC8 thunk. Its operand and the PE import directory both identify
+0x00A28364 as the D3DXCreateTextureFromFileInMemory slot. The beta's
+[ResampleCache](https://gitlab.com/arafuse/protopluginobse/-/blob/1.0.0b/ProtoPlugin/Refinements/ResampleCache.cpp)
+forwards to that thunk. Its non-power-of-two candidates and OBNG's power-of-two
+inputs are disjoint. With the verified 718,848-byte companion (SHA-256
+`128053d80e989c2e12014a4a40fe962d88f0f4bb1096f8edbfe595aeb480dda3`),
+OBNG leaves the call to the companion and uses a checked compare-and-exchange
+on the game's import. It forwards directly to the original export. This avoids
+recursion and never changes the companion's executable or INI. With no peer,
+OBNG uses its original call patch. A different peer build, an unknown owner
+or a changed thunk or import disables the DDS route. All decisions happen
+at installation. `[Route] AssetOptimizer=0` disables the entire path.
+
+**Measured, OBVR stand-in 90 Hz, Proton, 20261220-195335-slot1, 107 entries,
+OBNG DLL `70b0da4967e6825d`.** The camera reached the Market District and
+Anvil. Both plugins installed. Engine Refinements logged the chain from
+0x007610D3 to 0x009A1AC8. OBNG logged 115 cached uploads, zero D3DX retries
+and zero preparation errors. The worker reused 346 loose entries and 107
+stream entries. Engine Refinements also installed StripJoin and HavokStripCache,
+reported 140,025 EnableChildIndex inserts, and left 0x0077ACB8, 0x00444FB0
+and 0x00713CC2 alone. A repeat Windows test under Wine checked the original
+top level on 371 of 371 loose files. A second scan reused all 346 unique
+entries with no new conversions. The relinked preview `bd5697a8dd33fe94`
+differs only in the PE timestamp (two bytes).
+
+**Measured, standalone, 20261220-200659-slot4.** The relinked preview also
+passed both camera checks with no Engine Refinements DLL. A fresh worker
+built all 346 loose entries, with 18 logged cached uploads, no retries and
+no preparation errors. The previous standalone attempt ended in the queue
+before the game started. Both reported scenario runs reached the end.
+The paired run had a pre-existing cache, so its upload count cannot serve
+as a speed comparison.
+
+**Unverified.** A cache hit for a qualifying non-power-of-two texture in
+Engine Refinements, alternative load order in the game and native Windows.
+The other three overlaps retain a single owner. This test establishes the
+shared installation and OBNG cache use in these scenes.
+
 ## What a modern engine does instead
 
 Per-frame extension points are named events with an order (before
@@ -345,3 +427,265 @@ runs above would have passed with the menu up: `fast-travel.txt` asks only that 
 **Unverified player report, Nexus 2026-12-20 10:46.** After the 0.1.4 retest request
 the player reported fast travel working again on the latest release. No crash log
 connects the original crash to the loading menu hang.
+
+## Proto Engine Refinements with OBNG 0.1.4 (2026-12-20)
+
+**Read.** OBNG v0.1.4 (`4ad7183`, DLL SHA-256 prefix `cd20d1d6ca7edde5`) and
+[Nexus 56849](https://www.nexusmods.com/oblivion/mods/56849?tab=description)
+1.0.0-beta (`ProtoEngineRefinements.dll`, `128053d80e989c2e`,
+[source tag 1.0.0b](https://gitlab.com/arafuse/protopluginobse/-/tree/1.0.0b)
+`9b84efd`), each with its packaged INI. No Proto Engine Tweaks or asset conversion.
+“Neither” keeps the rest of the benchmark setup, including the other OBSE fixes.
+
+**Measured.** The two DLLs loaded together, OBNG first in obse.log. Compare
+`flat-proto-1` and `flat-both-1` below, ProtoEngineRefinements.log and OBNG.log.
+
+| Site | Proto alone | With OBNG |
+| --- | --- | --- |
+| Ready texture, 0x0077ACB8 / 0x0077AE23 | Both installed | A declined (OBNG.dll), B installed |
+| Grid crossing, 0x00445200 / 0x00444FB0 | Both installed | Crossing pair declined (OBNG.dll at 0x00444FB0). Actor load hooks still installed |
+| Empty stream, 0x00713CBD | Installed | Declined after a hook at 0x00713CC2, reported outside any DLL |
+| Stale object deletion, 0x0047C8EB | Declined (AveSithisEngineFixes.dll) | Same |
+| BudgetGovernor | Cycle rate calibration failed | Same. OBNG reported its own 1 ms budget |
+
+**Read and derived.** `plugin/src/StreamCleanupNoWait.cpp` uses 0x00713CC2
+as kDestructorEnter. Its active route and the change between these runs point
+to OBNG for the third overlap. Proto's log alone does not identify that owner.
+**Unverified.** Loading and surviving two scenes cannot establish compatibility
+for long sessions, travel or a native Windows game.
+
+### Test conditions
+
+**Measured.** Linux/Proton, Ryzen 7 7800X3D, RTX 4090, isolated OBVR harness
+slots with `--headless --parallel --exclusive --no-steamvr --hz 90 --no-jalod`.
+Full settings for timing, no light mode. OBVR DLL SHA-256 prefix
+`8bc039e9cb9f4050`, save OBVRHarnessMOO `de7b950395d8c7de`. The 107-entry
+Plugins.txt (`cbab68611e861f53`) combines Windows then Linux, masters first.
+Linux loose files win, Windows fills gaps. Cell Lookup Robustness logged
+Better Cities Full, Better Imperial City and Unique Landscapes. Maskar's
+Oblivion Overhaul, Basic Primary Needs, MergedLOD and FringeLOD left out.
+Pre-JALOD DistantLOD. Walkers ESP kept, DLL left out. View distances from
+`tools/as-played-game-ini.py`, specular on. Per-run `files.json` includes the
+save, game, load order and OBSE DLL/INI hashes.
+
+One fresh launch per run. Standing in clear weather, time stopped, AI active.
+Anvil pier at 22:00 (Tamriel -47 -9, position -192218.8 -33365.6 229.2,
+heading 310.1, the no-Maskar harbour scenario), then `coc ICMarketDistrict01`
+at noon. Measure seconds 40–58 and 84–102. Exclude 0.8–2.6 s after a mark
+for screenshots using `tools/release/mangohud.py` and `tools/release/beats.py`.
+About 16.2 s per scene per run. Excludes travel and load screens. NPC traffic
+varies. Raw runs under `artifacts/proto-compare-20261220/runs/<case>/<id>`,
+with the script and logs in each run. Each row reports one scene in one run.
+
+### First complete series
+
+**Measured.** The short ID is the run directory after `20261220-`. The
+case is `flat-<key>-1` or `vr-<key>-1`. The two entries for each case
+are Anvil and the Imperial City Market District in that order. All times
+are milliseconds. Both configurations with Proto use Engine Refinements only
+from that suite.
+
+**Measured, monitor resolution correction, 2026-12-20.** All nine flat
+OBVR.log files show a request for 2560×1440 fullscreen and an actual
+4036×3376 windowed D3D9 back buffer with two samples. OBVR rendering was
+disabled, but the resolution override was still active. The previous label
+used the requested dimensions. All flat runs used the same actual size and
+immediate presentation. These numbers do not describe native 1440p.
+MangoHUD sampled every
+frame. The 1% low is 1000 divided by the mean duration of the slowest
+1% of frames. The harness flags a missing headset on every flat launch
+because OBVR rendering is off. That is the only failed check. All marks,
+the completed script, screenshots at both sites and frame coverage were
+checked separately.
+
+| Key | Run | Scene | FPS | 1% low | Mean | p99 | Worst |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
+| base | 163047-slot4 | Anvil | 134.7 | 78.4 | 7.43 | 10.24 | 20.28 |
+| obng | 164125-slot1 | Anvil | 197.0 | 132.6 | 5.08 | 6.45 | 17.96 |
+| proto | 164752-slot1 | Anvil | 149.3 | 96.7 | 6.70 | 8.61 | 21.84 |
+| both | 164532-slot1 | Anvil | 186.3 | 115.4 | 5.37 | 6.87 | 13.29 |
+| base | 163047-slot4 | Market | 112.6 | 57.0 | 8.88 | 13.32 | 28.34 |
+| obng | 164125-slot1 | Market | 154.9 | 106.5 | 6.46 | 8.27 | 16.46 |
+| proto | 164752-slot1 | Market | 109.9 | 55.9 | 9.10 | 13.64 | 26.73 |
+| both | 164532-slot1 | Market | 151.5 | 107.2 | 6.60 | 8.39 | 15.23 |
+
+**Measured timing check.** MangoHud logs start time to whole seconds.
+The project alignment search reached its −1.20 s limit for flat-obng-1.
+Rechecking seconds 4–16 inside each window with no shift gave 137.9 /
+113.8 FPS for base, 198.7 / 157.2 for OBNG, 153.2 / 109.1 for Proto
+and 185.9 / 150.3 for both. The ranking held for each scene.
+
+VR, OBVR Dream Air stand-in, 4036×3376 per eye, 90 Hz. Standard OBVR
+separate passes without OBNG, single-pass stereo with OBNG as confirmed
+by OBVR.log. OBVR captured an 87 s window, GPU timing on, sampler off.
+All four passed. Camera position and heading, zero screen fades, window
+coverage and the absence of menus were checked against OBVR.log and the
+capture. The monitor is black in the world by design (`MonitorMenusOnly=1`).
+Each start had one extra present marked unknown in the first 0.1 s.
+The analysis uses pose waits as usual. A late beat exceeds 16.67 ms.
+Work is render plus update excluding the wait. FPS and interval include
+the wait. There is no SteamVR compositor or reprojection in this test.
+
+| Key | Run | Scene | FPS | Late % | Mean interval | Worst interval | Mean work | p99 work | Worst work |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| base | 171316-slot1 | Anvil | 44.5 | 100 | 22.47 | 33.33 | 16.55 | 24.78 | 31.20 |
+| obng | 171040-slot1 | Anvil | 89.7 | 0.28 | 11.15 | 33.33 | 6.56 | 8.47 | 27.24 |
+| proto | 165707-slot2 | Anvil | 44.9 | 100 | 22.28 | 33.33 | 15.34 | 20.46 | 24.89 |
+| both | 170217-slot1 | Anvil | 89.9 | 0.07 | 11.12 | 22.22 | 6.67 | 8.51 | 11.35 |
+| base | 171316-slot1 | Market | 43.1 | 100 | 23.21 | 144.44 | 16.84 | 31.37 | 134.19 |
+| obng | 171040-slot1 | Market | 88.5 | 1.67 | 11.30 | 22.23 | 8.04 | 12.36 | 20.23 |
+| proto | 165707-slot2 | Market | 44.7 | 100 | 22.39 | 33.33 | 15.85 | 24.04 | 31.25 |
+| both | 170217-slot1 | Market | 89.4 | 0.69 | 11.19 | 22.22 | 7.81 | 10.50 | 20.10 |
+
+**Derived.** OBNG alone gained 46.3% and 37.6% in monitor FPS over the
+matched base runs. In VR the large step in delivered FPS includes the change
+in stereo method and crossing the 11.11 ms budget. Proto alone reduced
+average work but still missed that budget. Adding Proto to OBNG cost
+0.12 ms of mean work in Anvil and saved 0.23 ms in the market in this
+series. The combination had fewer late beats in both places. These small
+differences and the single longest intervals are sensitive to run variation.
+
+### Repacked downloads and repeat checks
+
+**Read.** Both December 20 downloads labelled 1.0.0-beta (12:50/12:51
+and 15:14/15:15 UTC in their names) contain byte-identical DLLs and PDBs
+for each plugin. The new Refinements INI (SHA-256 prefix `a7b2ef07426102fe`)
+matches [User/ProtoEngineRefinements.ini](https://gitlab.com/arafuse/protopluginobse/-/blob/1.0.0b/User/ProtoEngineRefinements.ini).
+All 56 remaining values match the original `8f8eaca1308b6757`. All 82
+omitted keys matched the defaults in Refinements and Shared/ExitCounters.h.
+In the separate Engine Tweaks INI, bProtectCitizens changed from 1 to 0
+and iDieOnKill from 5 to 3. That threshold requires protection enabled.
+
+**Measured.** With the repack, all 42 configuration lines printed by
+Refinements, ignoring the path to its INI, matched the initial ones.
+`flat-proto-2` (171607-slot1) did 144.5 / 115.5 FPS under the powersave
+governor. `flat-both-2` (171830-slot1) did 194.4 / 166.2 FPS. The latter
+market result exceeds OBNG alone in the first run. A consistent monitor
+win for either OBNG configuration over the other is unproven.
+
+**Measured.** The initial series used the Oblivion harness's exclusion
+and a check for other games at batch start. External game sampling began
+during `flat-base-2`. Exclude `flat-obng-2` (172621-slot1, 153.0 / 96.7
+FPS, mean system CPU 37.8 / 49.3% against 12–19% in the first set).
+The source of the CPU load is unknown. Also exclude `flat-base-2`
+(173604-slot1, 115.3 / 83.8) and `flat-obng-3` (175318-slot3, 140.7 /
+136.2). Blade & Sorcery ran during those windows despite the Oblivion
+harness lock. Keep these records separate from comparative numbers.
+The second complete series was abandoned because the other game kept
+launching. The VR comparison has one launch per configuration.
+
+### Feasibility of a startup asset cache
+
+**Read.** `plugin/src/LooseListing.cpp` already enumerates paths on a
+below-normal-priority thread after the first file query. The enumeration
+returns size and write time along with the name. The listing currently
+keeps paths. [Asset Optimizer](https://gitlab.com/arafuse/protopluginobse/-/tree/1.0.0b/tools/optimizer)
+enumerates loose NIF and DDS files. Its separate output mode still visits
+the inputs again (`target.py` and `optimize.py`, method `jobs`).
+
+**Measured.** The first flat OBNG run logged 26,873 files and folders
+in 602 ms on the worker. That is enumeration alone. On this test tree
+371 of 7,578 loose DDS headers passed the optimizer's missing-mipmap
+selection and format checks. There were 10,866 loose NIFs. Better Cities
+archives held another 4,912 NIF and 5,755 DDS entries by filename table.
+Archive counts include entries which may be overridden or unused.
+
+**Derived design, unverified performance.** Use the enumeration to queue
+changes in a separate worker. Resolve the winning source in the game's
+view of files, including virtualized paths. Include the source identity,
+content digest, options and converter version in the cache key. Recheck
+ambiguous size/time matches, record unchanged or ineligible inputs, and
+retire removed or overridden mappings. Write validated copies outside Data
+and publish them atomically for the next launch. Fall back to the original
+on any miss or failure. Start with DDS mipmaps. Test NIF merging, collision
+changes and archive entry resolution independently. No assets were converted
+in these runs. Their timings do not measure Asset Optimizer.
+
+### OBNG-first profile for Engine Refinements 1.0.0-beta
+
+**Read.** An installer yielding at the same address does not guarantee
+precedence at a different call site. In Oblivion.exe 1.2.0416 the
+instruction at 0x0044F8F6 (`E8 D5 FD 0D 00`) calls TESTopic::SortTopics at
+0x0052F6D0. See the startup routine at 0x0044F3D0 and
+[startup data load](start-up-data-load.md). OBNG replaces the callee in
+`plugin/src/TopicSort.cpp`. A peer redirecting this call can bypass OBNG
+for the startup list even when the OBNG route is on. The OBNG MP3 player
+at 0x006A9E00 separately replaces the usual path through 0x006AA0A2,
+with a fallback to the original in `plugin/src/VoiceDecode.cpp`.
+
+**Measured, baseline 20261220-211721-slot2.** With the companion defaults
+the peer installed TopicSort at 0x0044F8F6 and reported sorting 6,634
+topics. OBNG reported only 672 topics across 21 sorts by the last summary.
+The peer also installed VoiceCache within the original decoder. Its reach
+on fallback calls is unverified.
+
+**Derived.** For a profile where OBNG owns these features, change the
+following keys in a separate copy of the peer INI. The test used the
+unmodified companion DLL `128053d80e989c2e` and copied INI
+`a7b2ef07426102fe`. The resulting private INI is `551a43ade35d944a`.
+No peer DLL, installed INI or plugin load order is rewritten by OBNG.
+
+| Peer section | Peer setting | OBNG route in this profile |
+| --- | --- | --- |
+| Startup | `bFastTopicSort=0` | `TopicSort=2` |
+| IO | `bGovernDrainBudget=0` | `TaskEndBudget=1` |
+| IO | `bSkipEmptyStreamLock=0` | `StreamCleanupNoWait=2` |
+| IO | `bPrefetchLoaderPause=0` | `GridMovePauseAhead=2` |
+| IO | `bIndexLooseFiles=0` | `LooseFileList=1` |
+| IO | `bCacheVoiceAudio=0` | `VoiceDecode=2` |
+
+**Derived.** This deliberately forgoes the peer's optional cache on
+original voice fallback calls. Keep the peer's texture lock option at 1
+with OBNG loaded first so it can fill site B while leaving site A to OBNG.
+The peer's StripJoin operates on strip data beyond the selected Better
+Cities groups. The OBNG merger already emits one strip per joined strip
+group. The peer's resampling route covers a separate input class. No
+forced overrides are used. Reassess the profile when changing either
+plugin, its active routes or load order.
+
+**Measured, 20261220-223059-slot1.** With OBNG `bfe32f3` loaded first,
+the private profile changed exactly six of 56 settings. OBNG reported
+the startup sort of 6,634 topics (2.65 ms), then 7,223 topics over 20
+sorts by the last summary. The peer reported TopicSort and VoiceCache
+off. Its actor loader hooks, distant LOD file index, texture site B,
+EnableChildIndex, StripJoin and HavokStripCache still installed. Texture
+site A stayed with OBNG. The resampling chain remained installed. OBNG
+handled single-pass stereo, five model merges, nine unchanged records
+and 120 cached DDS uploads with no reported errors or retries. Both
+views completed. This run is outside the timing table.
+
+**Unverified.** This is an explicit profile for one pair of builds and
+one load order. There is no global priority mechanism. Hook installation
+alone cannot establish which inputs every route will handle in play.
+
+### Native strip and child routes with Engine Refinements
+
+**Read.** OBNG `d193b4e` can own all three additional routes. The
+private companion profile for Engine Refinements 1.0.0-beta retains
+the six earlier settings and changes exactly three more in a copy
+of `551a43ade35d944a`. Its new SHA-256 prefix is `cf2ecf683cecae94`.
+The original DLL (`128053d80e989c2e`) is unchanged. Set these options
+explicitly in the companion profile when using the corresponding
+OBNG routes. OBNG does not rewrite another plugin's settings.
+
+| Peer section | Peer setting | OBNG [Route] setting |
+| --- | --- | --- |
+| Startup | `bIndexEnableChildren=0` | `EnableChildIndex=2` |
+| Havok | `bCacheStripLookups=0` | `HavokStripCache=2` |
+| Render | `bJoinTriangleStrips=0` | `StripJoin=2` |
+
+**Measured, 20261221-092047-slot1.** xOBSE loaded OBNG first. All three
+peer options logged zero. OBNG reported 140,025 child adds without
+errors, 1,792,892 resolved collision offsets and 74 strips joined into
+two on two meshes. OBNG sorted 6,634 topics at startup. The peer kept
+its distant LOD file index, texture lock site B and resampling chain.
+Site A remained with OBNG. With a warm DDS cache and BetterCitiesShapes
+also active, OBNG recorded 121 cached uploads without retries or
+preparation errors and five merges out of 14 matches without errors.
+Single-pass VR completed Anvil and the Market District. This was
+a coexistence check outside the [timing series](asset-optimizer.md#native-strip-and-child-routes).
+
+**Unverified.** This result does not cover a reversed load order,
+other versions or an unmodified companion INI. An input skipped by
+one of the three native routes follows the game's fallback. The peer
+does not get a second attempt at that input with the settings above.

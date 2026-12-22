@@ -11,7 +11,9 @@ OBNG.dll+offset of a report back to a function) and OBNG-<version>.sha256 (the D
 Refused: a DLL older than a source file, a player INI that compares or measures ([Shadow] or a [Probe] key on other
 than the two kept on purpose), or one without the single pass OBVR asks for.
 
-Usage: package.py [--tag -beta1] [--out dist]"""
+Optional DDS cache worker: --texconv points at the signed Microsoft dec2026 x64 executable.
+The package includes the checked bytes as OBNG-texconv.exe and the DirectXTex MIT notice.
+Usage: package.py [--tag -beta1] [--out dist] [--texconv FILE]"""
 import configparser
 import hashlib
 import os
@@ -24,6 +26,15 @@ ROOT = Path(__file__).resolve().parents[2]
 FILES = (('build-plugin/OBNG.dll', 'OBSE/Plugins/OBNG.dll'), ('plugin/OBNG-player.ini', 'OBSE/Plugins/OBNG.ini'), ('LICENSE', 'OBSE/Plugins/OBNG-LICENSE.txt'))
 PROBES_KEPT = {'Lighting30Kinds', 'HangWatch'}  # routes and a watch under [Probe] by their first names
 NEEDED = (('Route', 'StereoDraw', '1'), ('Route', 'StereoEyes', '2'))
+
+
+WORKER_SHA256 = '0b45ededa2cd2ef99e90bdbbc4c201ed96e1cf6497ce188c8a6aedca91f7fa3c'
+
+
+def worker_problem(data):
+    if data is not None and hashlib.sha256(data).hexdigest() != WORKER_SHA256:
+        return 'unexpected texconv.exe (requires the DirectXTex dec2026 x64 release)'
+    return None
 
 
 def version_problem(text):
@@ -60,6 +71,16 @@ def main():
     def opt(name, default):
         return sys.argv[sys.argv.index(name) + 1] if name in sys.argv else default
     problems = []
+    tool = opt('--texconv', None)
+    worker = None
+    if tool:
+        try:
+            worker = Path(tool).read_bytes()
+        except OSError as error:
+            sys.exit(f'cannot read converter: {error}')
+        problem = worker_problem(worker)
+        if problem:
+            problems.append(problem)
     version_text = (ROOT / 'plugin/VERSION').read_text() if (ROOT / 'plugin/VERSION').exists() else ''
     problems += [p for p in [version_problem(version_text)] if p]
     for source, _ in FILES:
@@ -80,6 +101,9 @@ def main():
     with zipfile.ZipFile(archive, 'w', zipfile.ZIP_DEFLATED) as z:
         for source, inside in FILES:
             z.write(ROOT / source, inside)
+        if worker:
+            z.writestr('OBSE/Plugins/OBNG-texconv.exe', worker)
+            z.write(ROOT / 'third_party/DirectXTex/LICENSE', 'OBSE/Plugins/OBNG-DirectXTex-LICENSE.txt')
     map_file = ROOT / 'build-plugin/OBNG.map'
     if map_file.is_file():
         (out / f'{name}.map').write_bytes(map_file.read_bytes())

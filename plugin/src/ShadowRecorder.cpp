@@ -1,4 +1,6 @@
 #include "ShadowRecorder.h"
+#include "AssetOptimizer.h"
+#include "NativeCaches.h"
 
 #include <windows.h>
 
@@ -160,6 +162,14 @@ shadow::PlannerSample& Planner() {
 	return g_planner;
 }
 
+static void LogAssetSummaries() {
+	LogLooseFileListSummary();
+	LogArchiveLooseCheckSummary();
+	LogTextureLockSkipSummary();
+	LogAssetOptimizerSummary();
+	LogNativeCaches();
+}
+
 void SummaryIfDue(UInt32 tick, const shadow::PlannerSample* planner, bool resetPlanner) {
 	AcquireSRWLockExclusive(&g_lock);
 	const bool due = g_summary.Due(tick, g_settings.summaryEverySeconds * 1000);
@@ -247,9 +257,7 @@ void SummaryIfDue(UInt32 tick, const shadow::PlannerSample* planner, bool resetP
 	LogContactDedupSummary();
 	LogFileFindCacheSummary();
 	LogPoolPageReleaseSummary();
-	LogLooseFileListSummary();
-	LogArchiveLooseCheckSummary();
-	LogTextureLockSkipSummary();
+	LogAssetSummaries();
 	LogLoaderWaitSummary();
 	LogCancelWaitSummary();
 	LogHeadCancelNoWaitSummary();
