@@ -21,18 +21,15 @@ altar::own::Route capture(std::uintptr_t source, std::uintptr_t target, Subject 
     const auto* player = actor(lookup, altar::loop::playerId);
     const auto* npc = actor(lookup, altar::loop::npcId);
     // Same thread as the sampler. Read everything again, the last sample can be 100 ms old.
-    const auto now = view::local(player, npc);
-    const auto* controller = altar::read<const void*>(reinterpret_cast<const void*>(exe + 0x0941f808), 0);
-    const bool same = melee && now == view::bound && controller && controller == heldController
-        && altar::read<unsigned char>(controller, 0x10) == 2 && a.ref == reinterpret_cast<std::uintptr_t>(player)
+    const bool same = melee && held(player, npc) && a.ref == reinterpret_cast<std::uintptr_t>(player)
         && b.ref == reinterpret_cast<std::uintptr_t>(npc) && peek<std::uintptr_t>(a.ref, 0x48) == source
         && peek<std::uintptr_t>(b.ref, 0x48) == target;
     const auto* key = view::display.open();
-    const auto route = contacts.observe(a.id, b.id, same, key, now);
+    const auto route = contacts.observe(a.id, b.id, same, key, view::bound);
     if (route != Route::capture)
         return route;
-    const Report report { *key, a.id, b.id, standing(player, view::playerHealth(player, now.source)),
-        standing(npc, health(npc, { now.target, 0 })) };
+    const Report report { *key, a.id, b.id, standing(player, view::playerHealth(player, view::bound.source)),
+        standing(npc, health(npc, { view::bound.target, 0 })) };
     return publish(report) ? route : Route::drop;
 }
 

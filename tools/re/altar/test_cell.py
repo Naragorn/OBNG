@@ -23,10 +23,10 @@ def sites():
 class Sites(unittest.TestCase):
     def test_list_is_complete(self):
         names = [row[4] for row in sites()]
-        self.assertEqual(len(names), 19)
+        self.assertEqual(len(names), 20)
         for name, count in (("fall", 1), ("lost", 2), ("level", 4), ("fade", 5)):
             self.assertEqual(names.count(name), count)
-        for name, count in (("release", 2), ("melee", 2), ("bash", 1)):
+        for name, count in (("release", 2), ("melee", 2), ("bash", 1), ("spot", 1)):
             self.assertEqual(names.count(name), count)
 
     @unittest.skipUnless(os.getenv("ALTAR_EXE"), "requires private image")

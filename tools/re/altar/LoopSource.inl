@@ -1,5 +1,5 @@
 // Included only by the private Linux FpsUnlock.cpp, before HarnessTick.
-#include "RoundTrip.h"
+#include "Stream.h"
 #include "Oblivion/AI/BaseProcess.h"
 #include "Oblivion/AI/CombatController.h"
 #include "TESShared/TESObjectCELL.h"
@@ -7,6 +7,7 @@
 #include "TESShared/CombatFormulas.h"
 #include "TESShared/TESContainer.h"
 #include "TESShared/InventoryChanges.h"
+#include <fcntl.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -59,6 +60,11 @@ static Pose readPose(Actor* a)
     return { a->GetActorFloatValue(ActorValue::HEALTH), p.x, p.y, p.z };
 }
 
+static stream::Stand readStand(Actor* a)
+{
+    return { readPose(a), available(a) ? a->GetHeading() : 0 };
+}
+
 struct Instance {
     Actor* actor = nullptr;
     const void *process = nullptr, *model = nullptr;
@@ -82,9 +88,13 @@ struct Source {
     Word epoch = 0, index = 0, count = 0, applied = 0;
     Settle settle;
     float loss = 0;
+    stream::History past;
+    bool followed = false, walking = false;
 
     void retire() {
         authority.retire();
+        past.clear();
+        walking = false;
         player.refresh(nullptr);
         target.refresh(nullptr);
         cell = nullptr;
@@ -109,15 +119,37 @@ struct Source {
         if (!available(npc) || npc->GetParentCell() != room || !npc->GetObjectReference() ||
             npc->GetObjectReference()->GetFormID() != 0x25200) npc = nullptr;
         const bool changed = player.refresh(available(pPlayer) ? pPlayer : nullptr);
-        if (target.refresh(npc) || changed) authority.retire();
+        if (target.refresh(npc) || changed) {
+            authority.retire();
+            past.clear();
+        }
         return { session, roomId, epoch, playerId, player.actor ? player.serial : 0,
             npcId, npc ? target.serial : 0 };
     }
 
-    bool validate(Slot& r) {
+    // Every update, whether or not a command waits.
+    void publish(World world, Word now) {
+        static const int out = open("AltarPose.bin", O_WRONLY | O_CLOEXEC);
+        const auto a = readStand(player.actor), b = readStand(target.actor);
+        if (world.valid()) past.add(now, a.at, b.at);
+        const auto frame = stream::seal({ world.valid() ? world : World {}, now, a, b, 0 });
+        if (out >= 0 && pwrite(out, &frame, sizeof(frame), 0) != sizeof(frame)) HarnessLog("Altar stream failed");
+    }
+
+    // Test driver: the player walks up to the target with the game's own forward key.
+    void walk() {
+        const auto from = readPose(player.actor), to = readPose(target.actor);
+        if (!walking || !live(from) || !live(to)) return;
+        const float x = to.x - from.x, y = to.y - from.y;
+        player.actor->SetHeading(atan2f(x, y));
+        if (x * x + y * y > 105 * 105)
+            port::InputVirtualKey(appMain->GetControls()->GetControl(UACTN_FORWARD, DEVICE_KEYBOARD));
+    }
+
+    bool validate(Slot& r, Word now) {
         auto* a = player.actor;
         auto* b = target.actor;
-        if (!a || !b || !matches(readPose(a), readPose(b), r.from, r.to)) return false;
+        if (!a || !b || !past.saw(now, r.from, r.to)) return false;
         auto* item = a->GetCurrentAIProcess()->GetCurrentWeapon(true);
         auto* weapon = item ? dynamic_cast<TESObjectWEAP*>(item->GetContainerObject()) : nullptr;
         r.reach = (weapon ? CombatFormulas::CalcWeaponReach(weapon->GetData()->fReach) :
@@ -130,17 +162,18 @@ struct Source {
     bool resolve(Slot& r, World world, Word now) {
         if (applied) {
             const auto pose = readPose(target.actor);
-            if (world == r.key.world && !settle.ready(now, pose)) {
+            // A presentation that follows needs no final place, and a walking target never has one.
+            if (world == r.key.world && !followed && !settle.ready(now, pose)) {
                 if (now - applied == 6) rhi::RequestScreenshot("SourceMotion.png");
                 if (now - applied == 18) rhi::RequestScreenshot("SourceMoving.png");
                 return false;
             }
             applied = 0;
-            authority.finish(r.key, world, pose, loss, settle.stable());
+            authority.finish(r.key, world, pose, loss, followed || settle.stable());
         } else {
             auto* saved = authority.saved(r.key);
             const bool check = saved && saved->status == Status::armed && world == r.key.world;
-            const auto outcome = authority.report(r.key, world, now, check && validate(r));
+            const auto outcome = authority.report(r.key, world, now, check && validate(r, now));
             if (outcome == Status::apply) {
                 ++count;
                 const auto before = readPose(target.actor);
@@ -163,7 +196,6 @@ struct Source {
 
     void control(Word op) {
         const char* text = nullptr;
-        char line[64];
         switch (op) {
         case 4: text = "player.setangle z 160"; break;
         case 5: text = "player.setangle z 77"; break;
@@ -176,18 +208,17 @@ struct Source {
         case 12: text = "\"0001FC43\".setpos x 348"; break;
         case 13: text = "\"0001FC43\".setpos y 510"; break;
         case 14: text = "player.setpos z 1500"; break;
-        // One step after the target, back to the distance and direction the scene began with.
-        case 15:
-        case 16: {
-            const auto to = readPose(target.actor);
-            if (!live(to)) return;
-            snprintf(line, sizeof(line), op == 15 ? "player.setpos x %.3f" : "player.setpos y %.3f",
-                op == 15 ? to.x - 25.845f : to.y + 103.21f);
-            text = line;
-            break;
-        }
+        case 15: walking = true; return;
+        case 16: walking = false; return;
+        case 17: followed = true; return;
+        case 18: run("\"0001FC43\".setrestrained 0"); text = "\"0001FC43\".startcombat player"; break;
+        case 19: run("\"0001FC43\".stopcombat"); text = "\"0001FC43\".setrestrained 1"; break;
         default: return;
         }
+        run(text);
+    }
+
+    static void run(const char* text) {
         if (!s_pHarnessCompiler) s_pHarnessCompiler = new ScriptCompiler;
         Script command;
         command.SetTemporary();
@@ -196,10 +227,12 @@ struct Source {
     }
 
     void tick(Wire& w, Word now) {
+        const auto world = refresh(w.run);
+        publish(world, now);
+        walk();
         if (index >= 128) return;
         Slot& r = w.rows[index];
         const Word op = __atomic_load_n(&r.command, __ATOMIC_ACQUIRE);
-        const auto world = refresh(w.run);
         if (!op) return;
         if (op == 2) {
             r.reply.key = authority.begin(world, now);

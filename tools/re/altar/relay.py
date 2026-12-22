@@ -1,14 +1,15 @@
-"""Carry one swing between the two private games. No debugger, no retries."""
+"""Bind the movement and carry one swing between the two private games. No debugger, no retries."""
 
 import os
 import time
 from dataclasses import dataclass
 from pathlib import Path
 
-from loop import order, packet, publish_order, publish_reply, receive
+from loop import grant, packet, publish_grant, publish_reply, receive
 
 MISS = (0,) * 8
-MOVING, THERE = 6, 7
+THERE = 7
+ENDED = (1, 4, 5, 8)
 
 
 @dataclass(frozen=True)
@@ -41,14 +42,16 @@ def views(win64):
     return result
 
 
-def places(win64):
-    """Verdict rows per order: the refusal or the send, then the outcome."""
+def verdicts(win64, seq):
+    """The answer to one grant and every verdict of the movement that followed it."""
     rows = (win64 / "AltarLive.cell").read_bytes().split(b"\n")[:-1]
-    found = {}
+    found = None
     for row in rows:
+        f = row.split()
         if row.startswith(b"place "):
-            f = row.split()
-            found.setdefault(int(f[3]), []).append((int(f[4]), int(f[5])))
+            found = [int(f[4])] if int(f[3]) == seq else None
+        elif found and row.startswith(b"glide "):
+            found.append(int(f[3]))
     return found
 
 
@@ -76,38 +79,23 @@ class Relay:
             "presentation did not take the packet",
         )
 
-    def rest(self, seconds=4):
-        """The authority's pair once two observations agree. Never a pose in motion."""
-        last = self.bridge.send(1)
-
-        def same():
-            nonlocal last
-            time.sleep(0.1)
-            now = self.bridge.send(1)
-            still = all(now[k] == last[k] for k in ("key", "player", "target"))
-            last = now
-            return now if still else None
-
-        return wait(same, seconds, "authority did not come to rest")
-
-    def follow(self):
-        """Move the presentation's pair to the authority's. Return the moved mask."""
+    def join(self):
+        """Let the presentation's pair follow the authority's until either side changes."""
         local = views(self.win64)[-1].local
         if not all(local):
             raise RuntimeError("no current binding")
-        now = self.rest()
+        data = grant(local, self.bridge.send(1)["key"])
         seq = 1 + len(list(self.win64.glob("AltarLive.place.*")))
-        data = order(local, now["key"], now["tick"], now["player"], now["target"])
-        publish_order(self.win64, seq, data)
+        publish_grant(self.win64, seq, data)
 
         def outcome():
-            rows = places(self.win64).get(seq, [])
-            return rows if rows and (rows[0][0] != MOVING or len(rows) > 1) else None
+            rows = verdicts(self.win64, seq) or []
+            return next((v for v in rows if v == THERE or v in ENDED), None)
 
-        rows = wait(outcome, 5, "presentation did not take the placement")
-        if rows[-1][0] != THERE:
-            raise RuntimeError(f"placement ended with verdict {rows[-1][0]}")
-        return rows[0][1]
+        verdict = wait(outcome, 5, "presentation did not take the grant")
+        if verdict != THERE:
+            raise RuntimeError(f"movement ended with verdict {verdict}")
+        self.bridge.send(17)
 
     def swing(self, attack, patience=1.7):
         """Reserve, arm, swing, report, decide, show. A miss is still reported."""

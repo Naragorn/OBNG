@@ -9,7 +9,6 @@ from relay import Relay, views
 
 KEY = (25, 0x260DF, 1, 0x14, 1, 0x1FC43, 2, 55, 1)
 LOCAL = (25, 1, 4, 8)
-PLAYER, TARGET = (80.0, 327.0, 593.0, -154.0), (15.0, 353.0, 490.0, -154.0)
 POSES = (100.0, 322.0, 613.0, -147.0, 16.0, 348.0, 510.0, -147.0)
 
 
@@ -19,23 +18,16 @@ class Authority:
     def __init__(self, status=1):
         self.status = status
         self.sent = []
-        self.moving = 0
-        self.tick = 100
+        self.world = KEY[:7]
 
     def send(self, op, body=None):
         self.sent.append((op, body))
         if op == 2:
             return {"status": self.status, "key": KEY}
         if op == 1:
-            self.tick += 1
-            self.moving = max(self.moving - 1, 0)
-            target = (15.0, 353.0, 490.0 + self.moving, -154.0)
-            return {
-                "key": (*KEY[:7], 0, 0),
-                "tick": self.tick,
-                "player": PLAYER,
-                "target": target,
-            }
+            return {"key": (*self.world, 0, 0)}
+        if op == 17:
+            return {}
         hit = any(body[9:])
         return {
             "status": 4 if hit else 5,
@@ -50,7 +42,7 @@ class Presentation(threading.Thread):
     def __init__(self, root, local=LOCAL):
         super().__init__(daemon=True)
         self.root, self.local, self.stop = root, local, False
-        self.outcome = ((6, 3), (7, 0))
+        self.outcome = (6, 7)
         (root / "AltarLive.cell").write_text("begin 1 2 1 0\n")
         self.row(0, 0, 0)
 
@@ -69,8 +61,9 @@ class Presentation(threading.Thread):
                 seq += 1
             if (self.root / f"AltarLive.place.{placed}").exists():
                 with (self.root / "AltarLive.cell").open("a") as file:
-                    for verdict, moved in self.outcome:
-                        print("place 1 2", placed, verdict, moved, "0 " * 6, file=file)
+                    print("place 1 2", placed, self.outcome[0], file=file)
+                    for verdict in self.outcome[1:]:
+                        print("glide 2 100", verdict, 3, "0 " * 14, file=file)
                 placed += 1
             time.sleep(0.002)
 
@@ -117,23 +110,32 @@ class RelayTest(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             relay.swing(self.fail)
 
-    def test_placement_waits_for_rest_and_arrival(self):
+    def test_grant_binds_both_sides_before_the_authority_is_told(self):
         relay, authority = self.start()
-        authority.moving = 3
-        self.assertEqual(relay.follow(), 3)
+        relay.join()
         data = (self.root / "AltarLive.place.1").read_bytes()
-        fields = struct.unpack("<12I8f", data)
-        self.assertEqual(fields[:12], (*LOCAL, *KEY[:7], authority.tick))
-        self.assertEqual(fields[12:], (*PLAYER, *TARGET))
-        self.game.outcome = ((6, 0), (7, 0))
-        self.assertEqual(relay.follow(), 0)
+        self.assertEqual(struct.unpack("<11I", data), (*LOCAL, *KEY[:7]))
+        self.assertEqual([op for op, _ in authority.sent], [1, 17])
+        relay.join()
+        self.assertTrue((self.root / "AltarLive.place.2").exists())
 
-    def test_refused_or_lost_placement_stops_the_caller(self):
-        relay, _ = self.start()
-        for outcome in (((5, 0),), ((6, 1), (8, 0))):
+    def test_refused_or_lost_grant_stops_the_caller(self):
+        relay, authority = self.start()
+        for outcome in ((1,), (6, 6, 8), (6, 5), (6, 4)):
             self.game.outcome = outcome
-            with self.assertRaisesRegex(RuntimeError, f"verdict {outcome[-1][0]}"):
-                relay.follow()
+            with self.assertRaisesRegex(RuntimeError, f"verdict {outcome[-1]}"):
+                relay.join()
+        authority.world = (0,) * 7
+        with self.assertRaises(ValueError):
+            relay.join()
+        self.assertNotIn(17, [op for op, _ in authority.sent])
+
+    def test_an_earlier_glide_does_not_count(self):
+        relay, _ = self.start()
+        relay.join()
+        self.game.outcome = (6, 9, 8)
+        with self.assertRaisesRegex(RuntimeError, "verdict 8"):
+            relay.join()
 
     def test_contact_of_another_swing_is_not_submitted(self):
         relay, authority = self.start()

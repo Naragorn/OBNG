@@ -42,6 +42,13 @@ inline bool matches(Pose player, Pose npc, Pose from, Pose to)
     return closeTo(player, from) && closeTo(npc, to);
 }
 
+inline bool credible(Pose p, float loss)
+{
+    // Subtraction turns an infinite or missing number into one that is not equal to zero.
+    return live(p) && p.x - p.x == 0 && p.y - p.y == 0 && p.z - p.z == 0 && loss > 0 && loss <= 100;
+}
+
+// The box a single placement was checked for. A streamed pair does not use the reply as a place.
 inline bool safe(Pose p, float loss)
 {
     return live(p) && p.x >= 170 && p.x <= 510 && p.y >= 340 && p.y <= 560 &&
@@ -151,7 +158,7 @@ public:
         observe(current);
         if (!armed.swing || !(armed == result.key)) return false;
         if (result.status == Status::rejected || result.status == Status::unsettled) armed = {};
-        if (result.status != Status::accepted || !safe(result.pose, result.loss)) return false;
+        if (result.status != Status::accepted || !credible(result.pose, result.loss)) return false;
         armed = {};
         return true;
     }

@@ -50,7 +50,7 @@ bool busy;
 bool placed; // The whole scene passed the cell gate and nothing structural changed since.
 #endif
 #ifdef ALTAR_OWN
-place::Follow orders; // Where Viblivion wants the pair. Unsettled orders block the next swing.
+place::Track track; // Viblivion's movement. No swing starts while the shown pair is not with it.
 #endif
 
 bool readFile(const char* path, void* dest, DWORD size)
@@ -185,10 +185,6 @@ void record()
 #endif
     if (output != INVALID_HANDLE_VALUE)
         view::sampleLoop(tick, g, player, npc);
-#ifdef ALTAR_OWN
-    if (output != INVALID_HANDLE_VALUE)
-        trace::follow(tick, player, npc);
-#endif
 #ifdef ALTAR_POSE
     if (output != INVALID_HANDLE_VALUE)
         pose::sample(tick, g, host);
@@ -225,6 +221,18 @@ void CALLBACK sample(HWND, UINT, UINT_PTR token, DWORD)
     }
 }
 
+#ifdef ALTAR_OWN
+// Between the samples, at most once per message pump of the game.
+void CALLBACK glide(HWND, UINT, UINT_PTR, DWORD)
+{
+    if (!busy && output != INVALID_HANDLE_VALUE && owner == GetCurrentThreadId()) {
+        busy = true;
+        trace::follow(GetTickCount64());
+        busy = false;
+    }
+}
+#endif
+
 void loaded(Messages::Message* msg)
 {
     if (timer || !msg || msg->type != Messages::kMessage_DataLoaded || !msg->sender
@@ -249,6 +257,10 @@ void loaded(Messages::Message* msg)
         CloseHandle(output);
         output = INVALID_HANDLE_VALUE;
     }
+#ifdef ALTAR_OWN
+    else
+        SetTimer(nullptr, 0, 10, glide);
+#endif
 }
 } // namespace
 

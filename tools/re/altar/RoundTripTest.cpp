@@ -83,7 +83,9 @@ void presentation()
     wrong = yes;
     wrong.pose.x = std::numeric_limits<float>::quiet_NaN();
     assert(!view.take(wrong, local));
-    assert(view.take(yes, local));
+    // Outside the box for a single placement an accepted hit still counts. It only is no place to send.
+    yes.pose = {15, 620, 120, -154};
+    assert(!safe(yes.pose, yes.loss) && view.take(yes, local));
     assert(!view.open());
     assert(!view.take(yes, local));
     assert(!view.arm(key, local));

@@ -1,27 +1,38 @@
 #pragma once
-#include "RoundTrip.h"
+#include "Stream.h"
+#include <initializer_list>
 
-// Positions come from Viblivion. The presentation follows between swings and confirms before the next one.
+// Positions and headings come from Viblivion, one frame at a time. The presentation only follows.
 namespace altar::place
 {
 using loop::Local;
 using loop::Pose;
 using loop::Word;
+using loop::World;
+using stream::Frame;
+using stream::Stand;
 
-constexpr float arrived = 1; // Horizontal distance that needs no move and counts as there.
-constexpr float farthest = 160; // One correction. A longer way is a different scene, not a correction.
+constexpr float farthest = 160; // From the shown place to the next one. More is another scene, not a movement.
 constexpr float height = 12; // The two builds return different ground heights in this room.
-constexpr unsigned patience = 20; // Samples until a move that did not happen is given up.
+constexpr float close = 12; // One sample of running at 15 frames per second. A swing needs the pair this near.
+constexpr float aligned = 0.2f;
+constexpr float still = 0.05f, straight = 0.002f; // Below this nothing is sent.
+constexpr unsigned patience = 20; // Steps in a row without reaching the last frame.
+constexpr unsigned long long silence = 500; // Milliseconds without a new frame.
 
-struct Order {
+struct Grant {
     Local binding;
-    loop::World world;
-    Word tick;
-    Pose player, target;
+    World world;
 };
-static_assert(sizeof(Order) == 80, "Private placement layout");
+static_assert(sizeof(Grant) == 44, "Private grant layout");
 
-enum class Verdict : Word { none, unbound, swinging, stale, outside, distant, moving, there, lost };
+// The numbers are in recorded logs. 2 belonged to the single orders before this stream.
+enum class Verdict : Word { none, unbound, stale = 3, outside, distant, moving, there, lost, paused };
+
+struct Step {
+    Verdict verdict;
+    bool player, target;
+};
 
 inline float apart(Pose a, Pose b)
 {
@@ -29,75 +40,88 @@ inline float apart(Pose a, Pose b)
     return x * x + y * y;
 }
 
-inline bool inside(Pose p)
+// The authority knows where its actors may walk. Only what is no place at all is refused here.
+inline bool sound(const Stand& s)
 {
-    return loop::live(p) && p.x >= 170 && p.x <= 510 && p.y >= 340 && p.y <= 640 && p.z >= -210 && p.z <= -100;
+    return loop::live(s.at) && std::isfinite(s.at.x) && std::isfinite(s.at.y) && std::isfinite(s.at.z)
+        && std::isfinite(s.yaw);
 }
 
-inline bool near(Pose from, Pose to)
+inline bool within(const Stand& now, const Stand& wanted, float distance, float angle)
 {
-    const float z = from.z - to.z;
-    return apart(from, to) <= farthest * farthest && z * z <= height * height;
+    const float z = now.at.z - wanted.at.z;
+    return apart(now.at, wanted.at) <= distance * distance && z * z <= height * height
+        && stream::turn(now.yaw, wanted.yaw) <= angle;
 }
 
-inline bool there(Pose now, Pose wanted)
-{
-    const float z = now.z - wanted.z;
-    return apart(now, wanted) <= arrived * arrived && z * z <= height * height;
-}
+class Track {
+    Grant grant {};
+    Frame last {};
+    unsigned long long fresh = 0;
+    unsigned missed = 0;
+    bool open = false, together = false;
 
-class Follow {
-    Order wanted {};
-    Local binding {};
-    Word newest = 0;
-    unsigned left = 0;
-    bool open = false;
-public:
-    // A new swing waits until the last order was carried out. No order yet also means yes.
-    bool settled() const { return !open; }
-
-    Verdict take(const Order& o, Local current, bool swinging, Pose player, Pose target)
+    Step end(Verdict why)
     {
-        if (!current.epoch || !current.source || !current.target || !(o.binding == current) || !o.world.valid()
-            || o.world.session != current.session)
+        open = together = false;
+        return { why, false, false };
+    }
+    Step hold(Verdict why)
+    {
+        together = false;
+        return { why, false, false };
+    }
+public:
+    bool following() const { return open && together; }
+    // The place of both actors is the authority's until the grant ends, also during a pause.
+    bool leads() const { return open && last.tick; }
+    const Frame& wanted() const { return last; }
+
+    Verdict join(const Grant& g, Local current)
+    {
+        if (!current.session || !current.epoch || !current.source || !current.target || !(g.binding == current)
+            || !g.world.valid() || g.world.session != current.session)
             return Verdict::unbound;
-        if (swinging)
-            return Verdict::swinging;
-        if (o.tick <= newest)
-            return Verdict::stale;
-        if (!inside(o.player) || !inside(o.target))
-            return Verdict::outside;
-        if (!near(player, o.player) || !near(target, o.target))
-            return Verdict::distant;
-        newest = o.tick;
-        wanted = o;
-        binding = current;
-        left = patience;
+        *this = {};
+        grant = g;
         open = true;
         return Verdict::moving;
     }
 
-    bool movesPlayer(Pose now) const { return open && !there(now, wanted.player); }
-    bool movesTarget(Pose now) const { return open && !there(now, wanted.target); }
-
-    // Once per sample with fresh readings. A lost order stays unsettled until a new one arrives.
-    Verdict observe(Local current, Pose player, Pose target)
+    // Once per presentation frame with fresh readings. Everything but a pause ends the grant.
+    Step step(const Frame& f, Local current, unsigned long long now, const Stand& player, const Stand& target)
     {
         if (!open)
-            return Verdict::none;
-        if (!(binding == current)) {
-            open = false; // The swing gate has its own binding. Nothing of this order survives it.
-            left = 0;
-            return Verdict::unbound;
+            return { Verdict::none, false, false };
+        if (!(grant.binding == current))
+            return end(Verdict::unbound);
+        const bool added = stream::whole(f) && f.tick > last.tick;
+        if (added && !f.world.valid())
+            return hold(Verdict::paused);
+        if (added && !(f.world == grant.world))
+            return end(Verdict::unbound);
+        // The readings answer the frame before this one.
+        if (last.tick) {
+            together = within(player, last.player, close, aligned) && within(target, last.target, close, aligned);
+            missed = together ? 0 : missed + 1;
+            if (missed >= patience)
+                return end(Verdict::lost);
         }
-        if (!left)
-            return Verdict::none;
-        if (there(player, wanted.player) && there(target, wanted.target)) {
-            open = false;
-            left = 0;
-            return Verdict::there;
+        if (added) {
+            if (!sound(f.player) || !sound(f.target))
+                return end(Verdict::outside);
+            last = f;
+            fresh = now;
         }
-        return --left ? Verdict::moving : Verdict::lost;
+        if (!last.tick)
+            return { Verdict::moving, false, false };
+        if (now - fresh > silence)
+            return hold(Verdict::stale);
+        // The heading may be anywhere, only the way is limited.
+        if (!within(player, last.player, farthest, 4) || !within(target, last.target, farthest, 4))
+            return end(Verdict::distant);
+        return { together ? Verdict::there : Verdict::moving, !within(player, last.player, still, straight),
+            !within(target, last.target, still, straight) };
     }
 };
 } // namespace altar::place

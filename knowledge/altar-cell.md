@@ -158,14 +158,14 @@ After the 90 s hold had expired Remastered refused to arm.
 
 **Limits.** One player, one weapon class, one room, one target, at most eight
 swings per session. Bash was diverted but not exercised. Positions are the subject of the
-next section. Input still comes from a script. No statement about
+next sections. Input still comes from a script. No statement about
 latency or frame time.
 
-## Positions follow Viblivion
+## Single orders between swings (replaced)
 
-Between two swings the relay waits until Viblivion's pair rests in two equal
-observations and sends both positions as one 80-byte order.
-[Place.h](../tools/re/altar/Place.h) decides, the plugin moves the player and
+First version, commit 4784702, replaced by the stream below. Between two swings
+the relay waited until Viblivion's pair rested in two equal observations and sent
+both positions as one 80-byte order. The plugin moved the player and
 Valen through the paired sender 0x146A06370 of the
 [movement study](altar-live.md#call-sites). Each keeps its own ground height.
 
@@ -204,3 +204,65 @@ a glide. Orders carry no heading, both players were turned once by hand and the
 step keeps the direction. Only resting poses are sent, so a walking opponent is
 not covered. The screenshot shows the player in front of Valen and proves nothing
 about his place. The room bounds are fixed in the code.
+
+## Positions and headings as a stream
+
+Viblivion writes one 76-byte frame per update: its world, the update number,
+place and heading of both actors, and a checksum
+([Stream.h](../tools/re/altar/Stream.h)). The plugin reads it on the TES thread
+and sends both actors there. One grant ties a Remastered binding to a Viblivion
+world. [Place.h](../tools/re/altar/Place.h) ends it when either side changes, when
+a frame is more than 160 units away (5), holds no usable place (4) or is not
+reached for 20 steps (8). Menus (9) and half a second without a frame (3) only
+pause. A swing can be armed only while the shown pair is with the stream (7).
+Relay and console send no positions any more.
+
+**Read.** SetAngle (opcode 0x1009, 0x146A17EA0) uses the paired sender
+0x146A06370 with the label 0x14868FF28 and the rotation at +0x58, +0x5C and +0x60
+in radians. Flags are 0x5D for actors. In 0x1448B9510 bit 0 keeps the place, bit
+1 the rotation, bit 2 the scale. **Derived.** 0x5C sets place and rotation in one
+call. **Measured.** It does, in trials 11 to 13. The TES angle at +0x60 follows
+without the local setter. The pawn's yaw equals the TES heading minus 90 degrees
+in every logged row.
+
+**Read.** 0x14484CA90 corrects the place on the way: call site 0x14484CB12 →
+0x144854E40 → 0x14497E050. **Measured.** Without a change Valen came out up to 70
+units away, mostly by exactly 47.6 units along X, Y or both. That is twice the
+capsule radius of 34 UE units. In trial 12 this rejected one swing and lost the
+pair. It happened next to the player (closer than 47.6 units) and also 50 to 107
+units away from him. **Derived.** Any contact of the capsule is enough, probably
+furniture there. **Measured.** The correction runs on another thread than TES. The
+plugin now returns the wanted place for the two bound pawns. All others keep the
+original function.
+
+**Measured.** Trial 13, session 1348274761, Viblivion at 45, Remastered at 60 frames
+per second. Valen fought freely in Viblivion, its player walked after him with the
+forward key and faced him.
+
+| | Trial 12, original correction | Trial 13 |
+|---|---|---|
+| Largest distance to the last sent place | 70.0 | 6.9 (one step) |
+| Steps with the pair closer than 47.6 units | 29 | 313 of 1018 |
+| Swings accepted | 1 of 2 | 5 of 5 in the fight, 1 of 1 after a cell change |
+
+**Measured.** Time between two steps was 33 ms in the median, 47 ms at the 95th
+percentile. At a cap of 30 frames it was 66 ms. The game delivers the timer on
+every second frame. While bound, TES and UE place agreed within 0.002 units in all
+708 samples. Valen stayed at 16 HP in Remastered, no fall was reported.
+
+**Measured.** A grant for another life of Valen ended at once and blocked the next
+swing. An old grant was refused after the cell change. A new one followed again.
+
+**Read.** A contact now has to match one of Viblivion's own last 30 updates, with
+both actors in the same one ([Stream.h](../tools/re/altar/Stream.h)). It no longer
+needs both to stand still. Reach and facing are still checked at the time of the
+decision. Once the presentation follows, Viblivion answers in the update after the
+hit instead of waiting for the target to rest.
+
+**Limits.** The pair moves without a walking animation, it slides. Valen's own
+blows and the health they cost Viblivion's player are not shown. Each actor keeps
+Remastered's ground height, stairs were not tested. Pitch is not transferred. The
+player in Viblivion walked by a test command that presses its forward key, and the
+swing is still a script click in Remastered. Pausing in a menu is covered by unit
+tests only. Still one room, one weapon class, one target, eight swings and a hold
+of 90 seconds.

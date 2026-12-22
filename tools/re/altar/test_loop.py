@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from loop import Bridge, contact, create, order, packet, unpack
+from loop import Bridge, contact, create, grant, packet, share, unpack
 
 
 class TestLoop(unittest.TestCase):
@@ -53,21 +53,28 @@ class TestLoop(unittest.TestCase):
         with self.assertRaises(ValueError):
             packet(self.local, self.key, 2)
 
-    def test_placement_only_from_a_live_pair(self):
-        player, target = self.request[9:13], self.request[13:]
-        data = order(self.local, self.key, 70, player, target)
-        self.assertEqual(
-            struct.unpack("<12I8f", data),
-            (*self.local, *self.key[:7], 70, *player, *target),
-        )
-        for local, key, tick in (
-            ((26, 1, 4, 8), self.key, 70),
-            ((25, 0, 0, 0), self.key, 70),
-            (self.local, (25, 0x260DF, 1, 0x14, 1, 0x1FC43, 0, 0, 0), 70),
-            (self.local, self.key, 0),
+    def test_stream_is_one_file_for_both_sides(self):
+        create(self.wire, 25)
+        stream = self.root / "AltarPose.bin"
+        self.assertEqual(stream.read_bytes(), bytes(76))
+        view = self.root / "view"
+        view.mkdir()
+        share(self.wire, view)
+        stream.write_bytes(b"x" * 76)
+        self.assertEqual((view / "AltarLive.stream").read_bytes(), b"x" * 76)
+        with self.assertRaises(FileExistsError):
+            share(self.wire, view)
+
+    def test_grant_only_for_a_live_pair(self):
+        data = grant(self.local, self.key)
+        self.assertEqual(struct.unpack("<11I", data), (*self.local, *self.key[:7]))
+        for local, key in (
+            ((26, 1, 4, 8), self.key),
+            ((25, 0, 0, 0), self.key),
+            (self.local, (25, 0x260DF, 1, 0x14, 1, 0x1FC43, 0, 0, 0)),
         ):
             with self.assertRaises(ValueError):
-                order(local, key, tick, player, target)
+                grant(local, key)
 
     def test_contact_bound_to_actual_pair(self):
         self.assertEqual(

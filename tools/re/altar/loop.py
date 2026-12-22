@@ -9,6 +9,7 @@ from pathlib import Path
 SIZE = 212
 LIMIT = 128
 TAG = 0x48495431
+STREAM, FRAME = "AltarPose.bin", 76
 EMPTY = (0,) * 4
 BODY = struct.Struct("<9I8f")
 
@@ -19,6 +20,13 @@ def create(path, run):
     with Path(path).open("xb") as file:
         file.write(struct.pack("<II", TAG, run))
         file.truncate(8 + SIZE * LIMIT)
+    with (Path(path).parent / STREAM).open("xb") as file:
+        file.truncate(FRAME)
+
+
+def share(path, win64):
+    """One file under two names. The authority writes it, the presentation reads it."""
+    os.link(Path(path).parent / STREAM, Path(win64) / "AltarLive.stream")
 
 
 def contact(key, source, target, poses):
@@ -33,11 +41,11 @@ def packet(local, key, status, pose=EMPTY, loss=0):
     return struct.pack("<14I5f", *local, *key, status, *pose, loss)
 
 
-def order(local, key, tick, player, target):
-    """Where the authority has the pair. Only from a live observation."""
-    if local[0] != key[0] or not all(local) or not all(key[:7]) or not tick:
-        raise ValueError("unbound placement")
-    return struct.pack("<12I8f", *local, *key[:7], tick, *player, *target)
+def grant(local, key):
+    """Lets one presentation pair follow one pair of the authority."""
+    if local[0] != key[0] or not all(local) or not all(key[:7]):
+        raise ValueError("unbound pair")
+    return struct.pack("<11I", *local, *key[:7])
 
 
 def unpack(raw):
@@ -91,7 +99,7 @@ class Bridge:
             self.cursor += 1
         else:
             raise RuntimeError("channel full")
-        if not 1 <= op <= 16 or (op == 3 and not all(body[:9])):
+        if not 1 <= op <= 19 or (op == 3 and not all(body[:9])):
             raise ValueError("invalid command")
         if os.pwrite(fd, BODY.pack(*body), pos + 4) != BODY.size:
             raise OSError("short command")
@@ -121,9 +129,9 @@ def publish_reply(root, seq, data):
     publish(root, "reply", seq, data)
 
 
-def publish_order(root, seq, data):
-    if len(data) != struct.calcsize("<12I8f"):
-        raise ValueError("invalid placement")
+def publish_grant(root, seq, data):
+    if len(data) != struct.calcsize("<11I"):
+        raise ValueError("invalid grant")
     publish(root, "place", seq, data)
 
 

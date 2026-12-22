@@ -378,7 +378,7 @@ described in the findings. Build CueTest.cpp with C++20 as for HitSampleTest.cpp
 
 See [the cell study](../../../knowledge/altar-cell.md) for addresses, results
 and limits. Same private mirror, disposable save and OBVR run lock as above. No
-debugger. The plugin replaces the operand of 17 fixed call sites and two table
+debugger. The plugin replaces the operand of 18 fixed call sites and two table
 entries, after it has checked every original value. Otherwise it changes nothing
 and stops recording.
 
@@ -401,8 +401,12 @@ AltarLive.cell rows start with their kind, then the tick:
   delayed releases, X and Y: refused. Then hold before, hold after, phase.
 - `fall`: thread, actor, entry, seconds, modifier before and after, Z. `kept` is a
   report that was not passed on. `lost`: rescue from below, Z before and after.
-- `place`: thread, order, verdict (see [Place.h](Place.h), 6 sent, 7 arrived),
-  moved actors (1 player, 2 Valen), then both positions before the move.
+- `place`: thread, grant, verdict (6 taken, 1 refused).
+- `glide`: Viblivion's update, verdict (see [Place.h](Place.h), 7 following), moved
+  actors (1 player, 2 Valen), shown X, Y, heading of player and Valen, the same six
+  from Viblivion, then both pawns' yaw in degrees. Written when something moves or
+  the verdict changes. The next row shows the result.
+- `spot`: thread, pawn, 1 if its place is Viblivion's, wanted and used UE X, Y.
 - `melee`, `bash`: thread, attacker, victim, power, route (0 passed on, 1 dropped,
   2 captured), victim's modifier.
 
@@ -410,26 +414,27 @@ Leave a cell only when the player's verdict is 0. Bind only when the last column
 is 1.
 
 ```bash
-for t in Body Ready Own Place; do
+for t in Body Ready Own Stream Place; do
   clang++ -std=c++20 -Wall -Wextra -Werror "tools/re/altar/${t}Test.cpp" -o "$out/$t" && "$out/$t"
 done
-python3 -B -m unittest discover -s tools/re/altar -p 'test_cell*.py' -v
+python3 -B -m unittest discover -s tools/re/altar -p 'test_[cg]*.py' -v
 ```
 
 test_cell.py checks the site list against `ALTAR_EXE`. `ALTAR_CELL` selects the
-private recordings trial4 to trial10, `ALTAR_CELL_GATED` the tick at which the
+private recordings trial4 to trial13, `ALTAR_CELL_GATED` the tick at which the
 gated rounds of trial 8 began.
 
 ### One hit without a debugger
 
 Build with `/DALTAR_LOOP /DALTAR_CUE /DALTAR_CELL /DALTAR_OWN` and Viblivion as
-in [Relay one live contact](#relay-one-live-contact). Hold the pair, turn both
-players to the target, then:
+in [Relay one live contact](#relay-one-live-contact). Once `create()` has made
+the channel, `share(channel, win64)` gives the plugin the stream under its own
+name. Hold the pair, then:
 
 ```python
 with Bridge(channel, session) as bridge:
     relay = Relay(win64, bridge)
-    relay.follow()  # Move Remastered's pair to Viblivion's.
+    relay.join()  # Remastered's pair follows Viblivion's from here on.
     result = relay.swing(attack)
 ```
 
@@ -438,6 +443,7 @@ with Bridge(channel, session) as bridge:
 AltarLive.contact.<swing>, submits it and publishes the reply. A miss is
 reported too and uses up the swing. It never retries.
 
-Call `follow()` before every swing. It raises if the order was refused or did
-not arrive. Operations 15 and 16 move Viblivion's player after the target for a
-test (X, then Y).
+`join()` holds until the cell, one of the actors or the hold changes, or until a
+frame is too far away. Then call it again. It raises if the grant was refused. For
+tests operation 15 lets Viblivion's player walk to the target, 16 stops him, 18
+frees Valen to fight and 19 restrains him.

@@ -74,7 +74,7 @@ void sampleLoop(ULONGLONG tick, const Gate& g, const void* player, const void* n
     std::snprintf(name, sizeof(name), "%s.reply.%u", prefix, sequenceNo);
     bool settled = true;
 #ifdef ALTAR_OWN
-    settled = orders.settled();
+    settled = track.following();
 #endif
     Packet packet {};
     Word seq = 0, event = 0;
@@ -93,7 +93,8 @@ void sampleLoop(ULONGLONG tick, const Gate& g, const void* player, const void* n
                 reaction(player, npc, result.loss);
 #endif
 #if !defined(ALTAR_POSE) && !defined(ALTAR_CUE)
-                forward(npc, { run, seq, 2, result.pose.x, result.pose.y, result.pose.z });
+                if (safe(result.pose, result.loss))
+                    forward(npc, { run, seq, 2, result.pose.x, result.pose.y, result.pose.z });
 #endif
             }
         }
