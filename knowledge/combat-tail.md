@@ -2,8 +2,8 @@
 
 What is behind the frames that stay over 1/60 s in the Gold Road fight
 ([combat-fifty.md](combat-fifty.md)), measured 2026-12-22. All runs flat,
-2560x1440, Linux/Proton, Ryzen 7 7800X3D, exclusive, without Walkers. No VR
-and no Windows run. Raw data in `artifacts/combat/spikes/` (not in Git).
+2560x1440, Linux/Proton, Ryzen 7 7800X3D, exclusive, without Walkers. No
+Windows run. Stereo is in [combat-vr.md](combat-vr.md). Raw data in `artifacts/combat/spikes/` (not in Git).
 
 Three separate things were found: work of other processes on the same machine,
 a walk through the light lists inside the game, and the fight's ordinary cost.

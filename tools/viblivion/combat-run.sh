@@ -39,6 +39,16 @@ if [[ ${COMBAT_LIGHTS:-0} == 1 ]]; then
     [[ $engine != native ]] || exit 2
     for side in 0 1 2 3; do plan="console-at there player.placeatme 0006C277 1 150 $side"$'\n'"$plan"; done
 fi
+# COMBAT_VR=1: the fight in OBVR's single-pass stereo at 90 Hz against the stand-in Dream Air, with OBVR's capture and
+# render sampler (vr_ab.py). The longer end lets the capture finish before the game is closed.
+vr=${COMBAT_VR:-0}
+if [[ $vr == 1 ]]; then
+    [[ $engine != native && $mode == fifty-hold ]] || exit 2
+    plan=$(printf '%s\n' "$plan" | sed -e '/^ini Render /d' -e 's/^ini Hands Enabled=0$/ini Hands Enabled=1/')
+    plan="$(cat tools/viblivion/combat-vr.txt)"$'\n'"$plan"$'\nwait 40'
+    # COMBAT_EYES=1: both eyes' picture at every mark. For looking at, the marks' surroundings are not for timing.
+    if [[ ${COMBAT_EYES:-0} == 1 ]]; then plan=$'ini Debug EyeDump=1\nini Debug EyeDumpDivisor=2\n'"$plan"; fi
+fi
 duration=144
 if [[ $mode == fifty || $mode == fifty-idle ]]; then duration=108; fi
 if [[ $mode == fifty-hold ]]; then duration=160; fi
@@ -105,15 +115,20 @@ run_classic() {
     played=$(python3 tools/as-played-game-ini.py)
     read -r -a settings <<< "$played"
     for val in "${settings[@]}" Display:bDoSpecularPass=1 Display:iPresentInterval=0 \
-        'Display:iSize W=2560' 'Display:iSize H=1440' Audio:bSoundEnabled=0 General:bDisplayMissingContentDialogue=0; do
+        Audio:bSoundEnabled=0 General:bDisplayMissingContentDialogue=0; do
         opts+=(--game-ini "$val")
     done
+    if [[ $vr == 1 ]]; then
+        opts+=(--hz 90 --run-timeout 420)
+    else
+        opts+=(--game-ini 'Display:iSize W=2560' --game-ini 'Display:iSize H=1440' --run-timeout 320 --env MANGOHUD=1
+            --env "MANGOHUD_CONFIG=cpu_stats=0,gpu_stats=0,frame_timing=0,font_size=20,autostart_log=5,log_duration=900,log_interval=0,output_folder=$m")
+    fi
     python3 -B tools/viblivion/beside.py "$m/beside.txt" &
     local sampler=$!
     powerprofilesctl launch -p performance -- python3 ../OBVR/tools/hand-script-run.py "$d/$name.txt" \
-        --artifact-root "$d" --parallel --headless --exclusive --no-steamvr --save "$SAVE" --run-timeout 320 \
-        --plugin "$pair/OBNG.dll" --plugin "$pair/OBNG.ini" "${opts[@]}" --env MANGOHUD=1 \
-        --env "MANGOHUD_CONFIG=cpu_stats=0,gpu_stats=0,frame_timing=0,font_size=20,autostart_log=5,log_duration=900,log_interval=0,output_folder=$m" \
+        --artifact-root "$d" --parallel --headless --exclusive --no-steamvr --save "$SAVE" \
+        --plugin "$pair/OBNG.dll" --plugin "$pair/OBNG.ini" "${opts[@]}" \
         > "$d/$name.log" 2>&1 || rc=$?
     kill "$sampler" 2>/dev/null || true
     # Preserve the measurements even if OBVR rejects a flat run for missing eye textures.

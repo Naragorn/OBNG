@@ -51,7 +51,13 @@ selects mode 2. Existing installations with mode 1 keep the old rule.
 processes on the machine, part from the light lists' walk, now replaced
 in the player INI (`LightListIndex=1`). With the player's mod list main
 took 15.45 ms a frame against 20.85 ms for 0.1.5, before that switch.
-See [combat-tail.md](../knowledge/combat-tail.md). VR and Windows are open.
+See [combat-tail.md](../knowledge/combat-tail.md).
+
+**Measured in stereo 2026-12-22.** At 90 Hz against a stand-in Dream Air the
+fight takes 16.21 ms of work a frame, 18.71 with 0.1.5. Both miss the
+11.11 ms budget on every frame and run at 45 fps or less. Drawing takes
+6.6 ms, the actors 5.0. See [combat-vr.md](../knowledge/combat-vr.md).
+Windows and a real headset are open.
 
 **Next decision.** Identify repeated constant computations before Vulkan filters
 the writes in Viblivion. Track skeleton updates and actor processing
