@@ -1,0 +1,131 @@
+# The Waterfront and Lake Rumare looked at in turns: does the water keep its reflections while the camera turns?
+# A player's report on 0.1.x (Nexus, 2026-12-21, falcaoisnotcoming): reflections cut off and flickering "through the
+# Waterfront arc, 180 of the fast travel position" and "anywhere around Rumare with particular camera angle", gone
+# with Lighting30Kinds=0. The places: the Waterfront's map marker 00047388 and the Imperial Prison Sewer's marker 000C50D6. Run as obng-lighting-bawn.txt (knowledge/water-reflections.md) and
+# compare OBVR-Eye-Right-<mark>-f00.png of Lighting30Kinds=0 against 1.
+ini Hands Enabled=1
+ini Hands ReachOpens=0
+ini Render Enabled=1
+ini Render Stereo=none
+ini Render SinglePassStereo=0
+ini Render WaterReflectionMode=0
+ini Render WaterReflectionMapSize=0
+ini Render WaterReflectionSamples=0
+ini Debug EyeDump=1
+ini Debug EyeDumpFrames=1
+console-at ready CloseAllMenus
+console-at ready tgm
+console-at ready tai
+console-at ready SetNumericINISetting "fAutoVanityModeDelay:Camera" 100000
+console-at ready player.moveto 00047388
+console-at placed CloseAllMenus
+console-at placed set timescale to 0
+console-at placed set gamehour to 12
+console-at placed fw 38EEE
+console-at placed player.setangle x 6
+console-at placed player.setangle z 0
+console-at wf-0 player.setangle z 30
+console-at wf-30 player.setangle z 60
+console-at wf-60 player.setangle z 90
+console-at wf-90 player.setangle z 120
+console-at wf-120 player.setangle z 150
+console-at wf-150 player.setangle z 180
+console-at wf-180 player.setangle z 210
+console-at wf-210 player.setangle z 240
+console-at wf-240 player.setangle z 270
+console-at wf-270 player.setangle z 300
+console-at wf-300 player.setangle z 330
+console-at wf-330 player.setangle z 196
+console-at wf-196 player.setangle z 200
+console-at wf-200 player.setangle z 204
+console-at wf-204 player.setangle z 208
+console-at wf-208 player.setangle z 212
+console-at wf-212 player.setangle z 216
+console-at wf-216 player.setangle z 220
+console-at wf-220 player.moveto 000C50D6
+console-at wf-220 player.setangle x 6
+console-at wf-220 player.setangle z 0
+console-at sewer-0 player.setangle z 30
+console-at sewer-30 player.setangle z 60
+console-at sewer-60 player.setangle z 90
+console-at sewer-90 player.setangle z 120
+console-at sewer-120 player.setangle z 150
+console-at sewer-150 player.setangle z 180
+console-at sewer-180 player.setangle z 210
+console-at sewer-210 player.setangle z 240
+console-at sewer-240 player.setangle z 270
+console-at sewer-270 player.setangle z 300
+console-at sewer-300 player.setangle z 330
+expect HandScript: finished
+expect HandScript: mark back
+reject HandScript: WARNING
+wait 9
+mark ready
+wait 14
+mark placed
+wait 6
+mark wf-0
+wait 2.5
+mark wf-30
+wait 2.5
+mark wf-60
+wait 2.5
+mark wf-90
+wait 2.5
+mark wf-120
+wait 2.5
+mark wf-150
+wait 2.5
+mark wf-180
+wait 2.5
+mark wf-210
+wait 2.5
+mark wf-240
+wait 2.5
+mark wf-270
+wait 2.5
+mark wf-300
+wait 2.5
+mark wf-330
+wait 2.5
+mark wf-196
+wait 2.5
+mark wf-200
+wait 2.5
+mark wf-204
+wait 2.5
+mark wf-208
+wait 2.5
+mark wf-212
+wait 2.5
+mark wf-216
+wait 2.5
+mark wf-220
+wait 2.5
+wait 10
+mark sewer-0
+wait 2.5
+mark sewer-30
+wait 2.5
+mark sewer-60
+wait 2.5
+mark sewer-90
+wait 2.5
+mark sewer-120
+wait 2.5
+mark sewer-150
+wait 2.5
+mark sewer-180
+wait 2.5
+mark sewer-210
+wait 2.5
+mark sewer-240
+wait 2.5
+mark sewer-270
+wait 2.5
+mark sewer-300
+wait 2.5
+mark sewer-330
+wait 2.5
+mark back
+wait 2

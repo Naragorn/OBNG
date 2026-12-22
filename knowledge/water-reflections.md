@@ -360,3 +360,21 @@ reflected bank while turning and moving. Each stayed inside the per-channel tole
 The measurements are of the game image. Earlier flat pilots lacked the expected eye captures
 and the two obng-bawn-map pilots failed their raw map expectation. The game's camera produced
 back buffers in those two runs but no internal reflection texture dump.
+
+### The same fault at the Waterfront (2026-12-22)
+
+A second report (Nexus, 2026-12-21, version not named) had reflections cut off and flickering along the Waterfront's
+arc, gone with Lighting30Kinds=0. **Measured** with `tools/hand-scripts/obng-lighting-waterfront.txt`, set up as the
+Bawn runs, the packaged DLLs and player INIs, one run each. The figure is the share of pixels in rows 45 to 85 % of the
+blurred picture that differ by more than 20 of 255 from 0.1.5 with Lighting30Kinds=0:
+
+| Run | DLL | Lighting30Kinds | heading 0 | 30 | 60 |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 20261222-075302-slot1 | 0.1.5 | 0 | reference | | |
+| 20261222-075305-slot2 | 0.1.4 | 1 | 5.0 % | 6.3 % | 6.2 % |
+| 20261222-074920-slot1 | 0.1.5 | 1 | 0.0 % | 0.0 % | 1.7 % |
+
+With 0.1.4 the far shore's reflection is missing and the water shows the sky there. With 0.1.5 it is whole. The 1.7 %
+includes an actor at the picture's edge; at 90 and 120 degrees an actor stands in front, so those were compared by eye
+and are whole too. At the Imperial Prison Sewer 0.1.4 and 0.1.5 look the same: that view did not show the fault.
+OBNG does not change the map's size (0x0049BFAF); only OBVR does. **Unverified**: the reporter's version and setup.
