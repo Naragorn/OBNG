@@ -1,4 +1,5 @@
 #include "ShadowRecorder.h"
+#include "ArchiveInflate.h"
 #include "AssetOptimizer.h"
 #include "NativeCaches.h"
 
@@ -168,6 +169,7 @@ static void LogAssetSummaries() {
 	LogArchiveLooseCheckSummary();
 	LogTextureLockSkipSummary();
 	LogAssetOptimizerSummary();
+	LogArchiveInflate();
 	LogNativeCaches();
 }
 
