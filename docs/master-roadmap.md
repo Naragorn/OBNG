@@ -62,10 +62,10 @@ Windows and a real headset are open.
 **Next decision.** Identify repeated constant computations before Vulkan filters
 the writes in Viblivion. Track skeleton updates and actor processing
 separately in both engines.
-Keep [0.1.5](github-release-0.1.5.md) as the stable download. Keep
-[0.2.0 Beta 1](github-release-0.2.0-beta1.md) for internal comparisons.
-Public testing is on hold. The version and release date of the next public
-build are undecided.
+Keep [0.1.5](github-release-0.1.5.md) as the stable download. The next version is
+[0.2.0](github-release-0.2.0.md), built from `main`, with the distant view
+without a LOD generator. Beta 1 is dropped (Nadi, 2026-12-22). The release date
+is undecided.
 
 | Workstream | Where we are | Working spec |
 |---|---|---|
@@ -190,13 +190,12 @@ decision.
 
 ## Release and handoff
 
-**Read.** Stable `v0.1.5` is `62f3728`. Candidate `5bced45` is on
-`codex/release-0.2.0-beta1`, built from stable with the combat changes
-through `ee362f5`. The report and comparison tooling are in `d377691`.
+**Read.** Stable `v0.1.5` is `62f3728`. Beta 1 was `5bced45`, built from
+stable with the combat changes through `ee362f5`; it was dropped on 2026-12-22. The report and comparison tooling are in `d377691`.
 Use the recorded package hashes when reproducing those numbers. Changes
 on `main` and experimental native overlays do not identify a released DLL.
 
-At the next review, compare the new build to both stable and Beta 1.
+At the next review, compare the new build to stable.
 Record whether the target was reached, what happened to the worst frames
 and what still needs player testing. Keep a working fallback for every
 route. Apply the [project verification classes](../AGENTS.md) to each
