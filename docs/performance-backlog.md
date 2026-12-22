@@ -139,6 +139,27 @@ artifacts/release/runs.txt, the numbers in artifacts/release/numbers.json.
   every frame filmed, none dropped) run 0.5 - 0.8 ms a frame dearer with OBNG (the pan 7.84 ms against 7.0 - 7.3) and
   at 40 - 44 against 42 - 44 frames a second alone: the films' own numbers stand for the place.
 
+## Skingrad's outskirts with Better Cities and Unique Landscapes (measured 2026-12-22)
+
+A place a player named as the worst of Better Cities (Nexus, 2026-12-21). `obng-profile-skingrad-outskirts.txt`,
+`tools/release/measure.sh <round> skingrad`: cow Tamriel -17 4, the head through eight directions for 15 s, then 38 s
+still over the village. The released OBNG 0.1.5 against the game without OBNG.dll, Linux, DXVK, the Windows mod list,
+performance profile; VR on the stand-in headset (Dream Air, 90 Hz) without SteamVR, flat at 2560x1440 uncapped.
+Frames a second, every run without other load during the capture (rounds 20261222, b, c, d in artifacts/release/runs.txt):
+
+| | turning: without | with | still: without | with |
+|---|---|---|---|---|
+| flat | 156, 149, 155 | 205, 195, 208 | 129, 135 | 182, 183 |
+| flat, slowest 1 % | 79, 94, 86 | 120, 125, 90 | 82, 88 | 113, 126 |
+| VR | 48.5, 49.4 | 88.1, 88.8 | 44.9 | 89.4 |
+
+- VR's work a frame at the median: 13.6 and 14.0 ms turning without OBNG, 8.1 and 7.5 with; still 14.5 against 8.3.
+- **Left out**: the first round's still part (at yaw 0 the player faces a furnace that fills the picture; the script
+  now looks to 180), and two flat runs beside other programs: 20261222-082247 without OBNG (117 and 97 fps, also 59 to
+  70 actors loaded where the others had 35 to 57) and 20261222-084550 with it (202 and 168 fps).
+- The actors loaded differ from run to run (35 to 57), so a small difference between two builds needs several runs here.
+- Not measured: Windows, and the memory crashes the player also named.
+
 ## Three places players named when they saw no gain, the flat game (measured 2026-12-19)
 
 Two Nexus comments on 0.1.x: no change of frame rate at "a busy spot on the waterfront and another by Fort Sutch",
