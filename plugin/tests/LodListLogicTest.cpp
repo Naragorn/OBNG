@@ -341,29 +341,45 @@ void TestMergedFiles() {
 		CHECK(ll::ReadCellFile(bytes.data(), bytes.size(), parsed));
 		return parsed;
 	};
-	const auto isMerged = [](std::uint32_t base) { return (base >> 24) == 2; };
+	constexpr std::uint32_t kMergedId = 0x02000800;
 	const std::vector<ll::FileRow> file = fileOf({mine[0], {9, merged}});
 	CHECK(file.size() == 2);
-	CHECK(ll::FitsMergedFile(mine, file, 2, -1, isMerged) == ll::MergeFit::kFits);
+	CHECK(ll::FitsMergedFile(mine, file, 2, -1, kMergedId) == ll::MergeFit::kFits);
 	// A house added since (the mean height moves): the merged mesh would stand elsewhere.
 	auto more = mine;
 	more.push_back(make(5, 0x100, 9400.0f, 200.0f, false));
-	CHECK(ll::FitsMergedFile(more, file, 2, -1, isMerged) == ll::MergeFit::kPlaceChanged);
+	CHECK(ll::FitsMergedFile(more, file, 2, -1, kMergedId) == ll::MergeFit::kPlaceChanged);
 	// A tree added since.
 	auto treed = mine;
 	treed.push_back(make(6, 0x101, 9500.0f, 5.0f, true));
-	CHECK(ll::FitsMergedFile(treed, file, 2, -1, isMerged) == ll::MergeFit::kTreeLeftOver);
+	CHECK(ll::FitsMergedFile(treed, file, 2, -1, kMergedId) == ll::MergeFit::kTreeLeftOver);
 	// The file's tree is gone from the lists.
 	const std::vector<std::pair<std::uint32_t, ll::Row>> noTree(mine.begin() + 1, mine.end());
-	CHECK(ll::FitsMergedFile(noTree, file, 2, -1, isMerged) == ll::MergeFit::kRowsChanged);
+	CHECK(ll::FitsMergedFile(noTree, file, 2, -1, kMergedId) == ll::MergeFit::kRowsChanged);
 	// Only one house left for the merged mesh.
 	const std::vector<std::pair<std::uint32_t, ll::Row>> one = {mine[0], mine[1]};
-	CHECK(ll::FitsMergedFile(one, file, 2, -1, isMerged) != ll::MergeFit::kFits);
+	CHECK(ll::FitsMergedFile(one, file, 2, -1, kMergedId) != ll::MergeFit::kFits);
 	// A file without a merged row, and one with two.
-	CHECK(ll::FitsMergedFile(mine, fileOf(mine), 2, -1, isMerged) == ll::MergeFit::kNoMergedRow);
-	CHECK(ll::FitsMergedFile(mine, fileOf({mine[0], {9, merged}, {10, merged}}), 2, -1, isMerged) == ll::MergeFit::kRowsChanged);
-	// The same file asked for another cell.
-	CHECK(ll::FitsMergedFile(mine, file, 3, -1, isMerged) == ll::MergeFit::kPlaceChanged);
+	CHECK(ll::FitsMergedFile(mine, fileOf(mine), 2, -1, kMergedId) == ll::MergeFit::kNoMergedRow);
+	CHECK(ll::FitsMergedFile(mine, fileOf({mine[0], {9, merged}, {10, merged}}), 2, -1, kMergedId) == ll::MergeFit::kRowsChanged);
+	// The same file asked for another cell: its merged row does not stand at that cell's middle.
+	CHECK(ll::FitsMergedFile(mine, file, 3, -1, kMergedId) != ll::MergeFit::kFits);
+	// What is served for a cell that fits: the generator's own bytes.
+	std::vector<std::pair<std::uint32_t, ll::Row>> kept;
+	CHECK(ll::FitsMergedFile(mine, file, 2, -1, kMergedId, &kept) == ll::MergeFit::kFits);
+	CHECK(ll::CellFile(kept) == ll::CellFile({mine[0], {9, merged}}));
+	// A master added in front since the generator ran: every form id's first byte moves, the file has the old ones.
+	// It still fits, and what is served carries today's ids.
+	auto moved = mine;
+	for (auto& [formId, row] : moved) {
+		row.base += 0x01000000;
+	}
+	ll::Row movedMerged = merged;
+	movedMerged.base = 0x03000800;
+	CHECK(ll::FitsMergedFile(moved, file, 2, -1, 0x03000800, &kept) == ll::MergeFit::kFits);
+	CHECK(ll::CellFile(kept) == ll::CellFile({moved[0], {9, movedMerged}}));
+	// The mesh a merged cell needs: without it on disk or in an archive the buildings would be gone.
+	CHECK(ll::DistantFile(ll::BaseKind::kStatic, "MergedLOD\\Tamriel_-12_7.nif") == "meshes\\mergedlod\\tamriel_-12_7_far.nif");
 	// A cut-off file.
 	const Bytes bytes = ll::CellFile(mine);
 	std::vector<ll::FileRow> parsed;

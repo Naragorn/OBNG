@@ -56,6 +56,33 @@ We ran each scene twice per setting on November 25–26, 2026, using development
 bloom and a simulated 90 Hz headset, without SteamVR. These times exclude the wait for the headset.
 [See the capture details and measurements](knowledge/lighting-passes.md#lighting-30-comparison).
 
+## Distant buildings (JALOD)
+
+Oblivion shows few buildings in the distance. A LOD pack such as
+[JALOD - Cyrodiil](https://www.nexusmods.com/oblivion/mods/56789) adds them, but normally you also have to run a LOD
+generator, and again whenever you change your mods. OBNG does that part while the game runs:
+
+1. Install OBNG and the LOD pack.
+2. In `Data/OBSE/Plugins/OBNG.ini`, find `[Route]` and set `LodLists=1` and `LodMerge=1`.
+3. Play. There is nothing to generate, also after you add or remove mods.
+
+This is new after 0.1.5 and off by default for now. It is tested on Linux; Windows and SteamVR are not tested yet.
+
+**Already use slowLODGen, or want the last bit of speed?** Keep its files: `MergedLOD.esm` active, `Meshes/MergedLOD`
+and `DistantLOD` in `Data`. OBNG checks them at the start and uses them wherever they still match your mods. Only
+places you changed since then, or where a file is missing, are built by OBNG. Run slowLODGen again when you like;
+you never have to. If you update the LOD pack itself, do run it again: OBNG cannot see that the old meshes are in its files.
+
+| Wide view over a valley, CPU time to draw a frame (lower is better) | Looking ahead | Turning around |
+| --- | ---: | ---: |
+| JALOD + OBNG, nothing generated | 4.06 ms | 3.81 ms |
+| JALOD + slowLODGen's files + OBNG | 3.87 ms | 3.58 ms |
+| JALOD + slowLODGen's files, both settings `0` | 3.85 ms | 3.55 ms |
+
+Averages of two to four runs each, December 22, 2026, on Linux with a simulated 90 Hz headset, without SteamVR. All three
+held 90 fps. Working out the distant view adds about half a second to the start of the game.
+[See the measurements](knowledge/distant-view.md).
+
 ## Installing
 
 1. You need Oblivion 1.2.0.416 and xOBSE 22.13 or newer.

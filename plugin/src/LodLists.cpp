@@ -187,8 +187,10 @@ void ArchiveFiles(const std::string& data, std::unordered_set<std::string>& out)
 // slowLODGen's merged cell meshes (LodListLogic.h, "a generator's merged cell meshes"): for every cell MergedLOD.esm
 // has a mesh for, the generator's own file in Data\\DistantLOD is read and, when it still says what the lists say,
 // served in place of the lists' rows - one object for the cell's buildings instead of one each. A cell whose file no
-// longer fits (a mod added, moved or removed something there since the generator ran) keeps the lists' rows.
-void KeepMergedCells(const std::string& data, const std::vector<std::string>& order, const ll::Builder& builder, ll::Lists& lists) {
+// longer fits (a mod added, moved or removed something there since the generator ran) keeps the lists' rows, and so does
+// one whose merged mesh is not there any more: its buildings would be missing from the view.
+void KeepMergedCells(const std::string& data, const std::vector<std::string>& order, const std::unordered_set<std::string>& exists,
+                     const ll::Builder& builder, ll::Lists& lists) {
 	const auto plugin = std::find(order.begin(), order.end(), "mergedlod.esm");
 	if (plugin == order.end()) {
 		return;
@@ -198,11 +200,15 @@ void KeepMergedCells(const std::string& data, const std::vector<std::string>& or
 	for (const auto& [formId, world] : lists.worlds) {
 		worldByName[ll::Lower(world.editorId)] = formId;
 	}
-	UInt32 kept = 0, noFile = 0, counts[6] = {};
-	builder.BasesOfFile(index, [&](UInt32 /*formId*/, const std::string& model) {
+	UInt32 kept = 0, noFile = 0, noMesh = 0, moved = 0, counts[6] = {};
+	builder.BasesOfFile(index, [&](UInt32 formId, const std::string& model) {
 		std::string world;
 		std::int32_t x = 0, y = 0;
 		if (!ll::MergedCellOfModel(model, world, x, y) || worldByName.count(world) == 0) {
+			return;
+		}
+		if (exists.count(ll::DistantFile(ll::BaseKind::kStatic, model)) == 0) {
+			++noMesh;
 			return;
 		}
 		const ll::CellKey key{worldByName[world], x, y};
@@ -212,23 +218,25 @@ void KeepMergedCells(const std::string& data, const std::vector<std::string>& or
 		std::snprintf(name, sizeof(name), "DistantLOD\\%s_%d_%d.lod", lists.worlds[key.world].editorId.c_str(), static_cast<int>(x), static_cast<int>(y));
 		std::vector<UInt8> file;
 		std::vector<ll::FileRow> rows;
+		std::vector<std::pair<UInt32, ll::Row>> served;
 		if (mine == lists.cells.end() || cell == g_cells.end() || !ReadWhole(data + name, file, 4u << 20) || !ll::ReadCellFile(file.data(), file.size(), rows)) {
 			++noFile;
 			return;
 		}
-		const ll::MergeFit fit = ll::FitsMergedFile(mine->second, rows, x, y, [&](UInt32 base) { return (base >> 24) == index; });
+		const ll::MergeFit fit = ll::FitsMergedFile(mine->second, rows, x, y, formId, &served);
 		++counts[static_cast<int>(fit)];
 		if (fit == ll::MergeFit::kFits) {
-			cell->second = std::move(file);
+			cell->second = ll::CellFile(served);
+			moved += cell->second != file ? 1u : 0u;
 			++kept;
 		}
 	});
-	g_log("Lod lists: slowLODGen's merged meshes - %u cells take the generator's file (one mesh for the cell's buildings); not taken: %u with "
+	g_log("Lod lists: slowLODGen's merged meshes - %u cells take the generator's file (one mesh for the cell's buildings), %u of them with the form ids of today's load order; not taken: %u with "
 	      "rows that changed, %u with a new tree, %u where the merged mesh would stand elsewhere, %u with too few left, %u without a merged row, "
-	      "%u without a readable file. Those cells draw every object by itself",
-	      kept, counts[static_cast<int>(ll::MergeFit::kRowsChanged)], counts[static_cast<int>(ll::MergeFit::kTreeLeftOver)],
+	      "%u without a readable file, %u whose mesh is missing. Those cells keep the rows of the load order, merged by [Route] LodMerge when it is on",
+	      kept, moved, counts[static_cast<int>(ll::MergeFit::kRowsChanged)], counts[static_cast<int>(ll::MergeFit::kTreeLeftOver)],
 	      counts[static_cast<int>(ll::MergeFit::kPlaceChanged)], counts[static_cast<int>(ll::MergeFit::kTooFew)],
-	      counts[static_cast<int>(ll::MergeFit::kNoMergedRow)], noFile);
+	      counts[static_cast<int>(ll::MergeFit::kNoMergedRow)], noFile, noMesh);
 }
 
 // Builds the lists into g_cells and g_worlds. False with a logged reason when a plugin cannot be read; then
@@ -274,7 +282,7 @@ bool Build(const std::string& data, const std::vector<ll::PluginFile>& files, co
 		g_worlds.insert(key.world);
 	}
 	if (useMerged) {
-		KeepMergedCells(data, order, builder, lists);
+		KeepMergedCells(data, order, exists, builder, lists);
 	}
 	g_log("Lod lists: built from %u plugins - %u base objects, %u of them show in the distance; %u placements, %u cells of %u worldspaces kept "
 	      "(%u KB; %u overrides, %u compressed records not read%s)",

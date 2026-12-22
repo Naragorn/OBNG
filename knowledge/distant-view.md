@@ -99,6 +99,58 @@ OBNG works the placement lists out itself at the game's start (plugin/src/LodLis
 - The loading screen that stays up after a console `player.setpos` over a cell border is not ours: the same two steps do it with LodLists and LodMerge off (20261219-090853-slot1).
 - Not checked: a cell changed after its merge (stragglers merge again with the merged node as one copy, by reading - not seen in a run), memory (each merged cell keeps its own arrays; the copies' shared model arrays stay in the model cache), SteamVR and the GPU side, the Windows game. LodMerge does not need LodLists: it works on any distant cell, also from TES4LODGen's files.
 
+## JALOD alone, nothing generated: LodMerge took no cell with the players' settings (found and fixed 2026-12-22)
+
+The case a player has: JALOD's download (its `_far.nif` meshes, textures, FringeLOD.esp) and OBNG, no generator run. Flown as a slot without MergedLOD.esm, without `Meshes/MergedLOD`, and with the six `.cmp` files the game ships as `DistantLOD`; Nadi's Windows OBNG.ini with `LodLists=1`, `LodMerge=1` (`LodListsMerged=1` finds nothing to use). Linux, headless, stand-in Dream Air at 90 Hz, no SteamVR.
+
+- Measured (OBNG.dll c457c824, the installed build): the lists work - 204231 placements from 45 plugins in 495 ms, 2820 slots with a node, 5640 and 5260 objects at `cow Tamriel 1 15` and `7 3`. LodMerge merged 0 of 1021 cells; every copy was kept for "property".
+- Cause: `[Probe] Lighting30Kinds=1`, which the players' INI has on, prepares the far models with Lighting30ShaderProperty (vtable 0x00A9576C); LodMerge took BSShaderPPLightingProperty (0x00A91384) only. The runs of 2026-12-18 used the Linux game's short OBNG.ini, which has no such key.
+- Read (tes4decomp Lighting30ShaderProperty.h/.cpp, and both vtables in the shipped bytes): the class derives from BSShaderPPLightingProperty, so flags, texture sets and tangent space stand at the same places. Slot +0x58 SetupGeometry is its own, 0x00864400: it calls 0x007DA220 and detaches the vertex colour property.
+- Fix: both classes are taken, the vtable is part of the key, and the merged shape gets its own class's setup (`lm::SetupForLighting`, LodMergeLogicTest).
+
+Measured with the fix (OBNG.dll ca60e6aa, on 594b3f2):
+
+| | JALOD + OBNG only | slowLODGen's files, LOD routes off |
+|---|---:|---:|
+| objects under the slots' nodes, Tamriel 1 15 / 7 3 | 748 / 778 | 730 / 741 |
+| scene pass mean, perf-jalod "view" (two exclusive runs) | 4.05 / 4.02 ms | 3.77 / 3.85 ms |
+| scene pass mean, "turn" | 3.73 / 3.83 ms | 3.50 / 3.58 ms |
+| frame mean | 11.12 - 11.13 ms | 11.12 - 11.16 ms |
+
+- About 0.2 ms of scene pass over the generator's meshes; both sides hold 90 Hz. What the unmerged view costs with these settings was not measured on a quiet machine.
+- jalod-view, lod-merge-travel (1197 cells merged, none dropped) and jalod-in-out (twelve loads, 1145 merged, none dropped) pass, one run each. The swap on the main thread 0.03 ms a cell, worst 0.17.
+- The picture, looked at once: at Tamriel 7 3 the same ruins, bridge and trees as with the generator's files, under other clouds. At Tamriel 1 15 the first runs it could be compared with had fog; a later one is in the next section.
+- Not checked: the Windows game (JALOD is not installed there), SteamVR and the GPU side, the one hang of 2026-12-18 (not seen again in these runs).
+
+## slowLODGen's files first, OBNG where they do not fit (2026-12-22)
+
+The rule (`LodListsMerged=1`, as shipped): a cell with a merged mesh takes the generator's file when it still says what the load order says, else the lists' rows, which LodMerge then merges. Two gaps closed:
+
+- **The mesh is gone, MergedLOD.esm still active**: the file was served all the same (read in the code, not flown), and its one row names a mesh that is not there. Now the `_far.nif` must exist, loose or in an archive.
+- **The load order moved**: a file holds form ids with the plugins' places of the generator's run, so one master more or less in front made every row of every cell unequal and all of them were dropped. Rows are now compared without the first byte (placement, angles and scale must still be the same), and what is served is written with today's ids.
+
+Measured (OBNG.dll e2b49af1, both routes on, Nadi's Windows OBNG.ini, slot runs as above):
+
+| Run | cells that take the generator's file | objects, Tamriel 1 15 / 7 3 |
+|---|---:|---:|
+| files as generated | 1872 of 1872, all the generator's own bytes | 722 / 733 |
+| Enhanced Genetics Overhaul.esm and its two plugins off (MergedLOD.esm from 02 to 01) | 1872 of 1872, all rewritten | 722 / 733 |
+| `Meshes/MergedLOD` missing | 0, 1872 counted as "mesh is missing" | 748 / 778 |
+
+LodMerge touches 4 cells beside the generator's meshes (12 loose copies to 7 shapes).
+
+Scene pass mean, perf-jalod, exclusive runs of one afternoon, "view" / "turn":
+
+| | runs | view ms | turn ms |
+|---|---:|---:|---:|
+| generator's files, LOD routes off | 4 | 3.77, 3.85, 3.85, 3.92 | 3.50, 3.58, 3.54, 3.57 |
+| generator's files, routes on | 2 | 3.89, 3.84 | 3.65, 3.51 |
+| nothing generated, routes on | 3 | 4.05, 4.02, 4.10 | 3.73, 3.83, 3.86 |
+
+So with the files there the routes cost nothing measurable a frame (the start 0.63 - 0.67 s against 0.48 - 0.50 without files); without them about 0.2 ms. The picture at Tamriel 1 15 in clear air, looked at once: OBNG's own merge and the generator's files show the same ruin, towers and forest.
+
+Not caught, as before: a merged reference moved only sideways, a change that leaves the mean height's rounding, and a LOD pack updated after the generator's run (the old meshes are in its files).
+
 ## What a modern engine does instead
 
 Builds the placement of distant objects from the loaded plugins at run time (no generated `.lod` files, no merged-mesh plugin), draws equal distant meshes instanced, and streams the distant view by need instead of holding one fixed square of 55 x 55 cells. Planned for OBNG in that order after the unload (Nadi, 2026-12-18): run-time placement lists, then instanced drawing. The low-poly meshes themselves stay art (JALOD).

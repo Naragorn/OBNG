@@ -129,9 +129,20 @@ void TestWhen() {
 	CHECK(st.countAfterMerge == 0 && !st.pending && st.node == 0x2000);
 }
 
+void TestLightingKinds() {
+	Section("The lighting property's two classes are merged, each through its own setup");
+	// The game's multi-pass property, and the one-pass property [Probe] Lighting30Kinds gives nearly every lit shape
+	// (the players' INI has it on): with the first alone no distant cell was merged as played (2026-12-22).
+	CHECK(lm::SetupForLighting(0x00A91384) == 0x007DA220);
+	CHECK(lm::SetupForLighting(0x00A9576C) == 0x00864400);
+	CHECK(lm::SetupForLighting(0x00A92524) == 0);  // BSShaderLightingProperty: no texture sets where the key reads them
+	CHECK(lm::SetupForLighting(0) == 0);
+}
+
 }  // namespace
 
 int main() {
+	TestLightingKinds();
 	TestTransforms();
 	TestStrips();
 	TestGrouping();

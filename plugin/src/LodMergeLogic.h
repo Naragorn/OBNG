@@ -15,6 +15,16 @@
 
 namespace obng::plugin::lod_merge {
 
+// The two lighting properties a distant copy can carry, by vtable, and the SetupGeometry of each (both vtables' slot
+// +0x58, read in the shipped bytes 2026-12-22): BSShaderPPLightingProperty (the game's several passes) and
+// Lighting30ShaderProperty (one pass; what [Probe] Lighting30Kinds prepares nearly every lit shape with). The second
+// derives from the first, so the fields the merge reads (flags, texture sets, tangent space) stand at the same places;
+// its setup calls the first's and drops the vertex colour property. 0: another kind, which the merge leaves alone.
+constexpr std::uint32_t kSetupPPLighting = 0x007DA220, kSetupLighting30 = 0x00864400;
+constexpr std::uint32_t SetupForLighting(std::uint32_t vtable) {
+	return vtable == 0x00A91384 ? kSetupPPLighting : vtable == 0x00A9576C ? kSetupLighting30 : 0;
+}
+
 // Gamebryo's NiTransform: a row-major rotation, a translation, a uniform scale. A point goes to R * (s * p) + t.
 struct Transform {
 	float r[9] = {1, 0, 0, 0, 1, 0, 0, 0, 1};
