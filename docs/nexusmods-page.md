@@ -35,6 +35,9 @@ Lighting 3.0 section from [the template](nexus-description.bbcode) between **Wha
 Also add the lighting bullet in **What you get** and update the one about lights in **How it does that**.
 Preview the links after the images are on GitHub. The side-by-side link opens the README at the comparison.
 
+For the donation links, copy the **Supporting the work** section from the same template to just above **Thanks to**.
+Its crypto link opens the README's section, so that has to be on `main` first.
+
 ## Files tab
 
 | Field | Value |

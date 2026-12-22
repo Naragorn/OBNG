@@ -154,6 +154,24 @@ everything. A rebuilt function is *reconstructed* when its tests are green
 and *verified* only after the in-game differential check. Details in
 `docs/re-workflow.md`.
 
+## Supporting the work
+
+OBNG is free and stays free. If you want to buy me a coffee:
+
+- **Ko-fi:** https://ko-fi.com/somadb (the name is from another project of mine,
+  but the money goes to me, the maker of OBNG).
+- **Patreon:** https://www.patreon.com/naragorn
+
+Patrons get new [OBVR](https://github.com/Naragorn/OBVR) builds early and can vote on the next game to bring to VR.
+
+Crypto:
+
+| Coin | Address |
+| --- | --- |
+| BTC | `bc1q78akvct56ctrgcz0ahzthm3sjayu96tl8fdhc4` |
+| ETH (Ethereum network) | `0x94c3Ec9707a1ac383F40Bb55Bff63d37175AC666` |
+| SOL | `5GYdnxLnKByKuptpHtqkcmCx8LTjaMm5BtkoFN4jvCEU` |
+
 ## Credits
 
 - The [xOBSE](https://github.com/llde/xOBSE) team, for the script extender OBNG plugs into.
