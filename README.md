@@ -16,6 +16,7 @@ copy it in and play, there is nothing to set up.
 - Smooth travel, on a fast flight of 90 seconds round the Imperial City: 0 stutters on a normal screen (35 to 43
   without OBNG), and 99 % fewer in VR (usually 1, about 110 without).
 - [Lighting 3.0](#lighting-30) is on by default. You can keep Oblivion's original lighting and the other optimizations.
+- More to see in the distance with [JALOD](#recommended-extra-mod-jalod), without a LOD generator (from 0.2.0 on).
 - No graphics setting is lowered. Oblivion.exe and your saves stay untouched.
 
 Measured with 108 plugins (Better Cities, Unique Landscapes and more), view distances at the top, Ryzen 7 7800X3D and
@@ -56,32 +57,27 @@ We ran each scene twice per setting on November 25–26, 2026, using development
 bloom and a simulated 90 Hz headset, without SteamVR. These times exclude the wait for the headset.
 [See the capture details and measurements](knowledge/lighting-passes.md#lighting-30-comparison).
 
-## Distant buildings (JALOD)
+## Recommended extra mod: JALOD
 
-Oblivion shows few buildings in the distance. A LOD pack such as
-[JALOD - Cyrodiil](https://www.nexusmods.com/oblivion/mods/56789) adds them, but normally you also have to run a LOD
-generator, and again whenever you change your mods. OBNG does that part while the game runs:
+Oblivion shows few buildings in the distance. [JALOD - Cyrodiil](https://www.nexusmods.com/oblivion/mods/56789) adds
+castles, forts, ruins and more to the horizon. From OBNG 0.2.0 on, download it, install it like any other mod and play.
+**You do not need a LOD generator.**
 
-1. Install OBNG and the LOD pack.
-2. In `Data/OBSE/Plugins/OBNG.ini`, find `[Route]` and set `LodLists=1` and `LodMerge=1`.
-3. Play. There is nothing to generate, also after you add or remove mods.
+- **What OBNG does:** when the game starts, it works out from your active mods what stands where in the distance (about
+  half a second). While you play, it joins the buildings and rocks of each area so they draw faster. Added or removed a
+  mod? Nothing to do.
+- **Already used slowLODGen?** Keep its files and leave `MergedLOD.esm` active. OBNG uses them wherever they still match your mods and fills in the rest,
+  which saves about 0.2 ms more a frame. After an update of JALOD itself, run slowLODGen again or remove its files.
+- **No JALOD?** It still helps with mods: the trees and buildings in the distance then match the mods you have active.
+- **Switch it off:** set `LodLists=0` and `LodMerge=0` in `Data/OBSE/Plugins/OBNG.ini`.
 
-This is new after 0.1.5 and off by default for now. It is tested on Linux; Windows and SteamVR are not tested yet.
-
-**Already use slowLODGen, or want the last bit of speed?** Keep its files: `MergedLOD.esm` active, `Meshes/MergedLOD`
-and `DistantLOD` in `Data`. OBNG checks them at the start and uses them wherever they still match your mods. Only
-places you changed since then, or where a file is missing, are built by OBNG. Run slowLODGen again when you like;
-you never have to. If you update the LOD pack itself, do run it again: OBNG cannot see that the old meshes are in its files.
-
-**No LOD pack?** The two settings still help if you play with mods. Oblivion's own lists of distant trees and buildings do
-not know your mods; OBNG makes them from the mods you have active, with the distant models the game and those mods bring
-along. What only a LOD pack has, such as many ruins, stays missing.
+Tested on Linux; Windows and SteamVR are not tested yet.
 
 | Wide view over a valley, CPU time to draw a frame (lower is better) | Looking ahead | Turning around |
 | --- | ---: | ---: |
 | JALOD + OBNG, nothing generated | 4.06 ms | 3.81 ms |
 | JALOD + slowLODGen's files + OBNG | 3.87 ms | 3.58 ms |
-| JALOD + slowLODGen's files, both settings `0` | 3.85 ms | 3.55 ms |
+| JALOD + slowLODGen's files, OBNG's part switched off | 3.85 ms | 3.55 ms |
 
 Averages of two to four runs each, December 22, 2026, on Linux with a simulated 90 Hz headset, without SteamVR. All three
 held 90 fps. Working out the distant view adds about half a second to the start of the game.
@@ -161,6 +157,25 @@ tests first, two reviewers try to reject each rebuild, one build runs
 everything. A rebuilt function is *reconstructed* when its tests are green
 and *verified* only after the in-game differential check. Details in
 `docs/re-workflow.md`.
+
+## Supporting the work
+
+OBNG is free and stays free forever. If you want to buy me a coffee (Ko-fi) or a Lamborghini (Crypto) or become a
+sponsor (Patreon):
+
+- **Ko-fi:** https://ko-fi.com/somadb (the name is from another project of mine,
+  but the money goes to me, the maker of OBNG).
+- **Patreon:** https://www.patreon.com/naragorn
+
+Sponsors/Patrons get new OBNG builds early and can vote on the next game to bring to VR or modernize.
+
+Crypto:
+
+| Coin | Address |
+| --- | --- |
+| BTC | `bc1q78akvct56ctrgcz0ahzthm3sjayu96tl8fdhc4` |
+| ETH (Ethereum network) | `0x94c3Ec9707a1ac383F40Bb55Bff63d37175AC666` |
+| SOL | `5GYdnxLnKByKuptpHtqkcmCx8LTjaMm5BtkoFN4jvCEU` |
 
 ## Credits
 
