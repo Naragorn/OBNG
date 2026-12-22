@@ -1,6 +1,8 @@
 #include "Check.h"
 #include "engine/io/TextureRoute.h"
 
+#include <string_view>
+
 int main() {
 	using namespace obng::engine::textures;
 	Check(Select(Owner::Game, Peer::Absent, true, true) == Route::Direct, "standalone keeps the tested call");
@@ -21,5 +23,14 @@ int main() {
 	}
 	Check(Select(Owner::Game, Peer::Unknown, true, true) == Route::Skip, "unknown companion leaves texture ownership open");
 	Check(Select(Owner::Peer, Peer::Absent, true, true) == Route::Skip, "module identity alone is insufficient");
+	// The published DLLs, by length and SHA-256. A build outside this list stays Unknown.
+	auto listed = [](unsigned length, std::string_view sha256) {
+		for (const auto& build : kCompanions)
+			if (build.length == length && sha256 == build.sha256) return true;
+		return false;
+	};
+	Check(listed(718848, "128053d80e989c2e12014a4a40fe962d88f0f4bb1096f8edbfe595aeb480dda3"), "Engine Refinements 1.0.0-beta is known");
+	Check(listed(720384, "2f01fdf39f191fc7ec467453eefa3e3049918854df95d8587e3b082b57c0d34f"), "Engine Refinements 1.0.1-beta is known");
+	Check(!listed(720384, "128053d80e989c2e12014a4a40fe962d88f0f4bb1096f8edbfe595aeb480dda3"), "length and hash belong to one build");
 	return Failures();
 }

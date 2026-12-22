@@ -95,8 +95,8 @@ bool LocateTool() {
 	return attrs != INVALID_FILE_ATTRIBUTES && !(attrs & FILE_ATTRIBUTE_DIRECTORY);
 }
 
-tx::Peer Companion(HMODULE loaded) {
-	constexpr char expected[] = "128053d80e989c2e12014a4a40fe962d88f0f4bb1096f8edbfe595aeb480dda3";
+// The version is set only for Known.
+tx::Peer FindCompanion(HMODULE loaded, const char*& version) {
 	wchar_t path[MAX_PATH]{};
 	try {
 		if (loaded) {
@@ -106,7 +106,12 @@ tx::Peer Companion(HMODULE loaded) {
 		const Path file = loaded ? Path(path) : Path(g_tool).parent_path() / "ProtoEngineRefinements.dll";
 		if (!loaded && GetFileAttributesW(file.c_str()) == INVALID_FILE_ATTRIBUTES && GetLastError() == ERROR_FILE_NOT_FOUND)
 			return tx::Peer::Absent;
-		return MatchesFile(file, 718848, expected) ? tx::Peer::Known : tx::Peer::Unknown;
+		for (const auto& build : tx::kCompanions) {
+			if (!MatchesFile(file, build.length, build.sha256)) continue;
+			version = build.version;
+			return tx::Peer::Known;
+		}
+		return tx::Peer::Unknown;
 	} catch (...) {
 		return tx::Peer::Unknown;
 	}
@@ -130,7 +135,8 @@ bool InstallTextureRoute(LogFn log) {
 	auto module = GetModuleHandleW(L"d3dx9_27.dll");
 	auto original = module ? GetProcAddress(module, "D3DXCreateTextureFromFileInMemory") : nullptr;
 	auto peer = GetModuleHandleW(L"ProtoEngineRefinements.dll");
-	const auto policy = tx::Select(CallOwner(peer), Companion(peer), Verify(kThunk, kImport, sizeof(kImport)),
+	const char* version = "";
+	const auto policy = tx::Select(CallOwner(peer), FindCompanion(peer, version), Verify(kThunk, kImport, sizeof(kImport)),
 	                               original && *slot == reinterpret_cast<void*>(original));
 	if (policy == tx::Route::Skip) {
 		log("AssetOptimizer: unknown companion or occupied texture call, thunk or import. Left unchanged");
@@ -150,7 +156,7 @@ bool InstallTextureRoute(LogFn log) {
 	if (!VirtualProtect(const_cast<void**>(slot), sizeof(*slot), old, &ignored))
 		log("AssetOptimizer: failed to restore import page protection (%lu)", GetLastError());
 	if (previous != reinterpret_cast<void*>(original)) return false;
-	log("AssetOptimizer: Engine Refinements 1.0.0-beta detected. Shared D3DX import 00A28364, leaving 007610D3 to ResampleCache");
+	log("AssetOptimizer: Engine Refinements %s detected. Shared D3DX import 00A28364, leaving 007610D3 to ResampleCache", version);
 	return true;
 }
 
