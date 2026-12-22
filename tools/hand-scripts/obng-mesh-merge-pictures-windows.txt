@@ -2,6 +2,7 @@
 # MeshMerge=0, a second with 0 (the noise between two runs) and one with 2 (tools/measure-fight.sh). The places and
 # headings of obng-profile-mesh-merge.txt. The AI off, the clock still; townspeople and
 # clouds still differ, so the walls are what to compare.
+# Clear weather (fw 00038EEE) at both outdoor places: without it two equal runs differ by half the picture.
 ini Render SinglePassStereo=1
 ini SelfCheck ShowPanel=0
 ini Alchemy Enabled=0
@@ -17,8 +18,10 @@ console-at ready SetNumericINISetting "fAutoVanityModeDelay:Camera" 100000
 console-at ready coc BrumaMagesGuild
 console-at guild CloseAllMenus
 console-at guild-end coc ICMarketDistrict01
+console-at market fw 00038EEE
 console-at market CloseAllMenus
 console-at market-end player.moveto 0000BFCF
+console-at anvil fw 00038EEE
 console-at anvil player.setangle z 60
 
 wait 12

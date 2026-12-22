@@ -1048,6 +1048,51 @@ Other sessions' runs lay between the pairs, none beside a run.
 **Unverified:** the look of Better Cities and the other mods, the native
 Windows game.
 
+## PyFFI's optimize, at load, for every mod (2026-12-22)
+
+`[Route] MeshTidy` and `[Route] MeshCollision` (0 off, 1 count, 2 on) do what
+PyFFI's `optimize` does to a NIF, in memory, each time the engine loads a
+model. The files stay as they are. Code: `NifTidy.h`, `NifTriangles.h`,
+`NifSkinParts.h`, `NifCollide.h`, `NifDocument.h`, `NifAnimation.h`,
+`NifParticles.h` in `src/engine/io`, `plugin/src/CollisionTree.cpp`; tests
+`tests/NifTidyTest.cpp`.
+
+**Why strips matter. Read:** the engine makes one `DrawIndexedPrimitive` for
+every triangle strip, for rigid shapes and for each part of a skinned one
+(0x00767520). A triangle list is one call. Some mods ship thousands of strips
+a model.
+
+| PyFFI step | here |
+|---|---|
+| OptimizeGeometry: equal vertices, triangle order | yes; always one triangle list, never strips. Equality in steps of 0.001 (UV 1e-5) |
+| OptimizeGeometry: skin partitions | each part's strips become one list; vertices, weights and bones keep their places, so .egm and .tri files still fit |
+| MergeDuplicates | yes, equal properties, textures, geometry, tangents |
+| OptimizeCollisionBox | yes, twelve triangles wound outwards |
+| OptimizeCollisionGeometry | equal points joined. No packed shape: the engine builds a search tree over the strips instead (0x008C3A10) |
+| CleanFarNif | yes, but alpha and vertex colours stay, as they show |
+| CleanRefLists, DetachHavokTriStripsData, FixTexturePath, ClampMaterialAlpha, FixBhkSubShapes | yes |
+| DelUnusedRoots | roots that name properties or skins; other extra roots leave the file alone |
+| FixEmptySkeletonRoots | no: the game loads such files today, and nothing measured asks for it |
+
+Which steps a model gets (`KindOf`): menus, sky, lock picking and land LOD
+none; creatures, characters, effects, worn armour and clothes, and every model
+with a controller, particles, a ragdoll or lights only the order of their
+triangles; `_far.nif` the far steps; all others everything.
+
+**Measured** over the 25,206 models of the Windows mod list (every changed
+model read back, its triangles compared with the original's, and tidied a
+second time to see that nothing changes any more): 24,215 are read, 641 are of
+older formats, 184 are left out by folder, 166 hold something unknown. 15,175
+change. 898,781 strips become 72,382 draws (all models once each; not a
+frame). 578,050 vertices fewer in 6,228 models, vertex transforms 39.4 to
+35.5 million, 5,470 equal blocks joined, 302 boxes, 94 trees, 652,102
+collision points fewer. In 68 the triangles could not be compared (values that
+are no numbers, for one). One model differs only by an entry that was listed
+twice. Time a model: median 0.1 ms, 99th percentile 2.6 ms, worst 25 ms, with
+six at once.
+Most strips: xxsnusdungeons 488,076 fewer, Maskar's Oblivion Overhaul 262,259,
+loose creatures 39,955, Better Dungeons 18,384. Better Cities 3,319.
+
 ## Textures: what the optimizer covers (2026-12-22)
 
 **Measured** over the same list: 40,597 textures, 32,529 outside the menu
