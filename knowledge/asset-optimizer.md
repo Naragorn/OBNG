@@ -1220,9 +1220,11 @@ without alpha, DXT5 with) and compared with the original's top level:
 
 With those two limits 83 textures would shrink from 254 to 51 MB. They are never
 all in memory at once. **Unverified**: what a load of one costs and gains.
-Nothing is built.
 
-### The route: CompressTextures (805926d, off, not yet seen in the game)
+### The route: CompressTextures
+
+Built in 805926d on the branch `claude/texture-compress`, off, not yet run in the game
+([handoff](../docs/subsystems/mod-assets.md)).
 
 Class C: another picture on purpose, within a tolerance. `[Route] CompressTextures`
 (src/engine/io/DdsCompress.h, plugin/src/PackedTextures.cpp) takes textures of
@@ -1260,6 +1262,42 @@ eight plugins listed there with some (Knights 255, Thieves Den 135, Frostcrag 94
 Battlehorn 72, Mehrunes Razor 15, Quest Of The Week 7, Orrery 2, Vile Lair 1).
 The same records are counted too low (Frostcrag 64 of 73, Knights 33 of 121):
 cells with children are counted apart, sorted fields are not sorted.
+
+**Measured**: 587 of the 589 records are empty. 585 are objects (REFR), 3 people
+(ACHR), 1 a creature (ACRE). Four have no record in a master.
+In the masters, 6 have an enable parent and 3 a door's other side.
+
+### The route: DeletedReferences
+
+Built in ad82ee9 on the branches `claude/deleted-references` and
+`claude/texture-compress`, off, not yet run in the game
+([handoff](../docs/subsystems/mod-assets.md)). Class C: hidden instead of deleted.
+
+What the game does (**read**, in the shipped bytes and in tes4decomp):
+
+- `TESDataHandler::ConstructObject(TESFile*, bool)` 0x0044DCF0 (`__thiscall`, `ret 8`)
+  makes an object from a record. Its calls: 0x0044F21C all plugins at the start,
+  0x004D14EE a cell's temporary references, 0x0045BFD7 an object put back for a
+  savegame, 0x00461479 the savegame's own objects. The route takes the first three.
+- At the start only the temporary references of ESPs are read. Those of masters come
+  with their cell (LoadTempDataFromFile 0x004D1340), and one whose form exists
+  already is skipped.
+- A deleted record whose object does not exist makes a reference without a base
+  object. The master's record is then skipped, because the form exists.
+- Where the object exists, `TESObjectREFR::Load` 0x004D9D00 takes all its extra data
+  away, a door's other side included. That is what other mods trip over.
+- `InitItem` 0x004DF820 sets the disabled flag from the enable parent. The
+  route therefore takes the link away (SetEnableStateParent 0x00420280 with null).
+- `Load` must not run on an empty record: the chunk reader would go on into the next record.
+- Offsets in TESFile: tag 0x23C, length 0x240, flags 0x244, form id 0x248. In a form,
+  flags at 8: deleted 0x20, disabled 0x800, persistent 0x400. A reference's extra list is at 0x44.
+
+**Derived**: whatever hangs on a hidden object as its enable parent is hidden too. TES4Edit's
+cleaning does the same.
+
+Places to look at (**read** from the plugins): Tamriel cells (-4,-5) 90 objects of
+Knights, (-21,18) 45, (33,-29) 24; Frostcrag (15,35) 12; Battlehorn (-22,24) 27,
+(-23,24) 23. Test rooms: TestShrine 70, TestBrumaHouseInt 57, TestParadiseCave 48.
 
 ## A crash that is not OBNG's (2026-12-22)
 
