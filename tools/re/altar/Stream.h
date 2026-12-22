@@ -19,8 +19,10 @@ struct Stand {
     Pace pace {};
 };
 struct Act { Word serial, group, drawn; }; // The target's latest attack, see Swing.h.
-struct Frame { World world; Word tick; Stand player, target; Act act; Word check; };
-static_assert(sizeof(Frame) == 104, "Private stream layout");
+// The player's health bar from 0 to 1, how many blows cost health and what the latest one cost. See Harm.h.
+struct Harm { float part; Word hits; float loss; };
+struct Frame { World world; Word tick; Stand player, target; Act act; Harm harm; Word check; };
+static_assert(sizeof(Frame) == 116, "Private stream layout");
 
 inline Word hash(const void* data, std::size_t size)
 {

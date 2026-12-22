@@ -1,4 +1,5 @@
 // Included only by the private Linux FpsUnlock.cpp, before HarnessTick.
+#include "Harm.h"
 #include "Swing.h"
 #include "Oblivion/AI/BaseProcess.h"
 #include "Oblivion/AI/CombatController.h"
@@ -98,6 +99,7 @@ struct Source {
     bool followed = false, walking = false;
     swing::Attacks attacks;
     swing::Judge judge;
+    harm::Wounds wounds;
     Word clock = 0;
 
     void retire() {
@@ -157,6 +159,22 @@ struct Source {
         return kept;
     }
 
+    // The target's blow as Viblivion carries it out. What it cost the player is shown over there.
+    void land(bool useAnimMult, Actor* victim) {
+        const float before = readPose(player.actor).hp;
+        strike(target.actor, useAnimMult, nullptr, victim);
+        wounds.took(before, readPose(player.actor).hp);
+    }
+    bool owns(Actor* a) const { return a && a == target.actor; }
+
+    // The numbers of HUDMainMenu's health bar.
+    float bar() const {
+        if (!player.actor) return 0;
+        const float extra = pPlayer->GetModifier(PlayerCharacter::MAGIC, ActorValue::HEALTH);
+        return harm::part(static_cast<float>(pPlayer->GetActorValue(ActorValue::HEALTH)),
+            pPlayer->GetBaseActorValue(ActorValue::HEALTH) + (extra > 0 ? extra : 0));
+    }
+
     void settleBlow(World world, Word now) {
         static const int in = open("AltarBlow.bin", O_RDONLY | O_CLOEXEC);
         swing::Note note {};
@@ -167,7 +185,7 @@ struct Source {
         const auto before = readPose(player.actor);
         const bool close = call == swing::Call::contact && past.saw(now, n.to, n.from);
         const bool lands = close && faces(target.actor, player.actor);
-        if (lands) strike(target.actor, judge.heavy(), nullptr, player.actor);
+        if (lands) land(judge.heavy(), player.actor);
         char line[128];
         snprintf(line, sizeof(line), "Altar blow %u settled at %u contact %d close %d lands %d HP %.6f -> %.6f",
             judge.settled(), now, call == swing::Call::contact, close, lands, before.hp, readPose(player.actor).hp);
@@ -195,7 +213,7 @@ struct Source {
             b.pace = past.pace(false);
         }
         const auto act = attack(target.actor);
-        const auto frame = stream::seal({ world.valid() ? world : World {}, now, a, b, act, 0 });
+        const auto frame = stream::seal({ world.valid() ? world : World {}, now, a, b, act, wounds.state(bar()), 0 });
         if (out >= 0 && pwrite(out, &frame, sizeof(frame), 0) != sizeof(frame)) HarnessLog("Altar stream failed");
     }
 
@@ -336,6 +354,7 @@ void wrapped(Actor* a, bool useAnimMult, ArrowProjectile* arrow, Actor* victim)
     asm("__wrap__ZN5Actor14AttackHandlingEbP15ArrowProjectilePS_");
 void wrapped(Actor* a, bool useAnimMult, ArrowProjectile* arrow, Actor* victim)
 {
-    if (arrow || victim || !source.keeps(a, useAnimMult)) strike(a, useAnimMult, arrow, victim);
+    if (arrow || victim || !source.owns(a)) strike(a, useAnimMult, arrow, victim);
+    else if (!source.keeps(a, useAnimMult)) source.land(useAnimMult, nullptr);
 }
 } }

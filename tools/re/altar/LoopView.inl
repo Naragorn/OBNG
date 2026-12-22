@@ -70,6 +70,9 @@ void sampleLoop(ULONGLONG tick, const Gate& g, const void* player, const void* n
     display.observe(bound);
 #ifdef ALTAR_CUE
     queued.observe(ready ? binding : Local {});
+#ifdef ALTAR_OWN
+    blows.observe(ready ? binding : Local {});
+#endif
 #endif
     std::snprintf(name, sizeof(name), "%s.reply.%u", prefix, sequenceNo);
     bool settled = true;

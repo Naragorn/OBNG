@@ -22,6 +22,7 @@
 #include "Own.h"
 #include "Place.h"
 #include "Swing.h"
+#include "Harm.h"
 #include "Gait.h"
 #endif
 #include <PluginAPI.h>
@@ -182,6 +183,9 @@ void record()
 #ifdef ALTAR_CUE
     if (action == Action::release || output == INVALID_HANDLE_VALUE) {
         view::queued.observe({});
+#ifdef ALTAR_OWN
+        view::blows.observe({});
+#endif
         g.valid = false;
     }
 #endif

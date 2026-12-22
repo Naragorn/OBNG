@@ -21,6 +21,9 @@ static_assert(sizeof(Payload) == 0x70 && sizeof(Geometry) == 0x70);
 static_assert(sizeof(Reaction) == 0x48 && offsetof(Reaction, attacker) == 0x30);
 
 cue::Ticket queued;
+#ifdef ALTAR_OWN
+cue::Ticket blows; // The target's, the other one holds the player's.
+#endif
 
 Partner partner(const void* ref)
 {
@@ -55,20 +58,29 @@ bool finite(Vector v)
     return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z);
 }
 
-void play(const Partner& a, const Partner& b)
+// Contact point, direction and weapon as the ordinary melee hit derives them. From a to b.
+bool describe(const Partner& a, const Partner& b, Geometry& hit, Reaction& event)
 {
     const auto* equipment = read<const void*>(a.host, 0x7d8);
     if (!equipment || !read<const void*>(b.host, 0x320))
-        return;
+        return false;
     using Contact = Geometry* (*)(const void*, Geometry*, const void*);
     using Tag = std::uint64_t* (*)(const void*, std::uint64_t*);
-    Geometry hit {};
     std::uint64_t weapon = 0;
     if (reinterpret_cast<Contact>(exe + 0x048542c0)(b.host, &hit, a.host) != &hit ||
-        !finite(hit.point) || !finite(hit.direction) ||
+        !finite(hit.point) || !finite(hit.normal) || !finite(hit.direction) ||
         reinterpret_cast<Tag>(exe + 0x048bb6c0)(equipment, &weapon) != &weapon)
+        return false;
+    event = {hit.point, hit.direction, a.host, weapon, {}};
+    return true;
+}
+
+void play(const Partner& a, const Partner& b)
+{
+    Geometry hit {};
+    Reaction event {};
+    if (!describe(a, b, hit, event))
         return;
-    const Reaction event {hit.point, hit.direction, a.host, weapon, {}};
     Listener initial[2] {};
     if (!listeners(b.host, initial))
         return;
@@ -115,3 +127,40 @@ void enqueue(const void* player, const void* target, Local binding, Word swing)
     reinterpret_cast<Sender>(exe + 0x0659ade0)(player, reinterpret_cast<const void*>(exe + 0x08618960),
         consume, static_cast<const char*>(target) + 0x48, &data, &arrow);
 }
+
+#ifdef ALTAR_OWN
+struct Blow {
+    Stamp stamp; // Here the target strikes and the player is struck.
+    float loss;
+    unsigned char padding[112 - sizeof(Stamp) - sizeof(float)];
+};
+static_assert(sizeof(Blow) == 0x70);
+
+// The step of an ordinary hit that only shows it: voice, animation listeners and the pawn's own event.
+void recoil(const void* source, const void* target, const Blow* msg, const void* arrow)
+{
+    if (!msg || arrow || !blows.claim(msg->stamp.swing))
+        return;
+    const auto &a = msg->stamp.player, &b = msg->stamp.target;
+    Geometry hit {};
+    Reaction event {};
+    if (!linked(source, a) || !linked(target, b) || !describe(a, b, hit, event))
+        return;
+    using Show = void (*)(const void*, float, const Reaction*, const Vector*);
+    reinterpret_cast<Show>(exe + 0x04865960)(b.host, msg->loss, &event, &hit.normal);
+}
+
+bool blow(const void* source, const void* target, Local binding, Word number, float loss)
+{
+    using Sender = void (*)(const void*, const void*, decltype(&recoil), const void*, const Blow*,
+        const void* const*);
+    const Blow data {{partner(source), partner(target), binding, number}, loss, {}};
+    const void* arrow = nullptr;
+    if (!cue::current(data.stamp, data.stamp))
+        return false;
+    blows.publish(data.stamp);
+    reinterpret_cast<Sender>(exe + 0x0659ade0)(source, reinterpret_cast<const void*>(exe + 0x08618960),
+        recoil, static_cast<const char*>(target) + 0x48, &data, &arrow);
+    return true;
+}
+#endif

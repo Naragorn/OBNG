@@ -394,7 +394,7 @@ the drawn weapon at pawn+0x810. The plugin sends both, the game picks the animat
 numbers. The hit moment calls the virtual Actor::AttackHandling without a target. The
 linker's `--wrap` leads that call through LoopSource.inl.
 
-**Rule.** The frame (104 bytes) carries the number and group of Valen's latest swing.
+**Rule.** The frame carries the number and group of Valen's latest swing.
 The plugin answers with the latest swing on screen and the last one that touched the
 player. Viblivion holds its own hit moment back for up to 30 updates. On a contact it
 checks both places against its last updates, checks that Valen faces the player within
@@ -428,5 +428,50 @@ player's own three swings were accepted and nobody fell.
 Three of the ten (12, 22, 23) have no settled line in the log: the next swing reached its
 hit moment while they still waited. They count as misses like the others.
 
-**Limits.** One room, one weapon and one pair of actors. Remastered shows neither the
-player's lost health nor a reaction to the hit. Blocking was not tested.
+**Limits.** One room, one weapon and one pair of actors. Blocking was not tested.
+
+## What the player lost
+
+Viblivion's player loses the health. Remastered shows the bar, the recoil and the blood
+at the edge of the screen. Its own saved health is not touched.
+
+**Read.** The HUD sends Set_New_Health_Bar_Value (0x1486381F8) from two places,
+0x1466FD4F1 and 0x1467004D3. Both name the receiver 0x14476DB70 and send one float,
+current by maximum health. 0x14492F100 writes it to the widget's model at +0xD0. The
+plugin takes the receiver's place at both and passes on Viblivion's part while the pair
+is bound. 0x1467002D0 with 8 makes the HUD send it again.
+
+**Read.** The hold (0x146571D70) enters a menu mode, which hides the HUD. 0x1466FE270
+shows it and 0x1466FE110 hides it. **Measured.** Trials 23 and 24: no HUD in the
+pictures of the hold before, HUD with bar after the plugin called 0x1466FE270 once for
+each coupling.
+
+**Read.** An ordinary melee hit calls 0x144865960 at 0x14485E36B to show the reaction:
+voice, animation listeners, the pawn's own event. Damage is written elsewhere. The
+plugin calls it on the UE game thread with point, direction and weapon as the game
+derives them. 0x1466FE170 shows the blood with the attacker and the share of the health
+lost. The game leaves it out below MinDamagePercentForBloodDropAppearance, **measured**
+0.01. The bar blinks below HealthBarBlinkProgressThreshold, **measured** 0.35.
+
+**Rule.** The frame (116 bytes) carries the part of the bar by the formula of Viblivion's
+own HUD, the number of blows that cost health and the loss of the latest. Each new number
+gives one reaction. Blows from before the coupling are not shown.
+
+| Measured | Trial 24, two couplings | Trial 25, start at 18 of 80 HP |
+|---|---|---|
+| Blows that Viblivion let through | 33 | 26 |
+| Reactions sent | 33 | 26 |
+| Viblivion's health | 80 to 68.25 | 18 to 11.26 |
+| Bar, as points of 80 | 80 to 68 | 18 to 11 |
+| Remastered's own part of the bar | 1.0 throughout | 1.0 throughout |
+| Head turned within 350 ms, smallest to largest | 33.8 to 60.7° | 31.3 to 61.5° |
+| Farthest from its place, player and Valen | 0.036 and 0.031 units | 0.048 and 0.032 units |
+
+Head angles are from the first coupling. Between the blows the largest was 29.9° and
+32.2°. In trial 25 all pictures of the fight show red edges, in trial 24, with losses
+below 1 %, none do. After the release the bar was full again and the edges were clear.
+
+**Unverified.** Whether the red edges come from the blood message or from the low bar,
+both applied in trial 25. The voice was sent but not listened to. Not tested: blocking,
+the player's death, the first-person view. The inventory and other menus still read
+Remastered's own health.

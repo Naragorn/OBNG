@@ -9,7 +9,7 @@ from pathlib import Path
 SIZE = 212
 LIMIT = 128
 TAG = 0x48495431
-STREAM, FRAME = "AltarPose.bin", 104
+STREAM, FRAME = "AltarPose.bin", 116
 BLOWS, NOTE = "AltarBlow.bin", 72
 EMPTY = (0,) * 4
 BODY = struct.Struct("<9I8f")

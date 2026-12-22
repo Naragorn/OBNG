@@ -409,6 +409,11 @@ AltarLive.cell rows start with their kind, then the tick:
 - `act`: thread, Valen's swing, animation group, weapon out, then two digits: 1 if
   the weapon was drawn or put away, 1 if the swing was started.
 - `blow`: thread, swing, 1 if the contact was sent. Swing 0 is a repeated contact.
+- `hurt`: thread, blow, health it cost in Viblivion, share of the health before it,
+  then two digits: 1 if the reaction was sent, 1 if the HUD was found.
+- `bar`: thread, the game's own part of the health bar, the part shown, 1 if that is
+  Viblivion's, the part the widget's model holds. `hud`: 1 shown again during the
+  hold, 0 hidden.
 - `spot`: thread, pawn, 1 if its place is Viblivion's, wanted and used UE X, Y.
 - `melee`, `bash`: thread, attacker, victim, power, route (0 passed on, 1 dropped,
   2 captured), victim's modifier, hand.
@@ -418,6 +423,7 @@ is 1.
 
 ```bash
 clang++ -std=c++14 -Wall -Wextra -Werror tools/re/altar/SwingTest.cpp -o "$out/Swing" && "$out/Swing"
+clang++ -std=c++14 -Wall -Wextra -Werror tools/re/altar/HarmTest.cpp -o "$out/Harm" && "$out/Harm"
 for t in Body Ready Own Stream Gait Place; do
   clang++ -std=c++20 -Wall -Wextra -Werror "tools/re/altar/${t}Test.cpp" -o "$out/$t" && "$out/$t"
 done
@@ -425,7 +431,7 @@ python3 -B -m unittest discover -s tools/re/altar -p 'test_[cg]*.py' -v
 ```
 
 test_cell.py checks the site list against `ALTAR_EXE`. `ALTAR_CELL` selects the
-private recordings trial4 to trial23, `ALTAR_CELL_GATED` the tick at which the
+private recordings trial4 to trial25, `ALTAR_CELL_GATED` the tick at which the
 gated rounds of trial 8 began.
 
 ### One hit without a debugger
@@ -460,3 +466,10 @@ Same build. Link Viblivion with
 18 nothing else is needed. [Swing.h](Swing.h) holds the rules, Harness.log one line
 for each decision (`Altar blow N ...`). See
 [the target's own swings](../../../knowledge/altar-cell.md#the-targets-own-swings).
+
+### The player's health and reaction
+
+Same build, nothing else to do after `join()`. [Harm.h](Harm.h) holds the rules,
+[Harm.inl](Harm.inl) the Remastered side. The bar returns to the game's own health
+when the pair is released. See
+[what the player lost](../../../knowledge/altar-cell.md#what-the-player-lost).

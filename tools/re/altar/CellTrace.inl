@@ -244,6 +244,8 @@ bool begin()
         { { 0x04865d4b, { 0x48, 0x8d, 0x05 }, 3, 0x06557770 }, reinterpret_cast<void*>(melee) },
         { { 0x04982bcd, { 0x48, 0x8d, 0x05 }, 3, 0x06557770 }, reinterpret_cast<void*>(melee) },
         { { 0x0484cb12, { 0xe8 }, 1, 0x04854e40 }, reinterpret_cast<void*>(spot) },
+        { { 0x066fd4f1, { 0x48, 0x8d, 0x05 }, 3, 0x0476db70 }, reinterpret_cast<void*>(gauge) },
+        { { 0x067004d3, { 0x48, 0x8d, 0x05 }, 3, 0x0476db70 }, reinterpret_cast<void*>(gauge) },
         { { 0x0486626f, { 0x48, 0x8d, 0x05 }, 3, 0x06557b30 }, reinterpret_cast<void*>(bash) },
 #endif
     };
