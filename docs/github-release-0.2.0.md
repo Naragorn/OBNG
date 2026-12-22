@@ -6,18 +6,59 @@ There is no Beta 1 any more: its combat changes are on `main`, its
 [measurements](../knowledge/combat-beta1.md) stay as a record.
 
 Before publishing: play it on Windows with JALOD, build with `bash tools/build-plugin.sh --no-deploy`
-and `python3 -B tools/release/package.py`, record the checksums here, and
-complete the list of changes since 0.1.5 below. From 0.2.0 on, publish on Nexus first and on GitHub
-last: the GitHub release is what makes players' games announce the new version.
+and `python3 -B tools/release/package.py --texconv <OBNG-texconv.exe>`, and record the checksums here.
+Without `--texconv` the ZIP has no converter; then take the line about shimmering textures out.
+From 0.2.0 on, publish on Nexus first and on GitHub last: the GitHub release is what makes players' games announce the new version.
+
+## What is new since 0.1.5, and where each line comes from
+
+Compared on 2026-12-22: the players' INI and the settings' built-in values of `v0.1.5` against `main` at bb2758c. The
+fixes of 0.1.5 are on `main` too. All measurements are from Linux; Windows and SteamVR are open.
+
+| Change | Settings | Evidence |
+| --- | --- | --- |
+| Large fights | `PeriodicAllies`, `CombatJoin`, `CombatActive`, `CombatLookup`, `CombatStop` | [Combat packages](../knowledge/combat-beta1.md), [fifty fighters](../knowledge/combat-tail.md#against-015-with-the-players-mod-list), [in stereo](../knowledge/combat-vr.md#015-against-the-current-state) |
+| Fights near lamps, torches and spells | `LightListIndex` | [Light list](../knowledge/combat-tail.md) |
+| Faces of named people | `VolatilePack=2` (was 1) | [Head layouts](../knowledge/skinned-vertex-streams.md) |
+| Models joined and cleaned up at load | `MeshMerge`, `MeshTidy`, `MeshCollision` | [Mesh merge and tidy](../knowledge/asset-optimizer.md#pyffis-optimize-at-load-for-every-mod-2026-12-22) |
+| Distant view without a LOD generator | `LodLists`, `LodMerge` | [Distant view](../knowledge/distant-view.md) |
+| Shorter start with many mods | `EnableChildIndex` | [Child index alone](../knowledge/asset-optimizer.md#enablechildindex-alone) |
+| Missing mipmaps | `AssetOptimizer` | [Mipmaps](../knowledge/asset-optimizer.md) |
+| Notice about a new version | `CheckForUpdates` | plugin/src/UpdateNotice.cpp |
+
+New on `main` but off for players, so not in the release text: `BetterCitiesShapes`, `HavokStripCache`, `StripJoin`,
+`DetectionCache`, `DistantViewUnload`, `HeadTurnBounds`, `ShadowListByDistance`.
+
+## Nexus changelog
+
+> 0.2.0: large fights run smoother, and so do caves and rooms full of detailed mod models. Distant buildings from LOD
+> packs such as JALOD work without a LOD generator. The game starts faster with many mods. Textures without mipmaps
+> shimmer less in the distance. A message in the main menu tells you when a newer OBNG is out. Replace both OBNG.dll
+> and OBNG.ini.
 
 ## Release text
 
 ## OBNG 0.2.0
 
-- Large fights run smoother.
+**Smoother**
+
+- Large fights run smoother, on a normal screen and in VR.
+- Fights next to torches, lamps or glowing spells no longer slow down as much.
 - Caves and rooms full of detailed mod models run smoother. OBNG cleans up models while the game loads them, as the
   PyFFI tool does. Your files stay as they are.
+- Many people close together run smoother, because their faces are prepared less often. In a fight with 50 people this
+  alone saved 4 to 6 ms a frame.
+
+**Better to look at**
+
 - Distant buildings from LOD packs such as JALOD work without a LOD generator.
+- Trees and buildings in the distance now match the mods you have active, also without a LOD pack.
+- Textures from mods that shimmer in the distance because they have no smaller versions (mipmaps) get them. OBNG makes
+  them in the background and keeps them in a folder of its own. Your files stay as they are.
+
+**Easier**
+
+- The game starts faster with many mods: one step of the start took 2.6 instead of 7.9 seconds with 107 plugins.
 - From now on a message box in the main menu tells you when a newer OBNG is out. OBNG asks GitHub once per game start
   and sends nothing about you or your game. To turn it off, set `CheckForUpdates=0` under `[Updates]` in `OBNG.ini`.
 
@@ -51,8 +92,11 @@ the difference was only about 2%.
 
 This was a scripted 2560×1440 flat-screen test on Linux/Proton with a
 Ryzen 7 7800X3D and RTX 4090. The test raised the combat cap and requested
-150 spawns. Results depend on the fight, hardware and mods. We have no
-headset figures for fights in this release.
+150 spawns. Results depend on the fight, hardware and mods.
+
+A fight with about 50 people is closer to what you meet in play. There a frame took 15.5 instead of 20.9 ms on a normal
+screen (about 26 % less). With a simulated 90 Hz VR headset it took 16.2 instead of 18.7 ms of work. That is
+still too much for 90 fps: such a fight runs at about 45 fps in VR. Two runs per version, with our own list of mods.
 
 In VR, three caves with very many plants from mods needed up to 10 ms less for each frame. In two of them about a
 quarter of the frames came late before, and under 1% after. We picked these caves because they gain the most; most places
@@ -62,7 +106,8 @@ gain far less. Linux, simulated 90 Hz headset, with our own list of about 100 pl
 
 Use the original Oblivion 1.2.0.416 with [xOBSE](https://www.nexusmods.com/oblivion/mods/37952)
 22.13 or newer. Back up `Data/OBSE/Plugins/OBNG.ini` and `OBNG.dll`, then install the ZIP like any other mod.
-**Use both the new DLL and the new INI.** With an INI of your own, copy these lines into its `[Route]` section:
+**Use both the new DLL and the new INI.** With an INI of your own, copy these lines into its `[Route]` section and
+remove the old `VolatilePack=1`:
 
 ```ini
 PeriodicAllies=1
@@ -70,12 +115,20 @@ CombatJoin=1
 CombatActive=1
 CombatLookup=1
 CombatStop=1
+LightListIndex=1
+VolatilePack=2
+EnableChildIndex=2
+AssetOptimizer=1
 LodLists=1
 LodMerge=1
 MeshMerge=2
 MeshTidy=2
 MeshCollision=2
 ```
+
+If you also use Engine Refinements, set `bIndexEnableChildren` to 0 in its INI; OBNG does the same job.
+
+OBNG 0.2.0 is tested on Linux. Windows and SteamVR are not tested yet.
 
 For [reports](https://github.com/Naragorn/OBNG/issues), include your location, mod list, steps to
 reproduce, and `OBNG.log` from the Oblivion folder. Say whether it also happens on 0.1.5.
