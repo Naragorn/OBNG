@@ -60,6 +60,52 @@ OBVR's 1.3 ms in Present is a finding for OBVR.
 **Read.** Run 143807's eye pictures show the fighters in both eyes at
 `return50`.
 
+## Current main, and the scene pass by stage
+
+**Measured.** Four runs, 2026-12-22, all PASS: `combat-road-fifty-hold-20261222-`
+160409 and 164744 (main 594b3f2 with the census, DLL 528e68515236df49), 161226
+(scene stages), 162126 (shader slots). All use the installed Linux INI
+(9a0b50bd43bfe908), LightListIndex=1 and AssetOptimizer=0 included, the two scene runs with timers added. The game
+now loads about six seconds faster, so the capture began inside the early window. That window
+is left out on both sides, and `combat-vr.txt` starts the capture ten seconds
+earlier from now on.
+
+Main against the state before it (135726, 140215), work of the four remaining
+windows: 16.50 -> 16.74 ms, p99 20.34 -> 21.00, worst 23.54 -> 38.83, one frame in
+160409's late window. The runs of one build differ by up to 1.7 ms in a
+window, so no change is established. Every frame still misses the 90 Hz beat.
+
+Run 161226, exclusive ms a frame, the mean of the four windows:
+
+| Stage | ms | Calls |
+|---|---:|---:|
+| Whole-geometry draws (plain) | 2.51 | 889 |
+| Lists | 1.32 | 831 |
+| Partitioned skins (skin) | 0.96 | 249 |
+| Records | 0.60 | 1 362 |
+| Cull walk | 0.58 | 6 |
+| Driver, alpha, finish, shape, other | 0.32 | |
+| Scene | 6.29 | |
+
+- Run 162126 splits the plain draws further (2.70 ms there): geometry 0.65,
+  setup 0.30, programs 0.28, update 0.14, transforms 0.13, the other slots
+  0.08. The remaining 1.1 ms are outside the shader slots, the device calls
+  included. The packs of volatile geometry are down to 0.17 ms.
+- The lists cost the same in every heading (1.31 to 1.33 ms). **Derived:** scenery,
+  not fighters. RenderPassList holds the five batch renderers, and samples with
+  one of them on the visible stack are 0.41 and 0.46 ms, a lower bound (grass,
+  transforms, branches, shadow lights, alpha test). Instancing's flushes are 0.3 ms.
+- Sampler, runs 160409 and 164744, `return50` to `check50`: of 6.94 and 6.57 ms in
+  the pass D3D9.DLL has 1.64 and 1.60, OBNG.dll 1.36 and 1.30. OBNG's largest
+  function is the eye switch (0.28), then the culler's `DecideDraw` (0.16) and
+  `RouteDrawPrimitive` (0.12). No engine function reaches 0.2 ms.
+
+**Derived.** Drawing is the largest part of the frame without a largest
+function, as [in the harbour](render-thread-hardware-profile.md). A leaner draw
+path was put at 0.5 to 1 ms there. Against a gap of 5.6 ms that is no lever by
+itself, and at 45 fps it does not show. Fewer draws, or the preparation on
+another thread, would be the structural changes.
+
 ## Repeat
 
     COMBAT_VR=1 COMBAT_PLUGIN_DIR=<package> python3 tools/run-with-windows-mods.py -- \

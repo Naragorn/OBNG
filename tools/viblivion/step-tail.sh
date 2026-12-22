@@ -2,13 +2,14 @@
 # Relink a plugin build with the combat census. Nothing is deployed.
 #   step-tail.sh <new output directory> <plugin build directory>            timers of every step, for step_tail.py
 #   step-tail.sh <new output directory> <plugin build directory> --census   the player INI as it is, for package_ab.py
+#   step-tail.sh <new output directory> <plugin build directory> --render|--slots   stages of the scene, for render_report.py
 # The sources, the engine headers and the player INI are those the build directory was configured with.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 out="${1:?new absolute private output directory}"
 build="${2:?absolute path to the plugin build directory}"
-census="${3:-}"
-[[ -z "$census" || "$census" == --census ]]
+kind="${3:-}"
+[[ -z "$kind" || "$kind" == --census || "$kind" == --render || "$kind" == --slots ]]
 [[ "$out" == /* && "$build" == /* && ! -e "$out" ]]
 sdk="$HOME/tools/xwin"
 plugin="$(sed -n 's/^CMAKE_HOME_DIRECTORY:INTERNAL=//p' "$build/CMakeCache.txt")"
@@ -21,16 +22,32 @@ sed -e '/^void __fastcall Step/i #include "CombatCensus.inc"' \
     -e '/reinterpret_cast<StepFn>(kUpdateStep)(main);/a\    RecordCrowd();' \
     -e '/^bool Patch(LogFn log) {/a\    censusLog = log;' "$src/StepHooks.cpp" > "$out/StepHooks.cpp"
 grep -q 'RecordCrowd();$' "$out/StepHooks.cpp"
-clang-cl --target=i686-pc-windows-msvc /nologo -TP -DNOMINMAX -DWIN32_LEAN_AND_MEAN \
-    -D_CRT_SECURE_NO_WARNINGS "-I$src" "-I$plugin/../src" "-I$PWD/tools/viblivion" /winsysroot "$sdk" \
-    -fms-compatibility-version=19.44 /DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++20 -MT \
-    /W4 /WX /permissive- /utf-8 "/Fo$out/StepHooks.obj" -c -- "$out/StepHooks.cpp"
-lld-link /nologo "$build/CMakeFiles/OBNG.dir/src/Plugin.cpp.obj" "$out/StepHooks.obj" \
+units=(StepHooks)
+headers=()
+if [[ "$kind" == --render || "$kind" == --slots ]]; then
+    flags=()
+    if [[ "$kind" == --slots ]]; then
+        flags+=(--slots)
+        units+=(FastVolatilePack)
+    fi
+    python3 -B tools/viblivion/render_probe.py "$out" --classic-source "$src" "${flags[@]}"
+    units+=(TimedCalls OcclusionCull AlphaGeometryIndex DrawInstancing RouteStereoDraw)
+    headers+=("/FI$PWD/tools/viblivion/RenderPacks.h")
+fi
+objects=()
+for unit in "${units[@]}"; do
+    objects+=("$out/$unit.obj")
+    clang-cl --target=i686-pc-windows-msvc /nologo -TP -DNOMINMAX -DWIN32_LEAN_AND_MEAN \
+        -D_CRT_SECURE_NO_WARNINGS "-I$src" "-I$plugin/../src" "-I$PWD/tools/viblivion" /winsysroot "$sdk" \
+        -fms-compatibility-version=19.44 /DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++20 -MT \
+        /W4 /WX /permissive- /utf-8 "${headers[@]}" "/Fo$out/$unit.obj" -c -- "$out/$unit.cpp"
+done
+lld-link /nologo "$build/CMakeFiles/OBNG.dir/src/Plugin.cpp.obj" "${objects[@]}" \
     "/out:$out/OBNG.dll" "/implib:$out/OBNG.lib" /dll /version:0.0 "/winsysroot:$sdk" \
     /manifest:no /machine:X86 /INCREMENTAL:NO "$build/plugin_entry.lib" "$build/shadow.lib" \
     "$build/detour.lib" kernel32.lib user32.lib gdi32.lib winspool.lib shell32.lib ole32.lib \
-    oleaut32.lib uuid.lib comdlg32.lib advapi32.lib
-if [[ -n "$census" ]]; then
+    oleaut32.lib uuid.lib comdlg32.lib advapi32.lib bcrypt.lib
+if [[ "$kind" == --census ]]; then
     tr -d '\r' < "$plugin/OBNG-player.ini" > "$out/OBNG.ini"
     sha256sum "$out"/OBNG.{dll,ini}
     exit

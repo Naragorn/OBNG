@@ -117,7 +117,7 @@ The P1 experiments can proceed independently once P0 identifies their cost.
 
 | Priority | Work and current state | Decision or deliverable |
 |---|---|---|
-| P0 | [Account for the frame](subsystems/combat-and-actors.md#p0-measure-the-whole-frame). Package comparison, active-count and scene profiles complete. | Test draw preparation, then repeat with the player load. Track mass entry, flight, exits and isolated stalls separately. |
+| P0 | [Account for the frame](subsystems/combat-and-actors.md#p0-measure-the-whole-frame). Package comparison, active-count and scene profiles complete. | Draw preparation is measured in stereo ([combat-vr.md](../knowledge/combat-vr.md)): spread thin, no single target. Track mass entry, flight, exits and isolated stalls separately. |
 | P1 | [Skeleton workers](subsystems/engine-jobs.md#p1-skeletons). Classic prototype off. Native dependencies mapped. | Resolve the lifetime risk and measure isolated work against synchronous execution. |
 | P1 | [Detection and actor search](subsystems/combat-and-actors.md#p1-detection-and-actor-search). Event work partly optimized. Sight and candidate selection open. | Compare candidates, visibility, decisions and frame cost on each engine. |
 | P1 | [Havok manifold](subsystems/engine-jobs.md#p1-contact-matching). Mapped, rebuild open. | Verify faster single-thread contact matching before changing the physics schedule. |

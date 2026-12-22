@@ -2,11 +2,13 @@
 
 import argparse
 import csv
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
 import combat_fifty as fifty
 import combat_report as report
+import vr_ab
 
 STAGES = ['other', 'driver', 'walk', 'finish', 'alpha', 'list', 'record', 'shape', 'plain', 'skin']
 API = ['vs_const', 'ps_const', 'draw', 'texture', 'sampler', 'render', 'stream', 'indices', 'decl', 'misc']
@@ -183,12 +185,25 @@ def native(folder):
 
 
 def classic(folder):
+    if list(folder.glob('OBVR-performance-*')):
+        return classic_stereo(folder)
     list(fifty.classic_data(folder, False))
     marks = fifty.schedule((folder / 'OBVR.log').read_text(errors='replace'), False, False)
     (path,) = (folder / 'mangohud').glob('Oblivion_*[0-9].csv')
     base = report.capture_start(folder, report.mangohud.start_of(path.name))
     offset = float((folder / 'clock.txt').read_text()) - base
     frames = [(t - offset, ms, 1) for t, ms in report.mangohud.rows(path.read_text())]
+    lines = (folder / 'plugin-logs/OBNG.log').read_text(errors='replace').splitlines()
+    counts = [(a / 1e7, b / 1e7, pc, tot) for a, b, _, _, pc, tot in fifty.intervals(lines)]
+    return marks, frames, counts, lines
+
+
+def classic_stereo(folder):
+    """A COMBAT_VR=1 run. A frame runs from one end of the pose wait to the next, so its length is the beat, not the work."""
+    vr_ab.load(folder)
+    log = (folder / 'OBVR.log').read_text(errors='replace')
+    marks = {m: int(t) / 1e7 for m, t in re.findall(r'HandScript: mark (\S+) .*?tick (\d+)\)', log)}
+    frames = [(end, (end - start) * 1000, 1) for start, end, _, _ in vr_ab.beats(vr_ab.pose_waits(folder))]
     lines = (folder / 'plugin-logs/OBNG.log').read_text(errors='replace').splitlines()
     counts = [(a / 1e7, b / 1e7, pc, tot) for a, b, _, _, pc, tot in fifty.intervals(lines)]
     return marks, frames, counts, lines
@@ -239,6 +254,9 @@ def show(folder):
             windows.append(('50 at 180 degrees', *match))
     for title, start, end in windows:
         print(title)
+        if frames[0][0] > start:
+            print('left out, the capture starts later')
+            continue
         summarize(rows, frames, counts, lines, start, end, is_native)
 
 
