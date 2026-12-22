@@ -47,10 +47,42 @@ needs the size in loop.py and test_loop.py and **both** programs rebuilt.
 
 ## Private lab
 
-`~/.local/share/altar-lab` on the Linux machine, not in Git: mirrors of both games, own
-prefixes, builds and recordings. Its README.md lists the scripts and how to run a trial.
-Recordings of every trial named here are in `evidence/trialN`. Never commit them, nor
-game files or screenshots.
+`~/.local/share/altar-lab` on Nadi's Linux machine, not in Git: mirrors of both games,
+own prefixes, builds and recordings. Its README.md lists the scripts and how to run a
+trial. Recordings of the trials named here are in `evidence/trialN`. This repository is
+public: never commit them, nor game files, saves or screenshots.
+
+## On another machine
+
+Reading, rules, tests and code need only this branch. A trial needs Linux: the scripts
+use bubblewrap, gamescope and Proton. Windows has not been tried.
+
+1. Clone OBNG's main to `~/Projects/OBNG` (a trial reads its list of official plugins),
+   this branch to `~/Projects/OBNG-altar` and the private `Naragorn/viblivion`, branch
+   `vr-openxr`, commit bb00a7d, to `~/Projects/viblivion`. Build it into `build/linux` with Ninja and clang
+   (`toolchain/linux/install-deps.sh`, then its wiki).
+2. Copy the private bundle from the first machine, never through a public place. There
+   `bash ~/.local/share/altar-lab/pack.sh` writes it to
+   `~/.local/share/altar-lab/portable/` (130 MB, with a SHA-256 file). It holds the
+   scripts, both start saves, the script loader, the recordings, the list of references
+   and this branch's plugin. Unpack it in the home directory:
+   `tar xf altar-lab-<date>.tar.zst -C ~`.
+3. Install both games through Steam: Oblivion 1.2.0.416 with the official add-ons and
+   Oblivion Remastered build 19115871. prepare.sh refuses another EXE. Every address here
+   belongs to that build, so keep Steam from updating it.
+4. For the plugin: the Windows SDK and CRT by `xwin splat` in `~/tools/xwin-x64`, clang-cl
+   and lld-link. The sources of OBSE64:
+   `git clone https://github.com/ianpatt/obse64 ~/.local/share/altar-lab/obse64-src`,
+   then `git checkout 09bdc61 && git apply ../obse64.patch` in it.
+5. Get OBVR's harness, or create the two lock files `exclusive-gate.lock` and `runs.lock`
+   in `~/.local/share/obvr-harness`.
+6. Adjust launch.sh: it names `proton-cachyos-slr` and one version of
+   SteamLinuxRuntime_4. Tools it needs: gamescope, bwrap, ImageMagick, ripgrep, ruff.
+7. Check with `bash check.sh py`, `cpp`, `odd` and `even`, then the two builds and one trial.
+
+**Measured** 2026-12-22 on the first machine, in an empty home directory with a fresh
+clone and the bundle: Python tests, C++ tests and the plugin build pass. **Unverified:**
+a trial and the build of Viblivion on a second machine.
 
 ## Rules for a run
 
