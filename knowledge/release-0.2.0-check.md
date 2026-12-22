@@ -31,7 +31,8 @@ Work = render + update between two pose waits. Beats beside a burst of another p
 - Eye pictures of both packages at guild-y0, market-y0, market-y90 and anvil-y0, looked at side by side: no fault in the
   0.2.0 pictures.
 - Two fast travels with a busy loader (obng-fast-travel-busy): both arrive. OBVR's lod-merge-travel with JALOD only:
-  PASS, 1197 cells merged.
+  PASS, 1197 cells merged. The fast travels again with JALOD only: 4 loads, 4 done. OBVR's jalod-in-out with JALOD only
+  (six times in and out): PASS, 10 loads, 10 done, 1145 cells merged. These four runs were not timed.
 
 ## A crash on the flight, in both versions
 
