@@ -12,7 +12,7 @@ const Pose me { 80, 322, 613, -154 }, him { 16, 348, 510, -154 };
 void wholeOrNothing()
 {
     assert(!whole(Frame {}));
-    const Frame good = seal({ room, 10, { me, 5.9f }, { him, 0 }, {}, {}, 0 });
+    const Frame good = seal({ room, 10, { me, 5.9f }, { him, 0 }, {}, {}, {}, 0 });
     assert(whole(good));
     // A reader can meet a half-written frame. Any single changed word must show.
     for (unsigned i = 0; i < sizeof(Frame); i += 4) {
@@ -20,9 +20,9 @@ void wholeOrNothing()
         reinterpret_cast<unsigned char*>(&torn)[i] ^= 1;
         assert(!whole(torn));
     }
-    assert(!whole(seal({ room, 0, { me, 0 }, { him, 0 }, {}, {}, 0 })));
+    assert(!whole(seal({ room, 0, { me, 0 }, { him, 0 }, {}, {}, {}, 0 })));
     // No world is a valid statement: the authority has no pair right now.
-    assert(whole(seal({ {}, 11, {}, {}, {}, {}, 0 })));
+    assert(whole(seal({ {}, 11, {}, {}, {}, {}, {}, 0 })));
 }
 
 void turns()

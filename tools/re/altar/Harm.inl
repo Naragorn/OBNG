@@ -49,7 +49,7 @@ void unveil(ULONGLONG tick, const void* menu, bool ours)
     opened = opened && ours;
 }
 
-void suffer(ULONGLONG tick, [[maybe_unused]] const void* player, const void* npc, bool runs)
+void suffer(ULONGLONG tick, [[maybe_unused]] const void* player, const void* npc, bool runs, bool parried)
 {
     static bool led = false;
     const bool leads = track.leads();
@@ -72,9 +72,9 @@ void suffer(ULONGLONG tick, [[maybe_unused]] const void* player, const void* npc
     if (!flinch.observe(f.harm, runs))
         return;
 #ifdef ALTAR_CUE
-    const bool sent = view::blow(npc, player, view::bound, f.harm.hits, f.harm.loss);
+    const bool sent = !parried && view::blow(npc, player, view::bound, f.harm.hits, f.harm.loss);
 #else
-    const bool sent = false;
+    const bool sent = false && parried;
 #endif
     // Blood on the screen from the attacker's side, stronger for a larger share of the health.
     const float share = altar::harm::share(f.harm.loss, f.player.at.hp);

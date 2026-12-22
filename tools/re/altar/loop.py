@@ -9,7 +9,7 @@ from pathlib import Path
 SIZE = 212
 LIMIT = 128
 TAG = 0x48495431
-STREAM, FRAME = "AltarPose.bin", 116
+STREAM, FRAME = "AltarPose.bin", 152
 BLOWS, NOTE = "AltarBlow.bin", 72
 EMPTY = (0,) * 4
 BODY = struct.Struct("<9I8f")
@@ -102,7 +102,7 @@ class Bridge:
             self.cursor += 1
         else:
             raise RuntimeError("channel full")
-        if not 1 <= op <= 19 or (op == 3 and not all(body[:9])):
+        if not 1 <= op <= 23 or (op == 3 and not all(body[:9])):
             raise ValueError("invalid command")
         if os.pwrite(fd, BODY.pack(*body), pos + 4) != BODY.size:
             raise OSError("short command")

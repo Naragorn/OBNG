@@ -23,6 +23,7 @@
 #include "Place.h"
 #include "Swing.h"
 #include "Harm.h"
+#include "Guard.h"
 #include "Gait.h"
 #endif
 #include <PluginAPI.h>
@@ -53,6 +54,7 @@ bool busy;
 bool placed; // The whole scene passed the cell gate and nothing structural changed since.
 #endif
 #ifdef ALTAR_OWN
+namespace trace { altar::stream::Frame latest(); }
 place::Track track; // Viblivion's movement. No swing starts while the shown pair is not with it.
 #endif
 
@@ -185,6 +187,7 @@ void record()
         view::queued.observe({});
 #ifdef ALTAR_OWN
         view::blows.observe({});
+        view::parries.observe({});
 #endif
         g.valid = false;
     }

@@ -1,5 +1,7 @@
 # Altar single-actor experiment
 
+Where the work stands and what comes next: [altar-status](../../../knowledge/altar-status.md).
+
 These are diagnostics for the [December experiment](../../../knowledge/altar-proxy.md).
 The OBNG plugin, release package and Viblivion build do not load these tools.
 Use a private test copy and a disposable save. The replay changes a quest NPC
@@ -410,10 +412,13 @@ AltarLive.cell rows start with their kind, then the tick:
   the weapon was drawn or put away, 1 if the swing was started.
 - `blow`: thread, swing, 1 if the contact was sent. Swing 0 is a repeated contact.
 - `hurt`: thread, blow, health it cost in Viblivion, share of the health before it,
-  then two digits: 1 if the reaction was sent, 1 if the HUD was found.
+  then two digits: 1 if the plain reaction was sent (0 for a blow on a guard), 1 if the HUD was found.
 - `bar`: thread, the game's own part of the health bar, the part shown, 1 if that is
   Viblivion's, the part the widget's model holds. `hud`: 1 shown again during the
   hold, 0 hidden.
+- `guard`: thread, raised guards (1 the player's, 2 Valen's), blows so far on the
+  player's and on Valen's, the part stopped of the latest on each, whether its attacker
+  recoiled (two digits), sent now (1 for the player's, 2 for Valen's).
 - `spot`: thread, pawn, 1 if its place is Viblivion's, wanted and used UE X, Y.
 - `melee`, `bash`: thread, attacker, victim, power, route (0 passed on, 1 dropped,
   2 captured), victim's modifier, hand.
@@ -424,6 +429,7 @@ is 1.
 ```bash
 clang++ -std=c++14 -Wall -Wextra -Werror tools/re/altar/SwingTest.cpp -o "$out/Swing" && "$out/Swing"
 clang++ -std=c++14 -Wall -Wextra -Werror tools/re/altar/HarmTest.cpp -o "$out/Harm" && "$out/Harm"
+clang++ -std=c++14 -Wall -Wextra -Werror tools/re/altar/GuardTest.cpp -o "$out/Guard" && "$out/Guard"
 for t in Body Ready Own Stream Gait Place; do
   clang++ -std=c++20 -Wall -Wextra -Werror "tools/re/altar/${t}Test.cpp" -o "$out/$t" && "$out/$t"
 done
@@ -431,7 +437,7 @@ python3 -B -m unittest discover -s tools/re/altar -p 'test_[cg]*.py' -v
 ```
 
 test_cell.py checks the site list against `ALTAR_EXE`. `ALTAR_CELL` selects the
-private recordings trial4 to trial25, `ALTAR_CELL_GATED` the tick at which the
+private recordings trial4 to trial28, `ALTAR_CELL_GATED` the tick at which the
 gated rounds of trial 8 began.
 
 ### One hit without a debugger
@@ -473,3 +479,12 @@ Same build, nothing else to do after `join()`. [Harm.h](Harm.h) holds the rules,
 [Harm.inl](Harm.inl) the Remastered side. The bar returns to the game's own health
 when the pair is released. See
 [what the player lost](../../../knowledge/altar-cell.md#what-the-player-lost).
+
+### Blows on a guard
+
+Same build on both sides, nothing else to do after `join()`. [Guard.h](Guard.h) holds the
+rules, [Guard.inl](Guard.inl) the Remastered side. For tests operation 20 lets
+Viblivion's player draw his weapon and hold the block key, 21 lets go. 22 is meant to
+keep Valen's guard up and 23 to lower it, 22 had no effect in trial 28. Harness.log has
+one line for each blow on a guard (`Altar parry by ...`). See
+[blows on a guard](../../../knowledge/altar-cell.md#blows-on-a-guard).

@@ -1,4 +1,5 @@
 // Included only by the private Linux FpsUnlock.cpp, before HarnessTick.
+#include "Guard.h"
 #include "Harm.h"
 #include "Swing.h"
 #include "Oblivion/AI/BaseProcess.h"
@@ -19,6 +20,7 @@ namespace altar { namespace loop {
 // The game's own hit, past the wrapper at the end of this file.
 void strike(Actor* a, bool useAnimMult, ArrowProjectile* arrow, Actor* victim)
     asm("__real__ZN5Actor14AttackHandlingEbP15ArrowProjectilePS_");
+bool setBlock(Actor* a, bool up) asm("_ZN5Actor8SetBlockEb"); // Protected there. Test driver only.
 
 struct Slot {
     Word command;
@@ -100,6 +102,9 @@ struct Source {
     swing::Attacks attacks;
     swing::Judge judge;
     harm::Wounds wounds;
+    guard::Parries mine, his;
+    bool covering = false, shielding = false;
+    Word asked = 0;
     Word clock = 0;
 
     void retire() {
@@ -159,10 +164,39 @@ struct Source {
         return kept;
     }
 
+    // What a's guard would stop of b's blow, asked just before with the numbers AttackHandling uses.
+    static float cover(Actor* a, Actor* b) {
+        auto* process = a->GetCurrentAIProcess();
+        const bool shield = process->GetCurrentShield(true), weapon = process->GetCurrentWeapon(true);
+        const bool hands = !shield && !weapon;
+        if (hands && b->GetCurrentAIProcess()->GetCurrentWeapon(true)) return 0;
+        return CombatFormulas::CalcBlock(a->GetActorValue(ActorValue::BLOCK), a->GetActorValue(ActorValue::LUCK),
+            a->GetFatiguePercentage(), !shield && weapon, hands);
+    }
+
+    // One blow by the game's own function, and whether it ended on the other one's guard.
+    static void exchange(Actor* a, Actor* b, bool useAnimMult, Actor* victim, guard::Parries& parries) {
+        const bool up = available(a) && available(b) && b->GetBlocked();
+        const float part = up ? cover(b, a) : 0, before = readPose(b).hp;
+        strike(a, useAnimMult, nullptr, victim);
+        if (!up) return;
+        // Only a guard throws the attacker back in there. A block with a counter blow starts group 29 instead.
+        const bool recoil = a->GetAnimAction() == ANIM_ACTION_RECOIL;
+        auto* sequence = b->GetCurrentAIProcess() ? b->GetCurrentAIProcess()->GetAnimActionAnimSeq() : nullptr;
+        auto* group = sequence ? sequence->GetAnimGroup() : nullptr;
+        const bool counter = b->GetAnimAction() == ANIM_ACTION_ATTACK && group && group->GetType() == ANIM_GROUP_BLOCK_ATTACK;
+        if (!recoil && !counter) return;
+        parries.took(part, before, readPose(b).hp, recoil);
+        char line[128];
+        snprintf(line, sizeof(line), "Altar parry by %08x number %u part %.6f loss %.6f recoil %d", b->GetFormID(),
+            parries.state().hits, part, parries.state().loss, recoil);
+        HarnessLog(line);
+    }
+
     // The target's blow as Viblivion carries it out. What it cost the player is shown over there.
     void land(bool useAnimMult, Actor* victim) {
         const float before = readPose(player.actor).hp;
-        strike(target.actor, useAnimMult, nullptr, victim);
+        exchange(target.actor, player.actor, useAnimMult, victim, mine);
         wounds.took(before, readPose(player.actor).hp);
     }
     bool owns(Actor* a) const { return a && a == target.actor; }
@@ -213,8 +247,27 @@ struct Source {
             b.pace = past.pace(false);
         }
         const auto act = attack(target.actor);
-        const auto frame = stream::seal({ world.valid() ? world : World {}, now, a, b, act, wounds.state(bar()), 0 });
+        const auto frame = stream::seal({ world.valid() ? world : World {}, now, a, b, act, wounds.state(bar()), guards(), 0 });
         if (out >= 0 && pwrite(out, &frame, sizeof(frame), 0) != sizeof(frame)) HarnessLog("Altar stream failed");
+    }
+
+    stream::Guard guards() const {
+        const auto up = [](Actor* a) { return available(a) && a->GetBlocked(); };
+        return { guard::raised(up(player.actor), up(target.actor)), mine.state(), his.state() };
+    }
+
+    // Test driver: the player holds the game's own block key, the target is told to keep its guard up.
+    void ward() {
+        if (covering && available(player.actor)) {
+            // Without a shield the game blocks only with a drawn weapon.
+            const bool drawn = player.actor->IsWeaponDrawn();
+            if (drawn || clock - asked > 90) {
+                if (!drawn) asked = clock;
+                port::InputVirtualKey(
+                    appMain->GetControls()->GetControl(drawn ? UACTN_BLOCK : UACTN_RDYITEM, DEVICE_KEYBOARD));
+            }
+        }
+        if (shielding && available(target.actor) && !target.actor->GetBlocked()) setBlock(target.actor, true);
     }
 
     // Test driver: the player walks up to the target with the game's own forward key.
@@ -255,7 +308,7 @@ struct Source {
             if (outcome == Status::apply) {
                 ++count;
                 const auto before = readPose(target.actor);
-                player.actor->AttackHandling(false, nullptr, target.actor);
+                exchange(player.actor, target.actor, false, target.actor, his);
                 const auto impact = readPose(target.actor);
                 loss = before.hp - impact.hp;
                 applied = now;
@@ -290,6 +343,13 @@ struct Source {
         case 16: walking = false; return;
         case 17: followed = true; return;
         case 18: run("\"0001FC43\".setrestrained 0"); text = "\"0001FC43\".startcombat player"; break;
+        case 20: covering = true; return;
+        case 21: covering = false; return;
+        case 22: shielding = true; return;
+        case 23:
+            shielding = false;
+            if (available(target.actor)) setBlock(target.actor, false);
+            return;
         case 19: run("\"0001FC43\".stopcombat"); text = "\"0001FC43\".setrestrained 1"; break;
         default: return;
         }
@@ -310,6 +370,7 @@ struct Source {
         settleBlow(world, now);
         publish(world, now);
         walk();
+        ward();
         if (index >= 128) return;
         Slot& r = w.rows[index];
         const Word op = __atomic_load_n(&r.command, __ATOMIC_ACQUIRE);

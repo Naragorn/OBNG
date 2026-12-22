@@ -15,7 +15,7 @@ const Stand me { { 201, 322, 613, -147.7f }, 6 }, him { { 16, 348, 510, -147.8f 
 Frame frame(Word tick = 10, float walked = 0)
 {
     return altar::stream::seal(
-        { room, tick, { { 80, 322, 613 - walked, -154.2f }, 5.9f }, { { 15, 348, 510 - walked, -153.9f }, 0.2f }, {}, {}, 0 });
+        { room, tick, { { 80, 322, 613 - walked, -154.2f }, 5.9f }, { { 15, 348, 510 - walked, -153.9f }, 0.2f }, {}, {}, {}, 0 });
 }
 
 Stand shown(Stand s, float z)
@@ -152,7 +152,7 @@ void owns()
     assert(!t.leads()); // Nothing was sent yet.
     t.step(frame(), local, 1000, me, him);
     assert(t.leads());
-    t.step(altar::stream::seal({ {}, 12, {}, {}, {}, {}, 0 }), local, 1033, me, him);
+    t.step(altar::stream::seal({ {}, 12, {}, {}, {}, {}, {}, 0 }), local, 1033, me, him);
     assert(t.leads()); // A pause does not hand the place back.
     t.step(frame(13), {}, 1066, me, him);
     assert(!t.leads());
@@ -170,7 +170,7 @@ void pauses()
     assert(t.step(torn, local, 1066, a, b).verdict == Verdict::there && t.wanted().tick == 10);
     assert(t.step(frame(9, 9), local, 1100, a, b).verdict == Verdict::there && t.wanted().tick == 10);
     // The authority loads or has a menu open. Nobody moves and no swing may start.
-    const auto none = altar::stream::seal({ {}, 12, {}, {}, {}, {}, 0 });
+    const auto none = altar::stream::seal({ {}, 12, {}, {}, {}, {}, {}, 0 });
     auto s = t.step(none, local, 1133, a, b);
     assert(s.verdict == Verdict::paused && !s.player && !s.target && !t.following());
     // The same after half a second without a new frame.

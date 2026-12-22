@@ -183,6 +183,7 @@ altar::stream::Frame latest()
                                                                                             : altar::stream::Frame {};
 }
 
+#include "Guard.inl"
 #include "Harm.inl"
 
 void follow(ULONGLONG tick)
@@ -221,7 +222,8 @@ void follow(ULONGLONG tick)
     if (step.target)
         put(npc, track.wanted().target);
     strike(tick, npc, runs, b.at, a.at);
-    suffer(tick, player, npc, runs);
+    const bool parried = ward(tick, player, npc, runs);
+    suffer(tick, player, npc, runs, parried);
     if (step.verdict == altar::place::Verdict::none || (step.verdict == shown && !step.player && !step.target))
         return;
     shown = step.verdict;

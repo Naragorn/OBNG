@@ -40,6 +40,17 @@ Local local(const void* player, const void* npc)
 #include "PlayCue.inl"
 #endif
 
+// Blows that ended on the target's guard so far.
+Word stopped()
+{
+#ifdef ALTAR_OWN
+    const auto f = trace::latest();
+    return (stream::whole(f) ? f : track.wanted()).guard.target.hits;
+#else
+    return 0;
+#endif
+}
+
 Display display;
 Local bound; // The binding of the last sample, empty while anything about it was in doubt.
 
@@ -54,6 +65,7 @@ void sampleLoop(ULONGLONG tick, const Gate& g, const void* player, const void* n
 {
     static Word sequenceNo = 1, total = 0;
     static Lifetime ordinary;
+    [[maybe_unused]] static Word met = 0;
     static HANDLE trace = INVALID_HANDLE_VALUE;
     char name[MAX_PATH];
     if (trace == INVALID_HANDLE_VALUE) {
@@ -72,6 +84,7 @@ void sampleLoop(ULONGLONG tick, const Gate& g, const void* player, const void* n
     queued.observe(ready ? binding : Local {});
 #ifdef ALTAR_OWN
     blows.observe(ready ? binding : Local {});
+    parries.observe(ready ? binding : Local {});
 #endif
 #endif
     std::snprintf(name, sizeof(name), "%s.reply.%u", prefix, sequenceNo);
@@ -86,12 +99,16 @@ void sampleLoop(ULONGLONG tick, const Gate& g, const void* player, const void* n
         event = 1;
         const auto& result = packet.result;
         if (ready && packet.binding == binding) {
-            if (result.status == Status::armed && settled && display.arm(result.key, binding)) event = 2;
+            if (result.status == Status::armed && settled && display.arm(result.key, binding)) {
+                event = 2;
+                met = stopped();
+            }
             else if (display.take(result, binding)) {
                 event = 3;
                 ++total;
 #ifdef ALTAR_CUE
-                enqueue(player, npc, binding, result.key.swing);
+                // A blow on the target's guard has its own picture, see Guard.inl.
+                if (stopped() == met) enqueue(player, npc, binding, result.key.swing);
 #else
                 reaction(player, npc, result.loss);
 #endif

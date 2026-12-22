@@ -23,6 +23,7 @@ static_assert(sizeof(Reaction) == 0x48 && offsetof(Reaction, attacker) == 0x30);
 cue::Ticket queued;
 #ifdef ALTAR_OWN
 cue::Ticket blows; // The target's, the other one holds the player's.
+cue::Ticket parries; // The player's blows on the target's guard.
 #endif
 
 Partner partner(const void* ref)
@@ -131,36 +132,87 @@ void enqueue(const void* player, const void* target, Local binding, Word swing)
 #ifdef ALTAR_OWN
 struct Blow {
     Stamp stamp; // Here the target strikes and the player is struck.
-    float loss;
-    unsigned char padding[112 - sizeof(Stamp) - sizeof(float)];
+    float loss, part;
+    unsigned char guarded, recoil, onPlayer;
+    unsigned char padding[112 - sizeof(Stamp) - 2 * sizeof(float) - 3];
 };
 static_assert(sizeof(Blow) == 0x70);
+
+// The record both ends of an ordinary melee hit get, OnCombatHitDeal and OnCombatHitTake.
+struct Struck {
+    const void *attacker, *target;
+    float health, fatigue, blocked;
+    unsigned char bow, spell;
+    std::uint64_t projectile;
+    unsigned char guarded, counter, staggered, down, recoil, alive, sneak;
+    float knockback;
+};
+static_assert(sizeof(Struck) == 0x38 && offsetof(Struck, blocked) == 0x18 && offsetof(Struck, projectile) == 0x20 &&
+    offsetof(Struck, guarded) == 0x28 && offsetof(Struck, recoil) == 0x2c && offsetof(Struck, knockback) == 0x30);
+
+// A blow on a guard: sound, sparks, the shaken guard and the attacker thrown back. The game's own two steps.
+void parried(const Partner& a, const Partner& b, const Struck& how)
+{
+    if (!read<const void*>(a.host, 0x7d8) || !read<const void*>(b.host, 0x7d8) || !read<const void*>(b.host, 0xd30))
+        return;
+    Struck s = how;
+    s.attacker = a.host;
+    s.target = b.host;
+    reinterpret_cast<void (*)(void*, const void*)>(exe + 0x01125c20)(&s.projectile, nullptr);
+    using End = void (*)(const void*, const Struck*);
+    reinterpret_cast<End>(exe + 0x0485d970)(a.host, &s);
+    reinterpret_cast<End>(exe + 0x0485e3c0)(b.host, &s);
+}
 
 // The step of an ordinary hit that only shows it: voice, animation listeners and the pawn's own event.
 void recoil(const void* source, const void* target, const Blow* msg, const void* arrow)
 {
-    if (!msg || arrow || !blows.claim(msg->stamp.swing))
+    if (!msg || arrow || !(msg->guarded && !msg->onPlayer ? parries : blows).claim(msg->stamp.swing))
         return;
     const auto &a = msg->stamp.player, &b = msg->stamp.target;
     Geometry hit {};
     Reaction event {};
-    if (!linked(source, a) || !linked(target, b) || !describe(a, b, hit, event))
+    if (!linked(source, a) || !linked(target, b))
+        return;
+    if (msg->guarded) {
+        Struck s {};
+        s.health = msg->loss;
+        s.blocked = msg->part;
+        s.guarded = s.alive = 1;
+        s.recoil = msg->recoil;
+        parried(a, b, s);
+        return;
+    }
+    if (!describe(a, b, hit, event))
         return;
     using Show = void (*)(const void*, float, const Reaction*, const Vector*);
     reinterpret_cast<Show>(exe + 0x04865960)(b.host, msg->loss, &event, &hit.normal);
 }
 
-bool blow(const void* source, const void* target, Local binding, Word number, float loss)
+bool post(const void* source, const void* target, const Blow& data, cue::Ticket& ticket)
 {
     using Sender = void (*)(const void*, const void*, decltype(&recoil), const void*, const Blow*,
         const void* const*);
-    const Blow data {{partner(source), partner(target), binding, number}, loss, {}};
     const void* arrow = nullptr;
     if (!cue::current(data.stamp, data.stamp))
         return false;
-    blows.publish(data.stamp);
+    ticket.publish(data.stamp);
     reinterpret_cast<Sender>(exe + 0x0659ade0)(source, reinterpret_cast<const void*>(exe + 0x08618960),
         recoil, static_cast<const char*>(target) + 0x48, &data, &arrow);
     return true;
+}
+
+bool blow(const void* source, const void* target, Local binding, Word number, float loss)
+{
+    const Blow data {{partner(source), partner(target), binding, number}, loss, 0, 0, 0, 1, {}};
+    return post(source, target, data, blows);
+}
+
+// Numbered apart from the plain blows, both kinds on the player share one ticket.
+bool parry(const void* source, const void* target, Local binding, const stream::Parry& p, bool onPlayer)
+{
+    const Blow data {{partner(source), partner(target), binding, p.hits | 0x80000000u}, p.loss, p.part, 1, p.recoil != 0,
+        onPlayer, {}};
+    return post(source, target, data, onPlayer ? blows : parries);
 }
 #endif

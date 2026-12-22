@@ -428,7 +428,8 @@ player's own three swings were accepted and nobody fell.
 Three of the ten (12, 22, 23) have no settled line in the log: the next swing reached its
 hit moment while they still waited. They count as misses like the others.
 
-**Limits.** One room, one weapon and one pair of actors. Blocking was not tested.
+**Limits.** One room, one weapon and one pair of actors. Blocking has its own
+[section](#blows-on-a-guard).
 
 ## What the player lost
 
@@ -453,7 +454,7 @@ derives them. 0x1466FE170 shows the blood with the attacker and the share of the
 lost. The game leaves it out below MinDamagePercentForBloodDropAppearance, **measured**
 0.01. The bar blinks below HealthBarBlinkProgressThreshold, **measured** 0.35.
 
-**Rule.** The frame (116 bytes) carries the part of the bar by the formula of Viblivion's
+**Rule.** The frame carries the part of the bar by the formula of Viblivion's
 own HUD, the number of blows that cost health and the loss of the latest. Each new number
 gives one reaction. Blows from before the coupling are not shown.
 
@@ -472,6 +473,81 @@ Head angles are from the first coupling. Between the blows the largest was 29.9Â
 below 1 %, none do. After the release the bar was full again and the edges were clear.
 
 **Unverified.** Whether the red edges come from the blood message or from the low bar,
-both applied in trial 25. The voice was sent but not listened to. Not tested: blocking,
-the player's death, the first-person view. The inventory and other menus still read
+both applied in trial 25. The voice was sent but not listened to. Not tested: the
+player's death, the first-person view. The inventory and other menus still read
 Remastered's own health.
+
+## Blows on a guard
+
+Viblivion decides who has the guard up and whether a blow ends on it. Remastered shows
+the stance, the shaken guard and the attacker thrown back. Works for the player's guard.
+For Valen's guard only the stance has been seen. The rules are in
+[Guard.h](../tools/re/altar/Guard.h).
+
+**Read, Remastered.** TES SetBlock (0x1465C7F30) sends Set_block (0x148618808) with one
+bool through 0x14659C940 to 0x14472F6F0. The receiver adds or removes the pawn's input
+tag Input.Action.Combat.Block, as a key press does. An ordinary melee hit gives one
+record to both ends: OnCombatHitDeal (0x14485D970, attacker) and OnCombatHitTake
+(0x14485E3C0, victim).
+
+| Offset | Field |
+|---|---|
+| +0x00, +0x08 | attacker, target |
+| +0x10, +0x14, +0x18 | HealthDamage, FatigueDamage, BlockedPercentage |
+| +0x1C, +0x1D, +0x20 | bow, spell, projectile (weak pointer) |
+| +0x28, +0x29 | bDoesTargetBlockHit, bDoesTargetPerformBlockAttack |
+| +0x2A, +0x2B, +0x2C | staggered, knocked down, bDoesAttackerRecoil |
+| +0x2D, +0x2E, +0x30 | alive afterwards, sneak attack, KnockbackForce |
+
+With +0x28 set the victim gets the tag Input.Action.Combat.BlockingHit. With +0x2C the
+attacker gets Input.Action.Combat.Recoil. Deal also plays sound and effects when
+BlockedPercentage is above 0, and the ordinary reaction when HealthDamage is not 0.
+Neither function was seen to write health.
+
+**Read, Viblivion bb00a7d.** Action 6 is a raised guard. SetBlock refuses without a
+shield or a drawn weapon. AttackHandling takes CombatFormulas::CalcBlock off the damage,
+then calls BlockHit on the victim and Recoil on the attacker. If CheckBlockStagger
+says so the victim starts group 29, a counter blow, and the attacker does not recoil.
+
+**Rule.** The frame (152 bytes) carries both stances and for each side the number of
+blows on the guard, the part stopped, the health still lost and whether the attacker
+recoiled. LoopSource.inl recognises such a blow after AttackHandling: the victim had the
+guard up and the attacker is in action 7, or the victim in group 29. The plugin sends a
+stance on each change and once at the start. For each new number it calls Deal, then
+Take, on the UE game thread, and leaves out the plain reaction to the same blow. On
+release it lowers a guard that it raised.
+
+**Measured.** Trial 28, one coupling, Valen fighting for 20 s, the player with a claymore:
+
+| | |
+|---|---|
+| Blows on the player's guard in Viblivion | 11 |
+| Shown as such, sent by the plugin | 11 |
+| Pawn tag BlockingHit on the player, Recoiling on Valen | 11 and 11 |
+| From the plugin's order to the tag | 0 to 35 ms |
+| Damage stopped, by a block skill of a beginner | 1.2 to 1.8 % |
+| Blows without a guard, plain reaction | 19 |
+| Remastered's own player health | 201 throughout |
+| Valen's guard, raised by his own AI | 4 times, tag Blocking 4 times |
+| Farthest from its place, player and Valen | 4.90 and 0.05 units |
+
+Times come from two samplers of 10 ms and more. The pictures show the raised sword,
+sparks and the player thrown back.
+
+**Open: the player leaves his place.** In 14 of 933 steps the player stood 0.5 to 4.9
+units beside his place, all of them 0.2 to 0.35 s after a blow on his guard, after 4 of
+11. He was back within the next steps. Without blocking the largest offset in trials 23
+to 25 was 0.05. **Derived.** The animation of the shaken guard moves the pawn by a way
+that `animated` in Place.inl does not hold back. Find that way first.
+
+**Open: the player's blow on Valen's guard.** It is written and built, never exercised.
+Operation 22 was to keep Valen's guard up in Viblivion, but his stance never changed
+and four swings landed in full (6.945 each). SetBlock was refused or undone at once,
+**unverified** which. He wore the iron shield 000352C1 in both games, was restrained and
+had not drawn his fists. In the fight his own AI raised the guard, so a swing during the
+fight, or operation 22 after drawing, are the next things to try.
+
+**Not tested.** The counter blow of group 29 (counted, but shown as an ordinary block),
+arrows and spells on a guard, a broken shield, the release of the hold while a guard is
+up, a second coupling in the same session. Trial 27 is no evidence: the player had not
+drawn his weapon in Viblivion, so no guard went up.

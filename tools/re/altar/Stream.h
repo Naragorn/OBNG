@@ -21,8 +21,12 @@ struct Stand {
 struct Act { Word serial, group, drawn; }; // The target's latest attack, see Swing.h.
 // The player's health bar from 0 to 1, how many blows cost health and what the latest one cost. See Harm.h.
 struct Harm { float part; Word hits; float loss; };
-struct Frame { World world; Word tick; Stand player, target; Act act; Harm harm; Word check; };
-static_assert(sizeof(Frame) == 116, "Private stream layout");
+// Blows that ended on a guard, the part the latest lost there, what it still cost, and whether the attacker
+// recoiled. See Guard.h.
+struct Parry { Word hits; float part, loss; Word recoil; };
+struct Guard { Word up; Parry player, target; };
+struct Frame { World world; Word tick; Stand player, target; Act act; Harm harm; Guard guard; Word check; };
+static_assert(sizeof(Frame) == 152, "Private stream layout");
 
 inline Word hash(const void* data, std::size_t size)
 {
