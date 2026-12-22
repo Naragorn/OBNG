@@ -1222,6 +1222,34 @@ With those two limits 83 textures would shrink from 254 to 51 MB. They are never
 all in memory at once. **Unverified**: what a load of one costs and gains.
 Nothing is built.
 
+### The route: CompressTextures (805926d, off, not yet seen in the game)
+
+Class C: another picture on purpose, within a tolerance. `[Route] CompressTextures`
+(src/engine/io/DdsCompress.h, plugin/src/PackedTextures.cpp) takes textures of
+24 or 32 bits with 256 pixels or more a side when the game creates them. A
+thread of its own has the pinned texconv write a DXT1 copy, or DXT5 where the
+alpha is used. OBNG decodes the copy's top level and keeps it only at 36 dB or
+more, for the colours that can be seen and for the alpha. A copy that is kept is
+used from the texture's next load on; one that is not leaves a mark, so it is
+not tried again. The copies are read from the disk when needed, none stays in
+memory.
+
+**Measured** outside the game with the real converter
+(plugin/tests/PackedTexturesWindowsTest.cpp under Wine, copies of the textures
+counted above, 157 of 159 eligible): 81 copies used, 231 to 50 MB; 76 keep their
+original. A second session found all 81 again, none wrong. The longest key and
+read took 15.2 ms, with three such tests side by side on a busy machine. The key
+alone takes 5.8 ms for 22 MB (32-bit build, Linux).
+
+**Measured**, twelve textures with mipmaps of their own: the copy's next two
+levels follow the original's own, not a plain average of the top level (27.7 dB
+against the original where the average is at 15.2). Only the top level is held to
+the 36 dB. In two of the four with a top level above 36 dB a lower level fell
+just under it (35.7 the lowest).
+
+Normal maps are judged by the same 36 dB, not by an angle. **Unverified**: the
+look in the game, the load time in the game, memory saved in play.
+
 ## Records to clean, counted (2026-12-22)
 
 **Measured** with `tools/count/count_dirty_plugins.py` over the 101 active
