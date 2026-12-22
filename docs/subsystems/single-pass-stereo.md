@@ -959,3 +959,30 @@ source check - knowledge/skinned-vertex-streams.md; replaced), `RoutedDevice::Dr
     against 1.30, D3D9 1.61 against 1.65 - within the noise. The compare of 48 registers is vectorised and was
     not the cost.
   Not exact outdoors and no gain: the code is not in the tree (it was in OBNG.dll 0a50152f and 25bc35f1 only).
+
+## One draw for both eyes: what is known (2026-12-22)
+
+Today every routed draw is issued twice, once an eye, with a switch between. One
+instanced draw for both would save the second eye's calls and the switch.
+
+- **The ceiling, measured** with `[Route] StereoTestOneEye=1` (the second eye is not
+  drawn): 0.63 ms a frame in Anvil's harbour
+  ([audit](../decomp-audit-2026-12-03.md), block 3), 1.2 to 1.4 ms in the VR fight of
+  fifty ([combat-vr.md](../../knowledge/combat-vr.md#what-drawing-could-give-back)).
+- **Stage 1 is built and off**: `[Route] StereoTwin=2` draws the second eye through a
+  twin of the vertex program that differs by one register. Check and pictures were
+  clean, but the scene pass got no shorter.
+- **Why, measured on the branch `stereo-twin-1c`** (d000fc8, pushed, not merged): the
+  twin saved 0.21 ms in OBNG.dll, but draw instancing did not recognise the bound
+  twin and grouped nothing, so 17 to 20 % more whole draws went out. The branch makes
+  the instancing see the twin's original. Built and unit tested, **never run in the
+  game**.
+- **The branch is not merged on purpose.** It changes how instancing recognises a
+  program, which is on for players. Merging needs one conflict in `re/ledger.md`
+  resolved (seen 2026-12-22), then the picture check, then A B A B.
+  The first number to look at is "groups of two or more drawn instanced": it must be
+  like today's.
+- **Stage 2, not begun**: the one draw itself. A draw that crosses the line between
+  the eyes would spill into the other half, so it needs a fallback. The share of
+  such draws was never counted; count it before building. Fixed-function draws,
+  water and draws with clip planes stay two draws.

@@ -2,12 +2,78 @@
 
 [Master roadmap](../master-roadmap.md) · [Engine jobs](engine-jobs.md) · [Viblivion](engine-presentation.md)
 
-Updated 2026-12-21. The benchmark and the first five Classic routes exist.
+Updated 2026-12-22. The benchmark and the first five Classic routes exist.
 The [scene profiles](../../knowledge/combat-render.md) point to repeated
 work inside the primitive draws in both engines.
 Track mass entry, guard pursuit and combat exits separately.
 The [package comparison](../../knowledge/combat-beta1.md) is the baseline
 for player impact. Older instrumented steps explain where to look.
+
+## Where the VR fight stands (2026-12-22, handoff)
+
+Nadi stopped the work here on 2026-12-22. Nothing is running, nothing is half
+built. This section is enough to go on. The evidence is in
+[combat-vr.md](../../knowledge/combat-vr.md).
+
+**The state.** The Gold Road fight of fifty in single-pass stereo, 90 Hz,
+stand-in Dream Air, Linux: about 17 ms of work a frame against 11.11, so it runs
+at 45 fps. 0.1.5 needed 18.71 ms where the state of that morning needed 16.21. The scene
+pass is about 7 ms, the rest about 10.
+
+| Part | Result | Switch |
+|---|---|---|
+| Light lists, the five combat routes | On in both games and for players | `LightListIndex=1` and the `Combat*` lines |
+| Bounds above a turning head | 0.48 -> 0.26 ms, whole frame not measurable | `HeadTurnBounds=0` |
+| Search for a node by name | 0.36 -> 0.29 ms, 124 million searches compared, 0 different, whole frame not measurable | `NodeByName=0` |
+| Drawing | No single target. Free drawing would still leave 13 to 28 % of the frames too long | none |
+
+Both routes at 0 are finished and on main. They stay off because no gain of the
+whole frame was shown. They were never measured together.
+
+**Open, in the order I would take it.**
+
+1. *How many fighters hold 90 Hz?* Fifty is an extreme. Nadi was asked and said
+   not now. `fifty()` in [combat.py](../../tools/viblivion/combat.py) spawns ten
+   groups of five: give it a count, then run 10, 20 and 30. If the border lies just
+   under a usual fight, 1 to 2 ms are worth a large rebuild, otherwise not.
+2. *One draw for both eyes*, ceiling 1.2 to 1.4 ms here. Its first stage is built;
+   the fixed version waits on the branch `stereo-twin-1c` for its first run in the
+   game ([what is known](single-pass-stereo.md#one-draw-for-both-eyes-what-is-known-2026-12-22)).
+3. *Vertex data packed again*, 0.41 ms a frame under PackUntransformedVB
+   0x0076FE20. Which geometry it is was not counted.
+4. *Fewer bone searches.* `Actor::ProcessTracking 0x00603500` searches three bones
+   per actor per frame before it asks whether the actor is visible. Keeping what was
+   found could save at most the search's 0.3 ms.
+5. *Scenery drawn together*, at most 1.5 to 1.9 ms (derived), large.
+6. *Single frames of 41 to 45 ms.* Seen with and without HeadTurnBounds; the
+   samples point at no one place.
+
+Actor updates on threads are parked by Nadi. Windows, SteamVR and a real headset
+are unmeasured for this fight.
+
+**How to measure.**
+
+1. `tools/build-plugin.sh --no-deploy`, then `tools/viblivion/step-tail.sh
+   <new absolute dir> <absolute build-plugin> --census`. Replace the package's INI
+   by the installed Linux one and change only the line under test.
+2. Run it as in [Repeat](../../knowledge/combat-vr.md#repeat), order A B B A, both sides
+   from one DLL. A run takes about 4.5 minutes.
+3. Compare with `vr_ab.py` (it tells the sides apart by the DLL, so not for two INIs
+   of one DLL) or `vr_scene.py` (by package name).
+
+**What went wrong before.**
+
+- Two equal runs differ by up to 1.7 ms of work. A gain under about 0.5 ms shows
+  only in the samples of the function itself.
+- `run-with-windows-mods.py` swaps the mod list outside the harness's lock: no other
+  run may start between two of a series. Agree on the order with the other sessions.
+- A `=2` check mode needs `SummaryTimer=1`, otherwise it prints no count.
+- The installed DLL and INI changed several times that day. Never compare a new run
+  with one of an older state; make both sides again.
+
+On Nadi's Linux PC the packages, run lists and one-off scripts are in
+`artifacts/combat/spikes/` (`vr.sh` runs a list, `analysis/` holds the scripts), the
+runs in `artifacts/combat/`. Neither is in Git.
 
 ## P0 Measure the whole frame
 

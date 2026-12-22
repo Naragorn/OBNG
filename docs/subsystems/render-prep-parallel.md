@@ -131,3 +131,15 @@ the skin's root parent and counted 468 "actors" for 733 calls - void.
   texture set (an atlas or a texture array) and one bone palette within the shader's limit. That is stage 1's
   first question.
 - The horde here wears the Windows mod list's armour on Linux; Nadi's Windows game was not counted.
+
+## The VR fight of fifty (measured 2026-12-22)
+
+[combat-vr.md](../../knowledge/combat-vr.md#what-drawing-could-give-back) answers part of
+the open questions for one fight:
+
+- 1 129 eye draws a frame: 65 % still scenery, 21 % skinned (25 actors in view).
+- "One draw an actor" gains almost nothing without new textures: by look 238 skinned
+  draws become 220, by shader class alone 69. That settles stage 1's first question
+  for this load. The skinned draw calls are 0.98 ms in all.
+- The scene pass is about 7 of 17 ms. Even at no cost it leaves 13 to 28 % of the
+  frames over 11.11 ms, so preparing draws on workers cannot reach 90 Hz here alone.
