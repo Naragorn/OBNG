@@ -11,7 +11,13 @@ import combat_probe as combat
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
 CLASSIC = {
-    'FastVolatilePack': ('3cca3f98b84d6660f00b43d13d75d4b11304af95f532b0ac2f29e6fae4f91ecd', {}),
+    'FastVolatilePack': (
+        (
+            '3cca3f98b84d6660f00b43d13d75d4b11304af95f532b0ac2f29e6fae4f91ecd',  # Beta 1
+            '2e3b91e7dfd3a00a3d699a177b4c929f4b7994ffdfe0786e12834556b9aa5784',  # with VolatilePack=2
+        ),
+        {},
+    ),
     'AlphaGeometryIndex': (
         '2a2301befc3b019b251ff94bd4b96dc7ab6f3429515107fb1348d3a205b7b157',
         {'Replacement(': 'Alpha'},
@@ -81,7 +87,8 @@ NATIVE = {
 
 
 def verified(data, expected):
-    if hashlib.sha256(data).hexdigest() != expected:
+    """One hash, or several where the injection was checked against each version of the file."""
+    if hashlib.sha256(data).hexdigest() not in ([expected] if isinstance(expected, str) else expected):
         raise ValueError(f'changed source, expected {expected}')
     return data.decode()
 
@@ -159,9 +166,13 @@ def classic(src, out, slots):
         text = decorate(src / (stem + '.cpp'), spec)
         if stem == 'FastVolatilePack':
             text = after(text, 'in.force = (force & 0xFFu) != 0;', '\n    render_cost::PackTime packTime;')
+            # Beta 1 has the verdict at once, later versions after the look at equivalent layouts.
+            decided = 'const vp::Verdict verdict = vp::Decide(in);'
+            if decided not in text:
+                decided = 'InterlockedIncrement64(&g_counts[static_cast<int>(verdict)]);'
             text = after(
                 text,
-                'const vp::Verdict verdict = vp::Decide(in);',
+                decided,
                 """
     packTime.decision(record, data, in.packedDeclaration, decl,
                       verdict == vp::Verdict::DeclarationChanged, verdict == vp::Verdict::Skip);""",

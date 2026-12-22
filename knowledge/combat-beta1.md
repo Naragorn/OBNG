@@ -1,5 +1,9 @@
 # OBNG 0.2.0 Beta 1 against 0.1.5 in combat
 
+> Beta 1 was dropped on 2026-12-22 (Nadi). Its branch `codex/release-0.2.0-beta1`, build folder and packages are
+> deleted; the combat changes are on `main` and go into 0.2.0. The numbers below stay as a record, the rebuild steps
+> no longer work. `tools/viblivion/combat-census.sh` needs another base build before it runs again.
+
 **Read.** The beta candidate `5bced45` starts at `v0.1.5` (`62f3728`)
 and brings in the combat changes through `ee362f5`. It retains the stable
 rendering and asset code. The only player settings added are

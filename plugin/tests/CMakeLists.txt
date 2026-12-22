@@ -421,3 +421,8 @@ add_executable(LodMergeLogicTest LodMergeLogicTest.cpp)
 target_include_directories(LodMergeLogicTest PRIVATE ../src ../../tests)
 target_compile_options(LodMergeLogicTest PRIVATE -Wall -Wextra -Werror)
 add_test(NAME LodMergeLogicTest COMMAND LodMergeLogicTest)
+
+add_executable(UpdateNoticeLogicTest UpdateNoticeLogicTest.cpp)
+target_include_directories(UpdateNoticeLogicTest PRIVATE ../src ../../tests)
+target_compile_options(UpdateNoticeLogicTest PRIVATE -Wall -Wextra -Werror)
+add_test(NAME UpdateNoticeLogicTest COMMAND UpdateNoticeLogicTest)

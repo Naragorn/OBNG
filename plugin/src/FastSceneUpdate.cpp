@@ -12,6 +12,7 @@
 #include <unordered_set>
 #include <vector>
 
+#include "HeadTurnBounds.h"
 #include "ProbeLogic.h"
 #include "SceneOrderCheck.h"
 #include "ShadowRecorder.h"
@@ -418,11 +419,8 @@ void __fastcall RouteReplacement(void* self, void* /*edx*/, UInt32 timeBits, UIn
 	}
 	InterlockedIncrement64(&g_calls);
 	const su::Handle root = reinterpret_cast<UInt32>(self);
-	// The order is held across the run: the map may move under a rebuild of
-	// another root on another thread, so the pointer is used under the lock's
-	// guarantee that this root's node stays (unordered_map keeps node
-	// addresses stable across inserts; only clear() drops them, and clear()
-	// runs under the lock before any run that follows it).
+	// The pointer outlives the lock: unordered_map keeps node addresses across inserts, and clear() runs under the
+	// lock before any run that follows it.
 	su::Order* order = OrderFor(root);
 	if (order == nullptr) {
 		Original(self, timeBits, flag);
@@ -431,6 +429,7 @@ void __fastcall RouteReplacement(void* self, void* /*edx*/, UInt32 timeBits, UIn
 	if (g_farEvery > 1 && !FarRunsNow(order, root)) {
 		return;  // a far actor between two of its updates: the skeleton stays as it is
 	}
+	const SkeletonRunMark mark(root);  // the upward pass below turns no head
 	RoutedDown(order, timeBits, flag);
 	RoutedUp(order);
 }

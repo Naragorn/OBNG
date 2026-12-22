@@ -69,7 +69,7 @@ OBNG works the placement lists out itself at the game's start (plugin/src/LodLis
 - OBNG's rule (LodListLogic.h FitsMergedFile): for every cell MergedLOD.esm has a mesh for, the generator's file in `Data\DistantLOD` is read at the start. It is served instead of the lists' rows when every row it names is in the lists, what the lists hold beyond that is two or more references that are not trees, and the merged row stands exactly where those references' mean height puts it. Otherwise the cell keeps the lists' rows (every object by itself) - so a cell a mod changed since the generator ran is right at once and dear until the generator runs again. Not caught: a merged reference moved only sideways, or a change that leaves the mean height's rounding where it was.
 - Measured (slot run, OBNG working tree after c9ae04b): all 1872 cells with a merged mesh take the generator's file; at `cow Tamriel 7 3` 741 objects hang under the distant nodes and 730 at `cow Tamriel 1 15` - the numbers of the generator's own files (741, 730), against 5260 and 5640 without the merge. The start takes 838 ms (336 the archives and loose files, 501 the plugins and the 1872 files). The frame time with it was not measured (another game was running on the machine); derived: the cells' bytes are the generator's own, so the cost is that of its files.
 - The picture, looked at once (the left eye at perf-jalod's "view", the two runs of 18:34): with the lists (unmerged) the valley shows the same distant ruins, bridge and trees as with the generator's files; the weather differed between the runs.
-- Off: plugin/OBNG.ini has `LodLists=0` as every route, and it is not in plugin/OBNG-player.ini (that file is what 0.1.0's archive ships, frozen with the DLL of c96f9a7; eba761b had put the two lines in, taken out again the same evening). docs/after-0.1.0.md has its row. Not deployed.
+- Since 2026-12-22 `LodLists=1` and `LodMerge=1` are in plugin/OBNG-player.ini, for 0.2.0 (Nadi); plugin/OBNG.ini keeps 0. State of 2026-12-18: off, plugin/OBNG.ini has `LodLists=0` as every route, and it is not in plugin/OBNG-player.ini (that file is what 0.1.0's archive ships, frozen with the DLL of c96f9a7; eba761b had put the two lines in, taken out again the same evening). docs/after-0.1.0.md has its row. Not deployed.
 
 ## What the distant view costs per eye in VR, and whether drawing it once pays (2026-12-18, night)
 
@@ -150,6 +150,24 @@ Scene pass mean, perf-jalod, exclusive runs of one afternoon, "view" / "turn":
 So with the files there the routes cost nothing measurable a frame (the start 0.63 - 0.67 s against 0.48 - 0.50 without files); without them about 0.2 ms. The picture at Tamriel 1 15 in clear air, looked at once: OBNG's own merge and the generator's files show the same ruin, towers and forest.
 
 Not caught, as before: a merged reference moved only sideways, a change that leaves the mean height's rounding, and a LOD pack updated after the generator's run (the old meshes are in its files).
+
+## Without JALOD (2026-12-22)
+
+Flown as a slot without JALOD's files, FringeLOD.esp, MergedLOD.esm and the merged meshes, the three `_far.nif` files JALOD had overwritten put back, the game's own `DistantLOD`; the rest of the mod list as before (44 plugins). OBNG.dll be86fa7f (24d09c5), jalod-view, one run each, both pass.
+
+| | routes off | `LodLists=1`, `LodMerge=1` |
+|---|---:|---:|
+| slots with a node, Tamriel 1 15 / 7 3 | 1272 / 1741 | 2795 / 2827 |
+| placed tree copies | 50 / 55 | 124 / 135 |
+| objects under the slots' nodes | 550 / 512 | 220 / 230 |
+
+- The lists find 617 distant base objects (1231 with JALOD) and 185975 placements: the far meshes and billboards of the game and of the mods (Better Cities, Unique Landscapes, Shivering Isles). The game's own lists do not know the mods, so more cells have a distant view with the routes on.
+- The picture, looked at once: the city wall, towers and bridges stand in both; some trees differ, those with the routes on come from the load order; the ruin on the slope at Tamriel 1 15 is JALOD's and missing in both.
+- Not checked: a game without any mods, and the frame time in this case.
+
+## The 0.2.0 package with JALOD only (2026-12-22)
+
+OBNG-0.2.0.zip as packed from `main` (OBNG.dll be86fa7f, the players' INI 68c0dcac with both routes on), JALOD without any generated file, one run each: jalod-view PASS (204231 placements, 629 cells merged, 520 ms at the start), jalod-in-out PASS (1145 cells merged, 0 left as they were). The picture looked at once: ruins, tower and bridge stand.
 
 ## What a modern engine does instead
 

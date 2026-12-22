@@ -27,7 +27,7 @@ lld-link /nologo "$build/CMakeFiles/OBNG.dir/src/Plugin.cpp.obj" "$out/StepHooks
     "/out:$out/OBNG.dll" "/implib:$out/OBNG.lib" /dll /version:0.0 "/winsysroot:$sdk" \
     /manifest:no /machine:X86 /INCREMENTAL:NO "$build/plugin_entry.lib" "$build/shadow.lib" \
     "$build/detour.lib" kernel32.lib user32.lib gdi32.lib winspool.lib shell32.lib ole32.lib \
-    oleaut32.lib uuid.lib comdlg32.lib advapi32.lib
+    oleaut32.lib uuid.lib comdlg32.lib advapi32.lib bcrypt.lib
 grep -q '^LightListIndex=' "$out/OBNG.ini" || sed -i 's/^\[Route\]$/[Route]\nLightListIndex=1/' "$out/OBNG.ini"
 sed -i 's/^LightListIndex=.*/LightListIndex=1/' "$out/OBNG.ini"
 grep -n '^LightListIndex=1' "$out/OBNG.ini"

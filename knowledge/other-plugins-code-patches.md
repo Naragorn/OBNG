@@ -383,6 +383,41 @@ site A and stream cleanup still yield to OBNG.
 Proton before it matters. Native Windows, a reversed load order, long play, and
 frame times with 1.0.1 (these runs shared the machine and were not timed).
 
+### Flight over cell borders with and without Engine Refinements 1.0.1-beta, 2026-12-22
+
+**Measured.** OBNG `6a466978f5658737` with OBNG-player.ini on both sides, the
+peer with its packaged INI. OBVR stand-in, single pass, 90 Hz, 4036x3376 an eye,
+Proton, the 107-entry profile, `--exclusive`. 60 s of level flight from Tamriel
+-33 -4 on heading 258 at about 580 units a second (33,000 units, eight cell
+widths), noon, clear weather. Beats from OBVR's capture, 0.8-2.6 s after each mark
+left out. Work is render plus update. Every valid run, no frame filtered:
+
+| Run (`artifacts/er-101-ride`) | Side | Frames | Mean ms | p99 ms | > 11.1 ms | Longest ms | Late beats |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| runs/obng-1 | OBNG | 4957 | 3.25 | 5.33 | 7 | 17.2 | 7 |
+| runs/obng-2 | OBNG | 4955 | 3.32 | 5.69 | 7 | 14.1 | 7 |
+| runs/both-2 | both | 4960 | 3.29 | 5.56 | 3 | 13.0 | 3 |
+| runs2/obng-1 | OBNG | 4956 | 3.36 | 5.73 | 6 | 15.4 | 6 |
+| runs2/both-1 | both | 4959 | 3.19 | 5.39 | 4 | 15.9 | 4 |
+| runs2/obng-2 | OBNG | 4955 | 3.35 | 5.87 | 7 | 16.1 | 7 |
+| runs2/both-2 | both | 4960 | 3.20 | 5.48 | 2 | 15.0 | 2 |
+
+runs/both-1 is void: the player flew at 355 units a second instead of 580, cause
+unknown. The second series sets the speed again at the start and records foreign
+load, which was the harness's own `magick` at the marks and little else. The first
+series has no load record (the sampler failed to start).
+
+**Derived.** With the peer 2-4 frames a minute miss the period instead of 6-7. The
+longest frame and the mean differ little, and both sides deliver 89.9-90 a second.
+Which of the peer's features does it is not isolated.
+
+**Unverified: grass.** The flight says nothing about it, and the ground part of
+runs2 stood on a path beside a wall at Tamriel -13 21 with no grass in view and
+hardly moved (its capture ended early too). OBVR hands the grass build a cone all
+around the eyes (`GrassAllAround`), so the peer's `bKeepOffConeGrass` should have
+little to keep in VR. Flat play has the game's own cone. Settled corpses were not
+tested either.
+
 ## What a modern engine does instead
 
 Per-frame extension points are named events with an order (before
