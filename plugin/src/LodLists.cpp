@@ -262,13 +262,16 @@ bool Build(const std::string& data, const std::vector<ll::PluginFile>& files, co
 			return false;
 		}
 		const ll::WalkCounts counts = ll::Walk(maps[i].data, maps[i].size, headers[i], tables[i], builder);
-		total.compressedSkipped += counts.compressedSkipped;
+		total.packedRead += counts.packedRead;
+		total.packedUnreadable += counts.packedUnreadable;
 		total.truncated = total.truncated || counts.truncated;
 	}
 	const UInt32 distant = builder.ChooseDistant([&](const std::string& path) { return exists.count(path) != 0; });
 	for (std::size_t i = files.size(); i-- > 0;) {
 		builder.BeginFile(static_cast<UInt32>(i));
-		ll::Walk(maps[i].data, maps[i].size, headers[i], tables[i], builder);
+		const ll::WalkCounts counts = ll::Walk(maps[i].data, maps[i].size, headers[i], tables[i], builder);
+		total.packedRead += counts.packedRead;
+		total.packedUnreadable += counts.packedUnreadable;
 	}
 	ll::Lists& lists = builder.Finish();
 	std::size_t bytes = 0;
@@ -285,10 +288,10 @@ bool Build(const std::string& data, const std::vector<ll::PluginFile>& files, co
 		KeepMergedCells(data, order, exists, builder, lists);
 	}
 	g_log("Lod lists: built from %u plugins - %u base objects, %u of them show in the distance; %u placements, %u cells of %u worldspaces kept "
-	      "(%u KB; %u overrides, %u compressed records not read%s)",
+	      "(%u KB; %u overrides, %u compressed records read, %u broken ones left out%s)",
 	      static_cast<unsigned>(files.size()), static_cast<unsigned>(builder.BaseCount()), distant, lists.placements,
 	      static_cast<unsigned>(g_cells.size()), static_cast<unsigned>(g_worlds.size()), static_cast<unsigned>(bytes >> 10),
-	      static_cast<unsigned>(builder.OverrideCount()), total.compressedSkipped, total.truncated ? ", a plugin's sizes ran past its end" : "");
+	      static_cast<unsigned>(builder.OverrideCount()), total.packedRead, total.packedUnreadable, total.truncated ? ", a plugin's sizes ran past its end" : "");
 	return true;
 }
 

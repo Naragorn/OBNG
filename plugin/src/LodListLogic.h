@@ -17,6 +17,8 @@
 //
 // Everything here is free of Windows and of the game: plugin images go in as bytes, answers come out as values.
 
+#include "InflateLogic.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -173,20 +175,21 @@ struct Sink {
 	virtual void Base(std::uint32_t formId, BaseKind kind, const std::string& model) = 0;
 	virtual void World(std::uint32_t formId, const std::string& editorId, bool hasParent) = 0;
 	virtual void Ref(const Reference& reference) = 0;
+	// Whether this pass reads the references, or else the base objects and worldspaces; the others are stepped over.
+	virtual bool ReadsReferences() const = 0;
 };
 
 struct WalkCounts {
 	std::uint32_t records = 0;
-	std::uint32_t compressedSkipped = 0;  // a STAT, ACTI, TREE, WRLD or REFR whose fields are compressed: not read
+	std::uint32_t packedRead = 0;        // records whose fields are compressed, unpacked and read
+	std::uint32_t packedUnreadable = 0;  // the same, but broken: left out, as the game gives them up too
 	bool truncated = false;               // a size ran past the file's end
 };
 
 namespace detail {
 
-inline Reference ReadReference(const std::uint8_t* record, std::uint32_t world, const std::vector<std::uint8_t>& table) {
+inline Reference ReadReference(const std::uint8_t* record, const std::uint8_t* fields, std::uint32_t size, std::uint32_t world, const std::vector<std::uint8_t>& table) {
 	Reference reference;
-	const std::uint32_t size = U32(record + 4);
-	const std::uint8_t* fields = record + kHeaderSize;
 	reference.formId = Remap(U32(record + 12), table);
 	reference.world = world;
 	reference.flags = U32(record + 8);
@@ -213,22 +216,51 @@ inline Reference ReadReference(const std::uint8_t* record, std::uint32_t world, 
 	return reference;
 }
 
-inline void ReadRecord(const std::uint8_t* record, std::uint32_t world, const std::vector<std::uint8_t>& table, Sink& sink, WalkCounts& counts) {
+// A compressed record's fields: their size, then a zlib stream (TESFile::DecompressCurrentForm 0x00450550). `fields` and
+// `size` are the unpacked ones afterwards, in `room`. A record without any fields has nothing to unpack.
+inline bool Unpack(const std::uint8_t*& fields, std::uint32_t& size, std::vector<std::uint8_t>& room) {
+	if (size == 0) {
+		return true;
+	}
+	if (size < 4) {
+		return false;
+	}
+	const std::uint32_t whole = U32(fields);
+	if (whole / 1040 > size) {
+		return false;  // no stream of this length unpacks to more than 1032 times itself: a broken size
+	}
+	if (room.size() < whole) {
+		room.resize(whole);
+	}
+	std::size_t made = 0;
+	if (!inflate::Zlib(fields + 4, size - 4, room.data(), whole, made)) {
+		return false;
+	}
+	fields = room.data();
+	size = static_cast<std::uint32_t>(made);
+	return true;
+}
+
+inline void ReadRecord(const std::uint8_t* record, std::uint32_t world, const std::vector<std::uint8_t>& table, Sink& sink, WalkCounts& counts,
+                       std::vector<std::uint8_t>& room) {
 	const std::uint32_t tag = U32(record);
 	const bool reference = tag == Tag("REFR");
 	const bool base = tag == Tag("STAT") || tag == Tag("ACTI") || tag == Tag("TREE");
-	if (!reference && !base && tag != Tag("WRLD")) {
+	if ((!reference && !base && tag != Tag("WRLD")) || reference != sink.ReadsReferences()) {
 		return;
 	}
 	++counts.records;
-	const std::uint32_t size = U32(record + 4);
+	std::uint32_t size = U32(record + 4);
 	const std::uint8_t* fields = record + kHeaderSize;
 	if ((U32(record + 8) & kFlagCompressed) != 0) {
-		++counts.compressedSkipped;
-		return;
+		if (!Unpack(fields, size, room)) {
+			++counts.packedUnreadable;
+			return;
+		}
+		++counts.packedRead;
 	}
 	if (reference) {
-		sink.Ref(ReadReference(record, world, table));
+		sink.Ref(ReadReference(record, fields, size, world, table));
 		return;
 	}
 	const std::uint32_t formId = Remap(U32(record + 12), table);
@@ -253,6 +285,7 @@ inline WalkCounts Walk(const std::uint8_t* data, std::size_t size, const Header&
 		std::uint32_t world;
 	};
 	std::vector<Open> open;
+	std::vector<std::uint8_t> room;  // the unpacked fields of one compressed record after another
 	std::size_t at = header.bodyStart;
 	std::uint32_t world = 0;
 	while (at + kHeaderSize <= size) {
@@ -283,7 +316,7 @@ inline WalkCounts Walk(const std::uint8_t* data, std::size_t size, const Header&
 			counts.truncated = true;
 			break;
 		}
-		detail::ReadRecord(item, world, table, sink, counts);
+		detail::ReadRecord(item, world, table, sink, counts, room);
 		at += kHeaderSize + itemSize;
 	}
 	return counts;
@@ -457,6 +490,7 @@ struct Lists {
 // met again in an earlier file.
 class Builder : public Sink {
 public:
+	bool ReadsReferences() const override { return m_pass == 2; }
 	// Pass one: call for every plugin, first to last.
 	void Base(std::uint32_t formId, BaseKind kind, const std::string& model) override {
 		if (m_pass == 1) {

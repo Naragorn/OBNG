@@ -46,7 +46,7 @@ OBNG works the placement lists out itself at the game's start (plugin/src/LodLis
 - **How the game gets them** (read in the shipped bytes): `DistantLODLoader::QueueCellLoad` asks `FileFinder::Exist` for the cell's file at 0x004BD59B (esi the DISTANT_LOD_DATA: x +0, y +4, world +8) and makes a task only on yes; the task ends in `TESWorldSpace::LoadDistant3DForCell` 0x004F1990 (thiscall x, y, map, what, file; on the IO thread), which hands the file to the reader `TESObjectCELL::LoadDistant3DFromExternalFile` 0x004D16D0 (cdecl file, map, what). The reader uses of the file object only vtable +0x18 Open(0,0), the byte +0x24 good, the function pointer +0x04 cdecl(file, buffer, bytes, sizes, count), vtable +0x0C Seek(offset, from) and vtable +0x00 the deleting destructor. OBNG answers the Exist from its lists, replaces LoadDistant3DForCell and calls the game's reader with a memory block behind those five members; `GetCellHasLODObjects` 0x004F0DA0 is answered from the lists too. No file is written.
 - **Measured** (slot runs, Dream Air stand-in, OBNG working tree after 9858c67): built in 271 ms from 46 plugins plus 337 ms for the look at the archives and loose files (11510 base objects, 3103 distant; 11460 cells of 40 worldspaces, 5986 KB kept). Writing the same lists as 11460 files took 17.7 s under Wine, which is why they stay in memory. At `cow Tamriel 7 3`: 2817 slots with a node and 124 placed tree copies either way; 5260 objects under the slots' nodes with OBNG's lists against 741 with slowLODGen's files (its merged cell meshes).
 - **The cost of not merging** (perf-jalod.txt, exclusive, one run each): scene pass 3.57 ms mean with slowLODGen's files, 6.42 to 6.48 ms with OBNG's lists; the frame paced at 13.9 ms in both. `[Route] DrawInstancing=2` does not win it back (6.60 against 3.77 ms) - why not is the next thing to read.
-- Not looked at: the picture (a headless run's frame is black). Not handled: compressed records (none among these 46 plugins; counted and logged), a load order whose tie of equal file times the game breaks differently (unverified how the game breaks one).
+- Not looked at: the picture (a headless run's frame is black). Compressed records are read since 2026-12-22 (below). Not handled: a load order whose tie of equal file times the game breaks differently (unverified how the game breaks one).
 
 ## Where the unmerged distant objects' time goes (2026-12-18)
 
@@ -168,6 +168,16 @@ Flown as a slot without JALOD's files, FringeLOD.esp, MergedLOD.esm and the merg
 ## The 0.2.0 package with JALOD only (2026-12-22)
 
 OBNG-0.2.0.zip as packed from `main` (OBNG.dll be86fa7f, the players' INI 68c0dcac with both routes on), JALOD without any generated file, one run each: jalod-view PASS (204231 placements, 629 cells merged, 520 ms at the start), jalod-in-out PASS (1145 cells merged, 0 left as they were). The picture looked at once: ruins, tower and bridge stand.
+
+## Compressed records (2026-12-22)
+
+A plugin may hold a record's fields compressed (flag 0x00040000). None of the plugins in Nadi's Linux game has a STAT, ACTI, TREE, WRLD or REFR like that; other load orders may. Until this change LodLists stepped over them, so such an object was missing from the distance or stood where an earlier plugin had it.
+
+- **The format** (read in the reconstructed source, `TESFile::DecompressCurrentForm` 0x00450550): four bytes with the unpacked size, then a zlib stream that has to end inside that size; the game gives a broken one up. OBNG does the same (plugin/src/InflateLogic.h, `detail::Unpack` in LodListLogic.h), leaves a broken one out and counts it in the log.
+- **Unpacker against Python's zlib:** 322049 streams, whole and damaged, no difference.
+- **Lists:** copies of 111 plugins, Oblivion.esm among them, with every record of the five kinds compressed: the same lists byte for byte as from the originals (818269 placements with every base object taken as distant, 2035053 records unpacked over both passes).
+- **In the game** (slot runs, JALOD only, players' INI, OBNG.dll 18d6db87, jalod-view, one run each, both pass): 204231 placements, 11460 cells and 629 merged cells with the plain plugins and with all of them compressed (1428725 records unpacked, 0 broken). The picture looked at once: the same ruins, tower and trees at Tamriel 1 15; at 7 3 the plain run had fog, so nothing to compare there.
+- **Cost, reading the plugins** (111 plugins, outside the game, best of three): 645 ms before, 564 ms now with plain plugins, because each pass now steps over the records it does not use; 2270 ms with everything compressed. In the game 361 ms plain and 1442 ms all compressed (45 plugins, other runs beside it, one run each).
 
 ## What a modern engine does instead
 
