@@ -1140,6 +1140,48 @@ as they were, no crash.
 
 **Unverified:** native Windows, and long play.
 
+## Packed archives unpacked in one go (2026-12-22)
+
+Guides tell players to repack the game's BSA archives without compression.
+`[Route] ArchiveInflate` makes that less needed: 0 off, 1 compare, 2 on.
+
+**Read.** The game has zlib 1.2.1. Its inflate 0x007425A0 is called at two
+places: 0x0042C798 in CompressedArchiveFile::ReadF 0x0042C6F0 and 0x0045068B in
+TESFile's 0x00450550 (packed records). The archive files' buffers
+(0x00B04360) are 2 MB, and 128 KB once 0x0042BA50 has run. From then on every
+larger file is read and unpacked in pieces.
+
+**Built.** `src/engine/io/Inflate.h`, OBNG's own code, unpacks a whole stream
+at once. It accepts only a stream that ends well, fills its room exactly and has
+the right checksum. Anything else goes to the game's zlib. Class A. A file
+larger than the buffers is read whole at its first read, straight to where the
+caller wants it if that read takes all of it. Limits: 32 MB, 4 MB when it has to
+wait in the file's buffer.
+
+**Measured, outside the game.** The EXE's own inflate, mapped into a test
+process, against ours. All 41,418 packed files of four archives gave the same
+bytes, none was refused:
+
+| archive | the game's | ours | longest file |
+|---|---:|---:|---:|
+| Oblivion - Textures - Compressed (18,005 files) | 5,202 ms | 3,598 ms | 18.2 / 13.3 ms |
+| Oblivion - Meshes (20,182) | 2,814 ms | 2,048 ms | 18.5 / 12.1 ms |
+| DLCShiveringIsles - Meshes (3,014) | 510 ms | 371 ms | 4.3 / 3.0 ms |
+| Knights (217) | 124 ms | 83 ms | 5.7 / 4.0 ms |
+
+A further 122,295 random streams agreed with zlib-ng, broken ones included.
+libdeflate, built for 64 bits, needs 0.74 of our time. BMI2, larger tables and
+-O3 changed ours by 7 % at most.
+
+**Measured in the game, mode 1** (the fight of the tutorial, the Linux mod
+list, other runs beside it, so the times are rough): 11,021 records 199 to
+151 ms, 233 big files 261 to 193 ms, 1,444 small files, 0 different. The gain is
+about a tenth of a second at a start, and none in the frame rate.
+
+**The stall in the fight** (docs/performance-backlog.md row 13: 23 to 25 ms on
+the main thread, November) did not show: no texture of 3 ms or more was loaded on the main
+thread during the fight. **Unverified** with the Windows mod list.
+
 ## Textures: what the optimizer covers (2026-12-22)
 
 **Measured** over the same list: 40,597 textures, 32,529 outside the menu

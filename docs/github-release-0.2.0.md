@@ -23,6 +23,7 @@ fixes of 0.1.5 are on `main` too. All measurements are from Linux; Windows and S
 | Models joined and cleaned up at load | `MeshMerge`, `MeshTidy`, `MeshCollision` | [Mesh merge and tidy](../knowledge/asset-optimizer.md#pyffis-optimize-at-load-for-every-mod-2026-12-22) |
 | Distant view without a LOD generator | `LodLists`, `LodMerge` | [Distant view](../knowledge/distant-view.md) |
 | Shorter start with many mods | `EnableChildIndex` | [Child index alone](../knowledge/asset-optimizer.md#enablechildindex-alone) |
+| Packed archives and plugins | `ArchiveInflate` | [Archives](../knowledge/asset-optimizer.md#packed-archives-unpacked-in-one-go-2026-12-22) |
 | Missing mipmaps | `AssetOptimizer` | [Mipmaps](../knowledge/asset-optimizer.md) |
 | Notice about a new version | `CheckForUpdates` | plugin/src/UpdateNotice.cpp |
 
