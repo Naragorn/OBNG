@@ -241,7 +241,7 @@ forward key and faced him.
 
 | | Trial 12, original correction | Trial 13 |
 |---|---|---|
-| Largest distance to the last sent place | 70.0 | 6.9 (one step) |
+| Largest distance to the last sent place | 70.0 | 6.9 |
 | Steps with the pair closer than 47.6 units | 29 | 313 of 1018 |
 | Swings accepted | 1 of 2 | 5 of 5 in the fight, 1 of 1 after a cell change |
 
@@ -259,10 +259,58 @@ needs both to stand still. Reach and facing are still checked at the time of the
 decision. Once the presentation follows, Viblivion answers in the update after the
 hit instead of waiting for the target to rest.
 
-**Limits.** The pair moves without a walking animation, it slides. Valen's own
+**Limits.** Valen's own
 blows and the health they cost Viblivion's player are not shown. Each actor keeps
 Remastered's ground height, stairs were not tested. Pitch is not transferred. The
 player in Viblivion walked by a test command that presses its forward key, and the
 swing is still a script click in Remastered. Pausing in a menu is covered by unit
 tests only. Still one room, one weapon class, one target, eight swings and a hold
 of 90 seconds.
+
+**Corrected.** The 6.9 units are not only one step of delay. When the pair stands
+closer than 47.6 units, Remastered presses the two capsules 4 to 6 units apart on
+every move, in 97 of 313 such steps in trial 13 and in 185 of 452 in trial 16. A
+contact may differ from Viblivion's place by 4 units. In trial 16 this rejected one
+swing at 43 units. Open.
+
+## Walking
+
+Viblivion's frame carries the pace of both actors as well (92 bytes). It is
+measured over the last 130 ms. Below 30 units per second it is zero.
+[Gait.h](../tools/re/altar/Gait.h) turns it into the two values the game itself
+walks by.
+
+**Read.** Both pawns move with one VPairedPawnMovementComponent (pawn+0x770, vtable
+0x147D038F0). The locomotion instance 0x1447D1AA0 takes speed, direction and play
+rate from its velocity at +0xD0. The pawn's tick 0x144869110 sets the tag
+Input.Locomotion.Move while the requested velocity at +0x570 or a key gives a
+movement, and tests X and Y one after the other. The state machine then enters
+Walking or Running and sets the tag Actor.Locomotion.Moving. In the movement update
+0x142FFED80 the slot +0x7F8 (0x144817C60) runs before the move and the slot +0xA10
+(0x142FD1430) after it.
+
+**Measured.** A key press in Remastered shows the same chain (trial 14). Velocity
+alone starts the speed but no walking state. It also works while TES is held, and
+the component then moves the pawn by itself. **Derived.** The plugin therefore
+clears the velocity in the first slot and writes both values in the second. Only
+the bound pair is touched. It is given back when the grant ends.
+
+**Measured.** Trial 16, 60 frames per second. The slip is the speed of the slower
+foot against the body over 0.1 s, median. Without an animation it is 1.
+
+| | Body, cm/s | Slip |
+|---|---|---|
+| Player with a key in Remastered, no coupling | 283 | 0.55 |
+| Valen in a free fight in Viblivion | 138 | 0.52 |
+| Player beside him, short moves | 123 | 0.66 |
+| Player on a longer way after a cell change | 178 | 0.17 |
+
+The natural run includes starts and stops, so the rows are not exactly comparable.
+With a limit of 8 units per second the shoving beside Valen turned the player's steps
+around 83 times in 18 s, with 30 it was 3 times in 24 s. Three of four swings were
+accepted, the fourth is the case above. After a release no pawn kept walking.
+At 320 cm/s Valen walked, at 450 he ran. That speed was written by hand, no coupled
+actor was that fast.
+
+**Limits.** Moves below 30 units per second still slide. Sneaking, swimming,
+jumping and turning on the spot are not transferred.

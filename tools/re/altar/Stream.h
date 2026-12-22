@@ -9,9 +9,17 @@ using loop::Pose;
 using loop::Word;
 using loop::World;
 
-struct Stand { Pose at; float yaw; }; // Radians, clockwise from north, as both engines store it.
+struct Pace { // Units per second.
+    float east, north;
+    bool still() const { return east == 0 && north == 0; }
+};
+struct Stand {
+    Pose at;
+    float yaw; // Radians, clockwise from north, as both engines store it.
+    Pace pace {};
+};
 struct Frame { World world; Word tick; Stand player, target; Word check; };
-static_assert(sizeof(Frame) == 76, "Private stream layout");
+static_assert(sizeof(Frame) == 92, "Private stream layout");
 
 inline Word sum(const Frame& f)
 {
@@ -34,16 +42,35 @@ inline float turn(float a, float b) { return std::fabs(std::remainder(a - b, 6.2
 
 // The authority's own recent past. A contact arrives some updates late and the pair may have moved on.
 class History {
-    struct Entry { Word tick; Pose player, target; } entries[32] {};
+    struct Entry { Word tick; Pose player, target; unsigned long long ms; } entries[32] {};
 public:
+    // Over several updates, one alone is as uneven as the frame times.
+    static constexpr unsigned long long window = 130, shortest = 20; // Milliseconds.
+    static constexpr float slowest = 30, fastest = 1000; // Units per second. Below it is shoved, above it jumped.
     static constexpr Word reach = 30; // Updates, two thirds of a second at 45 per second.
-    void clear() { for (auto& e : entries) e = {}; }
-    void add(Word tick, Pose player, Pose target) { entries[tick % 32] = { tick, player, target }; }
+    void clear() { for (auto& e : entries) e = {}; latest = 0; }
+    void add(Word tick, Pose player, Pose target, unsigned long long ms = 0) {
+        entries[tick % 32] = { tick, player, target, ms };
+        latest = tick;
+    }
+    Pace pace(bool player) const {
+        const auto& now = entries[latest % 32];
+        const Entry* from = nullptr;
+        for (const auto& e : entries)
+            if (e.tick && e.tick < now.tick && now.ms - e.ms <= window && (!from || e.tick < from->tick)) from = &e;
+        if (!from || now.ms - from->ms < shortest) return {};
+        const auto a = player ? from->player : from->target, b = player ? now.player : now.target;
+        const float x = b.x - a.x, y = b.y - a.y, s = static_cast<float>(now.ms - from->ms) / 1000;
+        const float speed = std::sqrt(x * x + y * y) / s;
+        return speed >= slowest && speed <= fastest ? Pace { x / s, y / s } : Pace {};
+    }
     bool saw(Word now, Pose from, Pose to) const {
         for (const auto& e : entries)
             if (e.tick && e.tick <= now && now - e.tick <= reach && loop::matches(e.player, e.target, from, to))
                 return true;
         return false;
     }
+private:
+    Word latest = 0;
 };
 } }

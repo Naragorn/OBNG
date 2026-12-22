@@ -59,10 +59,62 @@ void remembers()
     past.add(42, me, {});
     assert(!past.saw(42, me, {}));
 }
+
+void paces()
+{
+    History past;
+    assert(past.pace(true).still() && past.pace(false).still());
+    // Forty five updates a second, the player stands and the target walks north at 90 units a second.
+    auto walk = [&](Word i, unsigned long long ms) { auto p = him; p.y += 2.0f * static_cast<float>(i); past.add(i, me, p, ms); };
+    walk(1, 1000);
+    assert(past.pace(false).still());
+    for (Word i = 2; i <= 20; ++i)
+        walk(i, 1000 + (i - 1) * 1000 / 45);
+    assert(past.pace(true).still());
+    assert(std::fabs(past.pace(false).north - 90) < 3 && std::fabs(past.pace(false).east) < 0.01f);
+    // It stops within the window and not at the first equal update.
+    auto last = him;
+    last.y += 40;
+    past.add(21, me, last, 1445);
+    assert(!past.pace(false).still());
+    for (Word i = 22; i <= 32; ++i)
+        past.add(i, me, last, 1445 + (i - 21) * 22);
+    assert(past.pace(false).still());
+    // A jump is another place, not a pace. Neither is a tremble.
+    last.y += 300;
+    past.add(33, me, last, 1700);
+    assert(past.pace(false).still());
+    past.clear();
+    past.add(1, me, him, 1000);
+    last = him;
+    last.x += 0.5f;
+    past.add(2, me, last, 1100);
+    assert(past.pace(false).still());
+    // Shoved to and fro beside the other one, 25 units a second. Steps would turn around all the time.
+    past.clear();
+    past.add(1, me, him, 1000);
+    last = him;
+    last.x += 2.5f;
+    past.add(2, me, last, 1100);
+    assert(past.pace(false).still());
+    // A slow walk still counts.
+    last.x = him.x + 5;
+    past.add(3, me, last, 1110);
+    assert(std::fabs(past.pace(false).east - 45) < 1);
+    // Two updates at the same moment and a long gap give no pace either.
+    past.clear();
+    last.x += 5;
+    past.add(1, me, him, 1000);
+    past.add(2, me, last, 1000);
+    assert(past.pace(false).still());
+    past.add(3, me, him, 9000);
+    assert(past.pace(false).still());
+}
 }
 
 int main()
 {
+    paces();
     wholeOrNothing();
     turns();
     remembers();

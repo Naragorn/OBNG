@@ -130,8 +130,14 @@ struct Source {
     // Every update, whether or not a command waits.
     void publish(World world, Word now) {
         static const int out = open("AltarPose.bin", O_WRONLY | O_CLOEXEC);
-        const auto a = readStand(player.actor), b = readStand(target.actor);
-        if (world.valid()) past.add(now, a.at, b.at);
+        auto a = readStand(player.actor), b = readStand(target.actor);
+        if (world.valid()) {
+            timespec t {};
+            clock_gettime(CLOCK_MONOTONIC, &t);
+            past.add(now, a.at, b.at, t.tv_sec * 1000ull + t.tv_nsec / 1000000);
+            a.pace = past.pace(true);
+            b.pace = past.pace(false);
+        }
         const auto frame = stream::seal({ world.valid() ? world : World {}, now, a, b, 0 });
         if (out >= 0 && pwrite(out, &frame, sizeof(frame), 0) != sizeof(frame)) HarnessLog("Altar stream failed");
     }

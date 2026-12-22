@@ -217,6 +217,10 @@ bool begin()
     const Diversion pointers[] {
         { { 0x07d7bc98, {}, 0, 0x04881640 }, reinterpret_cast<void*>(release<0x04881640, 'x'>) },
         { { 0x07d7bca0, {}, 0, 0x048817f0 }, reinterpret_cast<void*>(release<0x048817f0, 'y'>) },
+#ifdef ALTAR_OWN
+        { { 0x07d040e8, {}, 0, 0x04817c60 }, reinterpret_cast<void*>(beforeMove) },
+        { { 0x07d04300, {}, 0, 0x02fd1430 }, reinterpret_cast<void*>(afterMove) },
+#endif
     };
     const Diversion list[] {
         { { 0x0486972c, { 0x48, 0x8d, 0x0d }, 3, 0x06556090 }, reinterpret_cast<void*>(fall) },

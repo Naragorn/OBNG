@@ -378,7 +378,7 @@ described in the findings. Build CueTest.cpp with C++20 as for HitSampleTest.cpp
 
 See [the cell study](../../../knowledge/altar-cell.md) for addresses, results
 and limits. Same private mirror, disposable save and OBVR run lock as above. No
-debugger. The plugin replaces the operand of 18 fixed call sites and two table
+debugger. The plugin replaces the operand of 18 fixed call sites and four table
 entries, after it has checked every original value. Otherwise it changes nothing
 and stops recording.
 
@@ -414,14 +414,14 @@ Leave a cell only when the player's verdict is 0. Bind only when the last column
 is 1.
 
 ```bash
-for t in Body Ready Own Stream Place; do
+for t in Body Ready Own Stream Gait Place; do
   clang++ -std=c++20 -Wall -Wextra -Werror "tools/re/altar/${t}Test.cpp" -o "$out/$t" && "$out/$t"
 done
 python3 -B -m unittest discover -s tools/re/altar -p 'test_[cg]*.py' -v
 ```
 
 test_cell.py checks the site list against `ALTAR_EXE`. `ALTAR_CELL` selects the
-private recordings trial4 to trial13, `ALTAR_CELL_GATED` the tick at which the
+private recordings trial4 to trial16, `ALTAR_CELL_GATED` the tick at which the
 gated rounds of trial 8 began.
 
 ### One hit without a debugger

@@ -23,6 +23,32 @@ def swings(trace):
     return [a for a in acts if a.get("act") == "swing"]
 
 
+def samples(home, name):
+    return [json.loads(line) for line in (home / name).read_text().splitlines()]
+
+
+def walks(row):
+    return any(".Moving." in tag for tag in row["tags"])
+
+
+def slip(path, pawn, span=0.1):
+    """Median speed of the slower foot against the body. 1 is sliding."""
+    rows = [r for r in samples(path.parent, path.name) if r["k"] == pawn]
+    ratios, j = [], 0
+    for a in rows:
+        while j < len(rows) and rows[j]["t"] < a["t"] + span:
+            j += 1
+        if j == len(rows):
+            break
+        b = rows[j]
+        took = b["t"] - a["t"]
+        body = math.dist(a["root"][:2], b["root"][:2])
+        if took < 0.15 and body / took > 60:
+            feet = zip(a["feet"], b["feet"], strict=True)
+            ratios.append(min(math.dist(m[:2], n[:2]) for m, n in feet) / body)
+    return sorted(ratios)[len(ratios) // 2]
+
+
 def misplaced(rows):
     """Where the target came out, relative to the order, when it was not there."""
     offsets = [(b[7] - a[13], b[8] - a[14]) for a, b in rows]
@@ -63,6 +89,27 @@ class GlideCapture(unittest.TestCase):
         # The move is carried out on another thread than the sampler.
         threads = {r[2] for r in trace.of("spot")}
         self.assertNotIn(trace.of("begin")[0][2], threads)
+
+    def test_walk_reaches_the_animation(self):
+        home = Trace(16).home
+        rows = samples(home, "coupled.jsonl")
+        for pawn in ("14", "1fc43"):
+            own = [r for r in rows if r["k"] == pawn]
+            moving = [r for r in own if math.hypot(*r["vel"][:2]) > 5]
+            self.assertGreater(len(moving), 150)
+            self.assertGreater(sum(map(walks, moving)) / len(moving), 0.85)
+            # The tag comes first, the animation reads it in the next frames.
+            ahead = "".join("x" if walks(r) and not r["mov"] else " " for r in own)
+            self.assertLessEqual(max(map(len, ahead.split()), default=0), 4)
+        # Released: nothing keeps walking.
+        after = [r for r in samples(home, "release.jsonl") if r["t"] > 3.5]
+        self.assertGreater(len(after), 200)
+        self.assertFalse(any(walks(r) or any(r["vel"]) for r in after))
+
+    def test_feet_stand_while_the_body_moves(self):
+        natural = slip(Trace(15).home / "feet-natural.jsonl", "14")
+        self.assertLess(slip(Trace(16).home / "feet.jsonl", "1fc43"), natural + 0.05)
+        self.assertLess(slip(Trace(16).home / "far-feet.jsonl", "14"), 0.3)
 
 
 if __name__ == "__main__":

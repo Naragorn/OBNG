@@ -35,6 +35,28 @@ Vector* spot(std::uintptr_t pawn, Vector* out, const Vector* wanted, const void*
     return out;
 }
 
+// Two slots of the paired pawn's movement component, called on the UE game thread around each move.
+// The component must not carry the pawn as well, so it sees no velocity until its move is over.
+altar::gait::Stride strides[2];
+constexpr std::uintptr_t speedAt = 0xd0, requestAt = 0x570;
+void beforeMove(std::uintptr_t movement, float seconds)
+{
+    if (strides[0].leads(movement) || strides[1].leads(movement))
+        *reinterpret_cast<altar::gait::Vector*>(movement + speedAt) = {};
+    reinterpret_cast<decltype(&beforeMove)>(exe + 0x04817c60)(movement, seconds);
+}
+void afterMove(std::uintptr_t movement, float seconds, const void* place, const void* velocity)
+{
+    for (const auto& stride : strides) {
+        const auto move = stride.moves(movement, GetTickCount64());
+        if (!move.valid)
+            continue;
+        *reinterpret_cast<altar::gait::Vector*>(movement + speedAt) = altar::gait::velocity(move.pace);
+        *reinterpret_cast<altar::gait::Vector*>(movement + requestAt) = altar::gait::request(move.pace);
+    }
+    reinterpret_cast<decltype(&afterMove)>(exe + 0x02fd1430)(movement, seconds, place, velocity);
+}
+
 // The pawn's own answer in degrees, from the root component's rotation. Evidence only.
 double pawnYaw(const void* ref)
 {
@@ -88,10 +110,18 @@ void follow(ULONGLONG tick)
     const auto b = stand(npc, health(npc, { now.target, 0 }));
     const auto step = track.step(latest(), now, tick, a, b);
     const void* pair[] { player, npc };
-    for (unsigned i = 0; i < 2; ++i)
-        led[i] = track.leads()
-            ? peek<std::uintptr_t>(peek<std::uintptr_t>(reinterpret_cast<std::uintptr_t>(pair[i]), 0x48), 8)
-            : 0;
+    const bool runs = step.verdict == altar::place::Verdict::moving || step.verdict == altar::place::Verdict::there;
+    const altar::stream::Pace paces[] { track.wanted().player.pace, track.wanted().target.pace };
+    for (unsigned i = 0; i < 2; ++i) {
+        const auto entry = peek<std::uintptr_t>(reinterpret_cast<std::uintptr_t>(pair[i]), 0x48);
+        const auto pawn = track.leads() ? peek<std::uintptr_t>(entry, 8) : 0;
+        led[i] = pawn;
+        const auto movement = pawn ? peek<std::uintptr_t>(pawn, 0x770) : 0;
+        if (movement)
+            strides[i].lead(movement, runs ? paces[i] : altar::stream::Pace {}, tick);
+        else
+            strides[i].release();
+    }
     if (step.player)
         put(player, track.wanted().player);
     if (step.target)
