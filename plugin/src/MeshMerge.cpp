@@ -158,8 +158,12 @@ bool __fastcall LoadModel(void* stream, void*, File* file) {
 		g_log("MeshMerge: %s, %u shapes fewer; %u draws, %u vertices, %u equal blocks, %u fixes, %u boxes, %u trees", name, model.merged.removed,
 		      t.draws, t.vertices, t.blocks, t.fixes, t.collision.boxes, t.collision.trees);
 	if (!model.bytes.empty()) {
-		if (LoadBytes(stream, model.bytes)) return true;
+		// A second load drops what the first one made (RemoveAllObjects in NiStream::LoadStream).
+		const auto failed = CollisionTreesFailed();
+		const bool loaded = LoadBytes(stream, model.bytes);
+		if (loaded && CollisionTreesFailed() == failed) return true;
 		++g_retries;
+		g_log("MeshMerge: %s, %s, loading the original", name, loaded ? "a search tree came out empty" : "not loaded");
 	}
 	return LoadBytes(stream, bytes);
 }
@@ -200,7 +204,7 @@ void InstallMeshMerge(const char* ini, LogFn log) {
 		log("MeshMerge: hook unavailable, using originals");
 		return;
 	}
-	g_trees = g_collision.On() && InstallCollisionTree(log);
+	g_trees = g_collision.On() && InstallCollisionTree(log, GetPrivateProfileIntA("Probe", "MeshCollisionFail", 0, ini) == 1);
 	log("MeshMerge: joining %u, tidying %u, collision %u (0 off, 1 counting, 2 on), radius %.0f", g_merge.mode, g_tidy.mode,
 	    g_collision.mode, g_limits.radius);
 }

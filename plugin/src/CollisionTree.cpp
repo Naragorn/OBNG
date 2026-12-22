@@ -32,7 +32,13 @@ struct Info {
 };
 using Init = void(__thiscall*)(void*, Info*);
 
-std::atomic<unsigned> g_built{}, g_failed{};
+// The builder's table of 13 directions (0x00BA9810) is shared: hkMoppDefaultAssembler's constructor
+// 0x009554E0 writes it anew for every tree and only then makes the entries unit length. Two
+// loading threads may be here at once; models that bring a tree never are.
+SRWLOCK g_building = SRWLOCK_INIT;
+thread_local unsigned t_failed = 0;
+bool g_pretend = false;  // [Probe] MeshCollisionFail: every tree counts as empty, to try the way back.
+std::atomic<unsigned> g_built{}, g_failed{}, g_waited{};
 std::atomic<long long> g_ticks{}, g_longest{};
 
 // As the loader itself lets go of a code at 0x008C368A.
@@ -45,18 +51,31 @@ void __fastcall SetUp(void* shape, void*, Info* info) {
 	if (!info || !info->code || info->code->count || !info->collection) return original(shape, info);
 	Release(info->code);
 	info->code = nullptr;
+	if (!TryAcquireSRWLockExclusive(&g_building)) {
+		++g_waited;
+		AcquireSRWLockExclusive(&g_building);
+	}
 	LARGE_INTEGER from, to;
 	QueryPerformanceCounter(&from);
 	original(shape, info);
 	QueryPerformanceCounter(&to);
+	ReleaseSRWLockExclusive(&g_building);
 	const auto took = to.QuadPart - from.QuadPart;
 	g_ticks += took;
 	for (auto seen = g_longest.load(); took > seen && !g_longest.compare_exchange_weak(seen, took);) {}
-	++(info->code && info->code->count ? g_built : g_failed);
+	if (info->code && info->code->count && !g_pretend) {
+		++g_built;
+		return;
+	}
+	++g_failed;
+	++t_failed;
 }
 }  // namespace
 
-bool InstallCollisionTree(LogFn log) {
+unsigned CollisionTreesFailed() { return t_failed; }
+
+bool InstallCollisionTree(LogFn log, bool pretend) {
+	g_pretend = pretend;
 	UInt8 slot[4];
 	std::memcpy(slot, &kInit, sizeof(slot));
 	const auto target = reinterpret_cast<UInt32>(&SetUp);
@@ -70,7 +89,7 @@ void LogCollisionTree(LogFn log) {
 	LARGE_INTEGER rate;
 	QueryPerformanceFrequency(&rate);
 	const auto ms = [&](long long ticks) { return 1000.0 * static_cast<double>(ticks) / static_cast<double>(rate.QuadPart); };
-	log("MeshCollision: %u search trees built, %u failed; %.1f ms in all, longest %.2f ms", g_built.load(), g_failed.load(),
+	log("MeshCollision: %u search trees built, %u failed, %u waited for another; %.1f ms in all, longest %.2f ms", g_built.load(), g_failed.load(), g_waited.load(),
 	    ms(g_ticks.load()), ms(g_longest.load()));
 }
 }  // namespace obng::plugin

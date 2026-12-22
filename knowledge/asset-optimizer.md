@@ -1093,6 +1093,53 @@ six at once.
 Most strips: xxsnusdungeons 488,076 fewer, Maskar's Oblivion Overhaul 262,259,
 loose creatures 39,955, Better Dungeons 18,384. Better Cities 3,319.
 
+**Measured, frame time** (DLL e8638b09, runs off on off on of
+`tools/hand-scripts/obng-profile-mesh-tidy-caves.txt`: MeshMerge, MeshTidy and
+MeshCollision together, 0 against 2; the Windows mod list, exclusive, 90 Hz
+stand-in headset, no SteamVR, AI off). Three caves chosen because their plants
+and floors have the most strips, so this is the best case, not the usual one.
+The median of a frame's work in ms:
+
+| place, heading | off | on | off | on | change |
+|---|---:|---:|---:|---:|---:|
+| FieldhouseCave02, 0 | 6.95 | 4.20 | 7.77 | 4.75 | -2.9 |
+| 90 | 3.76 | 3.05 | 4.17 | 3.33 | -0.8 |
+| 180 | 8.04 | 4.71 | 8.85 | 5.16 | -3.5 |
+| -90 | 15.80 | 7.01 | 18.92 | 7.46 | -10.1 |
+| RedwaterSlough, 0 | 10.75 | 5.82 | 10.66 | 4.01 | -5.8 |
+| 90 | 12.45 | 9.21 | 12.53 | 5.19 | -5.3 |
+| 180 | 6.47 | 7.83 | 7.70 | 6.20 | -0.1 |
+| -90 | 4.00 | 4.03 | 3.80 | 3.50 | -0.1 |
+| BloodRunCave, 0 | 16.92 | 7.39 | 15.94 | 7.49 | -9.0 |
+| 90 | 7.79 | 4.33 | 7.00 | 4.59 | -2.9 |
+
+Over the four headings, late frames fell from 26 and 27 % to 0.2 % in
+Fieldhouse and from 26 and 29 % to 0.2 and 0.5 % in Redwater, the rate rose
+from 74 - 77 to 90 fps, the headset's cap. The gain is in the render half
+(Fieldhouse 5.6 and 6.4 to 2.2 and 2.4 ms). Redwater's first run with the steps
+had a slower update than all others (3.8 against 2.2 to 2.8 ms), cause unknown.
+The capture ended before BloodRunCave's last two headings. 43,817 strips fewer
+in the 522 models changed over a run; 257 ms of work at load, longest 5.6 ms.
+
+**Eye pictures** (off against on, clear weather): the guild hall at most 0.2 %
+of the pixels, Anvil 0 to 2.2 %, apart from its first mark, where the weather
+was still changing. The Market says nothing by number: the crowd pushes the
+player about. By eye its buildings are the same. BloodRunCave is equal at a
+threshold of 4 of 255 too. In the other two caves water and a figure differ.
+The caves are dark (median 1 to 6 of 255), so that check is weaker.
+
+**A search tree that came out empty.** In one of the first two runs with
+MeshCollision one of six trees had no code, and nothing would have collided
+with that model. **Read:** the builder's table of 13 directions is shared and
+written anew for every tree (0x009554E0), so building is now one at a time.
+Whether that was the cause is **unverified**: in the runs since then no thread
+had to wait for another and all six trees were good. Whatever the cause, an
+empty tree now makes OBNG load the original model. `[Probe]
+MeshCollisionFail=1` forces that: all six trees refused, the four models loaded
+as they were, no crash.
+
+**Unverified:** native Windows, and long play.
+
 ## Textures: what the optimizer covers (2026-12-22)
 
 **Measured** over the same list: 40,597 textures, 32,529 outside the menu
