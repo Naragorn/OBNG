@@ -1,0 +1,93 @@
+# The frame time of MeshMerge at three places, for four runs 0 2 0 2 (tools/measure-fight.sh, the Windows mod list):
+# the Bruma guild hall (132 of its shapes join), the Market District and Anvil with Better Cities. The AI off and the
+# clock still, so that two runs show the same. Four headings a place, 5 s each (beats.py leaves out 0.8 - 2.6 s after
+# a mark). The bench off: see obng-mesh-merge-pictures.txt.
+ini Render SinglePassStereo=1
+ini SelfCheck ShowPanel=0
+ini Render GameResolutionWidth=4036
+ini Render GameResolutionHeight=3376
+ini Alchemy Enabled=0
+ini Performance Enabled=1
+ini Performance GpuTiming=1
+ini Performance StartAfterSeconds=36
+ini Performance CaptureSeconds=100
+ini Performance MaxRecords=262144
+expect Single-pass stereo: OBNG took the eyes ok (0)
+expect HandScript: finished
+expect Performance: export
+reject Performance: export partial
+reject HandScript: WARNING
+console-menu tai
+console-at ready set timescale to 0
+console-at ready SetNumericINISetting "fAutoVanityModeDelay:Camera" 100000
+console-at ready coc BrumaMagesGuild
+console-at guild CloseAllMenus
+console-at guild-end coc ICMarketDistrict01
+console-at market CloseAllMenus
+console-at market-end player.moveto 0000BFCF
+console-at anvil player.setangle z 60
+
+wait 12
+mark ready
+wait 14
+mark guild
+wait 4
+head yaw 0
+wait 0.3
+mark guild-y0
+wait 4.5
+head yaw 90
+wait 0.3
+mark guild-y90
+wait 4.5
+head yaw 180
+wait 0.3
+mark guild-y180
+wait 4.5
+head yaw -90
+wait 0.3
+mark guild-y-90
+wait 4.5
+mark guild-end
+wait 14
+mark market
+wait 4
+head yaw 0
+wait 0.3
+mark market-y0
+wait 4.5
+head yaw 90
+wait 0.3
+mark market-y90
+wait 4.5
+head yaw 180
+wait 0.3
+mark market-y180
+wait 4.5
+head yaw -90
+wait 0.3
+mark market-y-90
+wait 4.5
+mark market-end
+wait 14
+mark anvil
+wait 4
+head yaw 0
+wait 0.3
+mark anvil-y0
+wait 4.5
+head yaw 90
+wait 0.3
+mark anvil-y90
+wait 4.5
+head yaw 180
+wait 0.3
+mark anvil-y180
+wait 4.5
+head yaw -90
+wait 0.3
+mark anvil-y-90
+wait 4.5
+mark anvil-end
+wait 25
+mark done

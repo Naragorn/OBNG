@@ -1023,8 +1023,30 @@ BruMagesGuild01, no retries, short reads or errors. 25.3 ms in all, longest
 7.68 ms. Eye pictures at four marks in that hall: at most 0.04 % of the pixels
 differ from a run without it. Two runs without it differ by up to 2.68 %.
 Scenario `tools/hand-scripts/obng-mesh-merge-pictures.txt`.
-**Unverified:** the frame time, the look of Better Cities and the other mods,
-the native Windows game.
+
+**Measured, frame time** (commit 6b61d82, DLL 72a19140, runs 0 2 0 2 of
+`tools/hand-scripts/obng-profile-mesh-merge.txt`, the Windows mod list,
+exclusive, 90 Hz stand-in headset, no SteamVR, AI off). The median of a
+frame's work (render and update) in ms over four headings of 2.9 s each:
+
+| place | off | on | off | on | change |
+|---|---:|---:|---:|---:|---:|
+| Bruma guild hall | 2.88 | 2.75 | 2.84 | 2.69 | -0.14 (5 %) |
+| Market District | 6.20 | 5.83 | 6.23 | 5.84 | -0.38 (6 %) |
+| Anvil, Better Cities | 5.33 | 5.18 | 5.20 | 4.96 | -0.20 (4 %) |
+
+Both runs with it are below both without it at every place. By heading, the
+guild hall's first two (-0.26, -0.20) and the Market's last (-0.57) stand clear
+of the noise. Anvil's four do not, so its gain is weak evidence. The 99th
+percentile in the guild hall fell from 6.26 and 6.12 to 5.15 and 5.48, in the
+Market and Anvil it did not fall (Market 9.14 / 9.42 to 9.40 / 10.43). Late
+frames 0 to 0.52 % on both sides. The delivered rate is 89.3 to 90.0 fps
+either way, as the headset's rate caps it.
+Loading: 736 models read, 41 merged, 285 shapes fewer, 41 to 43 ms in all
+over the run, the longest 7 to 9.5 ms. No retry, short read or error.
+Other sessions' runs lay between the pairs, none beside a run.
+**Unverified:** the look of Better Cities and the other mods, the native
+Windows game.
 
 ## Textures: what the optimizer covers (2026-12-22)
 
