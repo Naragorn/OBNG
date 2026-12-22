@@ -172,11 +172,63 @@ with the route, so these runs show neither a gain nor rule out a small loss.
 more needs fewer searches (keeping the bones found), not a faster one. The route
 is off in `plugin/OBNG.ini` and not in the player INI.
 
+## What drawing could give back
+
+**Measured.** Four runs, 2026-12-22, all PASS: `combat-road-fifty-hold-20261222-`
+212449 (`DrawKindCensus=1`, `SkinnedCensus=1`), 212912 and 213926
+(`StereoTestOneEye=1`: the second eye is not drawn), 213334 (nothing changed);
+with 191539 and 210042 from the section above as further base runs. One DLL
+(f7c405c60e2ac41e), the installed INI otherwise, `wave50` + 5 s to `check50`.
+
+**The budget.** Work and scene pass of the three base runs: 16.47 / 6.85, 17.87 /
+7.37 and 16.55 / 6.96 ms. **Derived** from each frame's own times: with the scene
+pass at half its cost 4 to 11 % of the frames fit into 11.11 ms, at no cost at all
+72 to 87 %. What lies outside the pass is 9.6 to 10.5 ms, p95
+12.3 to 14.3. Drawing alone cannot bring this fight to 90 Hz.
+
+**The second eye.** Scene pass 7.06 -> 5.67 ms (6.85, 7.37, 6.96 against 5.76,
+5.58): **1.4 ms**, the ceiling for one draw for both eyes; 0.63 ms in the harbour.
+The test is valid: Oblivion.exe has 2.73 ms in the pass against 2.52, the rest of
+the difference is D3D9.DLL (1.58 -> 1.07), OBNG.dll (1.41 -> 1.02), OBVR.dll and
+FoliageAA.dll. The 0.2 ms of the engine may be the fight's spread, so 1.2 ms is
+the careful reading. The gap to 90 Hz is about 5.9 ms.
+
+**Who draws.** Mean of the 25 summaries of about 5 s that cover the window (placed by
+the log's end, not by a time stamp), a frame:
+
+| | |
+|---|---:|
+| Eye draws | 1 129 |
+| Still, unskinned (scenery) | 738 (65 %) |
+| Skinned (25 actors in view) | 238 (21 %) |
+| Moved | 123 (11 %) |
+| First seen in the census | 30 (3 %) |
+| Distinct meshes among the still | 282 |
+| Still, by shader, texture, cell and lights | 148 |
+| Skinned, an actor's parts of one look as one draw | 220 |
+| Skinned, an actor's parts of one shader class as one | 69 |
+
+- The skinned draw calls take 0.98 ms (the census's own cost is in it). Merging an
+  actor's parts saves almost nothing: they carry different textures.
+- **Derived**, at 3.3 us a draw (plain and records of run 161226): each still mesh
+  once saves at most 1.5 ms, still geometry merged by cell and lights at most 1.9.
+  Together with one draw for both eyes at most about 2.6 ms, because fewer draws
+  also leave less second eye. All are ceilings, and all are large rebuilds.
+
+**Vertex data packed again.** `PackUntransformedVB 0x0076FE20` and what it calls take
+0.41 ms a frame in run 213334, nearly all of it the copy in
+OblivionFrameFixes.dll (its FastStreamCopy). Which geometry is packed was not
+counted here; [stream packing](skinned-vertex-streams.md) has the known cases.
+
 ## Repeat
 
     COMBAT_VR=1 COMBAT_PLUGIN_DIR=<package> python3 tools/run-with-windows-mods.py -- \
       bash tools/viblivion/combat-run.sh classic-no-walkers fifty-hold
     python3 tools/viblivion/vr_ab.py <A run> <B run> <B run> <A run>
+    python3 tools/viblivion/vr_scene.py <list of "package run" lines>
 
 The packages need the census (`step-tail.sh --census`). `COMBAT_EYES=1` adds
-both eyes' pictures, not for timing.
+both eyes' pictures, not for timing. `vr_ab.py` tells the sides apart by the DLL;
+for two INIs of one DLL use `vr_scene.py`, which goes by the package's name.
+Where the work stands and what is open:
+[combat-and-actors.md](../docs/subsystems/combat-and-actors.md#where-the-vr-fight-stands-2026-12-22-handoff).
