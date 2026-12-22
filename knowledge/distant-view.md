@@ -151,6 +151,20 @@ So with the files there the routes cost nothing measurable a frame (the start 0.
 
 Not caught, as before: a merged reference moved only sideways, a change that leaves the mean height's rounding, and a LOD pack updated after the generator's run (the old meshes are in its files).
 
+## Without JALOD (2026-12-22)
+
+Flown as a slot without JALOD's files, FringeLOD.esp, MergedLOD.esm and the merged meshes, the three `_far.nif` files JALOD had overwritten put back, the game's own `DistantLOD`; the rest of the mod list as before (44 plugins). OBNG.dll be86fa7f (24d09c5), jalod-view, one run each, both pass.
+
+| | routes off | `LodLists=1`, `LodMerge=1` |
+|---|---:|---:|
+| slots with a node, Tamriel 1 15 / 7 3 | 1272 / 1741 | 2795 / 2827 |
+| placed tree copies | 50 / 55 | 124 / 135 |
+| objects under the slots' nodes | 550 / 512 | 220 / 230 |
+
+- The lists find 617 distant base objects (1231 with JALOD) and 185975 placements: the far meshes and billboards of the game and of the mods (Better Cities, Unique Landscapes, Shivering Isles). The game's own lists do not know the mods, so more cells have a distant view with the routes on.
+- The picture, looked at once: the city wall, towers and bridges stand in both; some trees differ, those with the routes on come from the load order; the ruin on the slope at Tamriel 1 15 is JALOD's and missing in both.
+- Not checked: a game without any mods, and the frame time in this case.
+
 ## What a modern engine does instead
 
 Builds the placement of distant objects from the loaded plugins at run time (no generated `.lod` files, no merged-mesh plugin), draws equal distant meshes instanced, and streams the distant view by need instead of holding one fixed square of 55 x 55 cells. Planned for OBNG in that order after the unload (Nadi, 2026-12-18): run-time placement lists, then instanced drawing. The low-poly meshes themselves stay art (JALOD).

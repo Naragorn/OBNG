@@ -73,6 +73,10 @@ and `DistantLOD` in `Data`. OBNG checks them at the start and uses them wherever
 places you changed since then, or where a file is missing, are built by OBNG. Run slowLODGen again when you like;
 you never have to. If you update the LOD pack itself, do run it again: OBNG cannot see that the old meshes are in its files.
 
+**No LOD pack?** The two settings still help if you play with mods. Oblivion's own lists of distant trees and buildings do
+not know your mods; OBNG makes them from the mods you have active, with the distant models the game and those mods bring
+along. What only a LOD pack has, such as many ruins, stays missing.
+
 | Wide view over a valley, CPU time to draw a frame (lower is better) | Looking ahead | Turning around |
 | --- | ---: | ---: |
 | JALOD + OBNG, nothing generated | 4.06 ms | 3.81 ms |
