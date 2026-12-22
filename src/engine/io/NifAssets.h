@@ -58,14 +58,15 @@ struct SceneData {
 	unsigned root = None;
 	std::size_t blockCountAt = 0, typeTableAt = 0;
 
-	explicit SceneData(View source, std::vector<std::size_t>* links = nullptr) : input(source) {
+	explicit SceneData(View source, std::vector<std::size_t>* links = nullptr, bool skins = false) : input(source) {
 		Reader r{input};
+		r.skins = skins;
 		r.links = links;
 		blocks = Header(r);
 		blockCountAt = r.blockCountAt;
 		typeTableAt = r.typeTableAt;
 		for (auto& b : blocks) {
-			if (b.type.find("Skin") != Text::npos || b.type.find("Controller") != Text::npos ||
+			if ((!skins && b.type.find("Skin") != Text::npos) || b.type.find("Controller") != Text::npos ||
 			    b.type.find("Morph") != Text::npos) throw Rejected{"animated"};
 		}
 		for (auto& b : blocks) ReadBlock(r, b);

@@ -214,17 +214,53 @@ void Broken() {
 				if (!out.bytes.empty()) (void)SceneData(out.bytes);
 			}
 	}
-	Check(Tidy(Scene(false, false, true), {}).bytes.empty(), "skin refused");
+}
+
+// Two parts: four strips over five vertices, then one plain list. The numbers of the vertices,
+// their weights and the bones have to come out as they went in.
+void SkinParts() {
+	Raw f;
+	f.u32(2);
+	const std::vector<std::vector<unsigned>> strips{{0, 1, 2, 3}, {2, 3, 4}, {4, 3, 3, 1}, {0, 2, 4}};
+	f.u16(5); f.u16(6); f.u16(2); f.u16(4); f.u16(1); f.u16(7); f.u16(9);
+	f.u8(1); for (unsigned i = 0; i < 5; ++i) f.u16(10 + i);
+	f.u8(1); for (unsigned i = 0; i < 5; ++i) f.f32(float(i));
+	for (const auto& s : strips) f.u16(static_cast<unsigned>(s.size()));
+	f.u8(1); for (const auto& s : strips) for (auto i : s) f.u16(i);
+	f.u8(1); for (unsigned i = 0; i < 5; ++i) f.u8(i % 2);
+	const auto second = f.bytes.size();
+	f.u16(3); f.u16(1); f.u16(0); f.u16(0); f.u16(0); f.u8(0); f.u8(0); f.u8(1); f.u16(0); f.u16(1); f.u16(2); f.u8(0);
+	Document::Item item{"NiSkinPartition", f.bytes, {}};
+	skin::Counts counts;
+	skin::Tidy(item, true, counts);
+	Check(counts.parts == 1 && counts.draws == 3, "four strips become one draw");
+	Reader r{item.bytes};
+	Check(r.Word() == 2, "both parts are there");
+	const auto part = skin::Read(r);
+	const triangles::List want{0, 1, 2, 2, 1, 3, 2, 3, 4, 0, 2, 4};
+	Check(part.geo.strips.empty() && part.geo.indices == want && part.geo.triangles == 4, "the same triangles, the empty ones gone");
+	const auto head = [&](const Bytes& b) { return Bytes(b.begin() + 14, b.begin() + 14 + 4 + 1 + 10 + 1 + 20 - 4); };
+	Check(head(item.bytes) == head(f.bytes), "bones, vertices and weights stay");
+	Check(Bytes(item.bytes.end() - static_cast<std::ptrdiff_t>(f.bytes.size() - second + 6), item.bytes.end()) ==
+	      Bytes(f.bytes.begin() + static_cast<std::ptrdiff_t>(second - 6), f.bytes.end()), "palette and second part stay");
+	auto broken = f.bytes;
+	broken.resize(broken.size() - 1);
+	Document::Item cut{"NiSkinPartition", broken, {}};
+	bool refused = false;
+	try { skin::Tidy(cut, true, counts); } catch (Rejected) { refused = true; }
+	Check(refused && cut.bytes == broken, "a cut part is refused untouched");
 }
 
 void Names() {
 	Check(tidy::FixedPath("Data/Textures//a\nb.dds") == "Textures\\a\\nb.dds", "slashes, a lost letter and a leading folder");
 	Check(tidy::FixedPath("textures\\a.dds") == "textures\\a.dds", "a good path stays");
 	Check(tidy::FixedPath("mytextures\\a.dds") == "mytextures\\a.dds", "a folder that only ends like it");
-	for (auto p : {"meshes\\armor\\iron\\helmet.nif", "Meshes/Characters/Hair/a.nif", "meshes\\sky\\clouds.nif", "meshes\\landscape\\lod\\60.00.00.32.nif", "meshes\\a.kf", "a.nif"})
-		Check(!tidy::PathAllowed(p), p);
-	for (auto p : {"meshes\\armor\\iron\\helmet_gnd.nif", "Meshes\\Weapons\\Iron\\Dagger.NIF", "meshes\\a_far.nif"}) Check(tidy::PathAllowed(p), p);
-	Check(tidy::IsFar("Meshes\\X_FAR.nif") && !tidy::IsFar("meshes\\x.nif"), "distant models");
+	using tidy::Kind;
+	for (auto p : {"meshes\\sky\\clouds.nif", "meshes\\landscape\\lod\\60.00.00.32.nif", "meshes\\menus\\a.nif", "meshes\\a.kf", "a.nif", ""})
+		Check(tidy::KindOf(p) == Kind::None, p);
+	for (auto p : {"meshes\\armor\\iron\\helmet.nif", "Meshes/Characters/Hair/a.nif", "meshes\\moo\\armor\\a.nif"}) Check(tidy::KindOf(p) == Kind::Bodies, p);
+	for (auto p : {"meshes\\armor\\iron\\helmet_gnd.nif", "Meshes\\Weapons\\Iron\\Dagger.NIF"}) Check(tidy::KindOf(p) == Kind::Full, p);
+	Check(tidy::KindOf("Meshes\\X_FAR.nif") == Kind::Distant, "distant models");
 }
 }  // namespace
 
@@ -234,6 +270,7 @@ int main() {
 	Boxes();
 	Trees();
 	Broken();
+	SkinParts();
 	Names();
 	return Failures();
 }

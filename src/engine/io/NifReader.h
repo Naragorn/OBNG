@@ -31,6 +31,7 @@ struct Reader {
 	unsigned count = 0;
 	std::vector<std::size_t>* links = nullptr;
 	std::size_t blockCountAt = 0, typeTableAt = 0;
+	bool skins = false;  // Read skinned shapes too. Without it they are refused.
 
 	View Take(std::size_t size) {
 		Require(size <= input.size() - pos, "truncated");
@@ -155,7 +156,7 @@ struct Block {
 	std::size_t start = 0, end = 0, childrenAt = 0;
 	View transform, extra;
 	std::vector<unsigned> props, children, extras;
-	unsigned data = None, flags = 0, collision = None;
+	unsigned data = None, flags = 0, collision = None, skin = None;
 	bool mesh = false;
 	Geometry geo;
 };
@@ -207,7 +208,8 @@ inline void Object(Reader& r, Block& b) {
 	} else {
 		b.mesh = true;
 		b.data = r.Ref();
-		Require(b.data != None && r.Ref() == None && !r.Flag(), "skin-or-shader");
+		b.skin = r.Ref();
+		Require(b.data != None && (r.skins || b.skin == None) && !r.Flag(), "skin-or-shader");
 	}
 }
 
@@ -272,7 +274,47 @@ inline void Physics(Reader& r, Block& b) {
 	else if (t == "bhkConvexVerticesShape") { r.Take(32); r.Array(16); r.Array(16); }
 	else if (t == "bhkConvexTransformShape" || t == "bhkTransformShape") { b.data = r.Ref(); r.Take(80); }
 	else if (t == "bhkListShape") { b.children = r.Refs(); r.Take(28); r.Array(4); }
-	else throw Rejected{"unsupported-physics"};
+	else if (t == "bhkLimitedHingeConstraint" || t == "bhkRagdollConstraint") {
+		b.children = r.Refs();
+		r.Take(4 + (t == "bhkRagdollConstraint" ? 120 : 124));
+	} else throw Rejected{"unsupported-physics"};
+}
+
+// One drawn part of a skinned shape: its bones, its vertices and their weights.
+inline void SkinPart(Reader& r) {
+	const auto vertices = r.Short(), triangles = r.Short(), bones = r.Short(), strips = r.Short(), each = r.Short();
+	Require(each <= 8, "skin-part");
+	r.Take(2 * bones);
+	if (r.Flag()) r.Take(2 * vertices);
+	if (r.Flag()) r.Take(4 * vertices * each);
+	unsigned points = strips ? 0 : 3 * triangles;
+	for (unsigned i = 0; i < strips; ++i) points += r.Short();
+	if (r.Flag()) r.Take(2 * points);
+	if (r.Flag()) r.Take(vertices * each);
+}
+
+// NiSkinInstance: data = its NiSkinData, collision = its parts, children = the bones.
+inline void Skin(Reader& r, Block& b) {
+	if (b.type == "NiSkinInstance") {
+		b.data = r.Ref();
+		b.collision = r.Ref();
+		r.Ref();
+		b.children = r.Refs();
+	} else if (b.type == "NiSkinData") {
+		r.Take(52);
+		const auto bones = r.Word();
+		Require(bones <= 4096, "skin-data");
+		const bool weights = r.Flag();
+		for (unsigned i = 0; i < bones; ++i) {
+			r.Take(68);
+			const auto n = r.Short();
+			if (weights) r.Take(6 * n);
+		}
+	} else if (b.type == "NiSkinPartition") {
+		b.flags = r.Word();
+		Require(b.flags <= 4096, "skin-part");
+		for (unsigned i = 0; i < b.flags; ++i) SkinPart(r);
+	} else throw Rejected{"unsupported-block"};
 }
 
 inline void ReadBlock(Reader& r, Block& b) {
@@ -283,6 +325,9 @@ inline void ReadBlock(Reader& r, Block& b) {
 	else if (t == "NiBinaryExtraData") { b.name = r.String(); b.extra = r.Take(r.Word()); }
 	else if (t == "NiStringExtraData") { b.name = r.String(); r.String(); }
 	else if (t == "BSXFlags" || t == "NiIntegerExtraData") { b.name = r.String(); b.flags = r.Word(); }
+	else if (t == "BSFurnitureMarker") { b.name = r.String(); r.Array(16); }
+	else if (t == "BSBound") { b.name = r.String(); r.Take(24); }
+	else if (t.starts_with("NiSkin")) Skin(r, b);
 	else if (t.ends_with("Property") || t == "NiSourceTexture") Property(r, b);
 	else if (t.starts_with("bhk") || t.starts_with("hk")) Physics(r, b);
 	else throw Rejected{"unsupported-block"};

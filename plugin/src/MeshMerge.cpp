@@ -49,12 +49,12 @@ Mode g_merge, g_tidy, g_collision;
 bool g_trace = false, g_trees = false;
 nif::scenery::Limits g_limits;
 std::atomic<unsigned> g_seen{}, g_merged{}, g_removed{}, g_refused{}, g_retries{}, g_short{}, g_errors{};
-std::atomic<unsigned> g_vertices{}, g_lists{}, g_blocks{}, g_fixes{}, g_boxes{}, g_trees_wanted{}, g_points{}, g_tidied{};
+std::atomic<unsigned> g_vertices{}, g_draws{}, g_lists{}, g_blocks{}, g_fixes{}, g_boxes{}, g_trees_wanted{}, g_points{}, g_tidied{};
 std::atomic<long long> g_ticks{}, g_longest{};
 
 void Count(const nif::tidy::Tidied& t) {
 	g_tidied += !t.bytes.empty() || !std::strcmp(t.reason, "tidied");
-	g_vertices += t.vertices; g_lists += t.shapes; g_blocks += t.blocks; g_fixes += t.fixes + t.collision.repaired;
+	g_vertices += t.vertices; g_draws += t.draws; g_lists += t.shapes; g_blocks += t.blocks; g_fixes += t.fixes + t.collision.repaired;
 	g_boxes += t.collision.boxes; g_trees_wanted += t.collision.trees; g_points += t.collision.points;
 }
 
@@ -76,11 +76,17 @@ struct Prepared {
 	nif::tidy::Tidied tidied;
 };
 
-struct Steps { bool merge, tidy, distant; };
+struct Steps {
+	bool merge = false;
+	nif::tidy::Kind kind = nif::tidy::Kind::None;
+	bool Tidy() const { return kind != nif::tidy::Kind::None; }
+	nif::tidy::Options With(bool look, bool collision, bool trees) const {
+		return {look, collision, trees, kind == nif::tidy::Kind::Distant, kind == nif::tidy::Kind::Bodies};
+	}
+};
 
 Steps StepsFor(std::string_view name) {
-	const bool distant = nif::tidy::IsFar(name);
-	return {g_merge.mode && nif::scenery::PathAllowed(name), (g_tidy.mode || g_collision.mode) && nif::tidy::PathAllowed(name), distant};
+	return {g_merge.mode && nif::scenery::PathAllowed(name), g_tidy.mode || g_collision.mode ? nif::tidy::KindOf(name) : nif::tidy::Kind::None};
 }
 
 Prepared Prepare(const nif::Bytes& bytes, const Steps& steps) {
@@ -91,13 +97,13 @@ Prepared Prepare(const nif::Bytes& bytes, const Steps& steps) {
 		out.merged = nif::scenery::Merge(bytes, g_limits);
 		if (g_merge.On()) out.bytes = std::move(out.merged.bytes);
 	}
-	if (steps.tidy) {
+	if (steps.Tidy()) {
 		// Off, a step is left out. Counting only, it runs on its own and is thrown away.
 		const auto& input = out.bytes.empty() ? bytes : out.bytes;
-		out.tidied = nif::tidy::Tidy(input, {g_tidy.On(), g_collision.On(), g_trees, steps.distant});
+		out.tidied = nif::tidy::Tidy(input, steps.With(g_tidy.On(), g_collision.On(), g_trees));
 		if (!out.tidied.bytes.empty()) out.bytes = std::move(out.tidied.bytes);
 		if (g_tidy.mode == 1 || g_collision.mode == 1) {
-			auto counted = nif::tidy::Tidy(input, {g_tidy.mode == 1, g_collision.mode == 1, true, steps.distant});
+			auto counted = nif::tidy::Tidy(input, steps.With(g_tidy.mode == 1, g_collision.mode == 1, true));
 			Count(counted);
 		}
 		Count(out.tidied);
@@ -117,7 +123,7 @@ bool __fastcall LoadModel(void* stream, void*, File* file) {
 	Steps steps;
 	try {
 		steps = StepsFor({name, strnlen(name, kNameSize)});
-		if (!steps.merge && !steps.tidy) return original(stream, file);
+		if (!steps.merge && !steps.Tidy()) return original(stream, file);
 		const auto size = reinterpret_cast<GetSize>(file->vtable[kSizeSlot])(file);
 		if (!size || size > kMaxModel) return original(stream, file);
 		bytes.resize(size);
@@ -149,8 +155,8 @@ bool __fastcall LoadModel(void* stream, void*, File* file) {
 	g_removed += model.merged.removed;
 	const auto& t = model.tidied;
 	if (g_trace && (model.merged.removed || !model.bytes.empty()))
-		g_log("MeshMerge: %s, %u shapes fewer; %u vertices, %u equal blocks, %u fixes, %u boxes, %u trees", name, model.merged.removed,
-		      t.vertices, t.blocks, t.fixes, t.collision.boxes, t.collision.trees);
+		g_log("MeshMerge: %s, %u shapes fewer; %u draws, %u vertices, %u equal blocks, %u fixes, %u boxes, %u trees", name, model.merged.removed,
+		      t.draws, t.vertices, t.blocks, t.fixes, t.collision.boxes, t.collision.trees);
 	if (!model.bytes.empty()) {
 		if (LoadBytes(stream, model.bytes)) return true;
 		++g_retries;
@@ -208,9 +214,9 @@ void LogMeshMerge() {
 	      "%.1f ms in all, longest %.2f ms",
 	      g_seen.load(), g_merged.load(), g_removed.load(), g_refused.load(), g_retries.load(), g_short.load(), g_errors.load(),
 	      ms(g_ticks.load()), ms(g_longest.load()));
-	g_log("MeshMerge: %u models tidied, %u vertices fewer, %u meshes in a new order, %u equal blocks, %u fixes; "
+	g_log("MeshMerge: %u models tidied, %u draws and %u vertices fewer, %u meshes in a new order, %u equal blocks, %u fixes; "
 	      "collision %u boxes, %u search trees, %u points fewer",
-	      g_tidied.load(), g_vertices.load(), g_lists.load(), g_blocks.load(), g_fixes.load(), g_boxes.load(), g_trees_wanted.load(),
+	      g_tidied.load(), g_draws.load(), g_vertices.load(), g_lists.load(), g_blocks.load(), g_fixes.load(), g_boxes.load(), g_trees_wanted.load(),
 	      g_points.load());
 	if (g_trees) LogCollisionTree(g_log);
 }

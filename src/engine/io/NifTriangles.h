@@ -174,4 +174,17 @@ inline Plan Tidy(const Geometry& g, bool ordered) {
 	out.tris = std::move(tris);
 	return out;
 }
+
+// The triangles in a better order with every vertex where it was. Empty when that gains little.
+inline List Relist(const Geometry& g, bool ordered) {
+	auto tris = Unroll(g);
+	if (tris.empty() || tris.size() / 3 > 65535) return {};
+	const auto before = Transforms(tris, g.count);
+	if (!ordered) {
+		auto better = Reorder(tris, g.count);
+		if (Transforms(better, g.count) < before) tris = std::move(better);
+	}
+	if (g.strips.size() < 2 && Transforms(tris, g.count) * 100ull >= before * 97ull) return {};
+	return tris;
+}
 }  // namespace obng::engine::nif::triangles

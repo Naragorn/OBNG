@@ -1,5 +1,6 @@
 #pragma once
 #include "NifCollide.h"
+#include "NifSkinParts.h"
 #include "NifTriangles.h"
 
 // Class C. What PyFFI's "optimize" does to a file on disk, done to a model in memory:
@@ -9,10 +10,12 @@
 namespace obng::engine::nif::tidy {
 
 // `trees`: the plugin's hook that has the engine build them is in place.
-struct Options { bool look = true, collision = true, trees = true, distant = false; };
+// `bodies`: other files or the engine count on this model's vertices and blocks, so only the
+// order of its triangles changes.
+struct Options { bool look = true, collision = true, trees = true, distant = false, bodies = false; };
 struct Tidied {
 	Bytes bytes;
-	unsigned vertices = 0, shapes = 0, blocks = 0, fixes = 0;
+	unsigned vertices = 0, shapes = 0, blocks = 0, fixes = 0, draws = 0;
 	collide::Counts collision;
 	const char* reason = "unchanged";
 };
@@ -36,20 +39,24 @@ inline std::string Folders(Text path) {
 	return start == p.npos || !p.ends_with(".nif") ? std::string() : p.substr(start + 7);
 }
 
-inline bool IsFar(Text path) { return Folders(path).ends_with("_far.nif"); }
+enum class Kind { None, Bodies, Full, Distant };
 
 // Heads, hair and headgear are bent by .egm and .tri files that count on the order of the
-// vertices, the sky is coloured vertex by vertex, and "lod" holds the land. Their ground models are plain.
-inline bool PathAllowed(Text path) {
+// vertices, and the engine changes bodies and effects block by block. The sky is coloured
+// vertex by vertex, and "lod" holds the land. Models lying on the ground are plain.
+inline Kind KindOf(Text path) {
 	const auto p = Folders(path);
-	if (p.empty()) return false;
+	if (p.empty()) return Kind::None;
+	auto kind = p.ends_with("_far.nif") ? Kind::Distant : Kind::Full;
 	for (std::size_t at = 0, end; (end = p.find('\\', at)) != p.npos; at = end + 1) {
 		const Text folder = Text(p).substr(at, end - at);
-		if ((folder == "armor" || folder == "clothes") && !p.ends_with("_gnd.nif")) return false;
-		for (Text special : {"creatures", "characters", "magiceffects", "effects", "menus", "sky", "lockpicking", "lod"})
-			if (folder == special) return false;
+		for (Text never : {"menus", "sky", "lockpicking", "lod"})
+			if (folder == never) return Kind::None;
+		for (Text body : {"creatures", "characters", "magiceffects", "effects"})
+			if (folder == body) kind = Kind::Bodies;
+		if ((folder == "armor" || folder == "clothes") && !p.ends_with("_gnd.nif")) kind = Kind::Bodies;
 	}
-	return true;
+	return kind;
 }
 
 inline std::string FixedPath(Text path) {
@@ -179,23 +186,51 @@ inline void Detach(const SceneData& s, Document& doc, unsigned data) {
 	}
 }
 
-// `distant`: the tangents are already gone.
-inline void Shapes(const SceneData& s, Document& doc, bool distant, Tidied& out) {
+inline triangles::Plan InPlace(const Geometry& g, bool ordered) {
+	triangles::Plan plan;
+	plan.tris = triangles::Relist(g, ordered);
+	if (!(plan.worth = !plan.tris.empty())) return plan;
+	for (unsigned i = 0; i < g.count; ++i) plan.keep.push_back(static_cast<triangles::Index>(i));
+	return plan;
+}
+
+// The parts of skinned shapes. Returns whether there are skins at all.
+inline bool Skins(const SceneData& s, Document& doc, Tidied& out) {
+	std::map<unsigned, bool> parts;
+	bool any = false;
+	for (const auto& b : s.blocks) {
+		if (!b.mesh || b.skin == None) continue;
+		any = true;
+		Require(s.blocks[b.skin].type == "NiSkinInstance", "skin");
+		const auto id = s.blocks[b.skin].collision;
+		if (id == None) continue;
+		Require(s.blocks[id].type == "NiSkinPartition", "skin-part");
+		parts[id] |= Blended(s, b);
+	}
+	skin::Counts counts;
+	for (auto [id, ordered] : parts) skin::Tidy(doc.items[id], ordered, counts);
+	out.shapes += counts.parts;
+	out.draws += counts.draws;
+	return any;
+}
+
+inline void Shapes(const SceneData& s, Document& doc, const Options& options, Tidied& out) {
 	std::vector<unsigned> drawn(s.blocks.size());
 	for (const auto& b : s.blocks) if (b.mesh) ++drawn[b.data];
 	for (unsigned id = 0; id < s.blocks.size(); ++id) {
 		const auto& b = s.blocks[id];
-		if (!b.mesh) continue;
+		if (!b.mesh || b.skin != None) continue;
 		const auto& d = s.blocks[b.data];
 		Require(d.type == (b.type == "NiTriShape" ? "NiTriShapeData" : "NiTriStripsData"), "shape-data");
 		if (drawn[b.data] != 1 || d.geo.groups) continue;
 		auto geo = d.geo;
-		if (!distant && !s.AddTangents(b, geo)) continue;
-		const auto plan = triangles::Tidy(geo, Blended(s, b));
+		if (!options.distant && !options.bodies && !s.AddTangents(b, geo)) continue;
+		const auto plan = options.bodies ? InPlace(geo, Blended(s, b)) : triangles::Tidy(geo, Blended(s, b));
 		if (!plan.worth) continue;
 		if (s.users[b.data] != 1) Detach(s, doc, b.data);
 		Write(s, doc, id, geo, plan);
 		++out.shapes;
+		if (geo.strips.size() > 1) out.draws += static_cast<unsigned>(geo.strips.size() - 1);
 		out.vertices += geo.count - static_cast<unsigned>(plan.keep.size());
 	}
 }
@@ -238,20 +273,22 @@ inline unsigned Merge(const SceneData& s, Document& doc) {
 inline Tidied Tidy(View input, const Options& options) {
 	try {
 		std::vector<std::size_t> links;
-		const SceneData s(input, &links);
+		const SceneData s(input, &links, true);
 		Document doc(s, links);
 		Tidied out;
+		bool skinned = false;
 		if (options.look) {
 			if (options.distant) out.fixes += Far(s, doc);
-			Shapes(s, doc, options.distant, out);
+			Shapes(s, doc, options, out);
+			skinned = Skins(s, doc, out);
 			out.fixes += Repairs(s, doc);
 		}
-		if (options.collision && !options.distant) out.collision = collide::Tidy(s, doc, options.trees);
-		if (options.look) out.blocks = Merge(s, doc);
+		if (options.collision && !options.distant && !options.bodies) out.collision = collide::Tidy(s, doc, options.trees);
+		if (options.look && !options.bodies && !skinned) out.blocks = Merge(s, doc);
 		const auto& c = out.collision;
 		if (!(out.fixes + out.shapes + out.blocks + c.boxes + c.trees + c.points + c.repaired)) return out;
 		out.bytes = doc.Write();
-		const SceneData check(out.bytes);
+		const SceneData check(out.bytes, nullptr, true);
 		Require(check.blocks[check.root].type == doc.items[doc.root].type, "root-mismatch");
 		out.reason = "tidied";
 		return out;
