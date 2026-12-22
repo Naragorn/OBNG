@@ -47,8 +47,13 @@ in 131914, mean frame time was 22.92 → 16.71 ms at 0° and 20.71 →
 33.8% and 38.6% of candidate frames still missed 60 FPS. The player INI
 selects mode 2. Existing installations with mode 1 keep the old rule.
 
-**Next decision.** Recheck the remaining long frames with the player
-load. Identify repeated constant computations before Vulkan filters
+**Long frames rechecked 2026-12-22.** Part of them came from other
+processes on the machine, part from the light lists' walk, now replaced
+in the player INI (`LightListIndex=1`). With the player's mod list main
+took 15.45 ms a frame against 20.85 ms for 0.1.5, before that switch.
+See [combat-tail.md](../knowledge/combat-tail.md). VR and Windows are open.
+
+**Next decision.** Identify repeated constant computations before Vulkan filters
 the writes in Viblivion. Track skeleton updates and actor processing
 separately in both engines.
 Keep [0.1.5](github-release-0.1.5.md) as the stable download. Keep

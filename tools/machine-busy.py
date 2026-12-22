@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""What keeps the machine busy for a measuring run, a line each: a running Oblivion, a running Blade & Sorcery (the
-other sessions' game) or a harness run. Nothing printed and exit 1: the machine is free.
+"""What keeps the machine busy for a measuring run, a line each: a running Oblivion, Oblivion Remastered or Blade &
+Sorcery (the other sessions' games) or a harness run. Nothing printed and exit 1: the machine is free.
 
 By the processes' own argument lists, not by pgrep: under Proton the game's process name is not "Oblivion.exe"
 (`pgrep -x` never sees it), and `pgrep -f hand-script-run.py` also finds every shell whose command text only names
@@ -23,6 +23,8 @@ for path in glob.glob('/proc/[0-9]*/cmdline'):
         kind = 'oblivion'
     elif name == 'bladeandsorcery.exe':
         kind = 'bladeandsorcery'
+    elif name == 'oblivionremastered-win64-shipping.exe':
+        kind = 'remastered'
     elif name.startswith('python') and any(a.decode(errors='replace').endswith('hand-script-run.py') for a in argv[1:3]):
         kind = 'harness'
     else:

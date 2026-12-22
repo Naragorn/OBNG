@@ -516,3 +516,11 @@ accounted for 0.90%, 0.77% and 0.91%. **Derived.** Instrument lookup callers and
 depths next. For the light spike, record list length and fence position at the
 active light. Repeat with fixed lighting and a repeatable encounter before
 changing either route.
+
+## Confirmed in a fifty-actor fight (2026-12-22)
+
+**Measured.** With lights at the fight the route takes a frame from 25.75 to
+19.88 ms (same DLL, order 0 1 1 0). In an alternating build the saving follows
+the nodes walked. The route is on in the player's INI. This replaces the
+conclusion of 2026-12-20 above, which had no light at the crowd in its control
+run. Tables, runs and limits: [combat-tail.md](combat-tail.md).

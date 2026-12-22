@@ -33,6 +33,12 @@ if [[ -n ${COMBAT_RHI_WORKERS:-} ]]; then
     overrides+=("Display:iRHIWorkerThreads=$COMBAT_RHI_WORKERS")
 fi
 plan=$(python3 -B tools/viblivion/combat.py "${engine%%-*}" "$mode")
+# COMBAT_LIGHTS=1: four of the game's torches (FireTorchLarge512) round the player before the fight, so that every
+# moving fighter is under lights throughout (light_compare.py). Not comparable with a run without them.
+if [[ ${COMBAT_LIGHTS:-0} == 1 ]]; then
+    [[ $engine != native ]] || exit 2
+    for side in 0 1 2 3; do plan="console-at there player.placeatme 0006C277 1 150 $side"$'\n'"$plan"; done
+fi
 duration=144
 if [[ $mode == fifty || $mode == fifty-idle ]]; then duration=108; fi
 if [[ $mode == fifty-hold ]]; then duration=160; fi
@@ -102,11 +108,14 @@ run_classic() {
         'Display:iSize W=2560' 'Display:iSize H=1440' Audio:bSoundEnabled=0 General:bDisplayMissingContentDialogue=0; do
         opts+=(--game-ini "$val")
     done
+    python3 -B tools/viblivion/beside.py "$m/beside.txt" &
+    local sampler=$!
     powerprofilesctl launch -p performance -- python3 ../OBVR/tools/hand-script-run.py "$d/$name.txt" \
         --artifact-root "$d" --parallel --headless --exclusive --no-steamvr --save "$SAVE" --run-timeout 320 \
         --plugin "$pair/OBNG.dll" --plugin "$pair/OBNG.ini" "${opts[@]}" --env MANGOHUD=1 \
         --env "MANGOHUD_CONFIG=cpu_stats=0,gpu_stats=0,frame_timing=0,font_size=20,autostart_log=5,log_duration=900,log_interval=0,output_folder=$m" \
         > "$d/$name.log" 2>&1 || rc=$?
+    kill "$sampler" 2>/dev/null || true
     # Preserve the measurements even if OBVR rejects a flat run for missing eye textures.
     local -a runs=("$d/$name"/*/)
     out=${runs[0]}
