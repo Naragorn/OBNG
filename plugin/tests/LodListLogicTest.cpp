@@ -4,6 +4,7 @@
 // position, the files' bytes, the archive's names, the load order and the plugin list.
 
 #include "LodListLogic.h"
+#include "InflateLogic.h"
 #include "Check.h"
 
 // A check that names itself by its expression.
@@ -398,7 +399,91 @@ void TestTruncatedAndCompressed() {
 	const ll::Header packedHeader = ll::ReadHeader(packed.data(), packed.size());
 	ll::Builder other;
 	const ll::WalkCounts counts = ll::Walk(packed.data(), packed.size(), packedHeader, table, other);
-	CHECK(counts.compressedSkipped == 1 && other.BaseCount() == 0);
+	CHECK(counts.packedUnreadable == 1 && counts.packedRead == 0 && other.BaseCount() == 0);  // no zlib stream: counted, not read
+}
+
+// The record's fields as the Construction Set packs them: the size, then a zlib stream (here one stored block).
+Bytes Packed(const Bytes& fields) {
+	Bytes out = Ids({static_cast<std::uint32_t>(fields.size())});
+	const std::uint16_t size = static_cast<std::uint16_t>(fields.size()), inverse = static_cast<std::uint16_t>(~size);
+	const std::uint8_t head[] = {0x78, 0x01, 0x01};
+	ll::Put(out, head, 3);
+	ll::Put(out, &size, 2);
+	ll::Put(out, &inverse, 2);
+	out.insert(out.end(), fields.begin(), fields.end());
+	const std::uint32_t check = obng::plugin::inflate::Adler32(fields.data(), fields.size());
+	for (int shift = 24; shift >= 0; shift -= 8) {
+		out.push_back(static_cast<std::uint8_t>(check >> shift));
+	}
+	return out;
+}
+
+// A plugin with every record but its header's packed; an empty record stays empty and only gets the flag.
+Bytes PackAll(const Bytes& data, std::size_t at, std::size_t end) {
+	Bytes out;
+	while (at < end) {
+		const std::uint32_t size = ll::U32(&data[at + 4]);
+		if (ll::U32(&data[at]) == ll::Tag("GRUP")) {
+			const Bytes body = PackAll(data, at + 20, at + size);
+			const Bytes group = Group(ll::U32(&data[at + 8]), ll::U32(&data[at + 12]), body);
+			out.insert(out.end(), group.begin(), group.end());
+			at += size;
+			continue;
+		}
+		const char tag[5] = {static_cast<char>(data[at]), static_cast<char>(data[at + 1]), static_cast<char>(data[at + 2]), static_cast<char>(data[at + 3]), 0};
+		const auto first = data.begin() + static_cast<std::ptrdiff_t>(at + 20);
+		const Bytes fields(first, first + static_cast<std::ptrdiff_t>(size));
+		const Bytes record = Record(tag, ll::U32(&data[at + 8]) | ll::kFlagCompressed, ll::U32(&data[at + 12]), fields.empty() ? fields : Packed(fields));
+		out.insert(out.end(), record.begin(), record.end());
+		at += 20 + size;
+	}
+	return out;
+}
+
+Bytes PackPlugin(const Bytes& plain) {
+	const std::size_t body = 20 + ll::U32(&plain[4]);
+	return Join({Bytes(plain.begin(), plain.begin() + static_cast<std::ptrdiff_t>(body)), PackAll(plain, body, plain.size())});
+}
+
+void TestPackedPlugins() {
+	Section("Packed plugins give the same lists");
+	const std::vector<std::string> order = {"master.esm", "patch.esp"};
+	ll::Builder plainBuilder, packedBuilder, mixedBuilder;
+	const ll::Lists plain = BuildLists({Master(), Patch()}, order, plainBuilder);
+	const ll::Lists packed = BuildLists({PackPlugin(Master()), PackPlugin(Patch())}, order, packedBuilder);
+	const ll::Lists mixed = BuildLists({Master(), PackPlugin(Patch())}, order, mixedBuilder);  // the empty deleting record counts too
+	CHECK(plain.placements > 0 && plain.placements == packed.placements && plain.placements == mixed.placements);
+	CHECK(plain.cells.size() == packed.cells.size() && plain.cells.size() == mixed.cells.size());
+	bool same = true;
+	for (const auto& [key, rows] : plain.cells) {
+		for (const ll::Lists* other : {&packed, &mixed}) {
+			const auto found = other->cells.find(key);
+			same = same && found != other->cells.end() && ll::CellFile(found->second) == ll::CellFile(rows);
+		}
+	}
+	CHECK(same);
+	CHECK(packed.worlds.at(0x3C).editorId == "Tamriel" && packed.worlds.at(0x3D).hasParent);
+}
+
+void TestPackedCounts() {
+	Section("Each packed record is counted in the pass that reads it");
+	const Bytes master = PackPlugin(Master());
+	const ll::Header header = ll::ReadHeader(master.data(), master.size());
+	std::vector<std::uint8_t> table;
+	CHECK(ll::IndexTable(header, {"master.esm"}, 0, table));
+	ll::Builder builder;
+	const ll::WalkCounts first = ll::Walk(master.data(), master.size(), header, table, builder);
+	CHECK(first.packedRead == 5 && first.packedUnreadable == 0);  // three base objects, two worldspaces
+	builder.ChooseDistant([](const std::string&) { return true; });
+	builder.BeginFile(0);
+	const ll::WalkCounts second = ll::Walk(master.data(), master.size(), header, table, builder);
+	CHECK(second.packedRead == 10 && second.packedUnreadable == 0);  // the ten references
+	// A size no stream of that length can have is refused before any memory is asked for.
+	Bytes huge = Ids({0xFFFFFFFFu, 0x00039C78u});
+	const Bytes bad = Plugin(true, {}, Group(ll::Tag("STAT"), 0, Record("STAT", ll::kFlagCompressed, 0x100, huge)));
+	const ll::Header badHeader = ll::ReadHeader(bad.data(), bad.size());
+	ll::Builder other;
+	CHECK(ll::Walk(bad.data(), bad.size(), badHeader, table, other).packedUnreadable == 1);
 }
 
 }  // namespace
@@ -414,5 +499,7 @@ int main() {
 	TestLoadOrder();
 	TestMergedFiles();
 	TestTruncatedAndCompressed();
+	TestPackedPlugins();
+	TestPackedCounts();
 	return Failures();
 }

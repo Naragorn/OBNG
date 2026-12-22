@@ -417,6 +417,11 @@ target_include_directories(LodListLogicTest PRIVATE ../src ../../tests)
 target_compile_options(LodListLogicTest PRIVATE -Wall -Wextra -Werror)
 add_test(NAME LodListLogicTest COMMAND LodListLogicTest)
 
+add_executable(InflateLogicTest InflateLogicTest.cpp)
+target_include_directories(InflateLogicTest PRIVATE ../src ../../tests)
+target_compile_options(InflateLogicTest PRIVATE -Wall -Wextra -Werror)
+add_test(NAME InflateLogicTest COMMAND InflateLogicTest)
+
 add_executable(LodMergeLogicTest LodMergeLogicTest.cpp)
 target_include_directories(LodMergeLogicTest PRIVATE ../src ../../tests)
 target_compile_options(LodMergeLogicTest PRIVATE -Wall -Wextra -Werror)
