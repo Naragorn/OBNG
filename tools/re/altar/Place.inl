@@ -39,11 +39,22 @@ Vector* spot(std::uintptr_t pawn, Vector* out, const Vector* wanted, const void*
 // The component must not carry the pawn as well, so it sees no velocity until its move is over.
 altar::gait::Stride strides[2];
 constexpr std::uintptr_t speedAt = 0xd0, requestAt = 0x570;
+// Overlapping pawns get a speed that parts them, added to their own while walking. Viblivion decides the distance.
+constexpr std::uintptr_t shoveAt = 0x1188;
 void beforeMove(std::uintptr_t movement, float seconds)
 {
-    if (strides[0].leads(movement) || strides[1].leads(movement))
+    if (strides[0].leads(movement) || strides[1].leads(movement)) {
         *reinterpret_cast<altar::gait::Vector*>(movement + speedAt) = {};
+        *reinterpret_cast<altar::gait::Vector*>(movement + shoveAt) = {};
+    }
     reinterpret_cast<decltype(&beforeMove)>(exe + 0x04817c60)(movement, seconds);
+}
+// A capsule inside another shape is moved out of it, which put the pair up to 7 units beside its place.
+bool resolve(std::uintptr_t movement, const void* adjustment, const void* hit, const void* rotation)
+{
+    if (strides[0].leads(movement) || strides[1].leads(movement))
+        return false;
+    return reinterpret_cast<decltype(&resolve)>(exe + 0x02ff5820)(movement, adjustment, hit, rotation);
 }
 void afterMove(std::uintptr_t movement, float seconds, const void* place, const void* velocity)
 {

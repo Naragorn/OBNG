@@ -220,6 +220,7 @@ bool begin()
 #ifdef ALTAR_OWN
         { { 0x07d040e8, {}, 0, 0x04817c60 }, reinterpret_cast<void*>(beforeMove) },
         { { 0x07d04300, {}, 0, 0x02fd1430 }, reinterpret_cast<void*>(afterMove) },
+        { { 0x07d03e40, {}, 0, 0x02ff5820 }, reinterpret_cast<void*>(resolve) },
 #endif
     };
     const Diversion list[] {

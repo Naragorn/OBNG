@@ -106,6 +106,17 @@ class GlideCapture(unittest.TestCase):
         self.assertGreater(len(after), 200)
         self.assertFalse(any(walks(r) or any(r["vel"]) for r in after))
 
+    def test_pair_stays_where_it_was_put(self):
+        rows = pairs(Trace(19))
+        close = [a for a, _ in rows if math.dist(a[10:12], a[13:15]) < ASIDE]
+        # Where the scene itself used to move the target out of an obstacle.
+        spot = [a for a, _ in rows if 445 <= a[13] <= 485 and 275 <= a[14] <= 370]
+        self.assertGreater(len(close), 100)
+        self.assertGreater(len(spot), 100)
+        for a, b in rows:
+            self.assertLess(math.dist(a[10:12], b[4:6]), 4)
+            self.assertLess(math.dist(a[13:15], b[7:9]), 4)
+
     def test_feet_stand_while_the_body_moves(self):
         natural = slip(Trace(15).home / "feet-natural.jsonl", "14")
         self.assertLess(slip(Trace(16).home / "feet.jsonl", "1fc43"), natural + 0.05)

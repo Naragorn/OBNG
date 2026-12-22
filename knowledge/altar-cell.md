@@ -267,11 +267,47 @@ swing is still a script click in Remastered. Pausing in a menu is covered by uni
 tests only. Still one room, one weapon class, one target, eight swings and a hold
 of 90 seconds.
 
-**Corrected.** The 6.9 units are not only one step of delay. When the pair stands
-closer than 47.6 units, Remastered presses the two capsules 4 to 6 units apart on
-every move, in 97 of 313 such steps in trial 13 and in 185 of 452 in trial 16. A
-contact may differ from Viblivion's place by 4 units. In trial 16 this rejected one
-swing at 43 units. Open.
+**Corrected.** The 6.9 units are not only one step of delay. Remastered moved the
+pair itself, see the next section.
+
+## Staying in place
+
+A contact may differ from Viblivion's place by 4 units. Remastered moved the bound
+pair further than that in two ways, and one swing of trial 16 was refused for it.
+
+**Read.** Overlapping pawns report to a registry (0x144868450, removed by
+0x144851910). Its update 0x144869910 writes a parting speed to the movement
+component at +0x1188. Walking (0x14480C0D0) adds it to the pawn's own speed at
+0x14480C4E5, the update clears it afterwards.
+
+**Measured.** Trial 18: the field held 200 cm/s for the player and 150 cm/s for
+Valen in the median. The moves happened inside the walking function only, away
+from the other pawn, and grew with the frame time and not with the overlap.
+
+**Read.** A capsule inside another shape is moved out of it by the slot +0x550
+(0x142FF5820). **Measured.** This moved Valen near x 460, y 280 to 360 only. A
+picture shows a door frame in front of him in the fight. **Derived.** That is the shape.
+
+The plugin clears the speed before the move and answers the slot with "not moved".
+Both apply to the bound pair only. **Measured**, steps more than 4 units off:
+
+| | Before | Now |
+|---|---|---|
+| Closer than 47.6 units, same session (trial 18) | 34 of 127 | 0 of 33 |
+| Valen near the door frame (trial 18, trial 17) | 119 of 825 | 0 of 321 |
+
+Trial 17 had only the second change, trial 18 only the first. Trial 19 has both: the
+largest distance was 0.05 units for the player and 1.53 for Valen. Eight of eight
+swings were accepted, one of them after a cell change.
+
+**Limits.** The figures can now stand inside each other or inside furniture as far as
+Viblivion puts them there. All other actors are still parted.
+
+**Open.** In trial 19 the first join after a cell change ended with verdict 8, and so
+did a second try at the same place. Valen's position was right, but his heading
+stayed 0.3 to 0.4 rad off for 20 steps. Seven other joins worked, one of them after
+another cell change. In trial 17 his heading was exact at the same place with the
+second change active. The cause is unknown.
 
 ## Walking
 
@@ -308,7 +344,7 @@ foot against the body over 0.1 s, median. Without an animation it is 1.
 The natural run includes starts and stops, so the rows are not exactly comparable.
 With a limit of 8 units per second the shoving beside Valen turned the player's steps
 around 83 times in 18 s, with 30 it was 3 times in 24 s. Three of four swings were
-accepted, the fourth is the case above. After a release no pawn kept walking.
+accepted, the fourth was lost to the parting above. After a release no pawn kept walking.
 At 320 cm/s Valen walked, at 450 he ran. That speed was written by hand, no coupled
 actor was that fast.
 
