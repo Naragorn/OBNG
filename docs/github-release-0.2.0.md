@@ -7,7 +7,7 @@ There is no Beta 1 any more: its combat changes are on `main`, its
 
 The packed ZIP (535f0582, code of 9069d95) flew against the 0.1.5 ZIP on Linux on 2026-12-22:
 [the check](../knowledge/release-0.2.0-check.md). The fight's gain is confirmed (12 to 15 % less work a frame in stereo)
-and nothing measured got slower. One of five flights crashed with each version, cause open.
+and nothing measured got slower. One of five flights crashed with each version: a fault of the game, fixed in EngineCrashFixes.
 
 Before publishing: play it on Windows with JALOD, build with `bash tools/build-plugin.sh --no-deploy`
 and `python3 -B tools/release/package.py --texconv <OBNG-texconv.exe>`, and record the checksums here.

@@ -46,9 +46,19 @@ flight's end. EngineCrashFixes was in both with all 8 fixes installed; FreedList
 - **Derived:** the second is a list node that was freed and used again, not a freed actor. Both walks take the next node
   before they update the actor, so an update that frees the next node leaves them on it. FreedListedActor
   watches the actor's destructor and cannot see a freed node.
-- **Unverified:** what frees the node (the game, a mod, another thread, an OBNG route), and whether the first crash has
-  the same cause. OBNG replaces neither walk. EngineCrashFixes' README has a sibling at 0x006744C2, in the same
-  function and the same flight, once without any other plugin of ours.
+- **Measured (six flights of 0.2.0 with a probe, 21:07 - 21:11):** the game's loading thread takes actors out of the low
+  list while the main thread walks it, 12 times in three of the flights; none crashed. The way there, from the return
+  addresses: `TESSaveLoadGame::LoadForm` 0x004637C0 -> `Actor::LoadGame` 0x006022F0 -> `MobileObject::LoadGame` 0x00659C90
+  -> `Actor::MovetoMiddleHigh` 0x005F1B50, and `TESWorldSpace::LoadCell` 0x004F1630 -> `TESSaveLoadGame::InitForms` ->
+  `Actor::FinishInitLoadGame` 0x00602A70 -> `Actor::MovetoMiddleLow` 0x005EBB30, both into
+  `ReferenceProcessList::RemoveReference` 0x0067B320, which frees the node. It waits for nobody (**read**). The probe
+  notes return addresses in Oblivion.exe only, so it cannot show a frame of OBNG's.
+- **Measured (a test build that holds the removal until the node is the walk's next one):** with the game's own code two
+  of two flights crashed, at 0x00673C6E in the low walk with the item 0x0000000A and the next pointer 0 - the values of
+  the 0.2.0 crash. With the fix none of two did, over 48 and 52 such meetings. Two plain flights with the fix passed.
+- **Derived:** this is the cause of the 0.2.0 crash, and of the 0.1.5 one too (there the node went to a cell's reference
+  list). It is the engine's fault; the fix is EngineCrashFixes' `ProcessListWalk`, not a change in OBNG.
+- **Unverified:** the same crash without OBNG in the game.
 - One in five on each side shows no regression, and is far too few to exclude one.
 
 ## Repeat
