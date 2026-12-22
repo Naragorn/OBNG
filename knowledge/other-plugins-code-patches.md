@@ -339,6 +339,50 @@ Engine Refinements, alternative load order in the game and native Windows.
 The other three overlaps retain a single owner. This test establishes the
 shared installation and OBNG cache use in these scenes.
 
+### Engine Refinements 1.0.1-beta, 2026-12-22
+
+**Read.** The [1.0.1b tag](https://gitlab.com/arafuse/protopluginobse/-/tree/1.0.1b)
+(DLL `2f01fdf39f191fc7`, 720,384 bytes) leaves ResampleCache as it was in 1.0.0b.
+It changes what the peer notices: BudgetGovernor now claims the drain's budget
+read at 0x004335D4, where OBNG's TaskEndBudget sits, and stays off when that is
+taken. VoiceCache and LODFileIndex log a hook at the enclosing function's entry
+(0x006A9E00, 0x0042C1D0, 0x00431800). Its INI advises `bCacheVoiceAudio=0`
+beside VoiceDecode. TopicSort still redirects 0x0044F8F6.
+
+OBNG's shared texture route accepts the DLLs listed in
+`src/engine/io/TextureRoute.h` (`kCompanions`), by length and SHA-256. Every
+other build still switches AssetOptimizer off. A new release needs its source
+read and a paired run before it goes into the list.
+
+**Measured, OBVR stand-in 90 Hz, Proton, single pass, the 107-entry profile,
+Market District then Anvil, OBNG-player.ini and the peer's packaged INI.** All
+runs PASS (`artifacts/er-101-check/runs`). OBNG build `6a466978f5658737` on
+`594b3f2` unless noted. The last two rows ran with `SummaryTimer=1`,
+`SummaryEverySeconds=10`. The player INI alone writes no summary lines here.
+
+| OBNG | Peer | Run | AssetOptimizer |
+| --- | --- | --- | --- |
+| `c457c824bdd44bb0`, before the change | 1.0.1 | old-101, 145420-slot1 | off, unknown companion |
+| new | 1.0.1 | new-101, 145423-slot2 | shared, 346 eligible, 0 failed |
+| new | 1.0.0 | new-100, 145426-slot3 | shared, 346 eligible, 0 failed |
+| new | 1.0.1 | new-101-uploads, 145827-slot1 | 127 cached uploads, 0 retries, 0 errors |
+| new | 1.0.0 | new-100-uploads, 145830-slot2 | 126 cached uploads, 0 retries, 0 errors |
+
+**Measured, pictures.** Repeats with `MonitorMenusOnly=0` (150023-slot1 with
+1.0.1, 150026-slot2 with 1.0.0) also PASS. With 1.0.1 the Market District and
+Anvil show no missing or wrong textures in the monitor picture. With 1.0.0 the
+market picture was taken during loading, so only Anvil was seen. Weather and
+actors differ between runs, so this is no pixel comparison.
+
+With both at their defaults, EnableChildIndex installs twice at 0x0042657D. The
+peer answers 140,025 adds and passes 3,955 on to OBNG, with no errors on either
+side. Redundant, not harmful in these runs. The peer's crossing pair, texture
+site A and stream cleanup still yield to OBNG.
+
+**Unverified.** The BudgetGovernor claim: its cycle calibration fails under
+Proton before it matters. Native Windows, a reversed load order, long play, and
+frame times with 1.0.1 (these runs shared the machine and were not timed).
+
 ## What a modern engine does instead
 
 Per-frame extension points are named events with an order (before

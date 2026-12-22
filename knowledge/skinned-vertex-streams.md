@@ -551,4 +551,4 @@ sample a moving fight. They isolate this switch in one build, without
 replaying identical frames. The earlier 14.080 ms scene profile used
 a different fight and instrumentation. The comparison with 0.1.5 under the
 player's mod list and the causes of the long frames are in
-[combat-tail.md](combat-tail.md). **Unverified.** VR.
+[combat-tail.md](combat-tail.md), stereo in [combat-vr.md](combat-vr.md).

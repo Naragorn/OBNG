@@ -682,19 +682,31 @@ enum class MergeFit : std::uint8_t {
 };
 
 // Whether a generator's cell file still fits the lists' rows for the cell (`mine`, in the references' form id
-// order). `merged` tells a merged mesh's base object by its form id.
-template <typename IsMerged>
-MergeFit FitsMergedFile(const std::vector<std::pair<std::uint32_t, Row>>& mine, const std::vector<FileRow>& file, std::int32_t x, std::int32_t y,
-                        IsMerged&& merged) {
+// order). `mergedId` is the cell's merged mesh's base object today. Form ids are compared without their first byte, the
+// plugin's place in the load order: the file has the places of the generator's run, and a master added in front since
+// moves them all while the cell stays what it was. `kept` gets the rows to serve, with today's ids (the merged row last).
+inline MergeFit FitsMergedFile(const std::vector<std::pair<std::uint32_t, Row>>& mine, const std::vector<FileRow>& file, std::int32_t x,
+                               std::int32_t y, std::uint32_t mergedId, std::vector<std::pair<std::uint32_t, Row>>* kept = nullptr) {
+	constexpr std::uint32_t kObject = 0x00FFFFFF;
+	Row expected;
+	expected.base = mergedId;
+	expected.position[0] = static_cast<float>(RoundHalfEven((x + 0.5) * 4096.0) + 0.5);
+	expected.position[1] = static_cast<float>(RoundHalfEven((y + 0.5) * 4096.0) + 0.5);
+	expected.scale = static_cast<float>(100.0 + 0.970001220703);
 	const FileRow* mergedRow = nullptr;
 	std::map<FileRow, int> named;
-	for (const FileRow& row : file) {
-		if (merged(row.base)) {
+	if (kept != nullptr) {
+		kept->clear();
+	}
+	for (const FileRow& given : file) {
+		FileRow row = given;
+		if ((row.base & kObject) == (mergedId & kObject) && row.position[0] == expected.position[0] && row.position[1] == expected.position[1]) {
 			if (mergedRow != nullptr) {
 				return MergeFit::kRowsChanged;
 			}
-			mergedRow = &row;
+			mergedRow = &given;
 		} else {
+			row.base &= kObject;
 			++named[row];
 		}
 	}
@@ -705,13 +717,16 @@ MergeFit FitsMergedFile(const std::vector<std::pair<std::uint32_t, Row>>& mine, 
 	std::uint32_t left = 0;
 	for (const auto& [formId, row] : mine) {
 		FileRow key;
-		key.base = row.base;
+		key.base = row.base & kObject;
 		std::memcpy(key.position, row.position, 12);
 		std::memcpy(key.angles, row.angles, 12);
 		key.scale = row.scale;
 		const auto found = named.find(key);
 		if (found != named.end() && found->second > 0) {
 			--found->second;
+			if (kept != nullptr) {
+				kept->emplace_back(formId, row);
+			}
 			continue;
 		}
 		if (row.tree) {
@@ -728,13 +743,15 @@ MergeFit FitsMergedFile(const std::vector<std::pair<std::uint32_t, Row>>& mine, 
 	if (left < 2) {
 		return MergeFit::kTooFew;
 	}
-	FileRow expected;
-	expected.base = mergedRow->base;
-	expected.position[0] = static_cast<float>(RoundHalfEven((x + 0.5) * 4096.0) + 0.5);
-	expected.position[1] = static_cast<float>(RoundHalfEven((y + 0.5) * 4096.0) + 0.5);
 	expected.position[2] = static_cast<float>(RoundHalfEven(heights / left) + 0.970703125);
-	expected.scale = static_cast<float>(100.0 + 0.970001220703);
-	return std::memcmp(&expected, mergedRow, sizeof(FileRow)) == 0 ? MergeFit::kFits : MergeFit::kPlaceChanged;
+	if (std::memcmp(expected.position, mergedRow->position, 12) != 0 || std::memcmp(expected.angles, mergedRow->angles, 12) != 0 ||
+	    expected.scale != mergedRow->scale) {
+		return MergeFit::kPlaceChanged;
+	}
+	if (kept != nullptr) {
+		kept->emplace_back(0xFFFFFFFFu, expected);
+	}
+	return MergeFit::kFits;
 }
 
 // --- the load order and the fingerprint ---------------------------------------------------------------------------

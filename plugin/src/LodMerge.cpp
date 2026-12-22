@@ -25,7 +25,6 @@ namespace lm = lod_merge;
 // normals +0x20, colours +0x24, uvs +0x28, format +0x2C (uv sets in bits 0..5, NBT in 12..15). NiTriShapeData:
 // triangles +0x40, list +0x48. NiTriStripsData: strips +0x44, lengths +0x48, points +0x4C.
 constexpr UInt32 kTesPointer = 0x00B333A0;
-constexpr UInt32 kPPLightingVtable = 0x00A91384;  // BSShaderPPLightingProperty (as DrawInstancing.cpp)
 
 struct Entry {
 	UInt32 address;
@@ -47,6 +46,7 @@ const Entry kEntries[] = {
 	{0x007B8940, {0x56, 0x8B, 0x74, 0x24, 0x08, 0x85, 0xF6, 0x74}, "BSShaderManager::PrepareObject"},
 	{0x007D93E0, {0x56, 0x8B, 0x74, 0x24, 0x08, 0x8B, 0x06, 0x8B}, "BSShaderPPLightingProperty::SetFlagRecurse"},
 	{0x007DA220, {0x6A, 0xFF, 0x68, 0x5E, 0xEF, 0x9C, 0x00, 0x64}, "BSShaderPPLightingProperty::SetupGeometry"},
+	{0x00864400, {0x53, 0x56, 0x8B, 0x74, 0x24, 0x0C, 0x56, 0xE8}, "Lighting30ShaderProperty::SetupGeometry"},
 };
 
 using NewFn = UInt32(__cdecl*)(UInt32 size);
@@ -137,9 +137,10 @@ bool KeyOfProperty(UInt32 p, std::vector<UInt32>& key) {
 	const UInt32 type = PropertyType(p);
 	key.push_back(type);
 	if (type == 4) {
-		if (At(p) != kPPLightingVtable) {
+		if (lm::SetupForLighting(At(p)) == 0) {
 			return false;
 		}
+		key.push_back(At(p));
 		key.push_back(At(p + 0x1C));
 		const UInt16 count = At16(p + 0xB8);
 		key.push_back(count);
@@ -160,7 +161,7 @@ bool KeyOfProperty(UInt32 p, std::vector<UInt32>& key) {
 }
 
 // Whether a shape can be merged, with its key: no skin, no animation, triangle data with points, no stored NBT
-// frames, a shader and the per-pixel lighting property (the only kind the distant copies carry, measured).
+// frames, a shader and one of the two lighting properties (lm::SetupForLighting).
 bool KeyOfGeometry(UInt32 g, std::vector<UInt32>& key) {
 	const UInt32 data = At(g + 0xB4);
 	if (At(g + 0xB8) != 0 || data == 0 || At(data + 0x1C) == 0 || At(g + 0xBC) == 0) {
@@ -327,7 +328,7 @@ UInt32 BuildShape(const lm::Merged& m, UInt32 source) {
 		if (PropertyType(clone) == 4) {
 			// The shader property holds the tangent space of its geometry's vertices (spTangentSpaceData +0xD4,
 			// tes4decomp BSShaderProperty.h); the clone's is the source's, for other vertices. Dropped here, the
-			// property's SetupGeometry (0x007DA220) makes one for the merged shape (CreateTangentSpaceSimple).
+			// property's SetupGeometry makes one for the merged shape (CreateTangentSpaceSimple).
 			const UInt32 tangents = At(clone + 0xD4);
 			*reinterpret_cast<UInt32*>(clone + 0xD4) = 0;
 			ReleaseOffMain(tangents);
@@ -337,13 +338,13 @@ UInt32 BuildShape(const lm::Merged& m, UInt32 source) {
 	const UInt32 shader = At(source + 0xBC);
 	IncRef(shader);
 	*reinterpret_cast<UInt32*>(shape + 0xBC) = shader;
-	// The property's own setup (0x007DA220), which PrepareObject's path for a shape that has a shader skips: the
+	// The property's own setup (lm::SetupForLighting), which PrepareObject's path for a shape that has a shader skips: the
 	// tangent space of the merged vertices and the additional geometry data (its streams) the draw packs from. The
 	// engine's copies share their model's, made when the model was prepared.
 	for (UInt32 node = At(shape + 0x98 + 0x04); node != 0; node = At(node)) {
 		const UInt32 p = At(node + 0x08);
 		if (p != 0 && PropertyType(p) == 4) {
-			reinterpret_cast<SetupFn>(0x007DA220)(p, shape);
+			reinterpret_cast<SetupFn>(lm::SetupForLighting(At(p)))(p, shape);
 		}
 	}
 	return shape;
