@@ -1,11 +1,13 @@
 #pragma once
 #include "NifAnimation.h"
+#include "NifParticles.h"
 
 #include <algorithm>
 #include <map>
 #include <string>
 #include <tuple>
 #include <unordered_map>
+#include <utility>
 
 namespace obng::engine::nif {
 
@@ -73,18 +75,18 @@ struct SceneData {
 		}
 		for (auto& b : blocks) {
 			b.start = r.pos;
-			if (moving && animation::Read(r, b)) b.end = r.pos;
+			if (moving && (particles::Read(r, b) || animation::Read(r, b))) b.end = r.pos;
 			else ReadBlock(r, b);
 		}
-		Require(r.Word() == 1, "roots");
-		root = r.Ref();
+		animated |= r.live;
+		Roots(r);
 		Require(root != None && r.pos == input.size(), "footer");
 		parent.resize(blocks.size(), None);
 		users.resize(blocks.size());
 		extraUsers.resize(blocks.size());
 		for (unsigned i = 0; i < blocks.size(); ++i) {
 			const auto& b = blocks[i];
-			if (b.type == "NiNode") {
+			if (b.type == "NiNode" || b.type == "NiBillboardNode") {
 				for (auto child : b.children) {
 					if (child == None) continue;
 					Require(child != root && parent[child] == None, "shared-child");
@@ -100,6 +102,22 @@ struct SceneData {
 				}
 			}
 		}
+	}
+
+	// A few files name properties or skins as roots of their own beside the scene. Nothing shows
+	// them there, and Document writes the scene alone.
+	void Roots(Reader& r) {
+		const auto n = r.Word();
+		Require(n && n <= 64 && (n == 1 || r.moving), "roots");
+		auto* links = std::exchange(r.links, nullptr);
+		root = r.Ref();
+		for (unsigned i = 1; i < n; ++i) {
+			const auto extra = r.Ref();
+			if (extra == None) continue;
+			const auto t = blocks[extra].type;
+			Require(t.ends_with("Property") || t.starts_with("NiSkin") || t == "NiSourceTexture", "roots");
+		}
+		r.links = links;
 	}
 
 	bool AddTangents(const Block& b, Geometry& g) const {

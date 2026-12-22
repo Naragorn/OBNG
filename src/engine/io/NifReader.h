@@ -32,6 +32,7 @@ struct Reader {
 	std::vector<std::size_t>* links = nullptr;
 	std::size_t blockCountAt = 0, typeTableAt = 0;
 	bool moving = false;  // Read skinned and animated models too. Without it they are refused.
+	bool live = false;    // Something in this file is held and changed by the engine.
 
 	View Take(std::size_t size) {
 		Require(size <= input.size() - pos, "truncated");
@@ -95,13 +96,15 @@ struct Geometry {
 		widths.push_back(width);
 		streams.push_back(r.Take(count * width));
 	}
-	void Read(Reader& r, bool isStrips) {
+	// What every kind of geometry begins with; particles may have no vertices yet.
+	void Base(Reader& r, bool drawn = false) {
 		Require(!r.Word(), "group");
 		countAt = r.pos;
 		count = r.Short();
 		flags = r.Short();
-		Require(count && r.Flag(), "empty-mesh");
-		Stream(r, 12);
+		const bool vertices = r.Flag();
+		Require(!drawn || (count && vertices), "empty-mesh");
+		if (vertices) Stream(r, 12);
 		const unsigned channels = r.Short();
 		// The engine uses the low six bits for UV sets. The NBT bits only
 		// affect the length of a normal array when that array exists.
@@ -118,9 +121,14 @@ struct Geometry {
 		if (r.Flag()) Stream(r, 16);
 		for (unsigned i = 0; i < (channels & 63); ++i) Stream(r, 8);
 		const auto consistency = r.Short();
-		Require(consistency == 0x4000 || consistency == 0, "volatile");
+		const bool still = consistency == 0x4000 || consistency == 0;
+		Require(still || r.moving, "volatile");
+		r.live |= !still;
 		flags |= static_cast<std::uint64_t>(consistency) << 32;
 		Require(r.Ref() == None, "additional");
+	}
+	void Read(Reader& r, bool isStrips) {
+		Base(r, true);
 		trianglesAt = r.pos;
 		triangles = r.Short();
 		unsigned points = 0;
@@ -195,16 +203,23 @@ inline void Net(Reader& r, Block& b) {
 	Require(r.Ref() == None || r.moving, "controller");
 }
 
-inline void Object(Reader& r, Block& b) {
+// What every object with a place in the scene begins with.
+inline void Placed(Reader& r, Block& b) {
 	Net(r, b);
 	b.flags = r.Short();
 	b.transform = r.Take(52);
 	b.props = r.Refs();
 	b.collision = r.Ref();
+}
+
+inline void Object(Reader& r, Block& b) {
+	Placed(r, b);
 	if (b.type == "NiNode") {
 		b.childrenAt = r.pos;
 		b.children = r.Refs();
-		Require(r.Refs().empty(), "effects");
+		const bool lit = !r.Refs().empty();
+		Require(!lit || r.moving, "effects");
+		r.live |= lit;
 	} else {
 		b.mesh = true;
 		b.data = r.Ref();
@@ -222,6 +237,8 @@ inline void Property(Reader& r, Block& b) {
 	else if (t == "NiSpecularProperty" || t == "NiWireframeProperty") r.Take(2);
 	else if (t == "NiStencilProperty") r.Take(29);
 	else if (t == "NiZBufferProperty") r.Take(6);
+	else if (t == "NiFogProperty") r.Take(18);
+	else if (t == "NiDitherProperty") r.Take(2);
 	else if (t == "NiSourceTexture") {
 		Require(r.Flag(), "embedded-texture");
 		r.String();

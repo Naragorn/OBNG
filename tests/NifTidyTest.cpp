@@ -294,6 +294,41 @@ void Moving() {
 	Check(all, "refuse all truncated copies");
 }
 
+// Blocks the engine keeps hold of: each is read to its last byte, and marks the file as living.
+void Living() {
+	auto read = [](Text type, const Raw& f) {
+		Reader r{f.bytes};
+		r.count = 9;
+		r.moving = true;
+		Block b;
+		b.type = type;
+		return particles::Read(r, b) && r.live && r.pos == f.bytes.size();
+	};
+	Raw spring;
+	spring.u32(2); spring.u32(1); spring.u32(2); spring.u32(1);
+	for (int i = 0; i < 9; ++i) spring.f32(0);
+	Check(read("bhkStiffSpringConstraint", spring), "a spring");
+	for (auto [kind, floats] : {std::pair{1u, 20}, {2u, 31}, {6u, 35}, {7u, 30}, {8u, 9}}) {
+		Raw f;
+		f.u32(2); f.u32(1); f.u32(2); f.u32(1);
+		f.u32(kind); f.u32(2); f.u32(1); f.u32(2); f.u32(1);
+		for (int i = 0; i < floats + 2; ++i) f.f32(0);
+		Check(read("bhkMalleableConstraint", f), "a joint inside a soft one");
+	}
+	Raw cloud;
+	cloud.u32(0); cloud.u16(2); cloud.u8(0); cloud.u8(0); cloud.u8(0); cloud.u16(0); cloud.u8(0);
+	for (int i = 0; i < 4; ++i) cloud.f32(1);
+	cloud.u8(0); cloud.u16(0x4000); cloud.u32(None);
+	cloud.u8(1); cloud.f32(1); cloud.f32(1); cloud.u16(0);
+	for (int i = 0; i < 4; ++i) cloud.u8(0);
+	for (int i = 0; i < 2 * 7; ++i) cloud.f32(0);
+	cloud.u8(0); cloud.u32(0);
+	Check(read("NiPSysData", cloud), "particles without vertices yet");
+	bool refused = false;
+	try { read("NiPSysUnheardOfModifier", spring); } catch (Rejected) { refused = true; }
+	Check(refused, "an unknown modifier is refused");
+}
+
 void Names() {
 	Check(tidy::FixedPath("Data/Textures//a\nb.dds") == "Textures\\a\\nb.dds", "slashes, a lost letter and a leading folder");
 	Check(tidy::FixedPath("textures\\a.dds") == "textures\\a.dds", "a good path stays");
@@ -315,6 +350,7 @@ int main() {
 	Broken();
 	SkinParts();
 	Moving();
+	Living();
 	Names();
 	return Failures();
 }
