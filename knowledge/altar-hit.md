@@ -992,3 +992,7 @@ world and floor readiness before applying a fresh authoritative
 pose. The next isolation test must cover fall reports independently
 of melee. A fixed delay, an HP restore and global fall immunity
 would all obscure the fault or affect unrelated actors.
+
+**Resolved on 2026-12-22.** The writer for Valen and Piner, the missing floor and
+the order of events are measured in [the cell study](altar-cell.md). The cause
+is a delayed release of the previous level change.

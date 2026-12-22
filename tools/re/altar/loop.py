@@ -84,7 +84,7 @@ class Bridge:
             self.cursor += 1
         else:
             raise RuntimeError("channel full")
-        if not 1 <= op <= 13 or (op == 3 and not all(body[:9])):
+        if not 1 <= op <= 14 or (op == 3 and not all(body[:9])):
             raise ValueError("invalid command")
         if os.pwrite(fd, BODY.pack(*body), pos + 4) != BODY.size:
             raise OSError("short command")

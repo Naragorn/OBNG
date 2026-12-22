@@ -373,3 +373,63 @@ cached CACHED ACTIVE target EXPECTED`. The checked-in receiver omits
 that temporary logging. The other controls used the earlier gates
 described in the findings. Build CueTest.cpp with C++20 as for HitSampleTest.cpp. Python
 3.12 or later is required for math.sumprod.
+
+## Trace a cell change
+
+See [the cell study](../../../knowledge/altar-cell.md) for addresses, results
+and limits. Same private mirror, disposable save and OBVR run lock as above. No
+debugger. The plugin replaces the operand of 17 fixed call sites and two table
+entries, after it has checked every original value. Otherwise it changes nothing
+and stops recording.
+
+| Build option | Needs | Effect |
+|---|---|---|
+| /DALTAR_CELL | /DALTAR_HIT or /DALTAR_LOOP | writes AltarLive.cell, passes every call on |
+| /DALTAR_HOLD | ALTAR_CELL | refuses a delayed release while the next change is dark |
+| /DALTAR_OWN | ALTAR_CELL, ALTAR_LOOP | ends falls and blows of the bound actors in the plugin |
+
+AltarLive.cell rows start with their kind, then the tick:
+
+- `ready`: cell, level shown, verdict for the player, verdict for all, level
+  object, +0xB9, +0xC0, +0x150, +0x1F1, +0x200, +0x210, phase, binding allowed.
+  Verdict 0 ready, 1 no paired cell, 2 level, 3 link, 4 other cell, 5 floor,
+  6 position, 7 still counting, 8 change not finished.
+- `body`: actor, cell, active, mode, floor bits, distance, fall timer, vertical
+  speed, TES position, UE root, health modifier, supported and agreeing, objects.
+- `level` h, l, s, u: hidden, loaded, shown, unloaded. `change`, `detach`,
+  `detached`: TES requests. `fade` a, m, b, g, o: steps of the fade, x and y: the
+  delayed releases, X and Y: refused. Then hold before, hold after, phase.
+- `fall`: thread, actor, entry, seconds, modifier before and after, Z. `kept` is a
+  report that was not passed on. `lost`: rescue from below, Z before and after.
+- `melee`, `bash`: thread, attacker, victim, power, route (0 passed on, 1 dropped,
+  2 captured), victim's modifier.
+
+Leave a cell only when the player's verdict is 0. Bind only when the last column
+is 1.
+
+```bash
+for t in Body Ready Own; do
+  clang++ -std=c++20 -Wall -Wextra -Werror "tools/re/altar/${t}Test.cpp" -o "$out/$t" && "$out/$t"
+done
+python3 -B -m unittest discover -s tools/re/altar -p 'test_cell*.py' -v
+```
+
+test_cell.py checks the site list against `ALTAR_EXE`. `ALTAR_CELL` selects the
+private recordings trial4 to trial8, `ALTAR_CELL_GATED` the tick at which the
+gated rounds of trial 8 began.
+
+### One hit without a debugger
+
+Build with `/DALTAR_LOOP /DALTAR_CUE /DALTAR_CELL /DALTAR_OWN` and Viblivion as
+in [Relay one live contact](#relay-one-live-contact). Hold the pair, turn both
+players to the target, then:
+
+```python
+with Bridge(channel, session) as bridge:
+    result = Relay(win64, bridge).swing(attack)
+```
+
+`attack` sends one click to the private window. Hold it for about 180 ms at
+15 FPS, shorter clicks were lost. The relay reserves, arms, waits for
+AltarLive.contact.<swing>, submits it and publishes the reply. A miss is
+reported too and uses up the swing. It never retries.

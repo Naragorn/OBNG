@@ -135,6 +135,8 @@ public:
     void observe(Local current) {
         if (!(binding == current)) armed = {};
     }
+    // The swing that may still take a contact, read after observe().
+    const Key* open() const { return armed.swing ? &armed : nullptr; }
     bool arm(Key k, Local current) {
         observe(current);
         if (armed.swing || !k.world.valid() || !k.tick || k.swing <= newest ||

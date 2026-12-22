@@ -40,9 +40,18 @@ Local local(const void* player, const void* npc)
 #include "PlayCue.inl"
 #endif
 
+Display display;
+Local bound; // The binding of the last sample, empty while anything about it was in doubt.
+
+float playerHealth(const void* player, Word life)
+{
+    using Getter = float (*)(const void*, unsigned);
+    auto getter = read<std::uintptr_t>(read<const void*>(player, 0), 0x580);
+    return life && getter == exe + 0x065f7cf0 ? reinterpret_cast<Getter>(getter)(player, 8) : -1;
+}
+
 void sampleLoop(ULONGLONG tick, const Gate& g, const void* player, const void* npc)
 {
-    static Display display;
     static Word sequenceNo = 1, total = 0;
     static Lifetime ordinary;
     static HANDLE trace = INVALID_HANDLE_VALUE;
@@ -53,8 +62,12 @@ void sampleLoop(ULONGLONG tick, const Gate& g, const void* player, const void* n
         if (trace == INVALID_HANDLE_VALUE) return;
     }
     const auto binding = local(player, npc);
-    const bool ready = g.valid && g.same && g.mode == 2 && canRelease(g);
-    display.observe(ready ? binding : Local {});
+    bool ready = g.valid && g.same && g.mode == 2 && canRelease(g);
+#ifdef ALTAR_CELL
+    ready = ready && placed;
+#endif
+    bound = ready ? binding : Local {};
+    display.observe(bound);
 #ifdef ALTAR_CUE
     queued.observe(ready ? binding : Local {});
 #endif
@@ -83,9 +96,7 @@ void sampleLoop(ULONGLONG tick, const Gate& g, const void* player, const void* n
     }
     const auto* other = actor(lookup, 0x1cb99);
     const auto sample = observeHit(other, 0x223ab, ordinary);
-    using Getter = float (*)(const void*, unsigned);
-    auto getter = read<std::uintptr_t>(read<const void*>(player, 0), 0x580);
-    const float hp = binding.source && getter == exe + 0x065f7cf0 ? reinterpret_cast<Getter>(getter)(player, 8) : -1;
+    const float hp = playerHealth(player, binding.source);
     char line[320];
     const int n = std::snprintf(line, sizeof(line),
         "%llu %u %u %u %u %u %u %u %u %u %.6f %.6f %.6f %.3f %.3f %.3f %p %p %.6f\n",

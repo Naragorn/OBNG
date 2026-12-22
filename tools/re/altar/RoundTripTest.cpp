@@ -70,9 +70,10 @@ void presentation()
     Reply yes { key, Status::accepted, finalPose, 3 };
     Display view;
     assert(!view.take(yes, local));
+    assert(!view.open());
     assert(!view.arm(key, Local {51, 1, 0, 1}));
     assert(!view.arm(key, Local {52, 1, 1, 1}));
-    assert(view.arm(key, local));
+    assert(view.arm(key, local) && view.open() && *view.open() == key);
     assert(!view.take({key, Status::pending, start, 3}, local));
     assert(!view.take({key, Status::accepted, finalPose, 0}, local));
     assert(!view.arm(key, local));
@@ -83,6 +84,7 @@ void presentation()
     wrong.pose.x = std::numeric_limits<float>::quiet_NaN();
     assert(!view.take(wrong, local));
     assert(view.take(yes, local));
+    assert(!view.open());
     assert(!view.take(yes, local));
     assert(!view.arm(key, local));
     ++yes.key.swing;

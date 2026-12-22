@@ -11,6 +11,16 @@
 #ifdef ALTAR_HIT
 #include "HitSample.h"
 #endif
+#ifdef ALTAR_CELL
+#include "Divert.h"
+#include "Ready.h"
+#endif
+#ifdef ALTAR_OWN
+#if !defined(ALTAR_CELL) || !defined(ALTAR_LOOP)
+#error "Ownership needs the cell gate and the loop"
+#endif
+#include "Own.h"
+#endif
 #include <PluginAPI.h>
 #include <Windows.h>
 #include <cstdio>
@@ -35,6 +45,9 @@ unsigned run, sequence = 1;
 const void *heldController, *heldPair, *heldHost, *heldNpc;
 ULONGLONG deadline;
 bool busy;
+#ifdef ALTAR_CELL
+bool placed; // The whole scene passed the cell gate and nothing structural changed since.
+#endif
 
 bool readFile(const char* path, void* dest, DWORD size)
 {
@@ -122,9 +135,16 @@ void observePair(HANDLE file, ULONGLONG tick, const void* npc)
 #endif
 #endif
 
+#ifdef ALTAR_CELL
+#include "CellTrace.inl"
+#endif
+
 void record()
 {
     auto tick = GetTickCount64();
+#ifdef ALTAR_CELL
+    trace::sample(tick);
+#endif
     auto* npc = actor(lookup, kNpc);
     auto* player = actor(lookup, 0x14);
     auto r = inspect(npc, player);
@@ -209,6 +229,13 @@ void loaded(Messages::Message* msg)
         name, GENERIC_WRITE, FILE_SHARE_READ, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
     if (output == INVALID_HANDLE_VALUE)
         return;
+#ifdef ALTAR_CELL
+    if (!trace::begin()) {
+        CloseHandle(output);
+        output = INVALID_HANDLE_VALUE;
+        return;
+    }
+#endif
     timer = SetTimer(nullptr, 0, 100, sample);
     if (!timer) {
         CloseHandle(output);

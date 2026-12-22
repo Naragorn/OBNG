@@ -174,6 +174,7 @@ struct Source {
         case 11: text = "\"0001FC43\".setpos y 635"; break;
         case 12: text = "\"0001FC43\".setpos x 348"; break;
         case 13: text = "\"0001FC43\".setpos y 510"; break;
+        case 14: text = "player.setpos z 1500"; break;
         default: return;
         }
         if (!s_pHarnessCompiler) s_pHarnessCompiler = new ScriptCompiler;
