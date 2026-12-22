@@ -20,6 +20,9 @@ bool MatchesFile(const Path& file, unsigned length, const char* sha256);
 Bytes ReadSource(const Path& file);
 Bytes ReadTail(const Path& file, const Digest& key, unsigned size);
 bool Publish(const Path& file, const Path& scratch, const Digest& key, View tail);
+// A whole texture under a quick check sum, and one written the same way; an empty one is a mark only.
+Bytes ReadPacked(const Path& file);
+bool PublishPacked(const Path& file, const Path& scratch, View packed);
 
 class Batch {
 public:
@@ -29,8 +32,9 @@ public:
 	~Batch();
 
 	bool Stage(const Digest& key, View bytes) const;
-	bool Run() const;
+	bool Run(const wchar_t* format = nullptr) const;  // null: the mipmaps only, the format kept
 	Bytes Result(const Digest& key) const;
+	Bytes Raw(const Digest& key) const;  // the converter's file as it is, unchecked
 	const Path& Folder() const { return folder_; }
 
 private:

@@ -9,6 +9,7 @@
 
 #include "DdsCache.h"
 #include "Memory.h"
+#include "PackedTextures.h"
 #include "engine/io/TextureRoute.h"
 
 namespace obng::plugin {
@@ -26,6 +27,10 @@ namespace tx = obng::engine::textures;
 Create g_create = nullptr;
 using namespace mips;
 std::atomic<DdsCache*> g_cache{nullptr};
+std::atomic<PackedTextures*> g_packed{nullptr};
+std::atomic<unsigned> g_packedHits{0}, g_packedRefused{0};
+std::atomic<long long> g_saved{0};
+bool g_compress = false;
 std::atomic<bool> g_started{false}, g_enabled{false};
 std::atomic<unsigned> g_hits{0}, g_retry{0}, g_errors{0};
 LogFn g_log = nullptr;
@@ -53,6 +58,45 @@ DWORD WINAPI Worker(void*) {
 	return 0;
 }
 
+DWORD WINAPI PackedWorker(void*) {
+	SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_LOWEST);
+	try {
+		wchar_t local[MAX_PATH]{};
+		const auto root = GetEnvironmentVariableW(L"LOCALAPPDATA", local, MAX_PATH);
+		if (!root || root >= MAX_PATH || !Path(local).is_absolute()) return 0;
+		auto* packed = new PackedTextures(Path(local) / "OBNG" / "DXT-v1", g_tool, g_log);
+		g_packed.store(packed, std::memory_order_release);
+		packed->Work();
+	} catch (...) {
+		g_packed.store(nullptr, std::memory_order_release);
+		g_log("CompressTextures: worker stopped, using originals");
+	}
+	return 0;
+}
+
+// True: made from the compressed copy.
+bool CreatePacked(void* device, View source, void** output) {
+	auto* const packed = g_packed.load(std::memory_order_acquire);
+	if (!packed) return false;
+	try {
+		const auto copy = packed->Prepared(source);
+		if (copy.empty()) return false;
+		void* texture = nullptr;
+		if (FAILED(g_create(device, copy.data(), static_cast<UINT>(copy.size()), &texture)) || !texture) {
+			packed->Refuse(source);
+			g_packedRefused.fetch_add(1, std::memory_order_relaxed);
+			return false;
+		}
+		*output = texture;
+		g_packedHits.fetch_add(1, std::memory_order_relaxed);
+		g_saved.fetch_add(static_cast<long long>(source.size()) - static_cast<long long>(copy.size()), std::memory_order_relaxed);
+		return true;
+	} catch (...) {
+		g_errors.fetch_add(1, std::memory_order_relaxed);
+		return false;
+	}
+}
+
 HRESULT WINAPI CreateTexture(void* device, const void* input, UINT size, void** output) {
 	const auto create = g_create;
 	auto* cache = g_cache.load(std::memory_order_acquire);
@@ -62,6 +106,7 @@ HRESULT WINAPI CreateTexture(void* device, const void* input, UINT size, void** 
 	}
 	if (!input || !output || size < kHeader) return create(device, input, size, output);
 	const View source(static_cast<const std::uint8_t*>(input), size);
+	if (CreatePacked(device, source, output)) return S_OK;
 	Bytes prepared;
 	try {
 		prepared = cache->Prepared(source);
@@ -166,6 +211,8 @@ bool InstallTextureRoute(LogFn log) {
 void StartAssetOptimizer() {
 	if (!g_enabled.load(std::memory_order_acquire) || g_started.load(std::memory_order_relaxed) || g_started.exchange(true)) return;
 	const auto thread = CreateThread(nullptr, 0, Worker, nullptr, 0, nullptr);
+	if (g_compress)
+		if (const auto second = CreateThread(nullptr, 0, PackedWorker, nullptr, 0, nullptr)) CloseHandle(second);
 	if (thread) CloseHandle(thread);
 	else g_log("AssetOptimizer: worker creation failed (%lu), using originals", GetLastError());
 }
@@ -180,6 +227,7 @@ void InstallAssetOptimizer(const char* iniPath, LogFn log) {
 		return;
 	}
 	g_log = log;
+	g_compress = GetPrivateProfileIntA("Route", "CompressTextures", 0, iniPath) == 1;
 	if (!InstallTextureRoute(log)) {
 		log("AssetOptimizer: texture route unavailable, using originals");
 		return;
@@ -192,6 +240,8 @@ void LogAssetOptimizerSummary() {
 	LogMeshMerge();
 	LogBetterCitiesShapes();
 	if (!g_enabled.load()) return;
+	if (const auto used = g_packedHits.load(), refused = g_packedRefused.load(); used || refused)
+		g_log("CompressTextures: %u textures from their copies, %.1f MB less, %u turned down by Direct3D", used, static_cast<double>(g_saved.load()) / 1e6, refused);
 	const auto hits = g_hits.exchange(0), retry = g_retry.exchange(0), errors = g_errors.exchange(0);
 	if (hits || retry || errors) g_log("AssetOptimizer: %u cached uploads, %u D3DX retries, %u preparation errors", hits, retry, errors);
 }

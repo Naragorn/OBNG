@@ -1,8 +1,10 @@
 #include "DdsFiles.h"
+#include "engine/io/DdsCompress.h"
 
 #include <windows.h>
 #include <bcrypt.h>
 #include <atomic>
+#include <cwchar>
 
 namespace obng::plugin::mips {
 
@@ -120,6 +122,23 @@ bool Publish(const Path& path, const Path& scratch, const Digest& key, View tail
 	return MoveFileExW(temp.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING) != FALSE;
 }
 
+Bytes ReadPacked(const Path& path) {
+	File file(path);
+	engine::dds::Key check{};
+	const unsigned length = file.Length();
+	if (length <= sizeof(check) + kHeader || !file.Read(reinterpret_cast<std::uint8_t*>(check.data()), sizeof(check))) return {};
+	Bytes packed(length - sizeof(check));
+	if (!file.Read(packed.data(), static_cast<unsigned>(packed.size())) || engine::dds::KeyOf(packed) != check) return {};
+	return packed;
+}
+
+bool PublishPacked(const Path& path, const Path& scratch, View packed) {
+	const auto check = engine::dds::KeyOf(packed);
+	const Path temp = scratch / "packed.part";
+	return WriteNew(temp, View(reinterpret_cast<const std::uint8_t*>(check.data()), sizeof(check)), packed) &&
+	       MoveFileExW(temp.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING) != FALSE;
+}
+
 Batch::Batch(const Path& cache, const Path& tool) : tool_(tool) {
 	static std::atomic<unsigned> serial{0};
 	const auto name = "work-" + std::to_string(GetCurrentProcessId()) + "-" + std::to_string(GetTickCount64()) +
@@ -140,12 +159,13 @@ bool Batch::Stage(const Digest& key, View bytes) const {
 	return !folder_.empty() && WriteNew(folder_ / (Hex(key) + ".dds"), bytes);
 }
 
-bool Batch::Run() const {
+bool Batch::Run(const wchar_t* format) const {
 	if (folder_.empty() || !tool_.is_absolute()) return false;
 	File pinned(tool_);
 	if (!Verified(pinned, kToolBytes, kToolHash)) return false;
 	// Only controlled filenames in a fresh directory. The converter never sees Data or a source path.
-	wchar_t args[] = L"texconv.exe -nologo -dx9 -sepalpha -m 0 --single-proc -nogpu -o out *.dds";
+	wchar_t args[128];
+	std::swprintf(args, std::size(args), L"texconv.exe -nologo -dx9 -sepalpha -m 0 --single-proc -nogpu %ls%ls -o out *.dds", format ? L"-f " : L"", format ? format : L"");
 	STARTUPINFOW startup{};
 	startup.cb = sizeof(startup);
 	PROCESS_INFORMATION process{};
@@ -175,6 +195,13 @@ Bytes Batch::Result(const Digest& key) const {
 	Bytes bytes(size);
 	if (!file.Read(bytes.data(), size)) return {};
 	return ExtractTail(source, bytes);
+}
+
+Bytes Batch::Raw(const Digest& key) const {
+	File file(folder_ / "out" / (Hex(key) + ".dds"));
+	Bytes bytes(file.Length());
+	if (bytes.empty() || !file.Read(bytes.data(), static_cast<unsigned>(bytes.size()))) return {};
+	return bytes;
 }
 
 }  // namespace obng::plugin::mips
