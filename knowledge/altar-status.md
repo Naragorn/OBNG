@@ -47,10 +47,11 @@ needs the size in loop.py and test_loop.py and **both** programs rebuilt.
 
 ## Private lab
 
-`~/.local/share/altar-lab` on Nadi's Linux machine, not in Git: mirrors of both games,
-own prefixes, builds and recordings. Its README.md lists the scripts and how to run a
-trial. Recordings of the trials named here are in `evidence/trialN`. This repository is
-public: never commit them, nor game files, saves or screenshots.
+`~/.local/share/altar-lab` holds the scripts, builds and recordings, and a mirror of both
+games with its own prefix for each trial. Its README.md says how to run one. Recordings
+of the trials named here are in `evidence/trialN`. All but the mirrors, prefixes and
+Viblivion's build is saved in the private repository `Naragorn/altar-lab`. OBNG's
+repository is public: never commit recordings, game files, saves or screenshots here.
 
 ## On another machine
 
@@ -61,12 +62,10 @@ use bubblewrap, gamescope and Proton. Windows has not been tried.
    this branch to `~/Projects/OBNG-altar` and the private `Naragorn/viblivion`, branch
    `vr-openxr`, commit bb00a7d, to `~/Projects/viblivion`. Build it into `build/linux` with Ninja and clang
    (`toolchain/linux/install-deps.sh`, then its wiki).
-2. Copy the private bundle from the first machine, never through a public place. There
-   `bash ~/.local/share/altar-lab/pack.sh` writes it to
-   `~/.local/share/altar-lab/portable/` (130 MB, with a SHA-256 file). It holds the
-   scripts, both start saves, the script loader, the recordings, the list of references
-   and this branch's plugin. Unpack it in the home directory:
-   `tar xf altar-lab-<date>.tar.zst -C ~`.
+2. Clone the private `Naragorn/altar-lab` to `~/Projects/altar-lab` and run
+   `bash restore.sh` in it. It puts the scripts, both start saves, the script loader, the
+   recordings, the list of references and this branch's plugin in their places. After
+   work, `bash ~/.local/share/altar-lab/pack.sh "message"` saves new ones there.
 3. Install both games through Steam: Oblivion 1.2.0.416 with the official add-ons and
    Oblivion Remastered build 19115871. prepare.sh refuses another EXE. Every address here
    belongs to that build, so keep Steam from updating it.
@@ -81,7 +80,7 @@ use bubblewrap, gamescope and Proton. Windows has not been tried.
 7. Check with `bash check.sh py`, `cpp`, `odd` and `even`, then the two builds and one trial.
 
 **Measured** 2026-12-22 on the first machine, in an empty home directory with a fresh
-clone and the bundle: Python tests, C++ tests and the plugin build pass. **Unverified:**
+clone and the private files: Python tests, C++ tests and the plugin build pass. **Unverified:**
 a trial and the build of Viblivion on a second machine.
 
 ## Rules for a run
