@@ -57,6 +57,9 @@ See [combat-tail.md](../knowledge/combat-tail.md).
 fight takes 16.21 ms of work a frame, 18.71 with 0.1.5. Both miss the
 11.11 ms budget on every frame and run at 45 fps or less. Drawing takes
 6.6 ms, the actors 5.0. See [combat-vr.md](../knowledge/combat-vr.md).
+Free drawing would still leave 13 to 28 % of the frames too long. Stopped
+here on 2026-12-22, the open points are in the
+[handoff](subsystems/combat-and-actors.md#where-the-vr-fight-stands-2026-12-22-handoff).
 Windows and a real headset are open.
 
 **Next decision.** Identify repeated constant computations before Vulkan filters

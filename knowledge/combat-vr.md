@@ -183,7 +183,7 @@ with 191539 and 210042 from the section above as further base runs. One DLL
 **The budget.** Work and scene pass of the three base runs: 16.47 / 6.85, 17.87 /
 7.37 and 16.55 / 6.96 ms. **Derived** from each frame's own times: with the scene
 pass at half its cost 4 to 11 % of the frames fit into 11.11 ms, at no cost at all
-72 to 84 % (191539 and 210042). What lies outside the pass is 9.6 to 10.5 ms, p95
+72 to 87 %. What lies outside the pass is 9.6 to 10.5 ms, p95
 12.3 to 14.3. Drawing alone cannot bring this fight to 90 Hz.
 
 **The second eye.** Scene pass 7.06 -> 5.67 ms (6.85, 7.37, 6.96 against 5.76,
@@ -225,6 +225,10 @@ counted here; [stream packing](skinned-vertex-streams.md) has the known cases.
     COMBAT_VR=1 COMBAT_PLUGIN_DIR=<package> python3 tools/run-with-windows-mods.py -- \
       bash tools/viblivion/combat-run.sh classic-no-walkers fifty-hold
     python3 tools/viblivion/vr_ab.py <A run> <B run> <B run> <A run>
+    python3 tools/viblivion/vr_scene.py <list of "package run" lines>
 
 The packages need the census (`step-tail.sh --census`). `COMBAT_EYES=1` adds
-both eyes' pictures, not for timing.
+both eyes' pictures, not for timing. `vr_ab.py` tells the sides apart by the DLL;
+for two INIs of one DLL use `vr_scene.py`, which goes by the package's name.
+Where the work stands and what is open:
+[combat-and-actors.md](../docs/subsystems/combat-and-actors.md#where-the-vr-fight-stands-2026-12-22-handoff).
