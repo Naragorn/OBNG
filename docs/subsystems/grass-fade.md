@@ -144,3 +144,56 @@ that state showed grass missing near the middle of the view (runs
 - The tree leaves' vertex shaders (`STLEAF000..003.vso`, version 1.1) take
   a four-component length too; what it feeds is unread, and they are not
   touched.
+
+## Keeping grass in place through a turn
+
+**Read** (Oblivion 1.2.416, camera call at 0x0066C162, corroborated by
+OBVR's GrassCone.h). GrassFade controls the shader. Before that shader
+can draw anything the game has to keep the patch. The camera only updates
+distant patches after moving or turning far enough, so grass can be missing
+on the leading side of a turn. At the next update entire patches appear.
+
+`[Fix] GrassAllAround=1` widens the camera's angle argument to at least
+1.6 radians. The engine compares twice the angle with acos of a dot
+product, so every heading qualifies. This leaves the player's fade
+distances, grass density, drawing cull and update cadence alone. The
+load and script calls stay unchanged. A different call instruction
+disables this patch. OBVR can still hook the function entry in either
+load order. To compare against the original cone turn both settings off
+(OBVR's is in [Render]).
+
+**Measured** on Steam Deck, SteamOS, Proton 11, 1280x800 flat, VSync off.
+Use the isolated slot with the game slider maximum (start 7000, end 8000,
+iMinGrassSize 80). Keep GrassFade=1, GrassFadeReach=game. Use the same
+plugin INI with only GrassAllAround changed. OBVR's stand-in drives the
+camera and logs the builds with its own fix off. The renderer is flat,
+so the runner reports missing VR eye textures and IPD. Check the script
+finish, camera headings, settings and build counts separately. No headset
+or manual play was tested. Screenshots are asynchronous.
+
+In `obng-grass-max` (20261226-191640-slot1 off, 191516-slot2 on), 16
+rapid side changes and a return to centre cost 108.20 / 27.01 ms in
+grass updates in total, 6.36 / 1.59 ms mean, 8.91 / 1.94 ms worst.
+Patch counts ranged from 27 to 59 off and stayed at 135 on. The
+initial load still used the game's cone on both sides.
+
+**Measured** in `obng-grass-sustained` (20261226-191745-slot2 off,
+191913-slot1 on, both using test DLL SHA256 prefix e1c5bd3318320efa
+with the key explicitly set). 33 updates through 24 s of turns and a
+return to centre, 26 s of forward input. The first ten-second FrameClockTrace
+line after a mark spans the transition. The next two full windows give
+the frame results below, excluding the transition on both sides.
+
+| Time in ms | Off mean / worst | On mean / worst |
+|---|---:|---:|
+| Grass update while turning | 6.46 / 11.54 | 1.52 / 1.70 |
+| Frame while turning | 8.79 / 23.21 | 8.77 / 15.08 |
+| Frame walking | 9.32 / 14.82 | 9.12 / 16.80 |
+
+During turns 27 to 58 patches became a steady 136. Movement costs more
+in the grass builder. Four updates totalled 14.6 / 23.2 ms from the
+mark counters. The first after moving east across the cell edge took
+8.30 / 14.22 ms. The frame window containing the change from turning
+to walking (including the mark capture) peaked at 42.68 / 33.27 ms.
+Only four movement updates were observed. Frame means are close enough
+that these runs do not establish an overall FPS improvement.
