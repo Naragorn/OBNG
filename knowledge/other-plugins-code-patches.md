@@ -768,3 +768,51 @@ a coexistence check outside the [timing series](asset-optimizer.md#native-strip-
 other versions or an unmodified companion INI. An input skipped by
 one of the three native routes follows the game's fallback. The peer
 does not get a second attempt at that input with the settings above.
+
+### Reloaded E3 and the 10 FPS report on Nexus (2026-12-26)
+
+**Measured.** [Three fixed views](../tools/hand-scripts/obng-reloaded-fps.txt)
+on Steam Deck (AMD Custom GPU 0932, RADV, Proton 11.0), stock GOTY data and
+OBVRHarness, xOBSE 22, no ENB. The [E3 3.6.0mc base package](https://github.com/mcstfuerson/TES-Reloaded/releases/tag/v3.6.0mc)
+was present throughout (DLL d312e404f763a936, INI 16291ec669857149).
+[OBNG 0.1.5](https://github.com/Naragorn/OBNG/releases/tag/v0.1.5)
+(62f3728, release DLL 75457489b06cf933 and INI 57f2f10b94718d7c)
+was tested against removing its DLL and INI. OBVR 622233d0
+(Deck runner, DLL 16f19d0903a2b857) ran headless, parallel slot 1,
+exclusive, no SteamVR, flat 1280 × 800, HDR on, bloom and VSync off.
+No `--light` because it changes rendering settings. All four scripts completed.
+The runner flagged only missing VR eye textures and IPD with VR rendering disabled.
+
+**Measured.** MangoHud logged each frame. For each 20 s hold, take seconds
+[4, 18) after its opening mark to exclude screenshots and loads. Align the
+CSV elapsed time to the midpoint of the filename second (±0.5 s) and the
+mark ticks to wall time via the monotonic clock offset. Minimum FPS counts
+the fewest frames in any of the 14 consecutive one-second bins per view.
+
+| View | OBNG | Mean FPS | Minimum FPS | Mean ms | Worst ms |
+|---|---|---:|---:|---:|---:|
+| Weynon Priory outside | absent | 41.5 | 36 | 24.11 | 39.6 |
+| Weynon Priory outside | present | 43.4 | 43 | 23.06 | 37.4 |
+| Weynon Priory House | absent | 58.0 | 57 | 17.25 | 31.3 |
+| Weynon Priory House | present | 57.9 | 56 | 17.26 | 32.5 |
+| Market District | absent | 48.7 | 48 | 20.54 | 35.0 |
+| Market District | present | 48.4 | 47 | 20.66 | 53.1 |
+
+**Measured.** The priory runs were e3-deck/20261226-190637-slot1 (on)
+and 190902-slot1 (off). Discard the market leg of that pair. The screenshots
+show sun with OBNG and rain without, and the positions differ by seven units.
+The [market repeat](../tools/hand-scripts/obng-reloaded-market-fps.txt)
+entered the district directly and set weather, hour, position and heading
+after arrival in both runs, e3-market/20261226-191202-slot1 (off) and
+191422-slot1 (on). The market table uses only this new view.
+
+**Measured.** Oblivion.ini matched across all four runs (8152e29c10f00f4b).
+The xOBSE plugin list differed only by OBNG. E3's logged shader and effect
+loads matched within each pair. With E3, OBNG logged draw instancing and
+Lighting30 kinds off. Positions and headings matched in the retained views.
+The market screenshots show sunshine in both runs but different NPC placement.
+
+**Derived.** No 10 FPS drop reproduced in the retained windows. No frame
+took 100 ms and every full second contained at least 36 frames. One pair
+per view cannot establish a small speed change. **Unverified.** Travel,
+other presets, Windows and the reporting player's mod list and save.
