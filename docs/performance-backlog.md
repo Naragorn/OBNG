@@ -3186,6 +3186,18 @@ work's notes, the folder the one under OBVR's `artifacts/hand-script/`.
 - **Measured** (`wood2/20261227-154942-slot2`, 111 pairs of neighbouring one-second windows): 1.06 -> 0.57 ms a frame by the
   medians, 0.43 ms (standard error 0.01) by the pairs.
 
+### The cells' script loop: 0.24 ms (class C, on for players)
+
+- **Read** (tes4decomp TESObjectCELL.cpp, 0x004CB8C0 in the instructions): TESObjectCELL::RunScripts walks all references of the
+  25 loaded cells in every frame to find the ones with a script, about 4,000 a frame.
+- `[Route] CellScriptList=4` (`plugin/src/CellScriptList.cpp`, the lists of CellAnimListLogic.h) walks a cell's references in one
+  frame of 4 and keeps those that have a script or are containers, people or creatures; the other frames run that list, in the
+  same order. A script runs in every frame as before. What it changes: a reference that is given its script while its cell is
+  loaded runs it up to 3 frames later the first time.
+- **Measured** (the same run, 123 pairs): 0.42 -> 0.17 ms a frame by the medians, 0.24 ms (standard error 0.01) by the pairs.
+- **Checked** in a ride with fights (`obng-deck-ride-fights/20261227-161424-slot1`, `CellScriptListCheck=1`): 436,227 references with
+  something to run looked up in the short lists between their walks, 0 missed.
+
 ### Hidden trees left out as a whole: 0.27 to 0.37 ms (class C, on for players)
 
 - **Read** (tes4decomp BSTreeNode.cpp, the instructions): BSTreeNode's OnVisible 0x00563E80 (slot +0x7C) asks whether trees are

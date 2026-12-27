@@ -19,6 +19,7 @@
 #include "GpuPassTimer.h"
 #include "ReferenceAnimRate.h"
 #include "CellAnimList.h"
+#include "CellScriptList.h"
 #include "ActorShadowRest.h"
 #include "WaterReflectionRest.h"
 #include "TreeNodeCull.h"
@@ -316,6 +317,7 @@ void SummaryIfDue(UInt32 tick, const shadow::PlannerSample* planner, bool resetP
 	LogActorFarUpdateSummary();
 	LogReferenceAnimRateSummary();
 	LogCellAnimListSummary();
+	LogCellScriptListSummary();
 	LogActorShadowRestSummary();
 	LogWaterReflectionRestSummary();
 	LogTreeUpdateTurnsSummary();

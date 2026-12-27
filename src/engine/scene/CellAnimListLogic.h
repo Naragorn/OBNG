@@ -17,6 +17,8 @@
 // A noted reference that is destroyed is taken out by Forget, called from the end of its destructor. The filter's counts
 // make that cheap for the thousands of references that are in no list.
 //
+// The cells' script loop uses the same lists ([Route] CellScriptList in the plugin's CellScriptList.cpp).
+//
 // 64-bit clean: cells and references are std::uint32_t handles.
 #include <atomic>
 #include <cstdint>
@@ -100,6 +102,9 @@ public:
 		if (current_ != nullptr) { current_->known = true; }
 		current_ = nullptr;
 	}
+
+	// A walk broken off: the cell is walked again the next time.
+	void Abort() { current_ = nullptr; }
 
 	std::uint32_t Size() const { return current_ != nullptr ? current_->count : 0; }
 	Noted At(std::uint32_t i) const {

@@ -140,5 +140,23 @@ int main() {
 		Fill(*l, 0x5000, 1);
 		Check(l->Begin(0x10, kHead, 2 + Lists::kStale, 100000) == Serve::Walk && l->counts.first == 2, "walked");
 	}
+
+	Section("A walk broken off: walked again in the next frame");
+	{
+		auto l = std::make_unique<Lists>();
+		const Head head{0x100, 0x200};
+		Check(l->Begin(0x5000, head, 1, 4) == Serve::Walk, "the first time");
+		l->Note(0x100, 0x5000, false);
+		l->Abort();
+		Check(l->Size() == 0, "nothing to call");
+		Check(l->Begin(0x5000, head, 2, 4) == Serve::Walk, "the next frame walks");
+		l->Note(0x100, 0x5000, false);
+		l->End();
+		int listed = 0;
+		for (std::uint32_t f = 3; f < 6; ++f) {
+			if (l->Begin(0x5000, head, f, 4) == Serve::List) { ++listed, Check(l->Size() == 1 && l->At(0).reference == 0x100, "noted once"); } else { l->Note(0x100, 0x5000, false), l->End(); }
+		}
+		Check(listed >= 2, "lists again after a whole walk");
+	}
 	return Failures();
 }

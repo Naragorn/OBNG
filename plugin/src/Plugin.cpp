@@ -25,6 +25,7 @@
 #include "GpuPassTimer.h"
 #include "ReferenceAnimRate.h"
 #include "CellAnimList.h"
+#include "CellScriptList.h"
 #include "ActorShadowRest.h"
 #include "WaterReflectionRest.h"
 #include "TreeNodeCull.h"
@@ -501,6 +502,7 @@ void InstallLateProbes(const char* path) {
 	obng::plugin::InstallActorFarUpdate(path, &Log);  // before the census: the route has the entry first
 	obng::plugin::InstallReferenceAnimRate(path, &Log);  // before the [Timed] lines: the route has the entry first
 	obng::plugin::InstallCellAnimList(path, &Log);       // the cells' loop over their references, the same way
+	obng::plugin::InstallCellScriptList(path, &Log);     // the cells' loop over their references' scripts, before the [Timed] lines
 	obng::plugin::InstallActorShadowRest(path, &Log);   // call sites and two patches inside the actor shadow step, no entry
 	obng::plugin::InstallTreeUpdateTurns(path, &Log);    // the tree node's update pass, before the [Timed] lines
 	obng::plugin::InstallWaterReflectionRest(path, &Log);  // the reflection render's entry and the water shader's pipeline step
