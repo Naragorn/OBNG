@@ -28,6 +28,10 @@ The arithmetic stays the same, operation for operation; the walk goes.
   route (flat run, fallback to the original) and the shadow (save, original,
   save, restore, rebuild, compare, restore the original's).
 
+- `src/engine/scene/UnusedBonesLogic.h`, `plugin/src/UnusedBones.cpp`: the bones the flat run leaves out - a replaced
+  skeleton's by name (`[Route] ActorUnusedBones`) and a creature's unused fingers, whose animation stops too
+  (`[Route] ActorUnusedFingers`); both off (docs/performance-backlog.md, "The unused fingers left out").
+
 ## Switches
 
 `[Route] ActorUpdate` (the run), `[Shadow] ActorUpdate` (the gate; the shadow

@@ -169,6 +169,40 @@ fingers; the walk and the idle animation move them all the same.
 names of replaced skeletons, and showed no gain. Perception is being worked on in `codex/zombie-combat-deck`. The
 controller's quick simulation is no way out: knowledge/complex-scene-switch.md, 112 ms with 200 walkers.
 
+### The unused fingers left out (`[Route] ActorUnusedFingers`, measured 2026-12-27, off)
+
+**Read.** The loop over the animated bones, BSTransCon::UpdateAllButTarget 0x0047C740, passes a bone by whose flags
+(+0x18) lack bit 1 (0x0047C7FB). The engine switches that bit itself: HighProcess::EvaluateBoneLod 0x00635E20 calls
+NiBSBoneLODController::SetBoneLOD 0x006FD5D0 with distance * 12 / (fLODFadeOutMultActors * iBoneLODDistMult), and the
+zombie's skeleton has the fingers, hands and forearms (40 bones) in group 1, off from level 2.
+
+**Built.** `UnusedBonesLogic.h`, `plugin/src/UnusedBones.cpp`: when the actors' route builds a body's order, the fingers
+nothing is skinned to lose the bit and are left out of the run; they get it back when the body changes and uses them.
+When the engine's level switches them on again the next call clears them. Left alone: an actor with an equipment bone
+(every person, the player, goblin and skeleton) and a tree with a subtree the order does not list.
+
+**Measured.** Fifty walkers within 12 m, `[Probe] UnusedFingersAlternate=1` (every second one-second window), 34 windows
+a run, 18 fingers a walker (two of the ten looks have no right hand either). ms a frame saved, mean +- standard error:
+
+| | run 1, AI on | AI off | run 2, AI on | AI off |
+|---|---|---|---|---|
+| movement animation 0x00471C00 | 0.262 +- 0.014 | 0.262 +- 0.056 | 0.218 +- 0.014 | 0.243 +- 0.008 |
+| skeleton 0x00471F20 | 0.022 +- 0.010 | 0.028 +- 0.025 | 0.006 +- 0.012 | 0.006 +- 0.007 |
+| ProcessManager::Update, in all | 0.26 +- 0.10 | 0.33 +- 0.23 | 0.19 +- 0.08 | 0.17 +- 0.10 |
+
+About 0.25 ms of a 20 ms frame, 5 us a walker. Run 1 had a fault: it also gave the fingers of other creatures back
+that the engine's level had switched off (10 bodies); run 2 is without it (0 bodies).
+
+Without a crash: four cuts (all fingers at rest throughout, 45 a frame with three walkers) and leaving and loading a
+save. **Unverified:** a body that starts to use a finger at rest did not occur, so giving it back has not run in the
+game.
+
+**Derived.** This is the best case: with fLODFadeOutMultActors=5 the engine drops the fingers itself from 833 units
+(12 m), with 15 from 2,500 (36 m). Ten walkers near and the rest behind them gain about 0.05 ms.
+
+`ActorUnusedBones` was marked only when an order was first built, not when a changed body had it built again: from then
+on its bones ran. Since this change both are marked at every build; the older measurement was taken with the fault.
+
 ## Skingrad's outskirts with Better Cities and Unique Landscapes (measured 2026-12-22)
 
 A place a player named as the worst of Better Cities (Nexus, 2026-12-21). `obng-profile-skingrad-outskirts.txt`,

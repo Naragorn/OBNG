@@ -122,7 +122,9 @@ struct RouteSettings {
 	bool gridUpdate = false;   // [Route] GridUpdate: the cells' selected update (0x007073A0 called by TESObjectCELL::UpdateSelectedNodes 0x004D4970) runs the flat selected run (FastSceneUpdate.cpp); off until measured
 	bool constantArrange = false;  // [Route] ConstantArrange: the constant map's entry arranging 0x009A97B0 left out when nothing is to swap (FastConstantArrange.cpp); off until its gate is clean
 	bool actorBatch = false;   // [Route] ActorBatch: inside the frame's loop over the high actors 0x00677EC0 ApplyAnimData's update is noted and run after the loop (ActorBatch.cpp); needs ActorUpdate; off until measured
-	bool actorUnusedBones = false;  // [Route] ActorUnusedBones: in the actors' route the bones nothing hangs on are left out (SceneUpdateLogic.h UnusedBones; the names from OBNG-unused-bones.txt); needs actorUpdate
+	bool actorUnusedBones = false;  // [Route] ActorUnusedBones: in the actors' route the bones nothing hangs on are left out (UnusedBonesLogic.h; the names from OBNG-unused-bones.txt); needs actorUpdate
+	bool actorUnusedFingers = false;  // [Route] ActorUnusedFingers: a creature's fingers its body does not use are neither animated nor updated (UnusedBonesLogic.h); needs actorUpdate
+	bool unusedFingersAlternate = false;  // [Probe] UnusedFingersAlternate: only in every second summary window, for measuring it inside one run
 	bool unusedBonesProbe = false;  // [Probe] UnusedBones: the same bones counted, with their controllers' classes, and nothing left out; a measurement
 	UInt32 actorFarEvery = 1;       // [Route] ActorFarEvery: an actor farther from the player than actorFarDistance gets its skeleton update on every n-th call only (ActorFarRateLogic.h); 1 = off; needs actorUpdate
 	float actorFarDistance = 6000.0f;  // [Route] ActorFarDistance, game units

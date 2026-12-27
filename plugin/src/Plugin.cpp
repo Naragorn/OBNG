@@ -351,6 +351,8 @@ bool ReadSettings(obng::plugin::Settings* settings) {
 	}
 	r.actorFarDistance = static_cast<float>(GetPrivateProfileIntA("Route", "ActorFarDistance", 6000, path));
 	r.actorFarAlternate = GetPrivateProfileIntA("Route", "ActorFarAlternate", 0, path) != 0;
+	r.actorUnusedFingers = GetPrivateProfileIntA("Route", "ActorUnusedFingers", 0, path) != 0;
+	r.unusedFingersAlternate = GetPrivateProfileIntA("Probe", "UnusedFingersAlternate", 0, path) != 0;
 	r.unusedBonesProbe = GetPrivateProfileIntA("Probe", "UnusedBones", 0, path) != 0;
 	r.stereoDraw = GetPrivateProfileIntA("Route", "StereoDraw", 0, path) != 0;
 	bool eyesKnown = false;

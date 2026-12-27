@@ -7,6 +7,7 @@
 
 #include "Check.h"
 #include "engine/scene/SceneUpdateLogic.h"
+#include "engine/scene/UnusedBonesLogic.h"
 
 #include <xmmintrin.h>
 
@@ -518,6 +519,46 @@ void TestUnusedBones() {
 	Check(pruned.objects.at(7).bound.radius == 9.0f, "an unused bone's own bound is left as it was");
 }
 
+struct FakeFingers {
+	std::vector<std::pair<Handle, std::string_view>> names;
+	std::vector<Handle> collision, skinned;
+	std::string_view Name(Handle h) const {
+		for (const auto& [object, name] : names) {
+			if (object == h) return name;
+		}
+		return {};
+	}
+	bool HasCollision(Handle h) const { return FakeBones::In(collision, h); }
+	bool IsSkinBone(Handle h) const { return FakeBones::In(skinned, h); }
+};
+
+void TestRestingFingers() {
+	Section("Fingers at rest: by name, only where nothing hangs on them, and not on an actor equipped by bone name");
+	const Order order = Build(BoneTree(), 1);
+	// 6 is a finger over 7 and 8, 10 to 12 the other hand's; 4 is above a geometry.
+	const FakeFingers hands{{{2, "Bip01"}, {3, "Bip01 L Hand"}, {4, "Bip01 L Finger0"}, {6, "Bip01 L Finger1"}, {7, "Bip01 L Finger11"}, {8, "Bip01 L Finger12"},
+	                         {10, "Bip01 R Finger1"}, {11, "Bip01 R Finger11"}, {12, "Bip01 R Finger12"}}, {}, {}};
+	Check(FingersMayRest(order, hands), "plain nodes and geometries, no equipment");
+	Check(UnusedHandles(order, RestingFingers(order, hands)) == std::vector<Handle>({6, 7, 8, 10, 11, 12}), "a hand is no finger, a finger above a geometry stays");
+	FakeFingers right = hands;
+	right.skinned = {10, 11, 12};
+	Check(UnusedHandles(order, RestingFingers(order, right)) == std::vector<Handle>({6, 7, 8}), "the zombie's: the right hand is skinned to its fingers");
+	right.skinned = {12};
+	Check(UnusedHandles(order, RestingFingers(order, right)) == std::vector<Handle>({6, 7, 8}), "a used fingertip keeps the finger above it");
+	FakeFingers body = hands;
+	body.collision = {7};
+	Check(UnusedHandles(order, RestingFingers(order, body)) == std::vector<Handle>({8, 10, 11, 12}), "a collision object keeps its finger and the one above");
+	for (const std::string_view name : {"Quiver", "Torch", "SideWeapon", "BackWeapon"}) {
+		FakeFingers person = hands;
+		person.names[1].second = name;
+		Check(!FingersMayRest(order, person), "an equipment bone: a person or an armed creature");
+	}
+	FakeTree hidden = BoneTree();
+	hidden.objects[3].kind = Kind::Other;
+	Check(!FingersMayRest(Build(hidden, 1), hands), "a subtree the order does not list could use them");
+	Check(!IsFinger("Bip01 L Hand") && !IsFinger("bip01 l finger1") && !IsFinger("") && IsFinger("Bip01 R Finger42"), "the names as the game writes them");
+}
+
 void TestSelectedOrder() {
 	Section("The selected order: only the children flagged for the visit are entries, every child is merged, a rigid child is the original's");
 	// 1 (node, visited root): [2 (geometry, visited), 3 (node, not visited), 4 (node, visited, rigid), 0, 5 (node visited): [6 (other, visited), 7 (geometry, not visited)]]
@@ -761,6 +802,7 @@ int main() {
 	TestBuildAndMatches();
 	TestRunAgainstReference();
 	TestUnusedBones();
+	TestRestingFingers();
 	TestRunLeavesBoundCentreWhenNoChild();
 	TestSelectedOrder();
 	TestRunSelectedAgainstReference();
