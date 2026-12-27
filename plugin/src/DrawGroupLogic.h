@@ -178,7 +178,8 @@ public:
 		return s != nullptr ? s->all : 0u;
 	}
 
-	bool Candidate(std::uint32_t node, std::uint32_t pass, std::uint32_t maxAge) const {
+	// least: how many draws, all of them hidden, make the node worth a question.
+	bool Candidate(std::uint32_t node, std::uint32_t pass, std::uint32_t maxAge, std::uint32_t least = 2) const {
 		const Slot* s = Find(node);
 		if (s == nullptr) {
 			return false;
@@ -186,7 +187,7 @@ public:
 		if (s->everLeftOut && pass - s->leftOutPass <= maxAge) {
 			return true;
 		}
-		return s->pass != pass && pass - s->pass <= maxAge && s->all >= 2 && s->hidden == s->all;
+		return s->pass != pass && pass - s->pass <= maxAge && s->all >= least && s->hidden == s->all;
 	}
 
 private:

@@ -21,6 +21,7 @@
 #include "CellAnimList.h"
 #include "ActorShadowRest.h"
 #include "WaterReflectionRest.h"
+#include "TreeNodeCull.h"
 #include "TreeUpdateTurns.h"
 #include "PassListKeep.h"
 #include "PassListCull.h"
@@ -320,6 +321,7 @@ void SummaryIfDue(UInt32 tick, const shadow::PlannerSample* planner, bool resetP
 	LogTreeUpdateTurnsSummary();
 	LogPassListKeepSummary();
 	LogPassListCullSummary();
+	LogTreeNodeCullSummary();
 	LogShadowReceiverFilterSummary();
 	LogActorThreadsSummary();
 	LogScaledTimeSummary();

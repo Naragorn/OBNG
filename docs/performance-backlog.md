@@ -3186,3 +3186,16 @@ work's notes, the folder the one under OBVR's `artifacts/hand-script/`.
 - **Measured** (`wood2/20261227-154942-slot2`, 111 pairs of neighbouring one-second windows): 1.06 -> 0.57 ms a frame by the
   medians, 0.43 ms (standard error 0.01) by the pairs.
 
+### Hidden trees left out as a whole: 0.27 to 0.37 ms (class C, on for players)
+
+- **Read** (tes4decomp BSTreeNode.cpp, the instructions): BSTreeNode's OnVisible 0x00563E80 (slot +0x7C) asks whether trees are
+  shown and calls NiNode's 0x0070AB40. The occlusion culler's cull walk asked only about nodes with NiNode's or
+  BSFadeNode's own entry, so a hidden tree was walked with all its levels of detail, its geometries were registered, and each
+  was left out one by one at its draw.
+- `[Route] OcclusionCullTreeNodes=1` (`plugin/src/TreeNodeCull.cpp`) lets the walk ask about trees too, from the first hidden draw
+  below one on (two for the other nodes: a distant tree is a single billboard).
+- **Measured** (`wood2/20261227-155326-slot4`, 98 pairs of neighbouring one-second windows): nodes left out a pass 10 -> 149, objects visited
+  4,058 -> 3,674, hidden draws met later 233 -> 64; walk and finish together 0.37 ms a pass less by the median, 0.27 (standard error
+  0.08) by the mean. The render part of the beats, 26 pairs: 0.59 ms less (0.09).
+- What it changes is the culler's own: what comes out from behind something may show one frame late.
+

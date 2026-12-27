@@ -57,6 +57,7 @@
 #include "ProbeLogic.h"
 #include "RouteStereoDraw.h"
 #include "StereoEyesApi.h"
+#include "TreeNodeCull.h"
 
 namespace obng::plugin {
 
@@ -155,8 +156,6 @@ constexpr UInt8 kDriverBytes[] = {0x6A, 0xFF, 0x68, 0x5B, 0xE8, 0x9C, 0x00};  //
 constexpr UInt32 kCullVisit = 0x0070DFB0;
 constexpr UInt8 kCullVisitBytes[] = {0x51, 0x55, 0x8B, 0xE9, 0x8B, 0x85, 0x8C, 0x00, 0x00, 0x00};  // push ecx; push ebp; mov ebp,ecx; mov eax,[ebp+8Ch] (read)
 constexpr UInt32 kSlotOnVisible = 0x7C;
-constexpr UInt32 kNiNodeOnVisible = 0x0070AB40;     // NiNode's body of slot +0x7C (read, re/functions/0x007C78D0.md C2)
-constexpr UInt32 kBSFadeNodeOnVisible = 0x004A0920;  // BSFadeNode's (knowledge/culling-and-draw-setup.md)
 using DriverFn = UInt32(__fastcall*)(void* self, void* edx, UInt32 process);
 using CullVisitFn = void(__fastcall*)(void* self, void* edx, UInt32 object);
 DriverFn g_driver = nullptr;
@@ -913,7 +912,7 @@ UInt32 __fastcall CullDriver(void* self, void* /*edx*/, UInt32 process) {
 }
 
 // One object's visit in a cull walk. In the eye pass's walk a candidate node
-// (a plain node or a fade node, by its +0x7C) is asked about like a draw;
+// (a plain node, a fade node or a tree's, by its +0x7C) is asked about like a draw;
 // hidden, it is not visited.
 void __fastcall CullVisit(void* self, void* /*edx*/, UInt32 object) {
 	if (g_driverLog && g_driverDepth == 1) {
@@ -922,7 +921,7 @@ void __fastcall CullVisit(void* self, void* /*edx*/, UInt32 object) {
 	if (g_walk && g_driverDepth == 1 && object != 0) {
 		++g_nodeVisits;
 		const UInt32 onVisible = ReadAt<UInt32>(ReadAt<UInt32>(object) + kSlotOnVisible);
-		if ((onVisible == kNiNodeOnVisible || onVisible == kBSFadeNodeOnVisible) && g_nodeBook.Candidate(object, g_frame, g_settings.maxAge)) {
+		if (const unsigned least = CullNodeLeastDraws(onVisible); least != 0 && g_nodeBook.Candidate(object, g_frame, g_settings.maxAge, least)) {
 			++g_nodesAsked;
 			if (DecideDraw(object, cull::DrawKind::kShape, false, true) == cull::Decision::kSkip) {
 				++g_nodesLeftOut;

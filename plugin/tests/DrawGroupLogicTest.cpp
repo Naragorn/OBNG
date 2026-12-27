@@ -75,6 +75,8 @@ void TestNodeBook() {
 	book.Note(500, 100, true);
 	Check(!book.Candidate(500, 100, 2), "not within the pass that notes it");
 	Check(!book.Candidate(500, 101, 2), "one hidden draw is not enough");
+	Check(book.Candidate(500, 101, 2, 1), "but it is for a node that asks for one, a tree");
+	Check(!book.Candidate(500, 100, 2, 1) && !book.Candidate(501, 101, 2, 1), "and still not in its own pass, nor for an unknown node");
 	book.Note(500, 101, true);
 	book.Note(500, 101, true);
 	Check(book.Candidate(500, 102, 2) && book.Candidate(500, 103, 2), "two hidden draws: a candidate in the next pass and the one after");
@@ -82,6 +84,7 @@ void TestNodeBook() {
 	book.Note(500, 104, true);
 	book.Note(500, 104, false);
 	Check(!book.Candidate(500, 105, 2), "one visible draw among them: none");
+	Check(!book.Candidate(500, 105, 2, 1), "one visible draw among them: none for a tree either");
 	book.Note(500, 105, true);
 	book.Note(500, 105, true);
 	book.Note(500, 105, true);
