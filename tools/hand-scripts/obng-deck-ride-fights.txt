@@ -1,0 +1,80 @@
+# Written for the Steam Deck (2026-12-27): sixty seconds of the ride towards Anvil, a teleport into the woods at -27 -3,
+# then three fights of mages and legionaries against OblivionWalkers' walkers (nobody of them was met before, so their
+# files are read for the first time). For docs/subsystems/loader-pause-wait.md, "Counted on the Steam Deck":
+# [Probe] PauseWaits=1, LoaderWaits=1, SummaryEverySeconds=5, SummaryTimer=1; --exclusive --eye 1280x800, no pictures.
+# HitchWatch stays 0: with it at 40 the run had steps of 138 to 210 ms that the runs without it do not have.
+
+ini Performance Enabled=1
+ini Performance GpuTiming=0
+ini Performance Sampler=0
+ini Performance StartAfterSeconds=36
+ini Performance CaptureSeconds=125
+ini Performance Ring=0
+ini Performance MaxRecords=262144
+expect Performance: export
+ini Render SinglePassStereo=1
+ini Render LatePoseWait=1
+expect Poses: the late pose wait is on
+ini SelfCheck ShowPanel=0
+expect Single-pass stereo: OBNG took the eyes ok (0)
+ini Hands Enabled=1
+ini Hands ReachOpens=0
+ini Hands BodyCollision=1
+ini Hands PhysicsRate=0
+console-at ready cow Tamriel -33 -4
+console-at ready set gamehour to 12
+console-at ready SetNumericINISetting "fAutoVanityModeDelay:Camera" 100000
+console-at placed CloseAllMenus
+console-at placed player.setangle z 258
+console-at placed tcl
+console-at placed player.setav speed 200
+console-at ride CloseAllMenus
+console-at ride-30 CloseAllMenus
+expect HandScript: finished
+reject menu Container
+reject HandScript: WARNING
+
+console-at ready tgm
+console-at move player.setav speed 40
+console-at move tcl
+console-at move cow Tamriel -27 -3
+console-at spawn-a player.placeatme 00069ADA 2 700 0
+console-at spawn-a player.placeatme 0006B592 2 900 1
+console-at spawn-a player.placeatme {form:OblivionWalkers.esp:801} 3 500 2
+console-at spawn-b player.placeatme 00069ADD 2 700 0
+console-at spawn-b player.placeatme 00069AEB 1 900 1
+console-at spawn-b player.placeatme {form:OblivionWalkers.esp:804} 3 500 2
+console-at spawn-c player.placeatme 0017C457 3 800 0
+console-at spawn-c player.placeatme 0018B11A 2 900 1
+console-at spawn-c player.placeatme {form:OblivionWalkers.esp:914} 3 500 2
+
+wait 12
+mark ready
+wait 16
+mark placed
+wait 12
+head yaw 0
+mark ride
+left stick 0 1
+wait 30
+mark ride-30
+left stick 0 1
+wait 30
+mark ride-60
+left stick 0 0
+mark move
+wait 12
+mark spawn-a
+wait 4
+mark fight-a
+wait 16
+mark spawn-b
+wait 4
+mark fight-b
+wait 16
+mark spawn-c
+wait 4
+mark fight-c
+wait 16
+mark end
+wait 3

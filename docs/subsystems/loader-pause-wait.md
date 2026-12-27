@@ -110,3 +110,35 @@ own wrapper 0x00432865 - one level too near; the caller above it is what a next 
 
 So in travel the wait behind the loader is the rare case of 2026-12-10's 11.8 s, which the texture list now takes
 away after its first time. Way B is not built: nothing in these counts would pay for its risk.
+
+## Counted on the Steam Deck on 2026-12-27: no pause of 4 ms in play either
+
+**Measured.** OBNG f35fddc7970373bd (2da8fa9), the player's INI with [Probe] PauseWaits and LoaderWaits, the game with its
+DLCs and OblivionWalkers, stand-in headset 1280x800 an eye at 72 Hz, exclusive.
+
+| Run | What | Pauses of 4 ms or more in play | Elsewhere |
+|---|---|---|---|
+| hitch-ride/20261227-132648 | 120 s of the ride towards Anvil, 18 cells | 0 (about 20 pauses, 0.1 ms in all) | 9 at the teleport to the start, the longest 80.6 ms |
+| hitch-flight/20261227-133009 | the flight round the Imperial City | 0 | 3 before it |
+| hitch-mix/20261227-133321, hitch-mixcap/20261227-134301, -134728 | 60 s of the ride, three fights (`tools/hand-scripts/obng-deck-ride-fights.txt`) | 0 | only at the teleports |
+
+So way B stays unbuilt on the Deck as well.
+
+**Read** (tes4decomp): in play the main thread pauses the loader from TES::CreateTextureImage 0x00442890, ModelLoader::LoadFile
+0x00439EB0 and ModelLoader::LoadKF 0x00439FF0 (IOManager::PauseIfNotInIOManagerThread): magic effects, decals, projectiles,
+weather, bound items. BSFaceGenManager::CreateFaceGenHead makes up to nine head parts one after the other, each with its
+model's and its texture's load between the computing, all of it under BSFaceGenModelMap::DeleteCrit (QueuedHead::Run
+0x00435300). That agrees with the reading of 2026-12-10: a head's task is not one computing stretch.
+
+**The Deck's long frames.** Two runs without HitchWatch, OBVR's capture: no beat with 40 ms of work or more in the ride or in
+the first two fights; the longest 33 to 39 ms, in the ride mostly update. The third fight lies outside the capture.
+The run with HitchWatch=40 had single steps of 210, 146 and 138 ms, with holes of 50 to 150 ms in which the watch took no
+sample either; that the watch caused them is derived from the runs without it, not shown.
+
+**What the Deck lacks is steady time** (work a beat, median, the two runs; 13.9 ms are there): the ride 10.8 / 10.8 ms, the
+woods at -27 -3 before the fight 17.4 / 16.5 (render 10.6 / 9.9, update 6.7 / 6.4), the fights 20.3 to 23.1. The woods and
+the fights run at half rate, 36 beats a second. How much of the render is waiting for the GPU is not known.
+
+**Proton's helper xalia.exe** (started by default) takes 14 % of a core beside the game; `PROTON_USE_XALIA=0` takes it away.
+One pair of runs: the fights' work 21.95 -> 20.30 and 23.11 -> 22.60 ms, the ride's 10.80 -> 10.77. Too little for a
+statement. winedevice.exe (31 to 33 %) and wineserver (20 to 25 %) stay without it; what they do is not known.
