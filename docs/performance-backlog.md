@@ -3224,3 +3224,14 @@ work's notes, the folder the one under OBVR's `artifacts/hand-script/`.
 - An earlier note (knowledge/render-thread-outside-the-pass.md: a prefetch of the next objects' lines changed nothing) is about the
   actors' node arrays, whose lines lie side by side. Here the chain of three is what costs.
 
+### The cull walk's next children asked for ahead: 0.13 to 0.16 ms (class A, on for players)
+
+- **Measured** (sampler run sa-1): the hottest single instruction of the frame, 0.43 ms, is the first one of NiAVObject::Cull
+  0x007073D0, which reads the flags of the child that NiNode::OnVisible 0x0070AB40 visits next (**read**: the loop at 0x0070AB60).
+- `[Route] CullPrefetch=4` (`plugin/src/CullPrefetch.cpp`) takes the call at 0x0070AB6E: at a node's first child the next three are asked
+  for, at every child the one four places on.
+- **Measured** (`wood2/20261227-162401-slot1`, 93 pairs of neighbouring one-second windows): walk and finish 0.16 ms a pass less (standard error 0.05); the
+  render part of the beats, 30 pairs, 0.13 less (0.04). A first form without the first child's step (`wood2/20261227-161914-slot1`) gave 0.07 (0.03) by
+  the stopwatch and 0.26 (0.05) by the beats. Below the 0.2 ms this list asks for before an item is begun; kept because it was
+  built, holds in both runs and changes nothing that is computed.
+
