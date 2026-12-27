@@ -3153,3 +3153,24 @@ work's notes, the folder the one under OBVR's `artifacts/hand-script/`.
 - A first run (`wood2/20261227-153018-slot1`) had said 0.46 ms. It switched the water's reflection in the same windows, and the
   stopwatch also counted the lists run outside the eye pass, so part of the water's gain was in it. The stopwatch now counts
   the eye pass's lists only.
+
+### The water's reflection while no water is seen: 0.53 ms (class C, on for players)
+
+- **Read** (tes4decomp TESWaterSystem.cpp, WaterShader.cpp, the entry and the test at 0x0049E9A7 in the instructions):
+  UpdateWaterSystem 0x0049E880 renders the mirrored scene into a 256 x 256 texture (0x0049BEF0, RenderWaterGroupStencil) in
+  every frame outdoors whenever the water type reflects. The suspicion of this morning's lead 3 holds. The texture has one
+  reader, the water shader's pipeline step 0x007DCBD0.
+- **Measured** (run ta-1): that render is 0.62 of the 0.73 ms. The woods draw four water shapes a frame, all of them behind the
+  ground, so counting draws did not do (run wa-1: nothing saved); an occlusion query around each draw does.
+- `[Route] WaterReflectionEvery=8` (`src/engine/render/WaterReflectionRestLogic.h`, `plugin/src/WaterReflectionRest.cpp`):
+  while no water pixel was seen for 90 frames the render runs one frame in 8, and at once when the camera has turned by
+  2 degrees or moved by 100 units since the last one. With water in the picture it is the game's.
+- **Measured**, one-second windows switched within one run: 0.595 -> 0.064, 0.592 -> 0.065, 0.607 -> 0.066 ms a frame. The
+  harness's head stands still; a head that turns by more than 2 degrees in 8 frames gets more of the renders back.
+- Not seen in a run: the device's Reset, which gives the queries back (the vtable's slot 16).
+- **Pictures** (`look6/20261227-161027-slot2`: this, the trees' turns, the hidden trees, the cells' lists and the stereo twin on, against
+  two runs of 351517c): at the waterfront, 16 views an eye, below the horizon at most 0.5 % of the pixels differ by 24 or more; the two
+  base runs differ by 0.44 % from each other. The sky differs in both eyes alike: the weather before the script fixes it is rolled, so
+  the clouds stand elsewhere. In the woods 9 to 15 %, the base runs 6 to 14 %, since the grass is strewn anew in every run; seen by eye,
+  every tree is there and the two eyes agree.
+
