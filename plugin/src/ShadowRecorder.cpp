@@ -23,6 +23,7 @@
 #include "ActorShadowRest.h"
 #include "WaterReflectionRest.h"
 #include "CellListAhead.h"
+#include "CellListFar.h"
 #include "CullPrefetch.h"
 #include "TreeNodeCull.h"
 #include "TreeUpdateTurns.h"
@@ -328,6 +329,7 @@ void SummaryIfDue(UInt32 tick, const shadow::PlannerSample* planner, bool resetP
 	LogTreeNodeCullSummary();
 	LogCullPrefetchSummary();
 	LogCellListAheadSummary();
+	LogCellListFarSummary();
 	LogShadowReceiverFilterSummary();
 	LogActorThreadsSummary();
 	LogScaledTimeSummary();

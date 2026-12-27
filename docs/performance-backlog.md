@@ -3252,3 +3252,15 @@ work's notes, the folder the one under OBVR's `artifacts/hand-script/`.
   the stopwatch and 0.26 (0.05) by the beats. Below the 0.2 ms this list asks for before an item is begun; kept because it was
   built, holds in both runs and changes nothing that is computed.
 
+### Far cells' lists walked in one frame of 16: 0.1 to 0.2 ms (class C, on for players)
+
+- The walks of CellAnimList and CellScriptList only look for references that have started to need something; what is known to need it
+  is served from the lists in every frame. In a cell that does not touch the player's - more than 4,096 units away, 16 of the 25 cells -
+  that may be noticed later.
+- `[Route] CellListFarEvery=16` (`src/engine/scene/CellListFarLogic.h`, `plugin/src/CellListFar.cpp`); `CellListFarAlternate=1` switches it
+  by window. **Read**: the cell's coordinates at +0x3C, GetDataX 0x004C9A80 and GetDataY 0x004C9AA0.
+- **Measured** (`wood2/20261227-163334-slot1`, switched within one run): 888 -> 433 references walked a frame; the animation loops 0.082 ms less
+  (standard error 0.007), the script loops 0.023 (0.001). The update part of the beats: 0.22 ms less (0.02), twice the stopwatch's number;
+  **unverified**: the rest may be the references' lines that no longer push others out of the cache.
+- **Measured** (`obng-deck-ride-fights/20261227-163627-slot1`, with `CellScriptListCheck=1`): every expect line found, 511,894 script entries checked, 0 missed.
+

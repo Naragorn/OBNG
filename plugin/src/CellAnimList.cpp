@@ -6,6 +6,7 @@
 #include <memory>
 
 #include "CellListAhead.h"
+#include "CellListFar.h"
 #include "EntryDetour.h"
 #include "ReferenceAnimRate.h"
 #include "ReferenceTeardown.h"
@@ -101,7 +102,7 @@ void Serve(UInt32 cell) {
 	}
 	At<LockFn>(kLockEnter)(kCellLock, cell);
 	const lists::Head head{Dword(cell + kCellList), Dword(cell + kCellList + 4)};
-	const lists::Serve serve = g_lists->Begin(cell, head, g_clock.frame, g_onNow != 0 ? g_every : 1);
+	const lists::Serve serve = g_lists->Begin(cell, head, g_clock.frame, g_onNow != 0 ? CellListEvery(cell, g_every) : 1);
 	if (serve == lists::Serve::Walk) {
 		Walk(cell);
 	} else if (serve == lists::Serve::List) {

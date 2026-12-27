@@ -29,6 +29,7 @@
 #include "ActorShadowRest.h"
 #include "WaterReflectionRest.h"
 #include "CellListAhead.h"
+#include "CellListFar.h"
 #include "CullPrefetch.h"
 #include "TreeNodeCull.h"
 #include "TreeUpdateTurns.h"
@@ -513,6 +514,7 @@ void InstallLateProbes(const char* path) {
 	obng::plugin::InstallTreeNodeCull(path, &Log);      // a setting of the occlusion culler's walk
 	obng::plugin::InstallCullPrefetch(path, &Log);
 	obng::plugin::InstallCellListAhead(path, &Log);
+	obng::plugin::InstallCellListFar(path, &Log);
 	obng::plugin::InstallPassListKeep(path, &Log);      // the relight's two call sites and three vtable slots, no entry
 	obng::plugin::InstallShadowReceiverFilter(path, &Log);  // AddGeometry's entry (not with [Shadow] RangeWalk)
 	obng::plugin::InstallActorThreads(path, &Log);           // inside the actors' batch (needs it installed: the routes come first)
