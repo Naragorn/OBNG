@@ -139,6 +139,36 @@ artifacts/release/runs.txt, the numbers in artifacts/release/numbers.json.
   every frame filmed, none dropped) run 0.5 - 0.8 ms a frame dearer with OBNG (the pan 7.84 ms against 7.0 - 7.3) and
   at 40 - 44 against 42 - 44 frames a second alone: the films' own numbers stand for the place.
 
+## Fifty standing walkers in VR: what their update costs (measured 2026-12-27)
+
+Steam Deck, both eyes for the stand-in headset, OBNG 7d513a1 with `JoinBodies=2` unless said, exclusive. Joining the
+bodies took the walkers' render from 3.5 to 1.6 ms a frame; their update stayed at 3.7 (knowledge/asset-optimizer.md).
+
+**Measured.** All of it is in ProcessManager::Update 0x00678510: 1.0 to 1.2 ms without walkers, 4.5 to 5.0 with fifty
+(four runs, AI off). ms a frame, AI off:
+
+| Part | ms | Calls | From |
+|---|---|---|---|
+| character controller 0x00896000 | 1.25 (2.1 with the AI on, walking) | 51 | the fine run |
+| movement animation 0x00471C00 | 1.2 to 1.3 | 53 | the four runs |
+| skeleton 0x00471F20 (`ActorUpdate`) | 0.97 to 1.00 (1.29 to 1.31 without `JoinBodies`) | 53 | the four runs |
+| perception 0x006411E0, most of it line of sight 0x005F2820 | 0.85 to 1.05 | 2.4 | the four runs |
+| UpdateHigh 0x00605770 itself and vitals 0x005FAAE0 | 0.5 | 56 | the fine run |
+| package 0x0063A210 | 0 (0.2 with the AI on) | 51 | the fine run |
+
+The fine run (`tools/hand-scripts/obng-walkers-update.txt` with its `-timed.ini`, one run) times 18 functions; its timers
+cost about 1 ms a frame in all, most of it at the 3,000 calls of the interpolators, so the coarse runs' numbers are
+taken where there are both.
+
+**Read** (the vanilla files): a zombie's skeleton has 58 bones, and 0x00471C00 runs one NiBlendTransformInterpolator
+(0x006CC3A0) for about each of them. No body part of the game's zombies is skinned to the 15 bones of the left hand's
+fingers; the walk and the idle animation move them all the same.
+
+**Derived.** Leaving these 15 out of the animation and the skeleton could take up to a quarter of both, 0.5 ms at most.
+`ActorUnusedBones` (row "The loose skeleton's unused bones left out" below) covers the skeleton alone, by a list of
+names of replaced skeletons, and showed no gain. Perception is being worked on in `codex/zombie-combat-deck`. The
+controller's quick simulation is no way out: knowledge/complex-scene-switch.md, 112 ms with 200 walkers.
+
 ## Skingrad's outskirts with Better Cities and Unique Landscapes (measured 2026-12-22)
 
 A place a player named as the worst of Better Cities (Nexus, 2026-12-21). `obng-profile-skingrad-outskirts.txt`,

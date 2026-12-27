@@ -1408,6 +1408,18 @@ capture, from 4 to 17 s after the mark `still`; "empty" is the same place before
 The headset shows no more frames for it here: the place takes more than the 13.9 ms of 72 Hz even without
 walkers, so both sides run at half the rate.
 
+**Measured, a crowd appearing** (2026-12-27, `tools/hand-scripts/obng-join-bodies-appear.txt`, the VR setup above, the
+harness's pictures off, off/on/off/on): the longest frame's work in the 3 s after ten walkers are placed at once, ms.
+
+| | off | on | off | on |
+|---|---|---|---|---|
+| nothing placed (two marks) | 20.7, 20.1 | 19.2, 18.6 | 20.6, 20.9 | 17.7, 19.3 |
+| ten in five new looks (three times) | 26.7, 26.1, 30.9 | 22.1, 25.6, 29.9 | 21.9, 27.1, 33.0 | 23.3, 26.1, 31.4 |
+| ten in known looks (three times) | 35.5, 39.5, 43.5 | 28.3, 36.5, 33.6 | 35.6, 35.6, 37.4 | 28.8, 32.8, 33.2 |
+
+Joining adds no long frame: it is done on the loading thread (15 looks in 71 to 74 ms, the longest 5.6 to 6.6 ms).
+The numbers rise from row to row because the crowd stays and grows to sixty.
+
 **Measured, OblivionWalkers** (its ESP written without Maskar's Oblivion Overhaul, one run each with `JoinBodies=2`, no crash):
 
 - `obng-join-bodies-walkers-reload.txt`: all twenty vanilla looks join (230 draws become 96). Saved, another place
@@ -1419,8 +1431,7 @@ walkers, so both sides run at half the rate.
 - `obng-join-bodies-walkers-cuts.txt`: forearm, arm, lower leg and head come off as they do off a zombie; the
   beheaded walker stays down, the other one gets up again.
 
-**Unverified.** A real headset with SteamVR, Windows, the frames in which a crowd appears (the scenes take a picture
-there), mods that change zombies, OblivionWalkers' 44 looks on Maskar's Oblivion Overhaul's skeleton (that mod is not
+**Unverified.** A real headset with SteamVR, Windows, mods that change zombies, OblivionWalkers' 44 looks on Maskar's Oblivion Overhaul's skeleton (that mod is not
 on the Deck).
 
 ## A crash that is not OBNG's (2026-12-22)

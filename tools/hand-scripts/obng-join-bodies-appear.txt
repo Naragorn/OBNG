@@ -1,0 +1,81 @@
+# JoinBodies: does a frame hang when a crowd appears? Ten of OblivionWalkers' walkers at once, three times in five new
+# looks (their models load and are joined), three times in looks already loaded; none1 and none2 place nothing. Compare
+# the longest frame in the 3 s after each mark. The harness's own picture at a mark holds the game up from 0.8 to 2.6 s
+# after it: run it with the runner's picture step off (tools/hand-script-run.py, Run.shot), --exclusive.
+# The mod's INI: [Walkers] Mode=1, [Replace] Enabled=0.
+
+ini SelfCheck ShowPanel=0
+ini Render SinglePassStereo=1
+ini Performance Enabled=1
+ini Performance Ring=0
+ini Performance GpuTiming=0
+ini Performance StartAfterSeconds=24
+ini Performance CaptureSeconds=66
+ini Performance MaxRecords=262144
+console-at ready tgm
+console-at ready SetNumericINISetting "fAutoVanityModeDelay:Camera" 100000
+console-at ready cow Tamriel -27 -3
+console-at there CloseAllMenus
+console-at there set gamehour to 12
+console-at there set timescale to 0
+console-at there fw 00038EEE
+console-at there tcai
+expect Performance: export
+reject Performance: export partial
+expect HandScript: finished
+expect Single-pass stereo: OBNG took the eyes ok (0)
+reject HandScript: WARNING
+reject CRASH:
+console-at new0 player.placeatme {form:OblivionWalkers.esp:801} 2 300 0
+console-at new0 player.placeatme {form:OblivionWalkers.esp:802} 2 370 0
+console-at new0 player.placeatme {form:OblivionWalkers.esp:803} 2 440 0
+console-at new0 player.placeatme {form:OblivionWalkers.esp:804} 2 510 0
+console-at new0 player.placeatme {form:OblivionWalkers.esp:90E} 2 580 0
+console-at new1 player.placeatme {form:OblivionWalkers.esp:90F} 2 300 0
+console-at new1 player.placeatme {form:OblivionWalkers.esp:910} 2 370 0
+console-at new1 player.placeatme {form:OblivionWalkers.esp:911} 2 440 0
+console-at new1 player.placeatme {form:OblivionWalkers.esp:912} 2 510 0
+console-at new1 player.placeatme {form:OblivionWalkers.esp:913} 2 580 0
+console-at new2 player.placeatme {form:OblivionWalkers.esp:914} 2 300 0
+console-at new2 player.placeatme {form:OblivionWalkers.esp:915} 2 370 0
+console-at new2 player.placeatme {form:OblivionWalkers.esp:916} 2 440 0
+console-at new2 player.placeatme {form:OblivionWalkers.esp:917} 2 510 0
+console-at new2 player.placeatme {form:OblivionWalkers.esp:918} 2 580 0
+console-at known0 player.placeatme {form:OblivionWalkers.esp:801} 2 300 0
+console-at known0 player.placeatme {form:OblivionWalkers.esp:802} 2 370 0
+console-at known0 player.placeatme {form:OblivionWalkers.esp:803} 2 440 0
+console-at known0 player.placeatme {form:OblivionWalkers.esp:804} 2 510 0
+console-at known0 player.placeatme {form:OblivionWalkers.esp:90E} 2 580 0
+console-at known1 player.placeatme {form:OblivionWalkers.esp:90F} 2 300 0
+console-at known1 player.placeatme {form:OblivionWalkers.esp:910} 2 370 0
+console-at known1 player.placeatme {form:OblivionWalkers.esp:911} 2 440 0
+console-at known1 player.placeatme {form:OblivionWalkers.esp:912} 2 510 0
+console-at known1 player.placeatme {form:OblivionWalkers.esp:913} 2 580 0
+console-at known2 player.placeatme {form:OblivionWalkers.esp:914} 2 300 0
+console-at known2 player.placeatme {form:OblivionWalkers.esp:915} 2 370 0
+console-at known2 player.placeatme {form:OblivionWalkers.esp:916} 2 440 0
+console-at known2 player.placeatme {form:OblivionWalkers.esp:917} 2 510 0
+console-at known2 player.placeatme {form:OblivionWalkers.esp:918} 2 580 0
+wait 12
+mark ready
+wait 13
+mark there
+wait 14
+mark none1
+wait 3
+mark none2
+wait 3
+mark new0
+wait 5
+mark new1
+wait 5
+mark new2
+wait 5
+mark known0
+wait 5
+mark known1
+wait 5
+mark known2
+wait 5
+mark end
+wait 14
