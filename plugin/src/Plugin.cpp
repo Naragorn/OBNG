@@ -27,6 +27,7 @@
 #include "CellAnimList.h"
 #include "ActorShadowRest.h"
 #include "PassListKeep.h"
+#include "PassListCull.h"
 #include "ShadowReceiverFilter.h"
 #include "ActorThreads.h"
 #include "OcclusionCullDepthTrace.h"
@@ -498,6 +499,7 @@ void InstallLateProbes(const char* path) {
 	obng::plugin::InstallReferenceAnimRate(path, &Log);  // before the [Timed] lines: the route has the entry first
 	obng::plugin::InstallCellAnimList(path, &Log);       // the cells' loop over their references, the same way
 	obng::plugin::InstallActorShadowRest(path, &Log);   // call sites and two patches inside the actor shadow step, no entry
+	obng::plugin::InstallPassListCull(path, &Log);      // four entries of the batch renderer, before the [Timed] lines
 	obng::plugin::InstallPassListKeep(path, &Log);      // the relight's two call sites and three vtable slots, no entry
 	obng::plugin::InstallShadowReceiverFilter(path, &Log);  // AddGeometry's entry (not with [Shadow] RangeWalk)
 	obng::plugin::InstallActorThreads(path, &Log);           // inside the actors' batch (needs it installed: the routes come first)

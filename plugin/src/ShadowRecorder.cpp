@@ -21,6 +21,7 @@
 #include "CellAnimList.h"
 #include "ActorShadowRest.h"
 #include "PassListKeep.h"
+#include "PassListCull.h"
 #include "ShadowReceiverFilter.h"
 #include "ActorThreads.h"
 #include "ScaledTime.h"
@@ -314,6 +315,7 @@ void SummaryIfDue(UInt32 tick, const shadow::PlannerSample* planner, bool resetP
 	LogCellAnimListSummary();
 	LogActorShadowRestSummary();
 	LogPassListKeepSummary();
+	LogPassListCullSummary();
 	LogShadowReceiverFilterSummary();
 	LogActorThreadsSummary();
 	LogScaledTimeSummary();

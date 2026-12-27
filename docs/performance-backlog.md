@@ -3138,3 +3138,18 @@ work's notes, the folder the one under OBVR's `artifacts/hand-script/`.
 - **Measured**, medians of one-second windows in one run: 1.361 -> 0.922 ms a frame (`wood2/20261227-152029-slot1`) and
   1.475 -> 0.998 (`wood2/20261227-152353-slot1`). What is left are the animations themselves, about 78 calls of 7 us each.
 - The pictures of two runs at Water's Edge (`look4`, 32 pictures) differ by moving animals, leaves and grass only.
+
+### Hidden trees and land blocks leave the pass lists: 0.25 ms (class B, on for players)
+
+- **Read** (tes4decomp ParallaxShader.cpp, the entries and RemoveAll 0x007AA6C0 in the instructions): four functions draw the
+  land, the tree billboards, the leaves and the branches from pass lists. Each sets an item's lights, textures, constants and
+  matrix up and then draws through the direct entries, and only there the occlusion culler left the hidden ones out.
+- **Measured**: of 740 items a pass 259 are hidden (of the 269 billboards 160).
+- `[Route] PassListCull=1` (`src/engine/render/PassListFilterLogic.h`, `plugin/src/PassListCull.cpp`) asks the culler before the
+  function runs and takes the hidden ones out of the list. Taking an item out can only make the next one's set-up fuller, or
+  the same as if the hidden one had never been there: the functions compare each item with the one before it.
+- **Measured** (`wood2/20261227-154510-slot4`, only this route switched, 78 pairs of neighbouring one-second windows): the four functions
+  0.25 ms a pass less (mean, standard error 0.03), the eye pass as a whole 0.28 (0.06).
+- A first run (`wood2/20261227-153018-slot1`) had said 0.46 ms. It switched the water's reflection in the same windows, and the
+  stopwatch also counted the lists run outside the eye pass, so part of the water's gain was in it. The stopwatch now counts
+  the eye pass's lists only.

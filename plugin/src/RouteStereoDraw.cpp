@@ -23,6 +23,7 @@
 #include "RouteStereoDraw.h"
 
 #include "DirectDrawCensus.h"
+#include "PassListCull.h"
 #include "DrawKindCensus.h"
 
 #include "OcclusionCull.h"
@@ -869,7 +870,7 @@ void NoteGrassFade(const EyeEnginePort& port, std::uint32_t geometry, bool world
 // The two direct detours share everything but the rebuild they call.
 template <class Ports, class Run>
 UInt32 RouteDirect(void* self, UInt32 geometry, bool strips, Run&& run, std::uint64_t route::Stats::*counter) {
-	if (!OcclusionCullDraws(geometry, strips)) { return 0; }  // the culler leaves this geometry out of the eye pass
+	if (!DirectDrawWanted(geometry, strips)) { return 0; }  // the culler leaves this geometry out of the eye pass
 	const RoutedDrawScope routed{self};
 	eye::SwitchCounters counters;
 	SwitchTicks ticks;
