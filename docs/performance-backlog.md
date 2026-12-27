@@ -3292,6 +3292,28 @@ work's notes, the folder the one under OBVR's `artifacts/hand-script/`.
   (no profiler, two games at once) ended without a crash: 1 in 22 runs with the routes of today or a part of them, 0 in 19 without.
   For OBVR to pick up.
 
+### The final state looked at for crashes and artifacts (2026-12-27, 20:04 to 21:06)
+
+- Until then the final set of switches had **no** picture comparison: `CellListAhead`, `CullPrefetch` and `CellListFarEvery` had none at all,
+  the other six had one with StereoTwin=2 on, which players have off. All runs were outdoors at two places and on one ride.
+- **Measured**, before (351517c) against after (this branch), each with its player preset, parallel runs, 1280x800 an eye; 12 runs after and 11 before, all PASS, no crash:
+  - Woods and waterfront (`look6`, after 200449-slot1, before 200509-slot3): the lower 55 % of the 32 waterfront pictures differ by at most 0.12 % of
+    the pixels (24 or more of 255); two runs of before by 0.19 %. In the woods 9 to 18 %, as between two runs of before (leaves, grass).
+  - Fourteen frames in a row from a sudden turn on, nine turns, three of them at the waterfront, where water was in the picture before and after (`turns`, after 202013-slot1, 202745-slot2,
+    before 202842-slot1, 202419-slot2): from the second frame on a frame differs from the next by at most 1.2 % (after) and 1.0 % (before)
+    in the woods, 0.2 % on both sides at the waterfront. No step that only one side has.
+  - Water that comes into the picture after five seconds of sky, four times (`waterin`, after 210305-slot2, before 210103-slot1): at most 0.1 % from a
+    frame to the next on both sides; both brighten over 4 to 7 frames alike (the game's HDR). The water there is dark, its reflection faint.
+  - Eight sudden side steps of 250 to 600 units among the trees, 24 frames in a row (`steps`, after 205327-slot1, 205651-slot1, before 205341-slot2,
+    205705-slot2): after the step at most 1.2 % from a frame to the next (after) and 1.0 % (before), no tree that comes late.
+  - Houses, taverns, guild, four dungeons and caves, night, dusk (`sweep`, `sweep2`): the still pictures are equal within 0 to 3 %; Memorial Cave
+    8 %, the player's own body in the picture. Benirus Manor and `coc Bruma` are black on both sides: not looked at.
+  - Ten outdoor places with the weather fixed at each (`sweep3`, after 203809-slot2, 204845-slot1, before 203754-slot1, 204230-slot1, 204900-slot2): market, plaza, Anvil,
+    coast, harbour, snow, hills, lake, rain. What differs differs between two runs of before too: people, walkers, grass, clouds.
+  - The places with the actors' AI on (`sweep-ai`, 201529-slot1) and the long fast ride (`stress-np`, 204243-slot2): PASS.
+- **Not covered**: a headset with SteamVR, a session of hours, a device Reset, loading a save in between, Oblivion planes.
+  Turns and steps are sudden ones; a slow, steady movement was not looked at frame by frame.
+
 ### Looked at and not built
 
 - **The trees' draws grouped (lead 1): the largest item left.** **Measured** with `[Probe] DirectDrawCensus=1`, all routes of today
