@@ -24,6 +24,7 @@
 #include "DrawInstancing.h"
 #include "GpuPassTimer.h"
 #include "ReferenceAnimRate.h"
+#include "CellAnimList.h"
 #include "ActorShadowRest.h"
 #include "PassListKeep.h"
 #include "ShadowReceiverFilter.h"
@@ -495,6 +496,7 @@ void InstallLateProbes(const char* path) {
 	obng::plugin::InstallNativeCaches(path, &Log);
 	obng::plugin::InstallActorFarUpdate(path, &Log);  // before the census: the route has the entry first
 	obng::plugin::InstallReferenceAnimRate(path, &Log);  // before the [Timed] lines: the route has the entry first
+	obng::plugin::InstallCellAnimList(path, &Log);       // the cells' loop over their references, the same way
 	obng::plugin::InstallActorShadowRest(path, &Log);   // call sites and two patches inside the actor shadow step, no entry
 	obng::plugin::InstallPassListKeep(path, &Log);      // the relight's two call sites and three vtable slots, no entry
 	obng::plugin::InstallShadowReceiverFilter(path, &Log);  // AddGeometry's entry (not with [Shadow] RangeWalk)

@@ -29,6 +29,7 @@ constexpr UInt32 kFormType = 0x04;
 constexpr UInt32 kRefNode = 0x3C;              // the scene node; its parent at +0x1C
 constexpr UInt32 kNodeParent = 0x1C;
 constexpr UInt32 kSlotNode = 0x154;            // the reference's node, through the vtable
+constexpr UInt32 kSlotUpdate = 0x160;          // the update itself, through the vtable: kAddress for a plain reference
 constexpr UInt32 kSlotAnimData = 0x164;        // its animation data, through the vtable
 constexpr UInt32 kNodeChildren = 0xB0;         // the child array and its count (a word)
 constexpr UInt32 kNodeChildCount = 0xB6;
@@ -135,6 +136,10 @@ void __fastcall Update(void* self, void*) {
 }
 
 }  // namespace
+
+bool ReferenceNeedsEveryFrame(UInt32 reference) {
+	return Dword(Dword(reference) + kSlotUpdate) != kAddress || KindOf(reference) != kIdle;
+}
 
 void InstallReferenceAnimRate(const char* iniPath, LogFn log) {
 	if (g_installed) {

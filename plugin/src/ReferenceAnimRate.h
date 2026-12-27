@@ -14,5 +14,8 @@ namespace obng::plugin {
 // Reads its key from the INI at iniPath; installs nothing when off.
 void InstallReferenceAnimRate(const char* iniPath, LogFn log);
 void LogReferenceAnimRateSummary();
+// Whether a reference needs its animation update every frame: anything but a plain reference, a light, an NPC or creature
+// base, a controller manager with sequences, animation data. Reads the reference's data: right after its update.
+bool ReferenceNeedsEveryFrame(UInt32 reference);
 
 }  // namespace obng::plugin

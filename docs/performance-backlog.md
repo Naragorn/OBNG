@@ -3122,3 +3122,19 @@ is shown; the render part 11.5 / 11.1 / 11.3 / 11.1. It takes 15 % of a core.
 **Not usable:** run `20261227-140140`, whose stopwatches also sat on DrawWorld 0x0040C830 and FinishAccumulating 0x007AE070:
 OBNG did not take the eyes there (one pass off, 11 of 12 functions timed), so its totals are not the player's. That the
 stopwatches caused it is unverified.
+
+## 2026-12-27, afternoon: lowering the processor's work in the woods on the Steam Deck
+
+The base is 351517c with the player's INI; scene, harness and settings as in the section above. A route with an `...Alternate`
+key was switched every second within one run, so its two numbers come from the same minute; the tag is the run's name in the
+work's notes, the folder the one under OBVR's `artifacts/hand-script/`.
+
+### The cells' animation loop: 0.44 ms (class C, on for players)
+
+- **Measured** where the time went (run wa-1): `[Route] ReferenceAnimEvery=4` leaves out the calls of what has nothing to
+  animate, but the loop at 0x004CCC50 still visits all of about 4,000 references a frame to decide that, 1.40 ms.
+- `[Route] CellAnimList=1` (`src/engine/scene/CellAnimListLogic.h`, `plugin/src/CellAnimList.cpp`) walks a cell's list in one
+  frame of 4 and keeps what needs its call every frame; the other frames run that short list.
+- **Measured**, medians of one-second windows in one run: 1.361 -> 0.922 ms a frame (`wood2/20261227-152029-slot1`) and
+  1.475 -> 0.998 (`wood2/20261227-152353-slot1`). What is left are the animations themselves, about 78 calls of 7 us each.
+- The pictures of two runs at Water's Edge (`look4`, 32 pictures) differ by moving animals, leaves and grass only.

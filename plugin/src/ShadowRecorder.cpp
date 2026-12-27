@@ -18,6 +18,7 @@
 #include "DrawInstancing.h"
 #include "GpuPassTimer.h"
 #include "ReferenceAnimRate.h"
+#include "CellAnimList.h"
 #include "ActorShadowRest.h"
 #include "PassListKeep.h"
 #include "ShadowReceiverFilter.h"
@@ -310,6 +311,7 @@ void SummaryIfDue(UInt32 tick, const shadow::PlannerSample* planner, bool resetP
 	LogActorCensusSummary();
 	LogActorFarUpdateSummary();
 	LogReferenceAnimRateSummary();
+	LogCellAnimListSummary();
 	LogActorShadowRestSummary();
 	LogPassListKeepSummary();
 	LogShadowReceiverFilterSummary();
