@@ -3211,3 +3211,16 @@ work's notes, the folder the one under OBVR's `artifacts/hand-script/`.
   0.08) by the mean. The render part of the beats, 26 pairs: 0.59 ms less (0.09).
 - What it changes is the culler's own: what comes out from behind something may show one frame late.
 
+### The cells' walks without waiting for memory: 0.31 ms (class A, on for players)
+
+- **Read** (0x004E3F30 in the instructions) and **measured** (the sampler run sa-1, single instructions): of the 0.37 ms a frame that
+  TESObjectREFR::UpdateAnimation spends itself, 757 of 821 samples stand behind three loads, each of an address the one before
+  returns: the 3D's child count, the first child, that child's controller. About 950 references a frame are visited so.
+- `[Route] CellListAhead=1` (`src/engine/scene/CellListAheadLogic.h`, `plugin/src/CellListAhead.cpp`): before the walks of
+  CellAnimList and CellScriptList visit a block of 16 references, they ask for all of the block's data stage by stage, so the
+  waits overlap. The visits themselves stay as they are.
+- **Measured** (`wood2/20261227-161914-slot1`, switched within one run): the animation loops 1.19 -> 0.88 ms a frame by the medians, 0.278 (standard error
+  0.008) by the pairs; the script loops 0.19 -> 0.16, 0.031 (0.001) by the pairs. The update part of the beats: 0.39 ms less (0.03).
+- An earlier note (knowledge/render-thread-outside-the-pass.md: a prefetch of the next objects' lines changed nothing) is about the
+  actors' node arrays, whose lines lie side by side. Here the chain of three is what costs.
+

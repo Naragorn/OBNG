@@ -5,6 +5,7 @@
 #include <intrin.h>
 #include <memory>
 
+#include "CellListAhead.h"
 #include "EntryDetour.h"
 #include "ReferenceTeardown.h"
 #include "StepHooks.h"
@@ -75,7 +76,9 @@ bool RunOne(UInt32 reference, UInt32 playerCell) {
 }
 
 bool Walk(UInt32 cell, UInt32 playerCell) {
+	UInt32 index = 0;
 	for (UInt32 place = cell + kCellList; place != 0;) {
+		CellListAheadAt(index++, place, obng::engine::scene::cell_list_ahead::For::Script);
 		const UInt32 reference = Dword(place);
 		place = Dword(place + 4);
 		if (reference == 0) { continue; }

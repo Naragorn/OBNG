@@ -5,6 +5,7 @@
 #include <intrin.h>
 #include <memory>
 
+#include "CellListAhead.h"
 #include "EntryDetour.h"
 #include "ReferenceAnimRate.h"
 #include "ReferenceTeardown.h"
@@ -60,7 +61,9 @@ void CallUpdate(UInt32 reference) { At<UpdateFn>(Dword(Dword(reference) + kSlotU
 
 // The game's loop over the whole list, noting what needs a call every frame while its data is warm.
 void Walk(UInt32 cell) {
+	UInt32 index = 0;
 	for (UInt32 place = cell + kCellList; place != 0;) {
+		CellListAheadAt(index++, place, obng::engine::scene::cell_list_ahead::For::Animation);
 		const UInt32 reference = Dword(place);
 		place = Dword(place + 4);
 		if (reference == 0) { continue; }
