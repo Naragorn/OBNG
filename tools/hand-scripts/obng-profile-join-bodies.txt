@@ -1,0 +1,95 @@
+# Fifty zombies standing in view, combat AI off: the frame time of joined body parts
+# ([Route] JoinBodies 0 against 2; knowledge/asset-optimizer.md, "Body parts joined at load").
+# Compare the frames from 4 to 17 s after the mark "still"; "there" + 5 s to "empty" is the same
+# place without zombies and has to be equal on both sides. Flat, both sides --exclusive.
+ini Render Enabled=0
+ini Render Stereo=none
+ini Render SinglePassStereo=0
+ini SelfCheck ShowPanel=0
+ini Hands Enabled=0
+console-at ready tgm
+console-at there CloseAllMenus
+expect HandScript: finished
+reject HandScript: WARNING
+console-at ready setgs fVanityModeAutoDelay 100000
+console-at ready cow Tamriel -27 -3
+console-at there set gamehour to 12
+console-at there set timescale to 0
+console-at there fw 00038EEE
+console-at there sdt 6
+console-at there tcai
+console-at a0 player.setangle z 326
+console-at g0 player.placeatme 00025E6E 5 320 0
+console-at a1 player.setangle z 343
+console-at g1 player.placeatme 00025E6E 5 320 0
+console-at a2 player.setangle z 0
+console-at g2 player.placeatme 00025E6E 5 320 0
+console-at a3 player.setangle z 17
+console-at g3 player.placeatme 00025E6E 5 320 0
+console-at a4 player.setangle z 34
+console-at g4 player.placeatme 00025E6E 5 320 0
+console-at a5 player.setangle z 326
+console-at g5 player.placeatme 00025E6E 5 430 0
+console-at a6 player.setangle z 343
+console-at g6 player.placeatme 00025E6E 5 430 0
+console-at a7 player.setangle z 0
+console-at g7 player.placeatme 00025E6E 5 430 0
+console-at a8 player.setangle z 17
+console-at g8 player.placeatme 00025E6E 5 430 0
+console-at a9 player.setangle z 34
+console-at g9 player.placeatme 00025E6E 5 430 0
+console-at front player.setangle z 0
+console-at still tai
+wait 12
+mark ready
+wait 13
+mark there
+wait 14
+mark empty
+wait 1
+mark a0
+wait 0.6
+mark g0
+wait 0.8
+mark a1
+wait 0.6
+mark g1
+wait 0.8
+mark a2
+wait 0.6
+mark g2
+wait 0.8
+mark a3
+wait 0.6
+mark g3
+wait 0.8
+mark a4
+wait 0.6
+mark g4
+wait 0.8
+mark a5
+wait 0.6
+mark g5
+wait 0.8
+mark a6
+wait 0.6
+mark g6
+wait 0.8
+mark a7
+wait 0.6
+mark g7
+wait 0.8
+mark a8
+wait 0.6
+mark g8
+wait 0.8
+mark a9
+wait 0.6
+mark g9
+wait 0.8
+mark front
+wait 6
+mark still
+wait 18
+mark end
+wait 2

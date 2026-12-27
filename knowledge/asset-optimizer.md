@@ -1299,6 +1299,98 @@ Places to look at (**read** from the plugins): Tamriel cells (-4,-5) 90 objects 
 Knights, (-21,18) 45, (33,-29) 24; Frostcrag (15,35) 12; Battlehorn (-22,24) 27,
 (-23,24) 23. Test rooms: TestShrine 70, TestBrumaHouseInt 57, TestParadiseCave 48.
 
+## Body parts joined at load (2026-12-27)
+
+`[Route] JoinBodies` (0 off, 1 made and counted, 2 on). A creature is a skeleton and
+a list of body part files; every shape of every part is drawn on its own. The
+parts that share a look (texture, material, shape transform, skin transform)
+become one skinned model in memory while they load. No file is changed. Code:
+`src/engine/io/NifJoin.h`, `src/engine/loading/BodyJoinLogic.h`,
+`plugin/src/BodyJoin.cpp`; tests `NifJoinTest`, `BodyJoinLogicTest`. It needs
+MeshMerge's hook, which hands over the bytes the engine got.
+
+**Read.** Four facts decide the design:
+
+- A skinned shape is drawn once per skin partition (0x00767520), and a
+  partition holds at most 18 bones. Joining the parts alone would leave
+  as many draws; partitions that share bones are packed together as well.
+- ModelLoader::QueueCreatureParts 0x0043CDE0 queues the list, the joined model
+  is queued behind it with the same priority and parent, so the creature waits
+  for it as for its parts. The model has no file: its name
+  `obng\joined\<hash>.nif` is answered at QueuedModel::Run's read (0x00439517)
+  from the parts' kept bytes (16 MB at most).
+- BipedAnim::AttachToSkeleton 0x00478EC0 goes through the root's children in
+  order, binds a shape's bones to the skeleton by name, and takes every plain node
+  off the root and frees it (0x00478F9D, 0x00478FCF). A skin holds its bones as bare
+  pointers. **A shape that stands behind its bone nodes therefore reads freed
+  memory**: the first run crashed at 0x00479094. In all 19 skinned zombie files and
+  666 of 670 skinned files of the base game's meshes looked at, the shapes come first (the four others are
+  `_gnd.nif`, never attached). `NifJoinTest` plays the engine's walk.
+- TESCreature::UnClone3D 0x0051C8C0 gives the parts back by the names in the record. All parts
+  are still asked for, so the counts stay even; the joined model is given back
+  beside them (0x0051C95E).
+
+**Measured outside the game** (CREA records of Oblivion.esm, 226 different
+lists, 143 with every file in the base archive): 20 lists join, all of them
+zombies. 230 shapes become 40, 230 draws 96. Every drawn corner is the original's
+bit for bit: vertex streams, weights, bone names, bind matrices. The head keeps its own shape (other
+transforms), the hair too (blended).
+
+**Measured in the game** (Steam Deck on battery, Classic Deck harness, flat 1280x800,
+save OBVRHarnessTall, OBNG.dll `9d4e35a1730f2256`, each run `--exclusive`,
+`tools/hand-scripts/obng-profile-join-bodies.txt`, in the order off on off on).
+Fifty CreatureZombie1 stand in view, combat AI off. MangoHud frame times in ms, 4 to 17 s
+after the mark "still", the harness's picture left out:
+
+| JoinBodies | Frames | Mean | Median | p99 | Worst | Mean without zombies |
+|---|---:|---:|---:|---:|---:|---:|
+| 0 | 781 | 16.65 | 16.32 | 21.40 | 24.86 | 7.71 |
+| 2 | 896 | 14.50 | 14.26 | 18.35 | 21.18 | 7.71 |
+| 0 | 785 | 16.54 | 16.21 | 20.74 | 23.91 | 7.80 |
+| 2 | 916 | 14.20 | 13.92 | 17.85 | 22.85 | 7.67 |
+
+2.2 ms less at the mean, 3.0 at p99. OBNG's own count of skinned records fell from 761 and 790 a frame
+to 214 and 208. The zombies walk about, so the views are alike, not equal. The
+model is made once (3.9 and 4.0 ms on the loader's thread) and given to all fifty.
+
+**Measured, a fight** (same setup; the `zombies` plan of `codex/zombie-combat-deck`: five legion soldiers, then
+10, 25 and 50 zombies; order off on on off). Mean frame time in ms, 4 to 15 s after each wave's mark
+(11 s for none, 19 s for the fifty):
+
+| Zombies | off | on |
+|---|---|---|
+| none | 8.76, 8.72 | 8.79, 8.75 |
+| 10 | 11.54, 11.70 | 10.99, 11.02 |
+| 25 | 13.89, 15.08 | 14.17, 14.18 |
+| 50 | 18.54, 21.18 | 17.69, 17.84 |
+| 50, turned round | 15.24, 15.01 | 14.09, 14.91 |
+
+Every wave is faster on average (0.3 to 2.1 ms), but no two fights are alike: at 25 one run without is
+faster than both with, and at 50 the two runs without lie 2.6 ms apart. The size of the gain is the standing
+scene's; the fight shows that it is still there and that nothing breaks. The
+worst frames do not differ beyond their spread. All fifty got the model, no crash.
+
+**Measured, the picture.** Six different zombies side by side with the originals:
+complete, textures and light alike (looked at, not compared by pixel; they
+move).
+
+**Measured, OBVR's cuts** (`tools/hand-scripts/obng-join-bodies-cuts.txt`, OBVR of
+622233d0): forearm, arm, lower leg and head come off a joined zombie, each with
+its wound caps, no stretched triangle in the eye pictures (320x200). OBVR draws the
+whole body shape again for a limb, as it does for a troll, so each cut limb
+costs a joined zombie up to its five body draws once more. One difference: OBVR
+gives a cut head the body's vertices only from 1/40 of the shape up. In the parts 23 of
+613 and of 650 were enough, in the joined shape 46 of 3,763 are not, so the bit of neck
+skin on the cut head is missing.
+
+`JoinBodies=1` made the six models and gave none of them out (one run).
+
+**Limits.** Lists with parts that share no look keep them; in the base game only zombies join. A creature
+put together without having been queued keeps its parts, and the
+next one of its look gets the model (not seen in any run: "asked late" 0).
+**Unverified.** Frame time in VR (the cut runs drew both eyes for the stand-in headset), a savegame loaded twice in one session, Windows, mods that change
+zombies, OblivionWalkers' walkers (they wear these same lists).
+
 ## A crash that is not OBNG's (2026-12-22)
 
 **Measured.** One of four runs of `obng-mesh-merge.txt` ended at

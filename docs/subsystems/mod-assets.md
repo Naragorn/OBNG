@@ -19,6 +19,7 @@ off, not on `main` and not installed.
 | Packed archives and records | on `main`, installed | `ArchiveInflate` |
 | Deleted references hidden | built, unit tests pass, game check open | `DeletedReferences=0` |
 | Large uncompressed textures from DXT copies | built, checked with the real converter, game check open | `CompressTextures=0` |
+| A creature's body parts joined ([findings](../../knowledge/asset-optimizer.md#body-parts-joined-at-load-2026-12-27)) | built on `claude/join-creature-bodies` (2026-12-27), run in the game: 2.2 ms a frame less with fifty zombies in view; off, VR not timed | `JoinBodies=0` |
 | Records identical to their master | not built | none |
 
 **Branches.** `claude/texture-compress` holds both open routes. It contains

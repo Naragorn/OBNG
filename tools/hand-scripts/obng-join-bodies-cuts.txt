@@ -1,0 +1,59 @@
+# A zombie with joined body parts ([Route] JoinBodies=2) loses a forearm, an arm, a lower leg and
+# its head ([Debug] TestCut, OBVR's dismember-limbs.txt with a zombie); the hand is refused on both
+# sides, its limb is cut already. The first zombie stands apart. In OBVR.log each cut has to be followed by its wound caps.
+
+ini Hands Enabled=1
+ini Hands Dismemberment=1
+ini Debug TestCut=1
+ini Render MonitorMenusOnly=0
+ini Debug EyeDump=1
+console-at ready CloseAllMenus
+console-at ready tgm
+console-at ready tai
+console-at ready player.setangle z 0
+console-at first player.placeatme 00025E6E 1 700 2
+console-at placed player.placeatme 00025E6E 1 130 0
+console-at kill killall
+
+expect HandScript: finished
+reject HandScript: WARNING
+reject Necks: the bound left out
+reject CRASH
+
+wait 12
+right pos 0.60 -0.60 0.10
+left pos -0.60 -0.60 0.10
+wait 1
+mark ready
+wait 0.5
+mark first
+wait 4
+mark placed
+wait 1
+mark kill
+wait 3
+head pitch -45
+wait 0.5
+mark lying
+wait 0.5
+mark cut_forearm
+wait 0.7
+mark forearm_07
+wait 0.5
+mark cut_arm
+wait 0.7
+mark arm_07
+wait 0.5
+mark cut_leg
+wait 0.7
+mark leg_07
+wait 0.5
+mark cut_hand
+wait 0.7
+mark hand_07
+wait 0.5
+mark cut
+wait 0.7
+mark head_07
+wait 1
+mark end
