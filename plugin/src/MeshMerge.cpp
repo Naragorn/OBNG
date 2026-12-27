@@ -47,6 +47,7 @@ struct Mode {
 };
 Mode g_merge, g_tidy, g_collision;
 bool g_trace = false, g_trees = false;
+ModelBytesKeeper g_keeper;
 nif::scenery::Limits g_limits;
 std::atomic<unsigned> g_seen{}, g_merged{}, g_removed{}, g_refused{}, g_retries{}, g_short{}, g_errors{};
 std::atomic<unsigned> g_vertices{}, g_draws{}, g_lists{}, g_blocks{}, g_fixes{}, g_boxes{}, g_trees_wanted{}, g_points{}, g_tidied{};
@@ -118,12 +119,15 @@ Prepared Prepare(const nif::Bytes& bytes, const Steps& steps) {
 bool __fastcall LoadModel(void* stream, void*, File* file) {
 	if (!file || !Known(file)) return original(stream, file);
 	const auto* name = static_cast<const char*>(stream) + kName;
+	const std::string_view path{name, strnlen(name, kNameSize)};
 	nif::Bytes bytes;
 	Prepared model;
 	Steps steps;
+	bool keep = false;
 	try {
-		steps = StepsFor({name, strnlen(name, kNameSize)});
-		if (!steps.merge && !steps.Tidy()) return original(stream, file);
+		steps = StepsFor(path);
+		keep = g_keeper.wants && g_keeper.wants(path);
+		if (!steps.merge && !steps.Tidy() && !keep) return original(stream, file);
 		const auto size = reinterpret_cast<GetSize>(file->vtable[kSizeSlot])(file);
 		if (!size || size > kMaxModel) return original(stream, file);
 		bytes.resize(size);
@@ -161,11 +165,16 @@ bool __fastcall LoadModel(void* stream, void*, File* file) {
 		// A second load drops what the first one made (RemoveAllObjects in NiStream::LoadStream).
 		const auto failed = CollisionTreesFailed();
 		const bool loaded = LoadBytes(stream, model.bytes);
-		if (loaded && CollisionTreesFailed() == failed) return true;
+		if (loaded && CollisionTreesFailed() == failed) {
+			if (keep) g_keeper.keep(path, model.bytes);
+			return true;
+		}
 		++g_retries;
 		g_log("MeshMerge: %s, %s, loading the original", name, loaded ? "a search tree came out empty" : "not loaded");
 	}
-	return LoadBytes(stream, bytes);
+	const bool loaded = LoadBytes(stream, bytes);
+	if (loaded && keep) g_keeper.keep(path, bytes);
+	return loaded;
 }
 
 bool Slot(UInt32 vtable, UInt32 slot, UInt32 target) {
@@ -175,8 +184,8 @@ bool Slot(UInt32 vtable, UInt32 slot, UInt32 target) {
 }
 }  // namespace
 
-void InstallMeshMerge(const char* ini, LogFn log) {
-	if (!ini || g_log) return;
+bool InstallMeshMerge(const char* ini, LogFn log, ModelBytesKeeper keeper) {
+	if (!ini || g_log) return false;
 	const auto mode = [&](const char* key) {
 		const auto n = GetPrivateProfileIntA("Route", key, 0, ini);
 		return Mode{n == 1 || n == 2 ? static_cast<UInt32>(n) : 0};
@@ -184,14 +193,14 @@ void InstallMeshMerge(const char* ini, LogFn log) {
 	g_merge = mode("MeshMerge");
 	g_tidy = mode("MeshTidy");
 	g_collision = mode("MeshCollision");
-	if (!g_merge.mode && !g_tidy.mode && !g_collision.mode) return;
+	if (!g_merge.mode && !g_tidy.mode && !g_collision.mode && !keeper.wants) return false;
 	const bool known = Verify(kCall, kExpected, sizeof(kExpected)) && Verify(kLoadMemory, kMemoryStart, sizeof(kMemoryStart)) &&
 	                   Slot(kArchiveFile, kSeekSlot, 0x0042C360) && Slot(kArchiveFile, kSizeSlot, 0x00430010) &&
 	                   Slot(kLooseFile, kSeekSlot, 0x0042FF80) && Slot(kLooseFile, kSizeSlot, 0x00430010) &&
 	                   Slot(kCompressedFile, kSizeSlot, 0x0042BB50);
 	if (!known) {
 		log("MeshMerge: unknown code or another plugin's hook, using originals");
-		return;
+		return false;
 	}
 	g_trace = GetPrivateProfileIntA("Probe", "MeshMergeTrace", 0, ini) == 1;
 	g_limits.radius = GetPrivateProfileIntA("Route", "MeshMergeRadius", 512, ini);
@@ -202,11 +211,13 @@ void InstallMeshMerge(const char* ini, LogFn log) {
 	if (!SafeWrite(kCall, patch, sizeof(patch))) {
 		g_log = nullptr;
 		log("MeshMerge: hook unavailable, using originals");
-		return;
+		return false;
 	}
+	g_keeper = keeper;
 	g_trees = g_collision.On() && InstallCollisionTree(log, GetPrivateProfileIntA("Probe", "MeshCollisionFail", 0, ini) == 1);
 	log("MeshMerge: joining %u, tidying %u, collision %u (0 off, 1 counting, 2 on), radius %.0f", g_merge.mode, g_tidy.mode,
 	    g_collision.mode, g_limits.radius);
+	return true;
 }
 
 void LogMeshMerge() {
