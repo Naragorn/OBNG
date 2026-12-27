@@ -3059,3 +3059,66 @@ knowledge/cell-change-hitches.md "The flight round the Imperial City" has the me
   (TESObjectREFR::AttachSound 0x004D9310 -> AudioManager::SpawnSoundReference 0x006AE4B0: 114 at the harbour,
   10 - 16 ms) spread over frames; the models loaded on the main thread at an equip (`Lights\Torch02.NIF` through
   BipedAnim::AttachBipedTorch, caller 0x0047A41A: 12 - 33 ms, most of it the loader's pause).
+
+## 2026-12-27: the woods at -27 -3 on the Steam Deck taken apart - the processor is the limit, the trees are the largest part
+
+Measured only, nothing built. OBNG.dll f35fddc7970373bd (the code of 2da8fa9) with the player's INI, OBVR's harness with the
+stand-in headset, 1280x800 an eye, 72 Hz, `--exclusive`, no pictures; scene `tools/hand-scripts/obng-deck-woods-steps.txt`
+(noon, weather 00038EEE, nobody fighting; `tg`, `tt`, `tlv` and the canopy shadow pass switched off for 4 s each, twice).
+The Deck's own Oblivion.ini was not found, so the test game's settings hold (uGridsToLoad 5, bDrawShadows 0,
+bDoCanopyShadowPass 1). Runs `artifacts/hand-script/wood2/20261227-140407`, `-140629`, `-140852`, `-141115`, `-141338`.
+
+**Measured, five runs**, medians of the windows, ms a beat, the mean of the runs ("render" = the pose wait's end to the
+present's end, "update" = from there to the next pose wait):
+
+| | render | update | work | saved: mean (all windows) |
+|---|---:|---:|---:|---|
+| all on | 11.3 | 8.6 | 19.9 (18.1 to 21.3) | |
+| trees off (`tt`) | 7.9 | 7.7 | 15.6 | 4.5 (3.9 to 5.4) |
+| grass off (`tg`) | 9.9 | 7.8 | 17.8 | 2.2 (1.8 to 2.5) |
+| leaves off (`tlv`) | 10.5 | 8.4 | 19.0 | 0.9 (0.5 to 1.4) |
+| canopy shadows off | 11.3 | 8.4 | 19.8 | nothing (-0.4 to 0.04) |
+
+- 72 Hz allows 13.9 ms, so the game runs at 36 beats a second here. No single switch brings it under that in the mean (trees
+  off: 13.2 to 17.2 ms).
+- **The graphics unit is not the limit**: 52 to 54 % busy at about 595 MHz. A quarter of the pixels (640x400 an eye, run
+  `wood/20261227-135805` against `-135546`, both with the sampler, one pair) took 1.4 ms off the render part.
+- The update part differs by up to 3 ms from run to run with nothing changed; the cause is not known. The render part stays
+  within 0.4 ms.
+- Pictures (run `wood-look2/20261227-141755`): `tt` takes the near trees away, the distant ones stay; `tlv` leaves bare trunks.
+
+**The steps by stopwatch** (`[Timed]`, run 141338, ms a frame, all on -> trees off):
+
+| step | all on | trees off |
+|---|---:|---:|
+| ProcessManager::Update 0x00678510 | 3.22 | 3.16 |
+| GridCellArray::UpdateManagedNodes 0x004823D0 | 1.55 | 0.56 |
+| - in it BSTreeNode::UpdateSelectedDownwardPass 0x00563F20 (533 calls, 244 of them past the frustum test) | 1.12 | 0.12 |
+| - in that BSTreeModel::Update 0x00560220 (the tree's level of detail, 244 calls) | 0.46 | 0 |
+| GridCellArray::RunAnimations 0x00482470 | 1.40 | 1.46 |
+| PlayerCharacter::Update 0x00671620 | 0.50 | 0.51 |
+| scripts 0x004CB8C0 (25 calls) | 0.36 | 0.36 |
+| TESWaterSystem::UpdateWaterSystem 0x0049E880 (in the render part) | 0.73 | 0.74 |
+
+**The draws** (the occlusion cull's lines of the same run, a pass, all on -> trees off): draws 1152 -> 645, of them left out
+270 -> 33; the direct shapes drawn 483 -> 87, the direct strips drawn 349 -> 235; the eye pass 6.6 -> 3.8 ms, the culler's own
+cost 1.1 -> 0.4 ms.
+
+**Read:** the trees go through the direct entries, which draw instancing does not take (it groups the pass lists' records,
+about 200 a frame here). So the roughly 400 direct shapes of the trees go out one by one (derived).
+
+**Leads, none built:**
+
+1. The trees' draws, the largest part. First to be counted: how many of the direct shapes share geometry, program and
+   textures. Without that number no gain can be named.
+2. The trees' update, at most about 1 ms, for example half of the trees a frame (class C). `[Route] GridUpdate`, the same
+   work as a flat run, gave nothing on 2026-11-09.
+3. UpdateWaterSystem's 0.73 ms with no water in the picture. The source calls RenderWaterGroupStencil outdoors whenever the
+   water type reflects; that this is where the time goes is unverified.
+
+**Proton's helper xalia.exe, repeated** (in turn with, without, with, without): work 21.3 / 20.5 / 18.1 / 20.1 ms, so no gain
+is shown; the render part 11.5 / 11.1 / 11.3 / 11.1. It takes 15 % of a core.
+
+**Not usable:** run `20261227-140140`, whose stopwatches also sat on DrawWorld 0x0040C830 and FinishAccumulating 0x007AE070:
+OBNG did not take the eyes there (one pass off, 11 of 12 functions timed), so its totals are not the player's. That the
+stopwatches caused it is unverified.

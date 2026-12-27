@@ -1,0 +1,104 @@
+# Written for the Steam Deck (2026-12-27): the woods at -27 -3 at noon, nobody fighting; grass, trees, leaves and the canopy
+# shadow pass switched off one after the other for 4 s each, twice, with everything on before and after each. For
+# docs/performance-backlog.md, "the woods at -27 -3 on the Steam Deck taken apart". --exclusive --eye 1280x800, no pictures.
+# For the steps: [Timed] with SummaryEverySeconds=1 and SummaryTimer=1; leave DrawWorld and FinishAccumulating out of it.
+
+ini Performance Enabled=1
+ini Performance GpuTiming=0
+ini Performance Sampler=0
+ini Performance Ring=0
+ini Performance StartAfterSeconds=36
+ini Performance CaptureSeconds=78
+ini Performance MaxRecords=262144
+expect Performance: export
+ini Render SinglePassStereo=1
+ini Render LatePoseWait=1
+expect Poses: the late pose wait is on
+ini SelfCheck ShowPanel=0
+expect Single-pass stereo: OBNG took the eyes ok (0)
+ini Hands Enabled=1
+ini Hands ReachOpens=0
+ini Hands BodyCollision=1
+ini Hands PhysicsRate=0
+expect HandScript: finished
+reject menu Container
+reject HandScript: WARNING
+console-at ready cow Tamriel -27 -3
+console-at ready set gamehour to 12
+console-at ready fw 00038EEE
+console-at ready SetNumericINISetting "fAutoVanityModeDelay:Camera" 100000
+console-at ready tgm
+console-at placed CloseAllMenus
+console-at placed player.setangle z 258
+console-at grass0 tg
+console-at base-grass0-end tg
+console-at trees0 tt
+console-at base-trees0-end tt
+console-at leaves0 tlv
+console-at base-leaves0-end tlv
+console-at canopy0 SetNumericINISetting "bDoCanopyShadowPass:Display" 0
+console-at base-canopy0-end SetNumericINISetting "bDoCanopyShadowPass:Display" 1
+console-at grass1 tg
+console-at base-grass1-end tg
+console-at trees1 tt
+console-at base-trees1-end tt
+console-at leaves1 tlv
+console-at base-leaves1-end tlv
+console-at canopy1 SetNumericINISetting "bDoCanopyShadowPass:Display" 0
+console-at base-canopy1-end SetNumericINISetting "bDoCanopyShadowPass:Display" 1
+
+wait 12
+mark ready
+wait 16
+mark placed
+wait 12
+mark base-grass0
+wait 4
+mark grass0
+wait 4
+mark base-grass0-end
+wait 0.5
+mark base-trees0
+wait 4
+mark trees0
+wait 4
+mark base-trees0-end
+wait 0.5
+mark base-leaves0
+wait 4
+mark leaves0
+wait 4
+mark base-leaves0-end
+wait 0.5
+mark base-canopy0
+wait 4
+mark canopy0
+wait 4
+mark base-canopy0-end
+wait 0.5
+mark base-grass1
+wait 4
+mark grass1
+wait 4
+mark base-grass1-end
+wait 0.5
+mark base-trees1
+wait 4
+mark trees1
+wait 4
+mark base-trees1-end
+wait 0.5
+mark base-leaves1
+wait 4
+mark leaves1
+wait 4
+mark base-leaves1-end
+wait 0.5
+mark base-canopy1
+wait 4
+mark canopy1
+wait 4
+mark base-canopy1-end
+wait 0.5
+mark end
+wait 9

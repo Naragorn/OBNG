@@ -141,4 +141,5 @@ the fights run at half rate, 36 beats a second. How much of the render is waitin
 
 **Proton's helper xalia.exe** (started by default) takes 14 % of a core beside the game; `PROTON_USE_XALIA=0` takes it away.
 One pair of runs: the fights' work 21.95 -> 20.30 and 23.11 -> 22.60 ms, the ride's 10.80 -> 10.77. Too little for a
-statement. winedevice.exe (31 to 33 %) and wineserver (20 to 25 %) stay without it; what they do is not known.
+statement; four runs in the woods later the same day show no gain (docs/performance-backlog.md, "the woods at -27 -3 on the
+Steam Deck taken apart"). winedevice.exe (31 to 33 %) and wineserver (20 to 25 %) stay without it; what they do is not known.
