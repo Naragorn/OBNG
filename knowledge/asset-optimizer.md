@@ -1301,7 +1301,8 @@ Knights, (-21,18) 45, (33,-29) 24; Frostcrag (15,35) 12; Battlehorn (-22,24) 27,
 
 ## Body parts joined at load (2026-12-27)
 
-`[Route] JoinBodies` (0 off, 1 made and counted, 2 on). A creature is a skeleton and
+`[Route] JoinBodies` (0 off, 1 made and counted, 2 on; 2 in both INIs since 2026-12-27, an INI
+without the key keeps it off). A creature is a skeleton and
 a list of body part files; every shape of every part is drawn on its own. The
 parts that share a look (texture, material, shape transform, skin transform)
 become one skinned model in memory while they load. No file is changed. Code:

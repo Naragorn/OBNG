@@ -18,8 +18,8 @@ Nadi stopped here on 2026-12-22. Nothing is running and nothing is half done; wh
 
 1. **Windows.** Neither JALOD with OBNG nor the 0.2.0 package was played on Windows or with SteamVR. On 2026-12-22 the
    Windows game had no JALOD. Get `main`, install JALOD, play; `OBNG.log` says what the lists and the merge did.
-2. **Build the package again.** The checked ZIP (535f0582, code of 9069d95) is older than `main`: `ArchiveInflate` came
-   after it and is on for players. The check does not cover it. Repeat at least the fight and the two travels.
+2. **Build the package again.** The checked ZIP (535f0582, code of 9069d95) is older than `main`: `ArchiveInflate` and
+   `JoinBodies` came after it and are on for players. The check does not cover them. Repeat at least the fight and the two travels.
 3. **Publish 0.2.0:** Nadi's decision. Nexus first, GitHub last (the GitHub release triggers the players' notice).
 4. **EngineCrashFixes 0.3:** `ProcessListWalk` is in neither game, not run on Windows, its cost is not measured, and
    0.3 is not packed. Its list is in that repository's `docs/nexus.md`.

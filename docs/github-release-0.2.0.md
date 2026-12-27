@@ -8,7 +8,7 @@ There is no Beta 1 any more: its combat changes are on `main`, its
 The packed ZIP (535f0582, code of 9069d95) flew against the 0.1.5 ZIP on Linux on 2026-12-22:
 [the check](../knowledge/release-0.2.0-check.md). The fight's gain is confirmed (12 to 15 % less work a frame in stereo)
 and nothing measured got slower. One of five flights crashed with each version: a fault of the game, fixed in EngineCrashFixes.
-That ZIP is older than `main` (no `ArchiveInflate`): build it again before publishing. What is open: [handoff](handoff-0.2.0.md).
+That ZIP is older than `main` (no `ArchiveInflate`, no `JoinBodies`): build it again before publishing. What is open: [handoff](handoff-0.2.0.md).
 
 Before publishing: play it on Windows with JALOD, build with `bash tools/build-plugin.sh --no-deploy`
 and `python3 -B tools/release/package.py --texconv <OBNG-texconv.exe>`, and record the checksums here.
@@ -26,6 +26,7 @@ fixes of 0.1.5 are on `main` too. All measurements are from Linux; Windows and S
 | Fights near lamps, torches and spells | `LightListIndex` | [Light list](../knowledge/combat-tail.md) |
 | Faces of named people | `VolatilePack=2` (was 1) | [Head layouts](../knowledge/skinned-vertex-streams.md) |
 | Models joined and cleaned up at load | `MeshMerge`, `MeshTidy`, `MeshCollision` | [Mesh merge and tidy](../knowledge/asset-optimizer.md#pyffis-optimize-at-load-for-every-mod-2026-12-22) |
+| Crowds of zombies (added 2026-12-27) | `JoinBodies` | [Body parts joined](../knowledge/asset-optimizer.md#body-parts-joined-at-load-2026-12-27) |
 | Distant view without a LOD generator | `LodLists`, `LodMerge` | [Distant view](../knowledge/distant-view.md) |
 | Shorter start with many mods | `EnableChildIndex` | [Child index alone](../knowledge/asset-optimizer.md#enablechildindex-alone) |
 | Packed archives and plugins | `ArchiveInflate` | [Archives](../knowledge/asset-optimizer.md#packed-archives-unpacked-in-one-go-2026-12-22) |
@@ -52,6 +53,8 @@ New on `main` but off for players, so not in the release text: `BetterCitiesShap
 - Fights next to torches, lamps or glowing spells no longer slow down as much.
 - Caves and rooms full of detailed mod models run smoother. OBNG cleans up models while the game loads them, as the
   PyFFI tool does. Your files stay as they are.
+- Crowds of zombies run smoother, because OBNG joins the parts of their bodies while the game loads them. With 50
+  zombies in view a frame took about 2 ms less on a Steam Deck.
 - Many people close together run smoother, because their faces are prepared less often. In a fight with 50 people this
   alone saved 4 to 6 ms a frame.
 
@@ -131,6 +134,7 @@ LodMerge=1
 MeshMerge=2
 MeshTidy=2
 MeshCollision=2
+JoinBodies=2
 ```
 
 If you also use Engine Refinements, set `bIndexEnableChildren` to 0 in its INI; OBNG does the same job.
