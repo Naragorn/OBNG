@@ -1,0 +1,106 @@
+# JoinBodies in VR with OblivionWalkers: fifty walkers in ten looks standing before the player,
+# both eyes drawn in OBNG's single pass for the stand-in headset, OBVR's capture on. The frame's
+# work (render + update) from the mark `still` on, and from `there` to `empty` without walkers:
+# tools/release/beats.py <run folder> --from still --to end. Needs OblivionWalkers.esp and its DLL in
+# the game ([Walkers] Mode=1, [Replace] Enabled=0, so that only the placed ones are there).
+# Run from OBVR, once with JoinBodies=0 and once with 2, the same --eye on both sides:
+#   python3 tools/hand-script-run.py ../OBNG/tools/hand-scripts/obng-profile-join-bodies-vr.txt --headless \
+#       --no-steamvr --parallel --exclusive --eye 1280x800 --save OBVRHarnessTall --plugin <build>/OBNG.dll --plugin <its>/OBNG.ini
+
+ini SelfCheck ShowPanel=0
+ini Render SinglePassStereo=1
+console-at ready tgm
+console-at ready SetNumericINISetting "fAutoVanityModeDelay:Camera" 100000
+console-at ready cow Tamriel -27 -3
+console-at there CloseAllMenus
+console-at there set gamehour to 12
+console-at there set timescale to 0
+console-at there fw 00038EEE
+console-at there tcai
+ini Performance Enabled=1
+ini Performance Ring=0
+ini Performance GpuTiming=1
+ini Performance StartAfterSeconds=24
+ini Performance CaptureSeconds=63
+ini Performance MaxRecords=262144
+expect Performance: export
+reject Performance: export partial
+expect HandScript: finished
+expect Single-pass stereo: OBNG took the eyes ok (0)
+reject HandScript: WARNING
+reject CRASH:
+console-at a0 player.setangle z 326
+console-at g0 player.placeatme {form:OblivionWalkers.esp:801} 5 320 0
+console-at a1 player.setangle z 343
+console-at g1 player.placeatme {form:OblivionWalkers.esp:802} 5 320 0
+console-at a2 player.setangle z 0
+console-at g2 player.placeatme {form:OblivionWalkers.esp:803} 5 320 0
+console-at a3 player.setangle z 17
+console-at g3 player.placeatme {form:OblivionWalkers.esp:804} 5 320 0
+console-at a4 player.setangle z 34
+console-at g4 player.placeatme {form:OblivionWalkers.esp:90E} 5 320 0
+console-at a5 player.setangle z 326
+console-at g5 player.placeatme {form:OblivionWalkers.esp:90F} 5 430 0
+console-at a6 player.setangle z 343
+console-at g6 player.placeatme {form:OblivionWalkers.esp:910} 5 430 0
+console-at a7 player.setangle z 0
+console-at g7 player.placeatme {form:OblivionWalkers.esp:914} 5 430 0
+console-at a8 player.setangle z 17
+console-at g8 player.placeatme {form:OblivionWalkers.esp:918} 5 430 0
+console-at a9 player.setangle z 34
+console-at g9 player.placeatme {form:OblivionWalkers.esp:91D} 5 430 0
+console-at front player.setangle z 0
+console-at still tai
+wait 12
+mark ready
+wait 13
+mark there
+wait 14
+mark empty
+wait 1
+mark a0
+wait 0.6
+mark g0
+wait 0.8
+mark a1
+wait 0.6
+mark g1
+wait 0.8
+mark a2
+wait 0.6
+mark g2
+wait 0.8
+mark a3
+wait 0.6
+mark g3
+wait 0.8
+mark a4
+wait 0.6
+mark g4
+wait 0.8
+mark a5
+wait 0.6
+mark g5
+wait 0.8
+mark a6
+wait 0.6
+mark g6
+wait 0.8
+mark a7
+wait 0.6
+mark g7
+wait 0.8
+mark a8
+wait 0.6
+mark g8
+wait 0.8
+mark a9
+wait 0.6
+mark g9
+wait 0.8
+mark front
+wait 6
+mark still
+wait 18
+mark end
+wait 12

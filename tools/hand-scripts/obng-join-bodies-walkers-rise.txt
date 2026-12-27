@@ -1,0 +1,39 @@
+# JoinBodies with OblivionWalkers as it is played: the apocalypse on ([Walkers] Mode=2, the spawn
+# points replaced), three bandits placed and everything around killed; they rise as walkers 20 to
+# 30 s later, each with a joined body put on him in the running game. How many walkers and bandits the
+# place has is rolled anew each run (69 and 14 walkers on 2026-12-27), so no count is expected.
+
+ini SelfCheck ShowPanel=0
+ini Hands Enabled=1
+ini Debug GripTrace=0
+ini Render MonitorMenusOnly=0
+console-at ready tgm
+console-at ready SetNumericINISetting "fAutoVanityModeDelay:Camera" 100000
+console-at ready cow Tamriel -29 5
+console-at loaded CloseAllMenus
+console-at loaded player.placeatme 00069AD1 3 200 0
+console-at moved killall
+
+expect HandScript: finished
+expect 00069AD1 x
+reject HandScript: WARNING
+reject CRASH:
+
+wait 12
+right pos 0.20 -0.40 -0.30
+left pos -0.20 -0.40 -0.30
+wait 1
+mark ready
+wait 15
+mark loaded
+wait 4
+mark placed
+wait 1
+mark moved
+wait 3
+mark dead
+wait 34
+mark risen
+wait 6
+mark risen2
+wait 1

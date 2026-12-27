@@ -1388,8 +1388,39 @@ skin on the cut head is missing.
 **Limits.** Lists with parts that share no look keep them; in the base game only zombies join. A creature
 put together without having been queued keeps its parts, and the
 next one of its look gets the model (not seen in any run: "asked late" 0).
-**Unverified.** Frame time in VR (the cut runs drew both eyes for the stand-in headset), a savegame loaded twice in one session, Windows, mods that change
-zombies, OblivionWalkers' walkers (they wear these same lists).
+**Measured, in VR** (2026-12-27, `tools/hand-scripts/obng-profile-join-bodies-vr.txt`: fifty of OblivionWalkers'
+walkers in ten looks, both eyes in the single pass for the stand-in headset at 72 Hz, 1280x800 an eye, Deck
+charging, exclusive, off/on/off/on; OBNG 7d513a1, OBVR 622233d0). The frame's work is render + update of OBVR's
+capture, from 4 to 17 s after the mark `still`; "empty" is the same place before, from 7 s after the arrival on.
+
+| | off | on | off | on |
+|---|---|---|---|---|
+| work, mean ms | 22.34 | 20.27 | 22.27 | 20.69 |
+| work, p99 ms | 28.38 | 26.05 | 27.54 | 26.87 |
+| work, worst ms | 31.32 | 28.85 | 30.27 | 29.85 |
+| render / update, mean ms | 13.29 / 9.05 | 11.26 / 9.01 | 13.18 / 9.09 | 11.44 / 9.25 |
+| GPU scene pass, mean ms | 12.26 | 11.37 | 11.73 | 11.01 |
+| empty, work mean ms | 14.74 | 15.06 | 15.49 | 15.11 |
+| frames a second, with walkers | 35.8 | 36.0 | 35.8 | 35.9 |
+
+**Derived.** 1.8 ms a frame less (8 %), all of it in render; the walkers' own share falls from 7.2 to 5.4 ms.
+The headset shows no more frames for it here: the place takes more than the 13.9 ms of 72 Hz even without
+walkers, so both sides run at half the rate.
+
+**Measured, OblivionWalkers** (its ESP written without Maskar's Oblivion Overhaul, one run each with `JoinBodies=2`, no crash):
+
+- `obng-join-bodies-walkers-reload.txt`: all twenty vanilla looks join (230 draws become 96). Saved, another place
+  loaded: of 20 models held none is left; the save loaded again: twenty made and given anew. The walkers are whole
+  before and after (pictures).
+- `obng-join-bodies-walkers-rise.txt`, the apocalypse on: the 69 walkers the spawn points rolled all got a joined
+  body, and so did the three dead who rose. The mod takes its far dead walkers out of the world; the models went
+  with them. With `JoinBodies=0` the same scene rolled 14 walkers, taken out the same way.
+- `obng-join-bodies-walkers-cuts.txt`: forearm, arm, lower leg and head come off as they do off a zombie; the
+  beheaded walker stays down, the other one gets up again.
+
+**Unverified.** A real headset with SteamVR, Windows, the frames in which a crowd appears (the scenes take a picture
+there), mods that change zombies, OblivionWalkers' 44 looks on Maskar's Oblivion Overhaul's skeleton (that mod is not
+on the Deck).
 
 ## A crash that is not OBNG's (2026-12-22)
 

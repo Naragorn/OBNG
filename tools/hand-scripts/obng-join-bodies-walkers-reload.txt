@@ -1,0 +1,87 @@
+# JoinBodies with OblivionWalkers over a save and two loads in one session: the mod's twenty vanilla
+# looks placed once each, the game saved, another place loaded (the walkers' models must all go:
+# "0 hold one now"), the save loaded again (twenty made and given anew), then everything killed.
+# Read "BodyJoin: since" in OBNG.log. The mod's INI: [Walkers] Mode=1, [Replace] Enabled=0.
+
+ini SelfCheck ShowPanel=0
+ini Render SinglePassStereo=1
+console-at ready tgm
+console-at ready SetNumericINISetting "fAutoVanityModeDelay:Camera" 100000
+console-at ready cow Tamriel -27 -3
+console-at there CloseAllMenus
+console-at there set gamehour to 12
+console-at there set timescale to 0
+console-at there fw 00038EEE
+console-at there tcai
+expect HandScript: finished
+expect Single-pass stereo: OBNG took the eyes ok (0)
+reject HandScript: WARNING
+reject CRASH:
+console-at a0 player.setangle z 330
+console-at ap0 player.placeatme {form:OblivionWalkers.esp:801} 1 220 0
+console-at ap0 player.placeatme {form:OblivionWalkers.esp:802} 1 240 0
+console-at ap0 player.placeatme {form:OblivionWalkers.esp:803} 1 260 0
+console-at ap0 player.placeatme {form:OblivionWalkers.esp:804} 1 220 0
+console-at ap0 player.placeatme {form:OblivionWalkers.esp:90E} 1 240 0
+console-at a1 player.setangle z 350
+console-at ap1 player.placeatme {form:OblivionWalkers.esp:90F} 1 220 0
+console-at ap1 player.placeatme {form:OblivionWalkers.esp:910} 1 240 0
+console-at ap1 player.placeatme {form:OblivionWalkers.esp:911} 1 260 0
+console-at ap1 player.placeatme {form:OblivionWalkers.esp:912} 1 220 0
+console-at ap1 player.placeatme {form:OblivionWalkers.esp:913} 1 240 0
+console-at a2 player.setangle z 10
+console-at ap2 player.placeatme {form:OblivionWalkers.esp:914} 1 220 0
+console-at ap2 player.placeatme {form:OblivionWalkers.esp:915} 1 240 0
+console-at ap2 player.placeatme {form:OblivionWalkers.esp:916} 1 260 0
+console-at ap2 player.placeatme {form:OblivionWalkers.esp:917} 1 220 0
+console-at ap2 player.placeatme {form:OblivionWalkers.esp:918} 1 240 0
+console-at a3 player.setangle z 30
+console-at ap3 player.placeatme {form:OblivionWalkers.esp:919} 1 220 0
+console-at ap3 player.placeatme {form:OblivionWalkers.esp:91A} 1 240 0
+console-at ap3 player.placeatme {form:OblivionWalkers.esp:91B} 1 260 0
+console-at ap3 player.placeatme {form:OblivionWalkers.esp:91C} 1 220 0
+console-at ap3 player.placeatme {form:OblivionWalkers.esp:91D} 1 240 0
+console-at save save JoinTest
+console-at away load OBVRHarnessTall
+console-at again load JoinTest
+console-at dead killall
+wait 12
+mark ready
+wait 13
+mark there
+wait 5
+mark a0
+wait 0.6
+mark ap0
+wait 1
+mark a1
+wait 0.6
+mark ap1
+wait 1
+mark a2
+wait 0.6
+mark ap2
+wait 1
+mark a3
+wait 0.6
+mark ap3
+wait 1
+wait 8
+mark seen
+wait 3
+mark save
+wait 5
+mark away
+wait 22
+mark awayend
+wait 1
+mark again
+wait 25
+mark there2
+wait 6
+mark seen2
+wait 3
+mark dead
+wait 8
+mark end
+wait 2
