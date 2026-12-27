@@ -32,7 +32,9 @@ struct StereoTwinDevice {
 
 extern StereoTwinDevice g_stereoTwinDevice;
 
-void InstallStereoTwin(int mode, LogFn log);
+// alternate ([Route] StereoTwinAlternate=1): the mode in every second summary
+// window only, for a measurement within one run.
+void InstallStereoTwin(int mode, bool alternate, LogFn log);
 stereo_twin::Mode StereoTwinMode();
 stereo_twin::Counters* StereoTwinCounters();
 
@@ -41,6 +43,12 @@ stereo_twin::Counters* StereoTwinCounters();
 // instanced draws: D added to the matrix they upload, StereoTwinLogic.h
 // AddShift).
 bool StereoTwinSecondEye(stereo_twin::Shift* shift);
+
+// Render thread: the program a twin (or in the clone mode a copy) was made
+// from; any other program itself. For code that classifies the bound vertex
+// program (the instancing's ProgramKindOf, ProgramKindMemoLogic.h): the twin
+// stays bound after the second eye, where the engine bound the original.
+std::uint32_t StereoTwinOriginalOf(std::uint32_t program);
 
 // The twin's line, written by the render thread beside the route's; nothing
 // when the mode is off.

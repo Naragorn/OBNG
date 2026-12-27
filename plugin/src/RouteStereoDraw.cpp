@@ -1048,7 +1048,7 @@ UInt32 InstallRouteStereoDraw(const RouteSettings& settings, LogFn log) {
 	                           reinterpret_cast<void**>(&g_originalDrawTriStripsDirect), log, DetourRole::Route) ? 1 : 0;
 	g_on = made == kRouteStereoDrawDetours;
 	InstallEyeConstantsTrace(settings.stereoTraceConstants, log);
-	InstallStereoTwin(g_on ? settings.stereoTwin : 0, log);
+	InstallStereoTwin(g_on ? settings.stereoTwin : 0, settings.stereoTwinAlternate, log);
 	if (g_on && settings.stereoParticles) {
 		InstallParticleDraw(log);
 	}

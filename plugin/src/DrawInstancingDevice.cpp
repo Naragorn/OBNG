@@ -7,6 +7,7 @@
 #include <cstring>
 
 #include "Memory.h"
+#include "ProgramKindMemoLogic.h"
 #include "StereoTwin.h"
 #include "shaders/Lighting30InstancedBytecode.h"
 #include "shaders/SLS2003InstancedBytecode.h"
@@ -77,35 +78,26 @@ std::uint8_t KindOfPixel(Shader* shader) {
 	return CodeKey(shader, &size, &hash) && size == kSlsPixelSize && hash == kSlsPixelHash ? static_cast<std::uint8_t>(ProgramKind::kSls2003) : 0;
 }
 
-// Program objects seen, by identity: the kind each one is. The engine makes
-// its programs once, from the shader package, at start.
-struct ProgramMemo {
-	std::uint32_t object = 0;
-	std::uint8_t kind = 0;
-};
-constexpr std::uint32_t kMemos = 128;
-ProgramMemo g_vertexMemo[kMemos];
-ProgramMemo g_pixelMemo[kMemos];
+// Program objects seen, by identity: the kind each one is
+// (ProgramKindMemoLogic.h; a stereo twin by its original's code).
+ProgramMemo g_vertexMemo[kProgramMemos];
+ProgramMemo g_pixelMemo[kProgramMemos];
 
-template <class Shader, class Classify>
-std::uint8_t Memoised(ProgramMemo (&memo)[kMemos], Shader* shader, Classify classify) {
-	const std::uint32_t id = Identity(shader);
-	if (id == 0) {
-		return 0;
-	}
-	const std::uint32_t start = (id >> 4) & (kMemos - 1);
-	for (std::uint32_t probe = 0; probe < kMemos; ++probe) {
-		ProgramMemo& m = memo[(start + probe) & (kMemos - 1)];
-		if (m.object == id) {
-			return m.kind;
-		}
-		if (m.object == 0) {
-			m.object = id;
-			m.kind = classify(shader);
-			return m.kind;
-		}
-	}
-	return classify(shader);  // the memo full: asked every time
+IDirect3DVertexShader9* AsVertexShader(std::uint32_t object) {
+	return reinterpret_cast<IDirect3DVertexShader9*>(static_cast<std::uintptr_t>(object));
+}
+
+IDirect3DPixelShader9* AsPixelShader(std::uint32_t object) {
+	return reinterpret_cast<IDirect3DPixelShader9*>(static_cast<std::uintptr_t>(object));
+}
+
+std::uint32_t Itself(std::uint32_t object) {
+	return object;
+}
+
+// The bound vertex program as the engine bound it: a stereo twin's original.
+std::uint32_t EngineProgram(IDirect3DVertexShader9* bound) {
+	return StereoTwinOriginalOf(Identity(bound));
 }
 
 // ---- OBNG's own objects ----------------------------------------------------------
@@ -303,7 +295,7 @@ bool ReadDeviceState(std::uint32_t device, DeviceState* out) {
 	d->GetVertexShader(&vs);
 	d->GetPixelShader(&ps);
 	d->GetVertexDeclaration(&decl);
-	out->vertexShader = Identity(vs);
+	out->vertexShader = EngineProgram(vs);
 	out->pixelShader = Identity(ps);
 	out->declaration = Identity(decl);
 	ReleaseIf(vs);
@@ -324,7 +316,8 @@ ProgramKind ProgramKindOf(std::uint32_t device) {
 	}
 	IDirect3DVertexShader9* vs = nullptr;
 	d->GetVertexShader(&vs);
-	const auto vertex = static_cast<ProgramKind>(Memoised(g_vertexMemo, vs, [](IDirect3DVertexShader9* s) { return KindOfVertex(s); }));
+	const auto vertex = static_cast<ProgramKind>(
+	    MemoisedKind(g_vertexMemo, Identity(vs), StereoTwinOriginalOf, [](std::uint32_t object) { return KindOfVertex(AsVertexShader(object)); }));
 	ReleaseIf(vs);
 	if (OnePass(vertex)) {
 		return DeviceIsDxvk(device) ? vertex : ProgramKind::kNone;
@@ -334,7 +327,8 @@ ProgramKind ProgramKindOf(std::uint32_t device) {
 	}
 	IDirect3DPixelShader9* ps = nullptr;
 	d->GetPixelShader(&ps);
-	const bool pixel = Memoised(g_pixelMemo, ps, [](IDirect3DPixelShader9* s) { return KindOfPixel(s); }) == static_cast<std::uint8_t>(ProgramKind::kSls2003);
+	const bool pixel = MemoisedKind(g_pixelMemo, Identity(ps), Itself, [](std::uint32_t object) { return KindOfPixel(AsPixelShader(object)); }) ==
+	                   static_cast<std::uint8_t>(ProgramKind::kSls2003);
 	ReleaseIf(ps);
 	return pixel ? ProgramKind::kSls2003 : ProgramKind::kNone;
 }
@@ -348,7 +342,7 @@ void DescribeVertexProgram(std::uint32_t device, std::uint32_t* size, std::uint3
 	}
 	IDirect3DVertexShader9* vs = nullptr;
 	d->GetVertexShader(&vs);
-	if (!CodeKey(vs, size, hash)) {
+	if (!CodeKey(AsVertexShader(EngineProgram(vs)), size, hash)) {
 		*size = 0;
 		*hash = 0;
 	}
@@ -388,7 +382,7 @@ bool ReadOnePassState(std::uint32_t device, OnePassState* out) {
 	d->GetVertexShader(&vs);
 	d->GetPixelShader(&ps);
 	d->GetVertexDeclaration(&decl);
-	out->vertexShader = Identity(vs);
+	out->vertexShader = EngineProgram(vs);
 	out->pixelShader = Identity(ps);
 	out->declaration = Identity(decl);
 	ReleaseIf(vs);

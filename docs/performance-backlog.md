@@ -3211,6 +3211,23 @@ work's notes, the folder the one under OBVR's `artifacts/hand-script/`.
   0.08) by the mean. The render part of the beats, 26 pairs: 0.59 ms less (0.09).
 - What it changes is the culler's own: what comes out from behind something may show one frame late.
 
+### The second eye without a second set-up: 0.1 ms net, built, off (class C)
+
+- **Read** (this repository, StereoEyeSwitchLogic.h; docs/decomp-audit-2026-12-03.md, block 5): between the two eyes of a draw the
+  route reads 48 constant registers, moves the view and sets the changed constants again, about 860 times a frame in the
+  woods. The stereo twin of the branch `stereo-twin-1c` draws the second eye with a copy of the vertex program that adds one
+  constant. Its first two builds gained nothing: they switched the draw instancing off. The branch's last commit repairs
+  that and had never been run; it is taken over here.
+- **Measured** (two runs switched by one-second windows, `wood2/20261227-155813-slot2` and `20261227-162624-slot1`): the eye pass 0.30 and 0.25 ms less
+  (standard errors 0.04 and 0.03), the render part of the beats 0.28 (0.09) and 0.17 (0.06) less, but their update part 0.14
+  (0.06) and 0.16 (0.04) more. 396 groups of the instancing with it and without. The pictures are clean (see the water above).
+- **Where the rest goes.** **Measured** (sampler run `20261227-162137-slot1`, twin off): the main thread waits 0.9 ms a frame in
+  NtWaitForAlertByThreadId outside the eye pass, 0.30 of it with D3D9.DLL on the stack, 0.29 with OBVR.dll, 0.11 under Controls::Poll.
+  **Derived**: the part in D3D9.DLL is the wait for DXVK's command thread when the picture is handed over; a main thread that draws
+  faster waits longer there. **Unverified**: no run timed that wait with the twin on.
+- Decision: `[Route] StereoTwin` stays off for players; about 0.1 ms is not worth a second set of vertex programs. It is worth another
+  look when the hand-over no longer waits. `StereoTwinAlternate=1` switches it by window.
+
 ### The cells' walks without waiting for memory: 0.31 ms (class A, on for players)
 
 - **Read** (0x004E3F30 in the instructions) and **measured** (the sampler run sa-1, single instructions): of the 0.37 ms a frame that

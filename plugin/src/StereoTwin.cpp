@@ -12,7 +12,8 @@
 // hook on the same method-table entry would race the first one's install).
 // A twin has an entry of its own that names itself: the switch leaves the
 // twin bound after the second eye (StereoTwinSwitch.h), and the next draw
-// of the same program finds it bound.
+// of the same program finds it bound. The entry also names the original, for
+// the code that classifies the bound program (StereoTwinOriginalOf).
 // The programs are the shader packages', made once at load: the references
 // keep a few hundred of them alive that the game keeps anyway.
 //
@@ -49,9 +50,12 @@ constexpr std::uint32_t kRefusalLines = 8;
 struct Entry {
 	IDirect3DVertexShader9* program = nullptr;  // the twin, or in the clone mode the copy; null: none
 	int projectionRegister = -1;
+	IDirect3DVertexShader9* original = nullptr;  // a twin's (or copy's) own entry: the program it was made from
 };
 
-st::Mode g_mode = st::Mode::kOff;
+st::Mode g_mode = st::Mode::kOff;  // the setting
+st::Mode g_now = st::Mode::kOff;   // this summary window's: the setting, or off where it alternates
+bool g_alternate = false;
 LogFn g_log = nullptr;
 st::Counters g_counters;
 std::uint32_t g_refusalLines = 0;
@@ -134,7 +138,7 @@ Entry Make(IDirect3DDevice9* device, IDirect3DVertexShader9* program, bool copy)
 	}
 	++g_counters.made;
 	e.program = twin;
-	g_entries.emplace(twin, Entry{twin, e.projectionRegister});  // the cache's own: no second reference
+	g_entries.emplace(twin, Entry{twin, e.projectionRegister, program});  // the cache's own: no second reference
 	return e;
 }
 
@@ -201,6 +205,11 @@ void StereoTwinDevice::LeaveSecondEye() {
 	g_inSecondEye = false;
 }
 
+std::uint32_t StereoTwinOriginalOf(std::uint32_t program) {
+	const auto found = g_entries.find(FromHandle(program));
+	return found != g_entries.end() && found->second.original != nullptr ? ToHandle(found->second.original) : program;
+}
+
 bool StereoTwinSecondEye(st::Shift* shift) {
 	if (g_inSecondEye) {
 		*shift = g_secondEye;
@@ -215,9 +224,10 @@ void StereoTwinDevice::Projection(float out[16]) {
 	}
 }
 
-void InstallStereoTwin(int mode, LogFn log) {
+void InstallStereoTwin(int mode, bool alternate, LogFn log) {
 	g_log = log;
-	g_mode = st::ModeOf(mode);
+	g_mode = g_now = st::ModeOf(mode);
+	g_alternate = alternate;
 	if (g_mode != st::Mode::kOff) {
 		log("Route: stereo twin %s - the eye register c%u, the check's tolerance %.0f %% of D", st::ModeName(g_mode), st::kDefaultEyeRegister,
 		    static_cast<double>(st::kCheckTolerance * 100.0f));
@@ -225,7 +235,7 @@ void InstallStereoTwin(int mode, LogFn log) {
 }
 
 st::Mode StereoTwinMode() {
-	return g_mode;
+	return g_now;
 }
 
 st::Counters* StereoTwinCounters() {
@@ -240,6 +250,10 @@ void FlushStereoTwinSummary(LogFn log) {
 	st::FormatCounters(g_mode, g_counters, line, sizeof(line));
 	g_counters.ResetWindow();
 	log("%s", line);
+	if (g_alternate) {
+		log("Route: stereo twin alternates - %s in this window", g_now == st::Mode::kOff ? "off" : "on");
+		g_now = g_now == st::Mode::kOff ? g_mode : st::Mode::kOff;
+	}
 }
 
 }  // namespace obng::plugin

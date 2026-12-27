@@ -401,6 +401,7 @@ bool ReadSettings(obng::plugin::Settings* settings) {
 	r.stereoDrawTimer = GetPrivateProfileIntA("Route", "StereoDrawTimer", 0, path) != 0;
 	r.stereoTraceConstants = GetPrivateProfileIntA("Route", "StereoTraceConstants", 0, path) != 0;
 	r.stereoTwin = static_cast<int>(GetPrivateProfileIntA("Route", "StereoTwin", 0, path));
+	r.stereoTwinAlternate = GetPrivateProfileIntA("Route", "StereoTwinAlternate", 0, path) != 0;
 	r.occlusionCull = GetPrivateProfileIntA("Route", "OcclusionCull", 0, path) != 0;
 	r.occlusionCullMaxAge = obng::plugin::occlusion_cull::MaxAgeFromIni(GetPrivateProfileIntA("Route", "OcclusionCullMaxAge", 2, path));
 	r.occlusionCullMargin = obng::plugin::occlusion_cull::MarginFromIni(GetPrivateProfileIntA("Route", "OcclusionCullMargin", 2, path));

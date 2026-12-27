@@ -308,3 +308,13 @@ So 273 tree draws are 106 groups when the alpha reference has to be the same (**
 Pixel constants never differ. **Read** (the programs' bytecode, `tools/re/sdp-shader.py`, package 013): STLEAF001.vso and
 SLS2000.vso transform the position by c0-3 only; STB2005.vso also by c28-31 (the canopy shadow's projection), and the leaves
 take c11 (the light in the model's space) from the tree's own turn. An instanced draw would need these three programs rebuilt.
+
+**A program bound by someone else than the engine (2026-12-03).** The learner and the emission check decide by the code of
+the vertex program the device holds (`ProgramKindOf`: size and FNV-1a). Anything that leaves another program bound where
+the engine bound one of SLS2003's or the one pass's switches the instancing off without an error line: with the stereo
+twin kept bound after the second eye (`[Route] StereoTwin=2`, stage 1b, commit 403f8e2) every pass was "not predicted"
+(743 - 785 records a frame against 51) and no group was drawn in 20 windows of two runs (measured,
+obng-profile-anvil-harbour-sweep/20261203-191744 and -192328); the engine then drew 17 - 20 % more whole draws, and the
+render cost more than the twin saved (docs/decomp-audit-2026-12-03.md, block 5). The classifier now takes a twin by its
+original's code (`ProgramKindMemoLogic.h`, `StereoTwinOriginalOf`); a new program-swapping route has to do the same. The
+summary line's "groups of two or more drawn instanced" is the first number to look at after such a change.
