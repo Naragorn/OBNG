@@ -3174,3 +3174,15 @@ work's notes, the folder the one under OBVR's `artifacts/hand-script/`.
   the clouds stand elsewhere. In the woods 9 to 15 %, the base runs 6 to 14 %, since the grass is strewn anew in every run; seen by eye,
   every tree is there and the two eyes agree.
 
+### The trees' update by turns: 0.43 ms (class C, on for players)
+
+- **Read** (tes4decomp BSTreeNode.cpp, the entry 0x00563F20 in the instructions): every tree of the loaded cells is updated in
+  every frame - its level of detail from the camera's distance, then the node pass over its children - though a tree stands
+  still. In the woods 532 trees a frame, 157 of them in the frustum (**measured**).
+- `[Route] TreeUpdateEvery=4` (`src/engine/scene/TreeUpdateTurnsLogic.h`, `plugin/src/TreeUpdateTurns.cpp`) updates a tree in
+  the frustum in one frame of 4, at once when the camera has moved by 128 units since its last update, when its leaf test is
+  due, when it is new and when its last update is 4 frames old. What it changes: a tree's level of detail follows the
+  camera up to 3 frames late.
+- **Measured** (`wood2/20261227-154942-slot2`, 111 pairs of neighbouring one-second windows): 1.06 -> 0.57 ms a frame by the
+  medians, 0.43 ms (standard error 0.01) by the pairs.
+
