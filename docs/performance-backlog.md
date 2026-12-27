@@ -3264,3 +3264,83 @@ work's notes, the folder the one under OBVR's `artifacts/hand-script/`.
   **unverified**: the rest may be the references' lines that no longer push others out of the cache.
 - **Measured** (`obng-deck-ride-fights/20261227-163627-slot1`, with `CellScriptListCheck=1`): every expect line found, 511,894 script entries checked, 0 missed.
 
+### The whole of 2026-12-27 against commit 351517c: 3.2 ms less in the woods
+
+- **Measured**, five runs a side in turn (w f f w w f f w w f), `--exclusive`, 1280x800 an eye, the stand-in headset at 72 Hz; before: 351517c
+  with its player preset, after: this branch with its own. Milliseconds of work a beat, mean of the runs' medians with standard error:
+
+  | woods, all on | before | after | less |
+  |---|---:|---:|---:|
+  | work, median | 19.51 | 16.29 | 3.21 (0.54) |
+  | render, mean | 11.76 | 9.95 | 1.81 (0.24) |
+  | update, mean | 8.08 | 6.38 | 1.70 (0.47) |
+  | work, 95th percentile | 22.87 | 19.48 | 3.39 (0.76) |
+  | work, 99th percentile | 25.74 | 22.37 | 3.37 (0.92) |
+
+  The five runs after: 15.7, 17.2, 15.3, 15.6, 17.7; before: 19.3, 19.5, 20.4, 19.1, 19.3. The update part varies by 2 ms between runs of
+  one side, as it did before. Beats over 13.9 ms: 100 % before, 91 % after (79 to 100).
+- The ride with fights (`obng-deck-ride-fights`), medians of the runs: the ride 10.83 -> 10.23, the first fight 20.47 -> 18.89, the second
+  22.88 -> 21.50. No stretch is slower. The third fight lies outside the capture.
+- Runs: woods before 165654-slot1, 170403-slot1, 170625-slot1, 171342-slot1, 171605-slot1, after 165917-slot1, 170140-slot1, 170848-slot1, 171118-slot1, 171828-slot1;
+  fights before 172051-slot1, 173025-slot1, 173347-slot1, 174352-slot1, 174714-slot1, after 172413-slot1, 172735-slot1, 173709-slot1, 174031-slot1, 175036-slot1.
+- **One of the runs after crashed** (**measured**, `obng-deck-ride-fights/20261227-172735-slot1`, third spawn, slot 1): an access violation at
+  OBVR.dll+170A02, **read** in OBVR's map and code: game::ActorBoneNode, asked by ReadFightersHealth for actor 340ECA50. OBVR keeps an
+  actor's bones by the actor's and its 3D root's address (BladeBodies.cpp KeptFor, BodyKeepLogic.h ChooseKeepSlot); the bone it had
+  kept held other data by then (its name pointer read BF5F5C6A, -0.87 as a float). **Derived**: the 3D was made anew and its root lay at
+  the old address, so the kept bones counted as current; IsBone reads through them without a guard. None of today's routes frees or
+  writes a node. **Unverified**: not reproduced, and whether the routes make it likelier by their timing. Fourteen more fights a side
+  (no profiler, two games at once) ended without a crash: 1 in 22 runs with the routes of today or a part of them, 0 in 19 without.
+  For OBVR to pick up.
+
+### Looked at and not built
+
+- **The trees' draws grouped (lead 1): the largest item left.** **Measured** with `[Probe] DirectDrawCensus=1`, all routes of today
+  on (`wood2/20261227-175357-slot1`): 236 tree draws a pass are 122 groups of one mesh, program, texture and alpha reference (273 and
+  106 before the routes), so at most 114 draws would go: 41 of 75 on ShadowLightShader, 46 of 67 branches, 27 of 94 leaves.
+  **Derived**: about 0.37 ms at what a direct draw costs in the submit, less the groups' own cost. It takes three vertex programs
+  rebuilt with an instance stream and a list that is collected before it is drawn (knowledge/draw-instancing.md, last section).
+  The draws on ShadowLightShader differ in the matrix c0-3 alone and are the place to begin. Not started: there was no time left to
+  prove it.
+- **The animation loop's search for running sequences.** Built, checked (6,321 sequences compared in the ride with fights, 0 different) and
+  taken out again: TESObjectREFR::UpdateAnimation 0x004E3F30 spends 0.37 ms a frame itself in the woods, but not in that search. Its
+  call at 0x004E3FB6 was reached 0 times in the woods and 3,144 times in the whole ride (**measured**). The time is three waits for
+  memory before it: the 3D's child count, the first child, that child's controller.
+- **The pass lists' data asked for ahead.** Built like the cells' walks (item, geometry, data, buffer record, chips, shader property and
+  textures, 16 items at a time), measured and taken out: 0.025 ms (standard error 0.008) in the four list functions, nothing in walk
+  and finish together (`wood2/20261227-162847-slot1`). The culler's question before each list has the first lines loaded already.
+- **The main thread's waits: 0.9 ms a frame** (sampler run `20261227-162137-slot1`, NtWaitForAlertByThreadId, all outside the eye pass; **measured**). 0.30
+  with D3D9.DLL on the stack, **derived**: DXVK's command thread at the hand-over of the picture. 0.29 with OBVR.dll, whose map
+  puts the address in GetHandScriptHeadPose, the harness's own part. 0.11 under Controls::Poll 0x004046A0: IDirectInputDevice8::Acquire
+  of the joystick in every frame. Nothing here for OBNG above 0.2 ms.
+- **Sight tests.** Actor::LineOfSight 0x005F2820 0.23 ms a frame inclusive (the same run), 0.17 of it for the actors' avoidance
+  (CollectAvoidanceData 0x00681D90). Asking less often changes how people walk; at best half of it, under 0.2 ms.
+- **The update walk's next children** (NiNode::UpdateSelectedDownwardPass 0x0070A190, the load at 0x0070A1ED): 0.13 ms of waits, the same
+  remedy as in the cull walk would take part of it. Under 0.2 ms.
+- **The far LOD on foot** (open since 2026-11-14). **Measured** (`wood2/20261227-163950-slot1`, `OcclusionCullLod=2`, counts only: the machine was
+  building meanwhile): 117 far pieces asked a pass, 45 of them against a hidden verdict. **Derived**: at about 5 us a draw 0.2 ms, less
+  about 0.07 ms for 48 tests more a pass. Not worth a mountain that comes back a frame late; `OcclusionCullLod=0` stays.
+- **The distant objects' list** (BSBatchRenderer::RenderDistantLODPassList 0x007F9410): 0.45 ms a frame by the stopwatch. **Read**: it is
+  instanced already (up to 228 copies a draw, UpdateInstanceData 0x008115C0 copies them for every group). No part of it above 0.06 ms.
+- **DXVK's device lock.** **Measured** (`20261227-162137-slot1`): 0.28 ms a frame in D3D9.DLL+1AD9F0, **read**: a recursive spin lock taken at every call into
+  the device, never contended here. Only fewer calls make it cheaper; the device has to stay multithreaded, the loader makes textures.
+- **The culler's decisions**: 0.60 ms a pass, 355 of 689 draws with their rectangles; about 140 of those (at a port's edge, near the camera)
+  are never tested and could keep that for some frames. **Derived**: about 0.14 ms.
+- **The actors' package** (HighProcess::Update 0x0063A210): 0.7 ms a frame for 50 to 60 actors (`20261227-163110-slot1`), spread over many small calls. The
+  sampler's 0.2 ms under GetDistanceFromReference 0x004D7E90 are a return address left on the stack, not time spent there.
+- **Reference counts and copies in the system libraries.** **Measured** (`20261227-162137-slot1`): kernel32.dll 0.53 ms a frame, 0.37 of it behind the
+  locked instruction of InterlockedIncrement and InterlockedDecrement, from many callers (NiGeometry::GetPropertyState 0x00405760 hands
+  out a counted pointer); msvcrt.dll 0.46 ms, nearly all of it DXVK copying shader constants. The first is the locked access itself, the
+  second goes down only with fewer constants set.
+- **ThinLTO for the clang-cl build** (`-flto=thin`, measured and not kept). Two runs a side: the eye pass 0.04 ms less, decide 0.02; two
+  sampler runs (`20261227-165152-slot1` without, `20261227-165415-slot1` with): OBNG.dll 11.1 % of the samples without, 11.3 % with. Nothing. The guarded
+  functions are the same in both builds. MSVC, which builds the releases, has /GL for it: not measured.
+- **Found on the way: nine of the 19 `__try` blocks are missing in a clang-cl build.** **Read** in this branch's OBNG.dll: only ten
+  functions of the plugin set up a handler. clang-cl drops the handler where the block holds plain memory reads and no call:
+  OcclusionCullReadName (its code at 0x10146D30 has no frame for one), GuardedWord and GuardedText (EditorIdKeys.cpp), ReadBytes
+  (CodePatchProbe.cpp, VoiceDecode.cpp), ReadName, CopyName, ShaderOf and ClassName. A bad pointer there ends the game instead of being
+  caught. **Unverified**: whether it ever happened, and that MSVC's release builds keep them. Not changed here.
+- **The grass.** **Measured**, all on against grass off in the same run: 0.8 to 2.0 ms of work a beat less without it (four runs),
+  though its own pass list costs 0.23 ms and its blocks are built 6 or 7 times in a whole run. With grass on nearly every
+  other step takes 5 to 15 % longer, those of the update too, while the graphics unit is busy 50 to 53 % instead of 27 to 38 %.
+  That fits one power budget shared by the processor and the graphics unit (**unverified**: no run held the clock fixed). It
+  is a graphics item, not a processor one: fewer or cheaper grass pixels would help both.
