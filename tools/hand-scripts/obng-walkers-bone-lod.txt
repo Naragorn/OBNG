@@ -1,0 +1,123 @@
+# iBoneLODDistMult 1000 (even marks) against 500 (odd), switched every 5 s: fifty of OblivionWalkers' walkers placed 480 and
+# 640 units away, their AI on (the engine sets the bone level in the AI's step: with tai it never changes). [Timed] on
+# process 0x00678510 and animation 0x00471C00 with SummaryEverySeconds=1, SummaryTimer=1; --exclusive. The mod's INI:
+# [Walkers] Mode=1, [Replace] Enabled=0.
+
+ini SelfCheck ShowPanel=0
+ini Render SinglePassStereo=1
+ini Performance Enabled=1
+ini Performance Ring=0
+ini Performance GpuTiming=0
+ini Performance StartAfterSeconds=24
+ini Performance CaptureSeconds=84
+ini Performance MaxRecords=262144
+console-at ready tgm
+console-at ready SetNumericINISetting "fAutoVanityModeDelay:Camera" 100000
+console-at ready cow Tamriel -27 -3
+console-at there CloseAllMenus
+console-at there set gamehour to 12
+console-at there set timescale to 0
+console-at there fw 00038EEE
+console-at there tcai
+expect Performance: export
+reject Performance: export partial
+expect HandScript: finished
+expect Single-pass stereo: OBNG took the eyes ok (0)
+reject HandScript: WARNING
+reject CRASH:
+console-at a0 player.setangle z 326
+console-at g0 player.placeatme {form:OblivionWalkers.esp:801} 5 480 0
+console-at a1 player.setangle z 343
+console-at g1 player.placeatme {form:OblivionWalkers.esp:802} 5 480 0
+console-at a2 player.setangle z 0
+console-at g2 player.placeatme {form:OblivionWalkers.esp:803} 5 480 0
+console-at a3 player.setangle z 17
+console-at g3 player.placeatme {form:OblivionWalkers.esp:804} 5 480 0
+console-at a4 player.setangle z 34
+console-at g4 player.placeatme {form:OblivionWalkers.esp:90E} 5 480 0
+console-at a5 player.setangle z 326
+console-at g5 player.placeatme {form:OblivionWalkers.esp:90F} 5 640 0
+console-at a6 player.setangle z 343
+console-at g6 player.placeatme {form:OblivionWalkers.esp:910} 5 640 0
+console-at a7 player.setangle z 0
+console-at g7 player.placeatme {form:OblivionWalkers.esp:914} 5 640 0
+console-at a8 player.setangle z 17
+console-at g8 player.placeatme {form:OblivionWalkers.esp:918} 5 640 0
+console-at a9 player.setangle z 34
+console-at g9 player.placeatme {form:OblivionWalkers.esp:91D} 5 640 0
+console-at front player.setangle z 0
+console-at m0 setgs iBoneLODDistMult 1000
+console-at m1 setgs iBoneLODDistMult 500
+console-at m2 setgs iBoneLODDistMult 1000
+console-at m3 setgs iBoneLODDistMult 500
+console-at m4 setgs iBoneLODDistMult 1000
+console-at m5 setgs iBoneLODDistMult 500
+console-at m6 setgs iBoneLODDistMult 1000
+console-at m7 setgs iBoneLODDistMult 500
+wait 12
+mark ready
+wait 13
+mark there
+wait 14
+mark empty
+wait 1
+mark a0
+wait 0.6
+mark g0
+wait 0.8
+mark a1
+wait 0.6
+mark g1
+wait 0.8
+mark a2
+wait 0.6
+mark g2
+wait 0.8
+mark a3
+wait 0.6
+mark g3
+wait 0.8
+mark a4
+wait 0.6
+mark g4
+wait 0.8
+mark a5
+wait 0.6
+mark g5
+wait 0.8
+mark a6
+wait 0.6
+mark g6
+wait 0.8
+mark a7
+wait 0.6
+mark g7
+wait 0.8
+mark a8
+wait 0.6
+mark g8
+wait 0.8
+mark a9
+wait 0.6
+mark g9
+wait 0.8
+mark front
+wait 6
+mark m0
+wait 5
+mark m1
+wait 5
+mark m2
+wait 5
+mark m3
+wait 5
+mark m4
+wait 5
+mark m5
+wait 5
+mark m6
+wait 5
+mark m7
+wait 5
+mark end
+wait 16

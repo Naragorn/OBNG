@@ -200,6 +200,21 @@ game.
 **Derived.** This is the best case: with fLODFadeOutMultActors=5 the engine drops the fingers itself from 833 units
 (12 m), with 15 from 2,500 (36 m). Ten walkers near and the rest behind them gain about 0.05 ms.
 
+### The engine's bone levels of detail brought nearer (`iBoneLODDistMult`, measured 2026-12-27, not taken)
+
+**Read, derived.** The setting (1000 in the code, none in Oblivion.esm) scales every level. With
+fLODFadeOutMultActors=5 the zombie's groups stop at: feet and toes 6 m, fingers, hands and forearms 12, jaw 18, calves
+and the right upper arm 24, the left upper arm 30, thighs 36, the whole body 42 m; with 500 at half of each. The level
+is set in the AI's step (HighProcess, 0x0063A344 -> 0x00635E20): with `tai` it never changes (run b-1, invalid).
+
+**Measured** (`tools/hand-scripts/obng-walkers-bone-lod.txt`, fifty walkers 7 to 9 m away, AI on, switched every 5 s, 16
+windows a side): bones animated a walker 55 -> 24, the movement animation 1.42 -> 0.88 ms a frame, ProcessManager::Update
+0.49 +- 0.06 ms less.
+
+**Seen** (`obng-walkers-bone-lod-look.txt`, one run, stand-in headset): with 500 the walkers at about 24 m keep one pose
+while they move on, those at about 15 m walk with stiff legs; with 1000 both step. So the setting stays. Only the hands' and forearms' group nearer
+would need a hook at 0x00635EFA; its look at 6 m is unverified.
+
 `ActorUnusedBones` was marked only when an order was first built, not when a changed body had it built again: from then
 on its bones ran. Since this change both are marked at every build; the older measurement was taken with the fault.
 

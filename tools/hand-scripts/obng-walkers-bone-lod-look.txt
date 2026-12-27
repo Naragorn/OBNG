@@ -1,0 +1,85 @@
+# The same setting in pictures: twelve walkers at 560, 1050 and 1680 units, filmed three times with 1000 and with 500.
+# --eye 3072x2560 --record 3 --record-width 1228 --game-ini Grass:iMinGrassSize=20000 --game-ini Grass:bDrawShaderGrass=0
+
+ini SelfCheck ShowPanel=0
+ini Render SinglePassStereo=1
+console-at ready tgm
+console-at ready SetNumericINISetting "fAutoVanityModeDelay:Camera" 100000
+console-at ready cow Tamriel -27 -3
+console-at there CloseAllMenus
+console-at there set gamehour to 12
+console-at there set timescale to 0
+console-at there fw 00038EEE
+console-at there tcai
+expect HandScript: finished
+expect Single-pass stereo: OBNG took the eyes ok (0)
+reject HandScript: WARNING
+reject CRASH:
+ini Debug RecordCropLeft=0.30
+ini Debug RecordCropRight=0.70
+ini Debug RecordCropTop=0.36
+ini Debug RecordCropBottom=0.66
+console-at t0 player.setangle z 332
+console-at p0 player.placeatme {form:OblivionWalkers.esp:801} 2 560 0
+console-at t1 player.setangle z 322
+console-at p1 player.placeatme {form:OblivionWalkers.esp:804} 2 560 0
+console-at t2 player.setangle z 324
+console-at p2 player.placeatme {form:OblivionWalkers.esp:910} 2 1050 0
+console-at t3 player.setangle z 330
+console-at p3 player.placeatme {form:OblivionWalkers.esp:914} 2 1050 0
+console-at t4 player.setangle z 322
+console-at p4 player.placeatme {form:OblivionWalkers.esp:918} 2 1680 0
+console-at t5 player.setangle z 328
+console-at p5 player.placeatme {form:OblivionWalkers.esp:91D} 2 1680 0
+console-at view player.setangle z 326
+console-at f0_1000 setgs iBoneLODDistMult 1000
+console-at f0_500 setgs iBoneLODDistMult 500
+console-at f1_1000 setgs iBoneLODDistMult 1000
+console-at f1_500 setgs iBoneLODDistMult 500
+console-at f2_1000 setgs iBoneLODDistMult 1000
+console-at f2_500 setgs iBoneLODDistMult 500
+wait 12
+mark ready
+wait 13
+mark there
+wait 5
+mark t0
+wait 0.6
+mark p0
+wait 0.8
+mark t1
+wait 0.6
+mark p1
+wait 0.8
+mark t2
+wait 0.6
+mark p2
+wait 0.8
+mark t3
+wait 0.6
+mark p3
+wait 0.8
+mark t4
+wait 0.6
+mark p4
+wait 0.8
+mark t5
+wait 0.6
+mark p5
+wait 0.8
+mark view
+wait 5
+mark f0_1000
+wait 4.5
+mark f0_500
+wait 4.5
+mark f1_1000
+wait 4.5
+mark f1_500
+wait 4.5
+mark f2_1000
+wait 4.5
+mark f2_500
+wait 4.5
+mark end
+wait 5
