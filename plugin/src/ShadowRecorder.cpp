@@ -96,6 +96,7 @@
 #include "AlphaGeometryIndex.h"
 #include "CullWarm.h"
 #include "DeviceCallCensus.h"
+#include "DirectDrawCensus.h"
 #include "DrawKindCensus.h"
 #include "WanderSearch.h"
 #include "CellScripts.h"
@@ -238,6 +239,7 @@ void SummaryIfDue(UInt32 tick, const shadow::PlannerSample* planner, bool resetP
 	LogTaskMapGuardSummary();
 	LogDrawSizeSummary();
 	LogDrawKindCensusSummary();
+	LogDirectDrawCensusSummary();
 	LogDeviceCallCensusSummary();
 	LogAlphaGeometryIndexSummary();
 	LogTextureUploadAheadSummary();

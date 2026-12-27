@@ -108,6 +108,7 @@
 #include "CullWarm.h"
 #include "DeviceCallCensus.h"
 #include "TextureUploadAhead.h"
+#include "DirectDrawCensus.h"
 #include "DrawKindCensus.h"
 #include "WanderSearch.h"
 #include "CellScripts.h"
@@ -595,6 +596,7 @@ uint32_t InstallProbesSideEffect(const obng::plugin::ShadowSettings& settings) {
 		obng::plugin::InstallSaveRefIdIndex(path, &Log);  // the save's form id search 0x0045E0D0 (entry), kept in step through 0x00462080 and 0x0045E3D0 (entries)
 		obng::plugin::InstallLoadingBarWait(path, &Log);  // LoadingMenu::WaitForBar 0x005ADB40 (entry) and its loop's call at 0x005ADBA4
 		obng::plugin::InstallTaskMapGuard(path, &Log);  // [Fix] the task maps' DeleteNode entries, their inlined copies, RemoveAt's release and SetAt's replace
+		obng::plugin::InstallDirectDrawCensus(path, &Log);  // what the direct draws share, a measurement
 		obng::plugin::InstallDrawKindCensus(path, &Log);  // the eye pass's draws by kind, a measurement
 		obng::plugin::InstallAlphaGeometryIndex(path, &Log);  // the blended geometry's particle passes by an index (0x007ACF40)
 		obng::plugin::InstallTextureUploadAhead(path, &Log);  // managed textures uploaded before their first draw (a step hook, two device slots)

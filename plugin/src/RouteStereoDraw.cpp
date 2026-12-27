@@ -22,6 +22,7 @@
 
 #include "RouteStereoDraw.h"
 
+#include "DirectDrawCensus.h"
 #include "DrawKindCensus.h"
 
 #include "OcclusionCull.h"
@@ -868,9 +869,7 @@ void NoteGrassFade(const EyeEnginePort& port, std::uint32_t geometry, bool world
 // The two direct detours share everything but the rebuild they call.
 template <class Ports, class Run>
 UInt32 RouteDirect(void* self, UInt32 geometry, bool strips, Run&& run, std::uint64_t route::Stats::*counter) {
-	if (!OcclusionCullDraws(geometry, strips)) {
-		return 0;  // the culler leaves this geometry out of the eye pass
-	}
+	if (!OcclusionCullDraws(geometry, strips)) { return 0; }  // the culler leaves this geometry out of the eye pass
 	const RoutedDrawScope routed{self};
 	eye::SwitchCounters counters;
 	SwitchTicks ticks;
@@ -898,13 +897,12 @@ UInt32 RouteDirect(void* self, UInt32 geometry, bool strips, Run&& run, std::uin
 	Ports ports{{reinterpret_cast<std::uintptr_t>(self), &context, &timed}};
 	run(ports, route::PlanFor(g_settings, eyes != nullptr || (!outside && TestMode())));
 	FinishTrace(trace, "direct draw", geometry, context.shader, g_settings.stereoRestoreDirect);
+	if (eyes != nullptr) { DirectDrawCensusNote(self, geometry, strips); }
 	++(g_stats.*counter);
 	g_stats.AddSwitches(counters);
 	g_stats.AddTicks(ticks.all, ticks.reapply);
 	g_stats.drawsOutsideEye += outside ? 1u : 0u;
-	if (outside) {
-		g_stats.outside.Add(seen);
-	}
+	if (outside) { g_stats.outside.Add(seen); }
 	if (counters.applied != 0 && context.seen.shaderVtable != 0) {
 		g_stats.shaderClasses.Add(context.seen.shaderVtable);
 		g_stats.reappliesType1 += context.seen.type1;

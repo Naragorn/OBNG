@@ -287,3 +287,24 @@ right eye, pixels more than 8 grey levels apart 0.92 / 0.94 / 0.18 % at three ma
 0.002 % after, the untouched left eye's difference between the same runs 0.08 / 0.12 / 0.002 %; the disparity per band
 of rows the same as today's at every mark after the fix (73 - 74 px against 75 in two bands before it). The instancing
 drew 11 000 - 30 000 groups a 5 s window in these runs.
+
+## The direct entries: what the trees' draws share (measured 2026-12-27, Steam Deck)
+
+`[Probe] DirectDrawCensus=1` (`plugin/src/DirectDrawCensus*`, off by default) counts, for the direct draws of an eye pass that
+the culler lets through, how many share model data, vertex and pixel program and the textures of all stages, and which
+constant registers differ within such a group. The woods at -27 -3 (`tools/hand-scripts/obng-deck-woods-steps.txt`), run
+`wood2/20261227` tag ca-1, all on, a pass:
+
+| shader, entry | draws | groups | groups with the alpha reference too | registers that differ within a group |
+|---|---:|---:|---:|---|
+| ShadowLightShader 0x00A90634, shapes | 114 | 9 | 31 | c0-3 |
+| SpeedTreeBranchShader 0x00A9459C, strips | 68 | 15 | 15 | c0-3, c28-30, c31 in 79 % |
+| SpeedTreeLeafShader 0x00A92844, shapes | 91 | 27 | 60 | c0-3, c13, c11 in 41 % |
+| TallGrassShader 0x00A9202C | 34 | 5 | 5 | the game batches it already (c20-95) |
+| DistantLODShader 0x00A946B4 | 52 | 25 | 25 | the game batches it already |
+| land, 0x00A90634, strips | 198 | 198 | 198 | nothing shared |
+
+So 273 tree draws are 106 groups when the alpha reference has to be the same (**measured**), and 167 draws at most could go.
+Pixel constants never differ. **Read** (the programs' bytecode, `tools/re/sdp-shader.py`, package 013): STLEAF001.vso and
+SLS2000.vso transform the position by c0-3 only; STB2005.vso also by c28-31 (the canopy shadow's projection), and the leaves
+take c11 (the light in the model's space) from the tree's own turn. An instanced draw would need these three programs rebuilt.

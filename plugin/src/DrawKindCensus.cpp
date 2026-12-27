@@ -4,6 +4,7 @@
 
 #include <memory>
 
+#include "DirectDrawCensus.h"
 #include "DrawKindCensusLogic.h"
 
 namespace obng::plugin {
@@ -101,6 +102,7 @@ void InstallDrawKindCensus(const char* iniPath, LogFn log) {
 }
 
 void DrawKindCensusPassBegin(UInt32 frame) {
+	DirectDrawCensusPassBegin(frame);  // [Probe] DirectDrawCensus counts the same passes
 	if (!g_census || !g_census->Due(frame)) {
 		return;
 	}
@@ -109,6 +111,7 @@ void DrawKindCensusPassBegin(UInt32 frame) {
 }
 
 void DrawKindCensusPassEnd() {
+	DirectDrawCensusPassEnd();
 	if (!g_active) {
 		return;
 	}
