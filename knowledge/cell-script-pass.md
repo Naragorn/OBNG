@@ -142,3 +142,32 @@ at 7.912 / 8.706 / 11.204 / 16.384 ms and 3,875 on at
 Neither missed 60 Hz. **Derived.** Some of the local benefit is
 lost elsewhere in the step. The 47% reduction in the reference
 walk alone would overstate what the player sees.
+
+### Separate runs without the function timers
+
+**Measured.** Same scene, 038778e DLL, B INI a41094df7af7635d
+and CellAnimPrefetchAlternate=0. Forest to finish, omit the first
+three seconds once. The control had no OBNG. The four subsequent
+runs vary just CellAnimPrefetch. Each run was exclusive with the
+same desktop observer. All finished at the requested back buffer size
+with the same missing headset diagnostics and zero combatants.
+Times are ms, misses above 1/60 s.
+
+| Slot 1 | Setting | Frames | Mean | p95 | p99 | Worst | Misses | Swap | Outside Swap |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 232804 | Original | 8,142 | 8.228 | 9.356 | 11.710 | 23.676 | 9 | 4.436 | 3.791 |
+| 233022 | Off | 8,551 | 7.834 | 8.768 | 11.108 | 15.701 | 0 | 4.310 | 3.524 |
+| 233235 | On | 8,976 | 7.463 | 8.342 | 10.486 | 15.897 | 0 | 4.294 | 3.169 |
+| 233448 | On | 8,909 | 7.519 | 8.496 | 10.661 | 20.568 | 3 | 4.320 | 3.199 |
+| 233703 | Off | 8,637 | 7.755 | 8.724 | 10.791 | 17.034 | 1 | 4.304 | 3.451 |
+| Pooled | Off | 17,188 | 7.795 | 8.748 | 10.915 | 17.034 | 1 | 4.307 | 3.487 |
+| Pooled | On | 17,885 | 7.491 | 8.440 | 10.604 | 20.568 | 3 | 4.307 | 3.184 |
+
+**Measured.** In the second on run the three intervals over budget
+spent 17.254, 15.631 and 13.952 ms in Swap and 3.315, 3.755 and
+3.338 outside. **Derived.** Mean time fell 0.304 ms (3.9%, 128.29
+to 133.50 FPS) with lower p95 and p99 in both orders. Worst and
+miss count went up. The time split alone cannot attribute a stall
+to a driver or GPU. Keep this option for full-rate measurements.
+The player example's slower ReferenceAnimEvery remains incompatible.
+**Unverified.** Benefit while riding, in VR or with modded assets.

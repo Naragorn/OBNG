@@ -108,6 +108,14 @@ avoid an extra OBVR override. Other OBNG changes remain, including
 the scene update and vertex pack routes. Review the generated file
 when adding a new route. This is a measurement preset only.
 
+Add `--checked` to keep the original loading animation and enable the
+checked grass, attachment, bird preload and full-rate reference
+lookahead routes. Add `--quiet` to disable periodic summaries for
+a separate run with player logging. Keep the two logging modes
+separate. On its own the original command retains the player
+example's loading bar override. Exclude that setting from a
+quality-preserving loading comparison.
+
 Run the same script and instrumentation in separate exclusive slots.
 For an unmodified engine control, start with a clean game base, omit
 OBNG.dll and OBNG.ini and keep OBVR and OBNGFrames. For an individual

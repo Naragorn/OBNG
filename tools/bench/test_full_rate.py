@@ -33,6 +33,19 @@ class ProfileTest(unittest.TestCase):
         profile(first.getvalue()).write(second, space_around_delimiters=False)
         self.assertEqual(first.getvalue(), second.getvalue())
 
+    def test_checked_profile(self):
+        for quiet in (False, True):
+            p = profile(PLAYER.read_text(), checked=True, quiet=quiet)
+            self.assertEqual(p['Log']['SummaryTimer'], '0' if quiet else '1')
+            self.assertEqual(p['Route']['LoadingBarWait'], '0')
+            self.assertEqual(p['Route']['ReferenceAnimEvery'], '1')
+            self.assertEqual(p['Route']['CellAnimList'], '0')
+            self.assertEqual(p['Route']['CellAnimPrefetchAlternate'], '0')
+            for key in ('GrassSweep', 'GrassEmpty', 'GrassTerrain', 'AttachBoundReuse',
+                        'BirdPreload', 'CellAnimPrefetch'):
+                self.assertEqual(p['Route'][key], '2')
+            self.assertEqual(p['Probe']['Lighting30Kinds'], '0')
+
     def test_invalid_source(self):
         with self.assertRaises(configparser.DuplicateOptionError):
             profile('[Route]\nActorUpdate=1\nActorUpdate=0')
