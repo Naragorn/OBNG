@@ -318,3 +318,77 @@ obng-profile-anvil-harbour-sweep/20261203-191744 and -192328); the engine then d
 render cost more than the twin saved (docs/decomp-audit-2026-12-03.md, block 5). The classifier now takes a twin by its
 original's code (`ProgramKindMemoLogic.h`, `StereoTwinOriginalOf`); a new program-swapping route has to do the same. The
 summary line's "groups of two or more drawn instanced" is the first number to look at after such a change.
+
+## Cost of ungroupable records, 2026-12-29
+
+**Measured.** Exclusive parallel slots, no SteamVR. All desktop
+runs below reached finish with a 1280x800 back buffer. The only
+harness failure was the absent headset check with Render disabled.
+OBNGFrames ea3a743c68de1b75 in both arms. Full-rate checked INI
+9c49edddf44c41ad, same grass distances and presentation interval
+as [the animation test](cell-script-pass.md). No gameplay or
+simulation rate change.
+
+**Measured.** 4ee22ba b1e9f0df4362a550 in woods-flat,
+DrawInstancing 2 / 0 / 0 / 2. Pooled whole intervals after three
+seconds at forest, through finish. Enabled in 001243 and 001929,
+disabled in 001458 and 001713. Each enabled run had five complete
+summary periods, about 180 records per frame and zero groups of two
+or more. The record step took 0.031 / 0.032 ms per frame.
+
+| Route | Intervals | Mean ms | p95 | p99 | Worst | Above 16.67 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 2 | 17,871 | 7.496 | 8.451 | 10.566 | 32.287 | 7 |
+| 0 | 18,005 | 7.441 | 8.414 | 10.628 | 16.358 | 0 |
+
+**Derived.** The active route did not save work in this forest.
+Avoid generalizing to passes which do group objects, including
+the earlier harbour results. In the 232001 battle of 2026-12-28,
+two full summary windows instead averaged 1,196 records and
+0.506 ms for the record step, also with no groups.
+
+**Read.** Class A, 098b3cf, DLL af01d2454b0ed388. DrawReject
+uses the existing 0x007A983B record step in DrawRenderPass
+0x007A9820, inside RenderPassList 0x007AC9A0. The current program
+key still comes from the live geometry, shader and pass. Only an
+empty queue and a finished negative prediction (unstable or
+unsupported after learning) can skip the material, alpha, depth
+and device learning checks. The engine draws immediately with the
+original cursor advance. Unknown, supported and pending cases
+go through the full path. In mode 1 the normal path runs, including
+a second lookup. Count a mismatch for a queue, a deferred draw or
+a remaining device learning opportunity. No pixel test is implied.
+
+**Measured.** 002655-slot1, obng-fifty-loop, DrawReject=1.
+4,336,323 decisions checked, zero mismatches. In the four guarded
+late views all 50 fought and all 50 targeted the player. 1,891
+intervals in 61.815 s, mean 32.689 ms, p95 38.060, p99 40.764,
+worst 45.428. All exceeded 16.67 ms. The two native forest pairs
+in [the hardware profile](render-thread-hardware-profile.md) checked
+2,572,012 / 1,313,877 / 2,524,094 / 1,307,781 decisions with
+zero mismatches.
+
+**Measured.** DrawReject=2 and DrawRejectAlternate=1, INI
+325085636209fae9, summary every second. Reader pairs.py with
+DrawReject, no other timers, --exclude-delays, three seconds
+clear of each view change. Whole pairs only. Record times below
+are means across all complete summaries, not paired estimates.
+
+- 004535-slot1 woods-flat. 33 off / 32 on summaries, the record
+  step 0.034 to 0.019 ms per frame, 178 of 180 records excluded
+  early. In 29 pairs (one delayed pair and a trailing period
+  excluded) equal-period frame means 7.5155 to 7.5571 ms, delta
+  +0.0416, paired SE 0.0324. Worst intervals 14.350 and 51.729 ms.
+  No frame benefit.
+- 004750-slot1 obng-fifty-loop. 49–51 fighting, 47–49 targeting.
+  29 off / 29 on summaries, mean records 1,091 / 1,080, the record
+  step 0.514 to 0.422 ms per frame, 463 excluded early. In 27 pairs
+  across the four views (four trailing periods excluded) equal-period
+  means 33.5120 to 33.6596 ms, delta +0.1476, paired SE 0.2615.
+  Pooled p95 39.671 to 40.173, worst 75.113 to 48.673. All
+  737 / 735 intervals missed the budget.
+
+**Derived.** The check justified a shorter decision path. Neither
+alternating test established faster frames. Leave the switch off.
+**Unverified.** Benefit with a different mod mix, a different
+shader package or a scene with large instanced groups.
