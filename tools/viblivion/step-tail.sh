@@ -14,7 +14,12 @@ kind="${3:-}"
 sdk="$HOME/tools/xwin"
 plugin="$(sed -n 's/^CMAKE_HOME_DIRECTORY:INTERNAL=//p' "$build/CMakeCache.txt")"
 src="$plugin/src"
-exe="$HOME/.local/share/Steam/steamapps/common/Oblivion/Oblivion.exe"
+# For isolated Deck runs point OBNG_TIMING_EXE at the test base's copy.
+exe="${OBNG_TIMING_EXE:-$HOME/.local/share/Steam/steamapps/common/Oblivion/Oblivion.exe}"
+if [[ "$kind" != --census && ! -f "$exe" ]]; then
+    echo "Missing Classic executable for the timers: $exe" >&2
+    exit 1
+fi
 # A release's build directory stays as it was shipped. Only this checkout's own build is brought up to date.
 if [[ $(realpath "$plugin") == "$PWD/plugin" ]]; then cmake --build "$build" --target OBNG; fi
 mkdir -p "$out"
@@ -59,5 +64,6 @@ fi
         006245B0=combat 006411E0=detect 00440400=anim 00471F20=skeleton 004402F0=scripts 006AE860=sound \
         0067ACA0=effects 004424D0=cellanim 0070C0B0=draw 00471C00=move 00769340=present
 } > "$out/OBNG.ini"
+grep -q '^F15=00769340 .* present$' "$out/OBNG.ini"
 grep -q '^SummaryTimer=1' "$out/OBNG.ini"
 sha256sum "$out"/OBNG.{dll,ini}

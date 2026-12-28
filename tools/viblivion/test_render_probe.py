@@ -19,6 +19,15 @@ class BuilderTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             probe.after('two two', 'two', 'one')
 
+    def test_reviewed_sources_and_only_those(self):
+        import hashlib
+        inputs = (b'first', b'second')
+        digests = tuple(hashlib.sha256(data).hexdigest() for data in inputs)
+        for data in inputs:
+            self.assertEqual(probe.verified(data, digests), data.decode())
+        with self.assertRaises(ValueError):
+            probe.verified(b'second ', digests)
+
     def test_native_link_preserves_archive_and_replaces_objects(self):
         cmd = ': && cc -o Oblivion fps.o libNiMain.a libBSShader.a && deploy'
         swap = {'fps.o': '/f.o', 'CMakeFiles/NiMain.dir/src/a.o': '/a.o'}

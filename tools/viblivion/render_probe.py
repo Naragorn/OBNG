@@ -27,14 +27,20 @@ CLASSIC = {
         {'RenderPassList(': 'List'},
     ),
     'RouteStereoDraw': (
-        '610e2d3ab146948e64e9cedc0d2af8c2f8fe9e9bcb94f5aa1cf63a79aa92590b',
+        (
+            '610e2d3ab146948e64e9cedc0d2af8c2f8fe9e9bcb94f5aa1cf63a79aa92590b',
+            '465bbedff226281a1d0d4e46ccdefee7f7419c8d43d9fc4b8002529705d38dc1',  # Direct draw census
+        ),
         {
             'RouteDrawPrimitive(': 'Plain',
             'RouteDrawSkinned(': 'Skin',
         },
     ),
     'OcclusionCull': (
-        'a777ddbf20caf349f972d93b3120aba00dd6a11c4fef05240fb38caa9c0933b5',
+        (
+            'a777ddbf20caf349f972d93b3120aba00dd6a11c4fef05240fb38caa9c0933b5',
+            '6cbb676d1b98c905a7ab8135d7d265bdf264f503d6d33c381e5ff414e04d0de5',  # Tree node candidates
+        ),
         {
             'CullDriver(': 'Driver',
             'CullVisit(': 'Visit',
