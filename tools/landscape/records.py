@@ -73,7 +73,8 @@ def masters(header, loaded):
     return (*slots, len(loaded))
 
 
-def walk(data, start, end, slots, world=None, cell=None, depth=0):
+def walk(data, start, end, slots, world=None, cell=None, depth=0, *, groups=(b'WRLD', b'LTEX'),
+         tags=(b'WRLD', b'CELL', b'LAND', b'LTEX')):
     require(depth <= 12, 'excessive group nesting')
     while start < end:
         require(start + 20 <= end, 'short record')
@@ -82,14 +83,14 @@ def walk(data, start, end, slots, world=None, cell=None, depth=0):
         start += size if tag == b'GRUP' else size + 20
         require(body <= start <= end, 'record outside parent')
         if tag == b'GRUP':
-            if form == 0 and data[body-12:body-8] not in (b'WRLD', b'LTEX'):
+            if form == 0 and data[body-12:body-8] not in groups:
                 continue
             if form in (7, 8, 10):
                 continue
             child_world = resolve(flags, slots) if form == 1 else world
             child_cell = resolve(flags, slots) if form in (6, 9) else cell
-            yield from walk(data, body, start, slots, child_world, child_cell, depth + 1)
-        elif tag in (b'WRLD', b'CELL', b'LAND', b'LTEX') and not flags & 0x1000:
+            yield from walk(data, body, start, slots, child_world, child_cell, depth + 1, groups=groups, tags=tags)
+        elif tag in tags and not flags & 0x1000:
             require(size <= LIMIT, 'oversized record')
             yield tag, resolve(form, slots), world, cell, flags, data[body:start]
 
@@ -147,8 +148,8 @@ class Terrain:
         return result
 
 
-def read(paths):
-    loaded, terrain = {}, Terrain()
+def collect(paths, target, **selection):
+    loaded = {}
     for path in paths:
         key = path.name.lower()
         require(key not in loaded and len(loaded) < 255, 'duplicate or excess plugin')
@@ -157,10 +158,14 @@ def read(paths):
             size = HEADER.unpack_from(data)[1]
             require(size <= LIMIT and size + 20 <= len(data), 'invalid TES4 size')
             slots = masters(data[20:20+size], loaded)
-            for record in walk(data, 20 + size, len(data), slots):
+            for record in walk(data, 20 + size, len(data), slots, **selection):
                 try:
-                    terrain.add(slots, *record)
+                    target.add(slots, *record)
                 except ValueError as exc:
                     raise ValueError(f'{path.name} {record[:2]}: {exc}') from exc
             loaded[key] = len(loaded)
-    return terrain
+    return target
+
+
+def read(paths):
+    return collect(paths, Terrain())

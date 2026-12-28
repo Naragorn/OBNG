@@ -1,0 +1,6 @@
+# OBNGTreeCapture writes private geometry at the main menu, once per slot.
+expect HandScript: finished
+reject HandScript: WARNING
+wait 4
+mark ready
+wait 2

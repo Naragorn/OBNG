@@ -30,7 +30,7 @@ def priority(path):
     return not (head[8] & 1), path.stat().st_mtime_ns // 100
 
 
-def inputs(args):
+def plugin_inputs(args):
     data = args.data
     names = {}
     for p in data.iterdir():
@@ -56,6 +56,12 @@ def inputs(args):
             stem = plugin.stem.lower()
             archives.extend(names[n] for n in sorted(names) if n.endswith('.bsa') and
                             (n == stem+'.bsa' or n.startswith(stem+' - ')))
+    return paths, archives
+
+
+def inputs(args):
+    paths, archives = plugin_inputs(args)
+    data = args.data
     loose = {}
     for root in data.iterdir():
         if root.name.lower() != 'textures':

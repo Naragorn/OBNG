@@ -1,0 +1,22 @@
+# Use a private copy of Trees and Textures with the generated billboards.
+ini Debug EyeDump=1
+ini Debug EyeDumpDivisor=2
+ini Debug LoadTrace=1
+console-at ready set timescale to 0
+console-at ready set gamehour to 12
+console-at ready cow Tamriel 1 15
+console-at clear fw 38EEE
+expect HandScript: finished
+expect Load trace: the load took
+reject HandScript: WARNING
+wait 9
+mark ready
+wait 12
+mark clear
+head yaw 120
+wait 5
+mark ridge
+head yaw 0
+wait 2
+mark valley
+wait 2
