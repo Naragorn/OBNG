@@ -23,16 +23,15 @@ INI, save, sound, render settings, driver and display on each side.
 ```
 
 Use [the market return](../../hand-scripts/obng-market-return.txt)
-with OBVRHarness, or generate the Gold Road fight with
-`python3 tools/viblivion/combat.py classic fifty-hold` and use
-OBVRHarnessTall. Also put `ini Render GameResolutionWidth=1280` and
-`ini Render GameResolutionHeight=800` in the generated script. OBVR
+with OBVRHarness, or the [four-view fight](../../hand-scripts/obng-fifty-loop.txt)
+with OBVRHarnessTall. The fight extends the Gold Road fifty-hold script
+with a longer settling period and two more turns. OBVR
 can override the requested game size even in flat mode. Check the
 game actually reached the intended views. Run the reader on the resulting folder containing summary.md.
 
 ```sh
 python3 -B tools/bench/frames/frames.py "$market" --size 1280x800 market:out woods:back repeat:done
-python3 -B tools/bench/frames/frames.py "$fight" --size 1280x800 return50:reverse50 reverse50:check50 --actors 50
+python3 -B tools/bench/frames/frames.py "$fight" --size 1280x800 return50:reverse50 reverse50:front front:rear rear:check50 --actors 50
 ```
 
 Some runner versions expect eye textures, rate and IPD even when
@@ -114,3 +113,39 @@ For an unmodified engine control, start with a clean game base, omit
 OBNG.dll and OBNG.ini and keep OBVR and OBNGFrames. For an individual
 route, keep the same DLL and vary just its INI key. Separate both
 comparisons from player-preset measurements.
+
+## Repeated visits and Linux process memory
+
+For a single round trip use obng-market-return.txt as above. For six
+returns and a roughly 506 s script, generate a fresh file in the build
+directory. Keep the game base, power supply, observers, player save and
+overrides fixed. Run the wrapper from the repository root. Supply the
+same desktop options as above, including the observer and an isolated
+OBVR build. Give each run a new artifact root.
+
+```sh
+python3 -B tools/bench/frames/returns.py --cycles 6 > build-engine/market-loop.txt
+python3 -B tools/bench/frames/host.py python3 -B "$runner" build-engine/market-loop.txt \
+  --artifact-root "$art" --save OBVRHarness --run-timeout 660 \
+  --headless --parallel --exclusive --no-steamvr "${options[@]}"
+python3 -B tools/bench/frames/returns.py --run "$art"/*/*-slot* --host "$art/host.csv"
+python3 -B -m unittest discover -s tools/bench/frames
+```
+
+The wrapper forwards the harness exit status. It reads /proc for the
+Oblivion.exe whose working directory matches that one slot, once a
+second. It never writes to the slot. The optional card0 counters
+cover the entire device. Linux RSS, anonymous RSS, process high water
+and swap are in KiB. Physical reads are cumulative bytes charged to
+the process, affected by the operating system file cache. A rising
+RSS alone does not demonstrate a leak.
+
+Use --host only after checking that Wine's 10 MHz QPC and Linux
+monotonic timestamps agree for the run. The report checks coverage,
+sample spacing, mark order and one load per move following the two
+startup loads. Its columns give duration in ms, main-loop passes and
+presents for the load, then mean, p95, p99 and worst for gameplay in
+ms and the count above 1/60 s. It excludes the first three seconds
+of each stop, intervals touching menus and all transition frames.
+Keep the load events themselves separate. As for frames.py, inspect
+the desktop failure before allowing --allow-missing-eyes.

@@ -1,0 +1,133 @@
+#!/usr/bin/env python3
+"""Repeat the market to woods round trip or report its desktop visits."""
+
+import argparse
+import csv
+from pathlib import Path
+import re
+from statistics import mean
+
+import frames
+import host
+
+BASE = Path(__file__).resolve().parents[2] / 'hand-scripts/obng-market-return.txt'
+DESTINATIONS = ('market', 'woods', 'repeat')
+MOVES = ('out', 'woods-setup', 'woods', 'back', 'second', 'repeat')
+RATE = 10_000_000
+
+
+def scenario(base, cycles):
+    if not 1 <= cycles <= 12:
+        raise ValueError('expected 1 to 12 round trips')
+    start = base.index('console-at out ')
+    end = base.index('expect ', start)
+    first = base.index('mark out\n', end)
+    last = base.index('mark done\n', first)
+
+    def repeated(part):
+        def rename(m, i):
+            return m[1] + m[2] + str(i) if m[2] in MOVES else m[0]
+        return ''.join(re.sub(r'^((?:console-at|mark) )(\S+)', lambda m: rename(m, i), part, flags=re.M)
+                       for i in range(1, cycles + 1))
+
+    return base[:start] + repeated(base[start:end]) + base[end:first] + repeated(base[first:last]) + base[last:]
+
+
+def visits(marks):
+    names = list(marks)
+    if names[:3] != ['ready', 'first', 'market'] or names[-1] != 'done':
+        raise ValueError('incomplete trip')
+    if any(marks[a] >= marks[b] for a, b in zip(names, names[1:])):
+        raise ValueError('marks out of order')
+    count, rest = divmod(len(names) - 4, len(MOVES))
+    if not count or rest:
+        raise ValueError('missing leg')
+    plain = count == 1 and names[3] == 'out'
+    suffixes = [''] if plain else list(map(str, range(1, count + 1)))
+    if names[3:-1] != [m + i for i in suffixes for m in MOVES]:
+        raise ValueError('missing or misplaced visit')
+    return [(a, b) for a, b in zip(names, names[1:]) if a.rstrip('0123456789') in DESTINATIONS]
+
+
+def loads(log, marks):
+    current = 'startup'
+    values = {}
+    starts = 0
+    for line in log.splitlines():
+        if line.startswith('HandScript: mark '):
+            current = line.split()[2]
+        if line.startswith('Load trace: a load starts'):
+            starts += 1
+        m = re.match(r'Load trace: the load took ([.\d]+) ms - (\d+) passes .*?, (\d+) presents', line)
+        if m:
+            values.setdefault(current, []).append((float(m[1]), int(m[2]), int(m[3])))
+    expected = [n for n in marks if n.rstrip('0123456789') in ('ready', 'out', 'back')]
+    if (set(values) != {'startup', *expected} or len(values['startup']) != 2 or
+            any(len(values[n]) != 1 for n in expected) or starts != 2 + len(expected)):
+        raise ValueError('extra or missing load events')
+    return values['startup'] + [values[n][0] for n in expected]
+
+
+def observations(file, marks):
+    rows = list(csv.DictReader(file))
+    # A terminating process can lose its memory fields while /proc still
+    # lists it. Ignore only such a final row after the last requested mark.
+    if rows and int(rows[-1]['tick']) > marks['done'] and all(rows[-1][k] == '' for k in host.MEMORY):
+        rows.pop()
+    if not rows or len({r['pid'] for r in rows}) != 1:
+        raise ValueError('no game or several processes')
+    for row in rows:
+        for k in ('tick', 'pid', *host.MEMORY, 'cpu_ticks', 'io_read_bytes'):
+            row[k] = int(row[k])
+            if row[k] < 0:
+                raise ValueError('negative counter')
+    if rows[0]['tick'] > marks['ready'] or rows[-1]['tick'] < marks['done']:
+        raise ValueError('host clock or incomplete trace')
+    for a, b in zip(rows, rows[1:]):
+        if not 0 < b['tick'] - a['tick'] < 2 * RATE or b['io_read_bytes'] < a['io_read_bytes']:
+            raise ValueError('gap or counter reset')
+    return rows
+
+
+def show(run, csv_path, accept_flat_failure):
+    rate, rows, marks, size = frames.read_run(run, accept_flat_failure, '1280x800')
+    windows = visits(marks)
+    costs = loads((run / 'OBVR.log').read_text(errors='replace'), marks)
+    print(f'{run.name} {size}  load ms, loop passes, presents')
+    print('startup', costs[0], 'save', costs[1])
+    samples = None
+    if csv_path:
+        if rate != RATE:
+            raise ValueError('host.csv requires 10 MHz QPC aligned to Linux monotonic time')
+        with csv_path.open() as f:
+            samples = observations(f, marks)
+        print('peak MiB', {k: round(max(r[k] for r in samples)/1024, 1)
+                           for k in ('VmHWM', 'RssAnon', 'VmSwap')})
+        print('physical reads MiB', round(samples[-1]['io_read_bytes']/2**20, 1),
+              'AC', sorted({r['ac'] for r in samples}))
+    for (a, b), cost in zip(windows, costs[2:], strict=True):
+        _, kept = frames.select(rows, marks, a, b, 3 * rate, None)
+        v = frames.summarize(kept, rate, 60)
+        info = ''
+        if samples is not None:
+            inside = [r for r in samples if marks[a] + 3*rate <= r['tick'] <= marks[b]]
+            if not inside:
+                raise ValueError(f'no samples during {a}')
+            info = ' mean RSS / anon MiB %.1f / %.1f' % tuple(
+                mean(r[k] for r in inside)/1024 for k in ('VmRSS', 'RssAnon'))
+        print(a, cost, ('ms {mean:.3f} {p95:.3f} {p99:.3f} {worst:.3f} '
+                        'over {over}/{n} active {active}').format(**v) + info)
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    action = parser.add_mutually_exclusive_group(required=True)
+    action.add_argument('--cycles', type=int)
+    action.add_argument('--run', type=Path)
+    parser.add_argument('--host', type=Path)
+    parser.add_argument('--allow-missing-eyes', action='store_true')
+    args = parser.parse_args()
+    if args.cycles is not None:
+        print(scenario(BASE.read_text(), args.cycles), end='')
+    else:
+        show(args.run, args.host, args.allow_missing_eyes)

@@ -1,0 +1,111 @@
+#!/usr/bin/env python3
+"""Sample the game process in one new, exclusive Linux harness slot once a second."""
+
+import csv
+from pathlib import Path, PureWindowsPath
+import re
+import subprocess
+import sys
+import time
+
+SLOTS = Path.home() / '.local/share/obvr-harness'
+GPU = Path('/sys/class/drm/card0/device')
+MEMORY = ('VmRSS', 'RssAnon', 'VmHWM', 'VmSwap')
+DEVICE = ('gpu_busy_percent', 'mem_info_vram_used', 'mem_info_gtt_used')
+HEADER = ('tick', 'pid', *MEMORY, 'cpu_ticks', 'io_read_bytes', *DEVICE, 'ac')
+
+
+def game(root, slots=SLOTS):
+    runs = list(root.glob('*/*-slot*'))
+    if len(runs) > 1:
+        raise ValueError('several runs in one artifact root')
+    if not runs:
+        return None
+    match = re.fullmatch(r'\d{8}-\d{6}-slot(\d+)', runs[0].name)
+    if not match:
+        raise ValueError('unknown harness slot')
+    return slots / f'slot-{match[1]}' / 'game'
+
+
+def locate(directory, processes=Path('/proc')):
+    if directory is None:
+        return None
+    for p in processes.glob('[0-9]*'):
+        try:
+            if (p / 'cwd').readlink() != directory:
+                continue
+            command = (p / 'cmdline').read_bytes().split(b'\0', 1)[0].decode(errors='replace')
+            if PureWindowsPath(command).name.lower() == 'oblivion.exe':
+                return p
+        except (FileNotFoundError, PermissionError, ProcessLookupError):
+            continue  # Exited or another user's process.
+    return None
+
+
+def metric(path):
+    try:
+        return int(path.read_text().strip())
+    except (FileNotFoundError, PermissionError):
+        return ''  # Optional system-wide values.
+
+
+def sample(p, gpu=GPU, ac=Path('/sys/class/power_supply/ACAD/online')):
+    status = (p / 'status').read_text()
+    fields = (p / 'stat').read_text().rsplit(')', 1)[1].split()
+    if fields[0] in ('Z', 'X'):
+        return None
+    io = (p / 'io').read_text()
+    values = dict(re.findall(r'^(\w+):\s+(\d+)', status + '\n' + io, re.M))
+    return (time.monotonic_ns() // 100, p.name, *(int(values[k]) for k in MEMORY),
+            int(fields[11]) + int(fields[12]), int(values['read_bytes']),
+            *(metric(gpu / k) for k in DEVICE), metric(ac))
+
+
+def observe(proc, root, output):
+    table = csv.writer(output)
+    table.writerow(HEADER)
+    slot = process = None
+    while proc.poll() is None:
+        slot = slot or game(root)
+        process = process or locate(slot)
+        if process:
+            try:
+                if (process / 'cwd').readlink() != slot:
+                    break
+                row = sample(process)
+            except (FileNotFoundError, ProcessLookupError):
+                break
+            if row is None:
+                break
+            table.writerow(row)
+            output.flush()
+        try:
+            proc.wait(timeout=1)
+        except subprocess.TimeoutExpired:
+            pass
+
+
+def destination(command):
+    if not {'--exclusive', '--parallel', '--headless'}.issubset(command):
+        raise ValueError('requires an exclusive headless parallel run')
+    if command.count('--artifact-root') != 1 or command[-1] == '--artifact-root':
+        raise ValueError('give one fresh --artifact-root DIR')
+    root = Path(command[command.index('--artifact-root') + 1])
+    if (root / 'host.csv').exists() or game(root):
+        raise ValueError('reuse of a run directory')
+    return root
+
+
+def main(command):
+    root = destination(command)
+    root.mkdir(exist_ok=True, parents=True)
+    with (root / 'host.csv').open('x') as out, subprocess.Popen(command) as proc:
+        try:
+            observe(proc, root, out)
+        finally:
+            code = proc.wait()  # A failed observer must not orphan the game's driver.
+    return code
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv[1:]))

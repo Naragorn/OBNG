@@ -1,0 +1,59 @@
+ini Render Enabled=0
+ini Render GameResolutionWidth=1280
+ini Render GameResolutionHeight=800
+ini Render GrassAllAround=0
+ini Render Stereo=none
+ini Render SinglePassStereo=0
+ini SelfCheck ShowPanel=0
+ini Hands Enabled=0
+console-at ready tgm
+console-at there CloseAllMenus
+expect HandScript: finished
+reject HandScript: WARNING
+console-at ready setgs fVanityModeAutoDelay 100000
+console-at ready cow Tamriel -27 -3
+console-at there set gamehour to 12
+console-at there set timescale to 0
+console-at there fw 00038EEE
+console-at there player.setangle z 0
+console-at there sdt 6
+console-at there setgs iNumberActorsInCombatPlayer 200
+console-at there getgs iNumberActorsInCombatPlayer
+console-at wave50 player.placeatme 00069AD1 5 240 0
+console-at wave50 player.placeatme 00069AD1 5 240 1
+console-at wave50 player.placeatme 00069AD1 5 240 2
+console-at wave50 player.placeatme 00069AD1 5 240 3
+console-at wave50 player.placeatme 00069AD1 5 310 0
+console-at wave50 player.placeatme 00069AD1 5 310 1
+console-at wave50 player.placeatme 00069AD1 5 310 2
+console-at wave50 player.placeatme 00069AD1 5 310 3
+console-at wave50 player.placeatme 00069AD1 5 380 0
+console-at wave50 player.placeatme 00069AD1 5 380 1
+console-at turn player.setangle z 180
+console-at return50 player.setangle z 0
+console-at reverse50 player.setangle z 180
+console-at front player.setangle z 0
+console-at rear player.setangle z 180
+console-at check50 tdt
+console-at end50 tdt
+wait 12
+mark ready
+wait 13
+mark there
+wait 7
+mark wave50
+wait 56
+mark turn
+wait 52
+mark return50
+wait 17
+mark reverse50
+wait 19
+mark front
+wait 19
+mark rear
+wait 19
+mark check50
+wait 3
+mark end50
+wait 2

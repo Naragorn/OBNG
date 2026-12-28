@@ -1,0 +1,103 @@
+import csv
+import io
+from pathlib import Path
+import tempfile
+import unittest
+
+import host
+import returns
+
+
+class TripTest(unittest.TestCase):
+    def test_round_trips(self):
+        for count in (1, 2, 6, 12):
+            text = returns.scenario(returns.BASE.read_text(), count)
+            names = [s.split()[1] for s in text.splitlines() if s.startswith('mark ')]
+            commands = {s.split()[1] for s in text.splitlines() if s.startswith('console-at ')}
+            self.assertTrue(commands <= set(names))
+            self.assertEqual(len(names), len(set(names)))
+            marks = {name: n for n, name in enumerate(names)}
+            trips = returns.visits(marks)
+            self.assertEqual(len(trips), 1 + 2 * count)
+            self.assertEqual(trips[0], ('market', 'out1'))
+            self.assertEqual(trips[-1], (f'repeat{count}', 'done'))
+            self.assertEqual(text.count('coc ICMarketDistrict01'), count+1)
+            self.assertEqual(text.count('cow Tamriel -27 -3'), count)
+            marks.pop('woods1')
+            with self.assertRaises(ValueError):
+                returns.visits(marks)
+        for n in (0, 13):
+            with self.assertRaises(ValueError):
+                returns.scenario(returns.BASE.read_text(), n)
+
+    def test_original_and_events(self):
+        labels = ['ready', 'first', 'market', *returns.MOVES, 'done']
+        marks = {k: i for i, k in enumerate(labels)}
+        self.assertEqual(returns.visits(marks)[1], ('woods', 'back'))
+        event = ('Load trace: a load starts at frame 5\n'
+                 'Load trace: the load took 24.5 ms - 10 passes of the main loop, 2 presents, 0 world renders\n')
+        log = event * 2 + ''.join('HandScript: mark ' + m + ' (t=5)\n' + event for m in ['ready', 'out', 'back'])
+        self.assertEqual(returns.loads(log, marks), [(24.5, 10, 2)] * 5)
+        for bad in [log+event, log[:-len(event)], log.replace('mark out', 'mark market')]:
+            with self.assertRaises(ValueError):
+                returns.loads(bad, marks)
+
+    def test_missing_fields_at_exit_and_invalid_samples(self):
+        def read(rows):
+            target = io.StringIO()
+            w = csv.writer(target)
+            w.writerow(host.HEADER)
+            w.writerows(rows)
+            target.seek(0)
+            return returns.observations(target, {'ready': 11, 'done': 20})
+        a, b = [10, 42, 30, 20, 33, 0, 5, 21], [20, 42, 30, 20, 33, 0, 6, 22]
+        zombie = [21, 42, '', '', '', '', 6, 22]
+        self.assertEqual(len(read([a, b, zombie])), 2)
+        for rows in ([], [b], [a, zombie], [a, b, a], [a, [21, 43]+b[2:]],
+                     [a, [21, 42]+b[2:7]+[1]], [a, [2*returns.RATE+10]+b[1:]]):
+            with self.assertRaises(ValueError):
+                read(rows)
+
+
+class HostTest(unittest.TestCase):
+    def test_slot_and_process(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            args = ['run', '--parallel', '--headless', '--exclusive', '--artifact-root', tmp]
+            self.assertEqual(host.destination(args), root)
+            for missing in args[1:-1]:
+                with self.assertRaises(ValueError):
+                    host.destination([v for v in args if v != missing])
+            self.assertIsNone(host.game(root))
+            (root / 'trip/20261228-122300-slot2').mkdir(parents=True)
+            slot = root / 'slot-2/game'
+            slot.mkdir(parents=True)
+            self.assertEqual(host.game(root, root), slot)
+            with self.assertRaises(ValueError):
+                host.destination(args)
+            for name, folder, binary in [('1', root, 'Oblivion.exe'), ('2', slot, 'Other.exe'),
+                                         ('3', slot, r'Z:\slot\OBLIVION.exe')]:
+                p = root / name
+                p.mkdir()
+                (p / 'cwd').symlink_to(folder)
+                (p / 'cmdline').write_bytes(binary.encode() + b'\0')
+            self.assertEqual(host.locate(slot, root), root / '3')
+            (root / 'trip/20261228-122303-slot3').mkdir()
+            with self.assertRaises(ValueError):
+                host.game(root, root)
+
+    def test_cpu_ticks_and_terminated_process(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / 'stat').write_text('123 (name with ) spaces) R ' + '0 ' * 10 + '100 22 17')
+            (root / 'status').write_text(''.join(f'{k}:\t10 kB\n' for k in host.MEMORY))
+            (root / 'io').write_text('read_bytes: 4096\n')
+            row = host.sample(root, root, root/'no-ac')
+            self.assertEqual(row[2:8], (10, 10, 10, 10, 122, 4096))
+            self.assertEqual(row[8:], ('', '', '', ''))
+            (root / 'stat').write_text('123 (exiting) Z 0')
+            self.assertIsNone(host.sample(root, root))
+
+
+if __name__ == '__main__':
+    unittest.main()
