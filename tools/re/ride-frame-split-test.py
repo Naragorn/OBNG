@@ -38,6 +38,9 @@ class RideTest(unittest.TestCase):
         self.assertIn('missed beats: 2 ', output)
         self.assertIn('work mean / max 146.67 / 180.00', output)
         self.assertIn('interval mean / max 166.67 / 200.00', output)
+        self.assertIn('work p95 180.00 ms, over budget 2/3', output)
+        self.assertIn('over budget 2/3', self.check_run('--hz', '12.5'))
+        self.assertIn('over budget 0/3', self.check_run('--hz', '5'))
 
     def test_overlap_with_mark_and_exact_end_of_exclusion(self):
         output = self.check_run('--hz', '10', '--skip-after', '0.05')

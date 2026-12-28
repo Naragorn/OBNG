@@ -176,6 +176,9 @@ for run in [a for a in sys.argv[1:] if os.path.isdir(a) and a != export]:
         intervals = [b['beat'] for b in beats]
         print(f"  work mean / max {st.mean(work):.2f} / {work[-1]:.2f} ms, "
               f"interval mean / max {st.mean(intervals):.2f} / {max(intervals):.2f} ms at {HZ:g} Hz")
+        # Work over budget and a missed pose are distinct, especially near the boundary.
+        print(f"  work p95 {work[int(len(work) * 0.95)]:.2f} ms, "
+              f"over budget {sum(value > period for value in work)}/{len(work)}")
     if '--birds' in sys.argv:
         bird_sounds(run, beats)
     for part in ('render', 'update'):
