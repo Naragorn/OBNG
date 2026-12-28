@@ -197,3 +197,66 @@ mark counters. The first after moving east across the cell edge took
 to walking (including the mark capture) peaked at 42.68 / 33.27 ms.
 Only four movement updates were observed. Frame means are close enough
 that these runs do not establish an overall FPS improvement.
+
+## Optional grass placement cache
+
+Use this after the final texture, mesh and plugin changes, including the
+Bashed Patch. Landscape meshes and distant trees can be prepared separately.
+The grass route changes placement in loaded exterior cells. The game still
+decides what is in range and renders every blade. No ESP or save edit.
+
+In the existing OBNG.ini under `[Route]` leave `GrassChunkIndex=0`.
+`GrassCache=0` is the default and installs neither patch. With 1 the
+original builder always runs and the summary counts possible reuse. With
+2 a hit submits the first successful placement again. Both modes collect
+new results. `GrassCacheDisk=1` loads OBNG-Grass.bin next to the DLL at
+startup and refreshes it on a worker after changes, at most once per ten
+seconds. Exiting early can lose the latest additions. Set it to 0 for
+memory only. Mode 2 of **GrassCacheDisk** is reserved for the isolated
+preparation tool below. To start over, move the bin file aside with the
+game closed. Do not copy caches between profiles or machines.
+
+**Derived** from the placement calls in [cell change hitches](../../knowledge/cell-change-hitches.md).
+A successful result can persist across revisits and starts until eviction.
+The game's original random sequence can differ on a hit. Unsuccessful
+rolls are retried by the game. A snapshot holds at most 8,192 patches of
+up to 64 blades each. Larger submissions pass through intact. The live
+table takes about 9.2 MiB. A read or write can temporarily take up to
+another 9.2 MiB. A changed call instruction or enabled GrassChunkIndex
+disables this route. Read OBNG.log for the mode, preloaded count, hits
+and fallbacks. For periodic totals use SummaryTimer=1 in [Log].
+
+The profile checks the active ESM/ESP names, load order, master flags,
+sizes, timestamps, file IDs and volume IDs. Missing profile information
+disables persistence. Placement settings including iMinGrassSize, terrain
+form, position, density grid, slope and water rules are checked on each
+request. Fade distances affect which patches are requested. They do not
+require regenerating already sampled patches. These are metadata checks.
+If a tool edits terrain in place while preserving all checked metadata,
+or another plugin changes terrain at runtime, clear the file or leave the
+route off. The payload checksum detects accidental corruption only.
+
+### Preparing an area before launch
+
+This optional shortcut uses the same OBVR harness and stand-in as the
+[tree tool](tree-lod.md). Use a working Linux runner, harness save and
+the **same** game data, load order, grass mods and spacing as for play.
+Supply a new output directory. With a matching build and game INI run
+
+```sh
+python3 tools/grass/prepare.py --dll build-grass-dll/OBNG.dll \
+  --ini "$DATA/OBSE/Plugins/OBNG.ini" --output build-grass/meadow \
+  --cell -13 21 --cell -26 -2 --minimum 64 --fade 7000 --end 8000 \
+  --runner ../OBVR/tools/hand-script-run.py
+```
+
+Append any slot-specific runner arguments after its path. The default
+world is Tamriel. Repeat --cell for up to 16 stops. Each stop samples the
+surrounding loaded cells within grass range. This uses the game's own
+placement calls in a separate instance. The worker in the player process
+only writes snapshots. It never runs terrain or scene code. A partial
+route is useful. Unvisited areas and omitted samples use the original
+builder when first seen. The output reports the actual sampled cell
+count. Review the run log for skipped destinations. Test the file via
+`--plugin build-grass/meadow/OBNG-Grass.bin` with GrassCache=2 and
+GrassCacheDisk=1 in a fresh slot. The tool never installs its output.

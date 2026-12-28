@@ -686,3 +686,120 @@ the old rule would have held, and how often the frame's update was seen.
   the travels.
 - not run: Linux, a headset, the map menu, a door (LoadInterior, LeaveInterior from an interior), the unit tests that
   do not build on Windows (ten of `tests/`, seven of `plugin/tests/`, as on 2026-12-07).
+
+## 2026-12-28 Grass placement across exterior loads
+
+- **Read** in Steam 1.2.0416 (MD5 cdd2f0c5eff198d4f26b7b5b54ce4930,
+  x86 disassembly, names cross-checked against the TESTerrainLODManager
+  and TallGrassShaderProperty reconstructions). UpdateGrass 0x004EBDA0
+  calls UpdateGrassForCell 0x004EB3F0 at 0x004EBF87. The live chunk
+  lookup 0x007C2EC0 at 0x004EB8A6 precedes the CreateGrass 0x004EA8A0
+  call at 0x004EB986. The caller drops 76 bytes at 0x004EB98B.
+  Grass kind at +4 and the density array at +0x20 are read at 0x004EB8A1
+  and 0x004EB940. The loaded LAND test at 0x004EA95E calls 0x004BF150.
+- **Read** at 0x004EB40C and 0x004EA96B the evaluation size is at
+  0x00B35BF0. At 0x004EA9B8 the divisor is iMinGrassSize at 0x00B09B20
+  (also OBVR GrassSettings.h). A spacing cap can rescale nine caller
+  floats in place at 0x004EA9DF. The density and coordinate rolls at
+  0x004EABD4, 0x004EABEA and 0x004EAC02 precede the XY lookup
+  0x004C3030 at 0x004EAC9E. 0x004EAC88 through 0x004EAC8F zero Z
+  before the lookup. Height comes from 0x00440590 at 0x004EACB5,
+  normals at 0x004EAE22 or 0x004EAE34 and colours at 0x004EAFCC or
+  0x004EAFE3. Slope and lighting flags are read at 0x004EAE3C and
+  0x004EAE47.
+- **Read** at 0x004EB07F only a positive low word reaches AddGrass
+  0x007C4F50 at 0x004EB0A6 (also GrassChunkIndex.cpp). The caller
+  drops 32 bytes at 0x004EB0AB. AddGrass 0x007C4F50 itself seeds and
+  draws random values at 0x007C4FE4, 0x007C5000 and 0x007C5074.
+- **Derived** from those calls, the first positive submission can be
+  stored as values and replayed against the current node and parameters.
+  Drop the camera Z, retain XY, LAND identity, seed, grass kind, settings
+  and all nine incoming weights. Restore the outgoing weights before
+  submission. Preserve the chunk test, live pools, unloads and the game's
+  empty-roll retries. Reusing an earlier random result can change later
+  random draws. This is class C. The reference is the first captured
+  positive submission, with zero permitted difference in count, position,
+  shade or outgoing density. A fresh random roll is not that reference.
+- **Unverified** for other writers of the two calls, dynamically edited
+  terrain, mod changes with identical metadata and real SteamVR.
+
+### Deck trial, code at 74d2407
+
+**Measured** on Steam Deck, SteamOS and Proton 11, stock Deck test profile,
+`tools/hand-scripts/obng-grass-cache.txt`, OBVR DLL 16f19d0903a2b857.
+All runs were isolated, headless and exclusive, stand-in Dream Air at
+1536x1536 per eye and 72 Hz without SteamVR. All used grass end 8000,
+fade start 7000 and minimum size 64 (the template uses 3000 and 80 for end
+and minimum). OBNG GrassAllAround=1, OBVR GrassAllAround=0, GrassChunkIndex=0,
+five-second OBNG summary timer. Three PASS runs on 2026-12-28.
+
+| Run | Route | DLL SHA256 prefix |
+|---|---|---|
+| 141917-slot1 | 0 original | 6755770927da1b5a |
+| 142224-slot1 | 1 record original calls | a2bb16a1199e63c2 |
+| 142809-slot1 | 2 reuse 142224 snapshot after restart | 6755770927da1b5a |
+
+The paired DLL predates the separate preparation output folder and the
+summary helper extraction in 74d2407. The placement and replay logic is
+the same. One run each. No live player deployment.
+
+**Measured** in ms from OBVR.log. Pairs are mean / worst. The first
+meadow sample is the two builds after ready. Walking is builds 11 to 14
+after the return. The whole scenario uses the stop mark counters including
+two initial zero-cost builds. FrameClockTrace reports ten-second windows.
+Use the first line after again for the transition to walking and the second
+after fast for a complete window at speed. The first window includes the
+return and mark overhead. The fast segment uses collision off and player
+speed 200, no mounted horse.
+
+| Sample | Original | Record | Warm |
+|---|---:|---:|---:|
+| Grass at the meadow | 25.40 / 45.01 | 23.20 / 40.47 | 16.08 / 28.07 |
+| Grass when setting off | 14.69 / 41.04 | 16.65 / 45.05 | 10.76 / 27.30 |
+| All grass builds through stop | 5.51 / 45.01 | 5.74 / 45.05 | 5.04 / 28.07 |
+| Frame at walking transition | 22.107 / 69.062 | 21.601 / 70.224 | 21.789 / 54.908 |
+| Frame during fast movement | 18.398 / 41.221 | 18.459 / 43.164 | 18.643 / 53.174 |
+
+**Measured** total grass work 711.1 ms in 129 builds, 739.9 in 129,
+645.4 in 128 respectively. The short walk ended about 227 units from
+its start. The fast section travelled about 8,000 units, ending with
+zero grass patches under the node on all three runs. Grass was visible
+on the return in the warm capture (06-again). Live node counts on
+arrival were 169, 167 and 167, at walk 446, 445 and 445. This does
+not establish a frame rate improvement or a consistent hitch reduction.
+
+**Measured** in 142224-slot1, 62,351 eligible calls, 381 would reuse,
+6,073 stored. The final snapshot was 2,291,232 bytes for 5,413 entries
+across 30 cells. The 32-bit GrassPlacementCacheTest and 64-bit ASan/UBSan
+build both restored and replayed all 91,777 positions with zero changed
+bits, including shades and 510 modified grids, then regenerated identical
+file bytes. Pass the snapshot path as the test's optional argument.
+2,555 positive submissions had nine zero input weights. The cause is
+**unverified**. Do not infer empty output just from the incoming grid.
+
+**Measured** in 142809-slot1, all 5,413 preloaded, 4,210 hits in 60,561
+eligible calls, 2,163 stores, 54,184 empty and 5 skipped by the last
+summary. The two snapshots shared 5,384 keys. Of those, 5,244 had
+identical values and 140 had changed, all in buckets full in both files.
+**Derived** this is consistent with eviction and a new roll. The
+zero-difference contract applies to a retained hit. A snapshot comparison
+across separate sessions includes replacements. Leave the route opt-in.
+
+**Measured** on the same route, 144327-slot3 PASS on the final DLL
+a2bb16a1199e63c2. The original size-80 recording request timed out
+waiting for an exclusive turn. This retry loaded the 5,413 size-64
+entries from 142224 in a different slot with iMinGrassSize=80. No
+hits in the first 7,500 requests across both destinations. Reuse
+started on returning to the first area. At the final summary 134 hits
+in 201,989 eligible requests, 198,570 empty. The resulting file
+contained 3,267 size-64 and 3,208 size-80 records. This tests separation
+by spacing, with no speed comparison across different densities.
+
+**Measured** obng-grass-prepare/20261228-143844-slot1 PASS, same
+a2bb16a1199e63c2 DLL. One stop in Tamriel at (-13, 21), minimum 64,
+end 8000, fade 7000. The private output contained 1,654 placements in
+nine cells, 29,774 blades and 148 changed grids in 727,816 bytes.
+GrassPlacementCacheTest restored and resubmitted all four files (record,
+warm, spacing change and preparation) with zero differences on 32-bit
+clang and 64-bit GCC with AddressSanitizer and UndefinedBehaviorSanitizer.
+This tests submission values before the game's pool and renderer.
