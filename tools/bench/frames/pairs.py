@@ -68,34 +68,71 @@ def sample(window, rows, ends, rate, per, hz):
     return values, kept
 
 
-def compare(periods, rows, rate, per, hz):
+def adjacent(groups):
+    # Anchor pairs at the first whole period of each view. Never pair
+    # across a turn or move the anchor after a missed timer tick.
+    previous_end = None
+    for periods in groups:
+        first = previous = None
+        for window in periods:
+            if previous_end and previous_end > window.start:
+                raise ValueError('overlapping or reversed views')
+            if previous and (previous.end != window.start or previous.mode == window.mode):
+                raise ValueError('expected consecutive alternating summaries')
+            previous = window
+            previous_end = window.end
+            if first is None:
+                first = window
+            else:
+                yield first, window
+                first = None
+        if previous is None:
+            raise ValueError('no complete summaries in view')
+        if first:
+            yield first, None
+
+
+def compare(periods, rows, rate, per, hz, *, other_views=(), delayed=None):
     ends = [row.end for row in rows]
     pooled = {'off': [], 'on': []}
     pairs = []
-    previous = None
-    pending = {}
+    unpaired = 0
     keys = None
-    for window in periods:
-        if previous and (previous.end != window.start or previous.mode == window.mode):
-            raise ValueError('expected consecutive alternating summaries')
-        previous = window
-        data, kept = sample(window, rows, ends, rate, per, hz)
-        if keys is not None and keys != data.keys():
-            raise ValueError('timer set changed')
-        keys = data.keys()
-        pending[window.mode] = (data, kept)
-        if len(pending) == 2:
-            pairs.append((pending['off'][0], pending['on'][0]))
-            for mode in pooled:
-                pooled[mode].extend(pending[mode][1])
-            pending.clear()
+    for first, second in adjacent([periods, *other_views]):
+        if not ends or first.start < ends[0] or (second or first).end > ends[-1]:
+            raise ValueError('trace fails to cover summary')
+        if not second:
+            unpaired += 1
+            continue
+        if delayed is not None:
+            lengths = [(w.end-w.start)/rate for w in (first, second)]
+            if all(0.8 <= d <= 1.2 or 1.8 <= d <= 2.2 for d in lengths) and max(lengths) >= 1.8:
+                delayed.append(first.start)
+                continue
+        data = {}
+        for window in (first, second):
+            values, kept = sample(window, rows, ends, rate, per, hz)
+            if keys is not None and keys != values.keys():
+                raise ValueError('timer set changed')
+            keys = values.keys()
+            data[window.mode] = values
+            pooled[window.mode].extend(kept)
+        pairs.append((data['off'], data['on']))
     if len(pairs) < 2:
         raise ValueError('need at least two complete pairs')
-    return pairs, {mode: frames.summarize(seq, rate, hz) for mode, seq in pooled.items()}, len(pending)
+    return pairs, {mode: frames.summarize(seq, rate, hz) for mode, seq in pooled.items()}, unpaired
+
+
+def between(periods, marks, spec, skip):
+    a, b = spec.split(':')
+    lo, hi = marks[a]+skip, marks[b]
+    if any(marks[a] < tick < hi for tick in marks.values()):
+        raise ValueError('intervening mark')
+    return [w for w in periods if lo <= w.start and w.end <= hi]
 
 
 def report(pairs, pooled, remainder):
-    print(f'{len(pairs)} pairs, {remainder} trailing period excluded')
+    print(f'{len(pairs)} pairs, trailing periods excluded {remainder}')
     for mode, stats in pooled.items():
         print(mode, ('{n} frames active {active} PC {targeting} mean {mean:.4f} '
                      'p95 {p95:.4f} p99 {p99:.4f} worst {worst:.4f} over {over}').format(**stats))
@@ -117,6 +154,9 @@ def main():
     parser.add_argument('per', help='name of the timer firing once per game step')
     parser.add_argument('--skip-after', type=float, default=7)
     parser.add_argument('--hz', type=float, default=60)
+    parser.add_argument('--also', action='append', default=[], help='another start:stop in chronological order')
+    parser.add_argument('--exclude-delays', action='store_true',
+                        help='exclude the whole pair when a summary took two seconds, report its tick')
     parser.add_argument('--size', default='1280x800')
     parser.add_argument('--allow-missing-eyes', action='store_true')
     args = parser.parse_args()
@@ -124,13 +164,14 @@ def main():
         parser.error('expected a positive rate and a nonnegative exclusion')
     try:
         rate, rows, marks, _ = frames.read_run(args.run, args.allow_missing_eyes, args.size)
-        a, b = args.window.split(':')
-        lo, hi = marks[a]+round(rate*args.skip_after), marks[b]
-        if any(marks[a] < tick < hi for tick in marks.values()):
-            raise ValueError('intervening mark')
         with (args.run / 'plugin-logs/OBNG.log').open(errors='replace') as log:
-            periods = (w for w in windows(log, args.label) if lo <= w.start and w.end <= hi)
-            report(*compare(periods, rows, rate, args.per, args.hz))
+            periods = list(windows(log, args.label))
+        views = [between(periods, marks, spec, round(rate*args.skip_after)) for spec in (args.window, *args.also)]
+        delayed = [] if args.exclude_delays else None
+        result = compare(views[0], rows, rate, args.per, args.hz, other_views=views[1:], delayed=delayed)
+        if delayed is not None:
+            print(f'{len(delayed)} delayed pairs excluded at ticks {delayed}')
+        report(*result)
     except (OSError, KeyError, ValueError) as err:
         parser.error(str(err))
 

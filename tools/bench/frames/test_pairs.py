@@ -1,11 +1,11 @@
 import unittest
 
 from frames import Frame
-from pairs import Window, compare, windows
+from pairs import Window, between, compare, windows
 
 
-def rows():
-    return [Frame(i-2, i, 0, 0, 0) for i in range(10, 6200, 10)]
+def rows(end=6200):
+    return [Frame(i-2, i, 0, 0, 0) for i in range(10, end, 10)]
 
 
 def periods():
@@ -57,3 +57,27 @@ class PairsTest(unittest.TestCase):
         data[298] = data[298]._replace(menu=1)
         with self.assertRaises(ValueError):
             paired(periods(), data)
+
+    def test_views_are_disjoint_and_unpaired_tails_dropped(self):
+        data = periods()
+        first = between(data, {'a': 999, 'b': 4000}, 'a:b', 1)
+        later = between(data, {'a': 4000, 'b': 6200}, 'a:b', 0)
+        pairs, _, trailing = compare(first, rows(), 1000, 'anim', 60, other_views=[later])
+        self.assertEqual((len(pairs), trailing), (2, 1))
+        with self.assertRaises(ValueError):
+            compare(first, rows(), 1000, 'anim', 60, other_views=[data[2:]])
+        with self.assertRaises(ValueError):
+            compare(data, rows(), 1000, 'anim', 60, other_views=[[]])
+        with self.assertRaises(ValueError):
+            between(data, {'a': 1, 'b': 4000, 'turn': 1000}, 'a:b', 0)
+
+    def test_delayed_pair_needs_explicit_exclusion(self):
+        late = [Window(6000, 8000, 'off', {}), Window(8000, 9000, 'on', {})]
+        data = periods()[:4]
+        with self.assertRaises(ValueError):
+            compare(data, rows(9200), 1000, 'anim', 60, other_views=[late])
+        delayed = []
+        result = compare(data, rows(9200), 1000, 'anim', 60, other_views=[late], delayed=delayed)
+        self.assertEqual((len(result[0]), result[1]['off']['n'], delayed), (2, 190, [6000]))
+        with self.assertRaises(ValueError):
+            compare(data, rows(9200), 1000, 'anim', 60, other_views=[[late[0], late[1]._replace(end=8300)]], delayed=[])

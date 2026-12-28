@@ -180,3 +180,16 @@ of paired differences and the number of pairs where on took less
 time. These are descriptive statistics for a single run. Repeated
 observations of one scene can be correlated. Check the population and
 the two separate builds before drawing a conclusion about frame cost.
+
+For multiple views repeat --also with the next mark pair. Each
+view starts its own sequence. A delayed summary fails the default
+comparison. With --exclude-delays a two-second period drops its
+entire pair and the reader reports the pair's start tick. No pair
+is formed across a delay or turn. For the private actor timing test
+the on state **includes** the extra statistics.
+
+```sh
+python3 tools/bench/frames/pairs.py "$fight" return50:reverse50 ActorUpdateStats anim \
+    --also reverse50:front --also front:rear --also rear:check50 \
+    --skip-after 3 --exclude-delays --allow-missing-eyes
+```

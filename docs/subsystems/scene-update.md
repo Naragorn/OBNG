@@ -203,3 +203,35 @@ firing the live controllers once. The desktop script finished at
 The guarded return had 2,548 intervals, mean / p95 / p99 / worst
 6.669 / 8.073 / 10.685 / 38.097 ms, one over 16.67 ms.
 **Unverified.** Those are costs with checking enabled.
+
+### Actor timing in a live crowd
+
+**Measured.** 233916-slot1, [four-view fight](../../knowledge/combat-fifty.md#four-alternating-views-on-deck-2026-12-28)
+using 255cefe, private DLL 47ed6febfd13ba28, INI b0c4a9f95b29ebcc.
+The private build used an atomic statistics switch. It flipped the
+switch at LogActorUpdateSummary, recording the preceding state and
+the performance counter. The outside Timed probes remained active.
+Clock each 0x00471F20 entry and use the inclusive sum per 0x00440400
+call. The counters can straddle a switch. Both modes are in the same
+game process. No actor, camera or AI decision depends on the switch.
+
+**Measured.** The script finished at 1280 × 800. The harness failed
+only the VR display check. With [pairs.py](../../tools/bench/frames/pairs.py),
+use return50:reverse50, reverse50:front, front:rear and rear:check50,
+ActorUpdateStats and anim. Skip 3 seconds after every heading. Of
+55 complete summary periods, one was unpaired, and two pairs contain
+a two-second delay (pair start ticks 472293554279 and 472643936715).
+Exclude both pairs as units. That leaves 6, 6, 7 and 6 adjacent pairs.
+
+| Statistics | Calls of 0x00471F20 | µs per call | ms per step, equal window weight | Frames | Mean / p95 / p99 / worst ms |
+|---|---:|---:|---:|---:|---:|
+| On | 41,444 | 44.135 | 2.5255 | 666 | 34.149 / 40.227 / 43.570 / 45.631 |
+| Off | 41,686 | 38.288 | 2.1499 | 678 | 33.744 / 38.966 / 41.337 / 45.109 |
+
+**Measured.** The skeleton time fell in all 25 pairs (−0.376 ms,
+paired SE 0.017). Frame rows exclude a further 50 ms after switching.
+The mean frame interval fell in 16 of 25 pairs (equal weights
+34.238 to 33.806, paired SE of the difference 0.299 ms). Both groups
+had 49–51 fighting and 44–46 targeting the player. Every interval
+exceeded 16.67 ms. **Derived.** The reliable gain here is local to
+the instrumented subtree. The whole-frame difference is uncertain.
