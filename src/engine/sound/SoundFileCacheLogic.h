@@ -87,17 +87,32 @@ public:
 	    : fileMax_(fileMax), totalMax_(totalMax), filesMax_(filesMax) {}
 
 	// The kept file, marked as just used; null when it is not kept.
-	std::shared_ptr<const Bytes> Find(const std::string& key) {
+	std::shared_ptr<const Bytes> Find(const std::string& key, bool* prepared = nullptr) {
+		if (prepared) *prepared = false;
 		const auto it = files_.find(key);
 		if (it == files_.end()) {
 			return nullptr;
 		}
+		if (prepared) *prepared = it->second.prepared;
 		it->second.used = ++clock_;
 		return it->second.bytes;
 	}
 	// A file found too large once is not read whole again.
 	bool Refused(const std::string& key) const { return refused_.find(key) != refused_.end(); }
 	bool Fits(std::size_t size) const { return size <= fileMax_ && size <= totalMax_; }
+
+	// Loading-screen reads cannot evict played sounds. An unplayed entry
+	// is the first eviction candidate until its first real Find.
+	bool CanPrepare(const std::string& key) const {
+		return total_ < totalMax_ && files_.size() < filesMax_ && !Refused(key) && !files_.contains(key);
+	}
+	bool Prepare(const std::string& key, std::shared_ptr<const Bytes> bytes) {
+		if (!bytes || !Fits(bytes->size()) || !CanPrepare(key) || bytes->size() > totalMax_ - total_) return false;
+		const auto size = bytes->size();
+		files_.emplace(key, File{std::move(bytes), 0, true});
+		total_ += size;
+		return true;
+	}
 
 	Kept Keep(const std::string& key, std::shared_ptr<const Bytes> bytes) {
 		if (files_.find(key) != files_.end()) {
@@ -124,6 +139,7 @@ private:
 	struct File {
 		std::shared_ptr<const Bytes> bytes;
 		std::uint64_t used;
+		bool prepared = false;
 	};
 	void DropOldest() {
 		auto oldest = files_.begin();

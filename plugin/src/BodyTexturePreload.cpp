@@ -9,6 +9,7 @@
 
 #include "Memory.h"
 #include "StepHooks.h"
+#include "SoundFileCache.h"
 #include "engine/render/BodyTexturePreloadLogic.h"
 
 namespace obng::plugin {
@@ -190,7 +191,8 @@ void CheckAndPass(const char* where) {
 // In place of the loading screen's call of the loader pause: the pause, then a pass while the loader rests.
 void __fastcall PauseThenPass(void* io, void*) {
 	reinterpret_cast<PauseFn>(kPauseLoader)(io);
-	CheckAndPass("at a loading screen");
+	if (btp::WayOf(g_mode) != btp::Way::None) CheckAndPass("at a loading screen");
+	PreloadBirdSounds();
 }
 
 // Before every update step (StepHooks.h): after the first pass, a pass when a script changed a race's paths
@@ -203,14 +205,14 @@ void CheckBeforeStep() {
 
 bool PatchCall(UInt32 site, const UInt8* bytes, const void* replacement, LogFn log) {
 	if (!Verify(site, bytes, 5)) {
-		log("Route: body texture preload - the call at %08X is not the game's own; not routed", site);
+		log("Route: loading screen preload - the call at %08X is not the game's own; not routed", site);
 		return false;
 	}
 	UInt8 patch[5] = {0xE8};
 	const UInt32 rel = static_cast<UInt32>(reinterpret_cast<std::uintptr_t>(replacement)) - (site + 5);
 	std::memcpy(patch + 1, &rel, 4);
 	if (!SafeWrite(site, patch, sizeof(patch))) {
-		log("Route: body texture preload - the call at %08X could not be written; not routed", site);
+		log("Route: loading screen preload - the call at %08X could not be written; not routed", site);
 		return false;
 	}
 	return true;
@@ -225,7 +227,7 @@ void InstallBodyTexturePreload(const char* iniPath, LogFn log) {
 	}
 	s_done = true;
 	g_mode = btp::ModeOf(static_cast<int>(GetPrivateProfileIntA("Route", "BodyTexturePreload", 1, iniPath)));
-	if (btp::WayOf(g_mode) == btp::Way::None) {
+	if (btp::WayOf(g_mode) == btp::Way::None && !BirdPreloadEnabled()) {
 		return;
 	}
 	g_log = log;
@@ -235,6 +237,7 @@ void InstallBodyTexturePreload(const char* iniPath, LogFn log) {
 	if (!PatchCall(kLoadingSite, kLoadingBytes, reinterpret_cast<const void*>(&PauseThenPass), log)) {
 		return;
 	}
+	if (btp::WayOf(g_mode) == btp::Way::None) return;
 	const bool step = AddStepHook(&CheckBeforeStep, "the body texture preload's check", log);
 	log("Route: body texture preload (%s) - every race's body textures loaded and held at a loading screen (the call at %08X)%s",
 	    g_mode == btp::Mode::Async ? "async not built yet, as on" : "on", kLoadingSite,

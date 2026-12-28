@@ -15,5 +15,7 @@ namespace obng::plugin {
 
 void InstallSoundFileCache(const char* iniPath, LogFn log);
 void LogSoundFileCacheSummary();
+bool BirdPreloadEnabled();
+void PreloadBirdSounds();
 
 }  // namespace obng::plugin

@@ -11,13 +11,16 @@
 #include <string>
 #include <vector>
 
+#include "BirdSoundProbe.h"
 #include "Memory.h"
+#include "engine/sound/BirdPreloadLogic.h"
 #include "engine/sound/SoundFileCacheLogic.h"
 
 namespace obng::plugin {
 
 namespace {
 
+namespace birds = obng::engine::sound::birds;
 namespace sfc = obng::engine::sound::file_cache;
 
 static_assert(offsetof(MMIOINFO, lDiskOffset) == sfc::kDiskOffset, "MMIOINFO::lDiskOffset as the game's procedure writes it");
@@ -55,6 +58,8 @@ struct Open {
 	bool beside = false;
 };
 
+birds::Mode g_birds = birds::Mode::Off;
+unsigned g_preparedOpens = 0;
 sfc::Mode g_mode = sfc::Mode::Off;
 LogFn g_log = nullptr;
 void* g_originalPick = nullptr;
@@ -127,9 +132,9 @@ LRESULT Serve(LPSTR info, std::shared_ptr<const sfc::Bytes> bytes, bool beside) 
 	return sfc::kAnswerOk;
 }
 
-LRESULT OnOpenKept(LPSTR info, LPARAM first, LPARAM second, std::shared_ptr<const sfc::Bytes> kept) {
+LRESULT OnOpenKept(LPSTR info, LPARAM first, LPARAM second, std::shared_ptr<const sfc::Bytes> kept, bool prepared) {
 	bool beside = false;
-	if (g_mode == sfc::Mode::Check) {
+	if (g_mode == sfc::Mode::Check || (prepared && g_birds == birds::Mode::Compare)) {
 		const LRESULT games = Game(info, MMIOM_OPEN, first, second);
 		if (games != sfc::kAnswerOk) {
 			Mismatch("an open", reinterpret_cast<const char*>(first), sfc::kAnswerOk, static_cast<unsigned long long>(games));
@@ -139,6 +144,7 @@ LRESULT OnOpenKept(LPSTR info, LPARAM first, LPARAM second, std::shared_ptr<cons
 	}
 	EnterCriticalSection(&g_lock);
 	++g_counts.served;
+	if (prepared) ++g_preparedOpens;
 	LeaveCriticalSection(&g_lock);
 	return Serve(info, std::move(kept), beside);
 }
@@ -174,19 +180,23 @@ LRESULT OnOpenFill(LPSTR info, LPARAM first, LPARAM second, const std::string& k
 }
 
 LRESULT OnOpen(LPSTR info, LPARAM first, LPARAM second) {
+	bird_probe::Timer timer(&bird_probe::Times::open);
+	bool prepared = false;
 	Record(info)->adwInfo[1] = 0;
 	std::string key;
 	const bool keyOk = sfc::KeyOf(reinterpret_cast<const char*>(first), &key);
 	EnterCriticalSection(&g_lock);
 	++g_counts.opens;
-	std::shared_ptr<const sfc::Bytes> kept = keyOk ? g_store->Find(key) : nullptr;
+	std::shared_ptr<const sfc::Bytes> kept = keyOk ? g_store->Find(key, &prepared) : nullptr;
 	const sfc::Plan plan = sfc::PlanOf(g_mode, keyOk, kept != nullptr, keyOk && g_store->Refused(key));
 	g_counts.original += plan == sfc::Plan::Original ? 1u : 0u;
 	LeaveCriticalSection(&g_lock);
 	switch (plan) {
 		case sfc::Plan::Serve:
-			return OnOpenKept(info, first, second, std::move(kept));
+			if (bird_probe::current) bird_probe::current->source = prepared ? "prepared" : "memory";
+			return OnOpenKept(info, first, second, std::move(kept), prepared);
 		case sfc::Plan::Fill:
+			if (bird_probe::current) bird_probe::current->source = "first";
 			return OnOpenFill(info, first, second, key);
 		case sfc::Plan::Original:
 			break;
@@ -298,8 +308,48 @@ std::shared_ptr<const sfc::Names> Listing(const char* pattern, const char* folde
 	return names;
 }
 
+// Use the very same archive and loose-file search as playback. No RNG,
+// buffer creation or playback at load time. Never hold g_lock across game I/O.
+bool ReadBird(const char* path, sfc::Bytes& bytes) {
+	MMIOINFO record{};
+	auto* info = reinterpret_cast<LPSTR>(&record);
+	if (Game(info, MMIOM_OPEN, reinterpret_cast<LPARAM>(path), 0) != sfc::kAnswerOk) return false;
+	const bool read = ReadWhole(info, &bytes);
+	const LRESULT closed = Game(info, MMIOM_CLOSE, 0, 0);
+	return read && closed == sfc::kAnswerOk && birds::Complete(bytes);
+}
+
+struct BirdPass {
+	birds::Budget budget;
+	unsigned compared{}, mismatches{};
+};
+
+void PrepareBird(const char* path, const char* folder, BirdPass& pass) {
+	std::string key;
+	if (!sfc::KeyOf(path, &key) || !birds::Candidate(key, folder)) return;
+	EnterCriticalSection(&g_lock);
+	const bool wanted = g_store->CanPrepare(key);
+	LeaveCriticalSection(&g_lock);
+	if (!wanted) return;
+	auto bytes = std::make_shared<sfc::Bytes>();
+	if (!ReadBird(path, *bytes) || !pass.budget.Fits(bytes->size())) return;
+	if (g_birds == birds::Mode::Compare) {
+		sfc::Bytes fresh;
+		++pass.compared;
+		if (!ReadBird(path, fresh) || fresh != *bytes) {
+			++pass.mismatches;
+			return;
+		}
+	}
+	bytes->shrink_to_fit();
+	EnterCriticalSection(&g_lock);
+	if (g_store->Prepare(key, bytes)) pass.budget.Added(bytes->size());
+	LeaveCriticalSection(&g_lock);
+}
+
 // 0x006A9CD0's replacement: the listing kept by its pattern, the pick by the game's random number.
 bool __stdcall Pick(char* path) {
+	bird_probe::Timer timer(&bird_probe::Times::pick);
 	char pattern[sfc::kPathMax + sizeof(kPattern)];
 	std::string key;
 	const std::size_t length = path != nullptr ? std::strlen(path) : 0;
@@ -356,6 +406,40 @@ bool PutProcedure(LogFn log) {
 
 }  // namespace
 
+bool BirdPreloadEnabled() {
+	return g_birds != birds::Mode::Off;
+}
+
+void PreloadBirdSounds() {
+	// Main thread, once per process at the first loader pause.
+	static bool attempted = false;
+	if (attempted || !BirdPreloadEnabled()) return;
+	attempted = true;
+	if (*reinterpret_cast<const UInt8*>(kInvalidateOlderFiles) == 0) {
+		g_log("BirdPreload: skipped for alternate folder search");
+		return;
+	}
+	LARGE_INTEGER start, end, frequency;
+	QueryPerformanceFrequency(&frequency);
+	QueryPerformanceCounter(&start);
+	BirdPass pass;
+	auto& budget = pass.budget;
+	for (const char* folder : birds::kFolders) {
+		if (budget.Full()) break;
+		const std::string pattern = std::string(folder) + kPattern;
+		const auto names = Listing(pattern.c_str(), folder);
+		for (const auto& name : *names) {
+			if (budget.Full()) break;
+			++budget.attempts;
+			if (name.named) PrepareBird(name.text.c_str(), folder, pass);
+		}
+	}
+	QueryPerformanceCounter(&end);
+	g_log("BirdPreload: %s attempts %zu kept %zu bytes %zu compared %u mismatches %u load %.3f ms",
+	      g_birds == birds::Mode::Compare ? "compare" : "serve", budget.attempts, budget.files, budget.bytes,
+	      pass.compared, pass.mismatches, 1000.0 * (end.QuadPart - start.QuadPart) / frequency.QuadPart);
+}
+
 void InstallSoundFileCache(const char* iniPath, LogFn log) {
 	static bool s_done = false;
 	if (s_done || iniPath == nullptr) {
@@ -374,6 +458,7 @@ void InstallSoundFileCache(const char* iniPath, LogFn log) {
 		g_mode = sfc::Mode::Off;
 		return;
 	}
+	g_birds = birds::ModeOf(GetPrivateProfileIntA("Route", "BirdPreload", 0, iniPath), g_mode);
 	const bool pick = InstallEntryDetour(kPickName, kPick, kPickBytes, sizeof(kPickBytes), reinterpret_cast<const void*>(&Pick), &g_originalPick, log,
 	                                     g_mode == sfc::Mode::Route ? DetourRole::Route : DetourRole::Shadow);
 	g_summaryTsc = __rdtsc();
@@ -390,6 +475,7 @@ void LogSoundFileCacheSummary() {
 	}
 	EnterCriticalSection(&g_lock);
 	const sfc::Counts c = g_counts;
+	const unsigned prepared = g_preparedOpens;
 	const unsigned __int64 fillTicks = g_fillTicks;
 	const unsigned __int64 serveTicks = g_serveTicks;
 	const std::size_t files = g_store->Files();
@@ -397,6 +483,7 @@ void LogSoundFileCacheSummary() {
 	const std::uint64_t dropped = g_store->Dropped();
 	const std::size_t folders = g_folders->Size();
 	LeaveCriticalSection(&g_lock);
+	if (prepared) g_log("BirdPreload: %u prepared opens since start", prepared);
 	const unsigned __int64 tsc = __rdtsc();
 	LARGE_INTEGER qpc{};
 	LARGE_INTEGER frequency{};

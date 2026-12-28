@@ -134,9 +134,16 @@ UInt32 __fastcall Model(void* loader, void*, const char* path, UInt32 a2, UInt32
 
 UInt32 __fastcall Sound(void* manager, void*, void* out, const char* path, UInt32 a3, UInt32 a4) {
 	const UInt32 caller = reinterpret_cast<UInt32>(_ReturnAddress());
+	const unsigned folder = bird_probe::Folder(path);
+	bird_probe::Times sample;
+	auto* saved = bird_probe::current;
+	bird_probe::current = folder ? &sample : nullptr;
 	const unsigned __int64 t0 = __rdtsc();
 	const UInt32 result = reinterpret_cast<SoundFn>(g_sound)(manager, out, path, a3, a4);
-	Note(Kind::Sound, caller, __rdtsc() - t0, path);
+	const auto elapsed = __rdtsc() - t0;
+	bird_probe::current = saved;
+	if (folder) bird_probe::Note(folder, sample, elapsed);
+	Note(Kind::Sound, caller, elapsed, path);
 	return result;
 }
 
@@ -186,6 +193,7 @@ void InstallSlowCallProbe(const char* iniPath, LogFn log) {
 	                              reinterpret_cast<const void*>(&Animation), &g_animation, log);
 	const bool model = Detour("model file 0x00439EB0", kModel, kModelBytes, sizeof(kModelBytes), reinterpret_cast<const void*>(&Model), &g_model, log);
 	const bool sound = Detour("sound 0x006AC610", kSound, kSoundBytes, sizeof(kSoundBytes), reinterpret_cast<const void*>(&Sound), &g_sound, log);
+	if (sound && GetPrivateProfileIntA("Probe", "BirdSounds", 0, iniPath) == 1) bird_probe::Install(log);
 	g_on = texture || animation || model || sound;
 	log("Probe: slow calls - source texture %d, animation file %d, model file %d, sound %d; calls of %.1f ms or more kept (%.0f TSC ticks a ms)",
 	    texture, animation, model, sound, kMinimumMs, g_ticksPerMs);
@@ -195,6 +203,7 @@ void LogSlowCallSummary() {
 	if (!g_on) {
 		return;
 	}
+	bird_probe::Summary(g_log, g_ticksPerMs);
 	const UInt32 kept = g_kept.load(std::memory_order_relaxed);
 	const UInt32 n = kept < kCapacity ? kept : kCapacity;
 	for (UInt32 i = 0; i < n; ++i) {

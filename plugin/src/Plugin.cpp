@@ -578,6 +578,7 @@ uint32_t InstallProbesSideEffect(const obng::plugin::ShadowSettings& settings) {
 		obng::plugin::InstallLodMergeLook(path, &Log);  // [Probe] no patch: a step hook that logs one distant cell's make-up once
 		obng::plugin::InstallLodMerge(path, &Log);  // [Route] no patch: a step hook and a worker thread that merge settled distant cells
 		obng::plugin::InstallCancelWaitProbe(path, &Log);  // [Probe] the IO manager cancel's entry 0x00432130 and its load of Sleep at 0x00432147
+		obng::plugin::InstallSoundFileCache(path, &Log);  // the WAV reader's mmio procedure (its address at 0x006AAC4A) and the sound folder's pick 0x006A9CD0: files and listings kept after the first read
 		obng::plugin::InstallBodyTexturePreload(path, &Log);  // the loading screen's call of the loader pause at 0x005ADADC (no entry)
 		obng::plugin::InstallSlowCallProbe(path, &Log);  // the script line 0x005169A0 and the source texture 0x00701E00 (not with [Timed] lines on them)
 		obng::plugin::InstallAnimationPauseBatch(path, &Log);  // the animation setup's entry 0x00475D80 and the resume's call at 0x0043A088
@@ -601,7 +602,6 @@ uint32_t InstallProbesSideEffect(const obng::plugin::ShadowSettings& settings) {
 		obng::plugin::InstallFaceGenCacheBudget(path, &Log);  // the FaceGen cache's two limits, written at the first update step (no patch)
 		obng::plugin::InstallHangWatch(path, &Log);  // [Probe] HangWatch: a thread that dumps every thread's place when the update steps stop (no patch but a step hook)
 		obng::plugin::InstallFaceGenLoad(path, &Log);  // a find's reads of a model's .egm / .egt files, timed and (routed) outside the cache's lock
-		obng::plugin::InstallSoundFileCache(path, &Log);  // the WAV reader's mmio procedure (its address at 0x006AAC4A) and the sound folder's pick 0x006A9CD0: files and listings kept after the first read
 		obng::plugin::InstallAnimationNameArena(path, &Log);  // the calls of 0x00435830 at 0x004E38C5 / 0x004E3B94 and the list's three frees in 0x00475D80: an actor's animation file names in a block of OBNG's own
 		obng::plugin::InstallBodyTexturePremake(path, &Log);  // QueuedHead's run slot 0x00A36CE8 and the skin parts' call at 0x0047ADFF: the NPC's body textures made on the loader's thread
 		obng::plugin::InstallMusicGraphProbe(path, &Log);  // the music player's seven CoCreateInstance calls (no entry)

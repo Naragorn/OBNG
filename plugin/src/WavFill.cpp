@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <cstring>
 
+#include "BirdSoundProbe.h"
 #include "Memory.h"
 #include "engine/sound/WavFillLogic.h"
 
@@ -55,6 +56,7 @@ struct MmioPort {
 
 // The loop's stand-in, called by the thunk: 0 when the buffer is filled, else the game's failure path is taken.
 UInt32 __stdcall FillBuffer(HMMIO file, UInt8* destination, UInt32 count, MMIOINFO* info) {
+	bird_probe::Timer timer(&bird_probe::Times::copy);
 	LARGE_INTEGER begin, end;
 	QueryPerformanceCounter(&begin);
 	MmioPort port{file, info};

@@ -6,8 +6,16 @@
 // save's load twice, 2026-11-19, cause not found; it was taken out.)
 
 #include "ShadowTimeInfo.h"
+#include "BirdSoundProbe.h"
 
 namespace obng::plugin {
+
+namespace bird_probe {
+void Install(LogFn log);
+unsigned Folder(const char* path);
+void Note(unsigned folder, const Times& times, Ticks total);
+void Summary(LogFn log, double ticksPerMs);
+}  // namespace bird_probe
 
 void InstallSlowCallProbe(const char* iniPath, LogFn log);
 void LogSlowCallSummary();
