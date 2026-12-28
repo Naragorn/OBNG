@@ -249,3 +249,60 @@ measure elapsed time and can include queue gaps. CPU and GPU overlap.
 **Unverified.** Cause of the one-patch difference, temperature drift,
 pixel equivalence, compositor performance and generality beyond this
 device. Do not select a default on these three single runs.
+
+### Which passes consumed device time in the native forest
+
+**Measured.** Four more exclusive slot 1 runs, 2026-12-29 local,
+same native views and quality as above. All passed. To reproduce,
+change GpuTiming to 0 and CaptureSeconds to 63 in obng-woods-native,
+SinglePassStereo 0 / 1 (scripts ece3ba123e0c69c3 / c2734d3cfe0988f9).
+Checked profile 9c49edddf44c41ad plus Route DrawReject=1,
+Probe GpuPasses=1, GpuPassesEvery=4, Log SummaryEverySeconds=5.
+Before 098b3cf af01d2454b0ed388, after 7232f67 bdba586930f8102f.
+Reader 305ac3f, `tools/re/gpu-summaries.py RUN --pass-lists --from
+forest --to finish --settle 3`. Six whole windows per run.
+
+**Read.** GpuPassTimer samples the actor shadow step 0x004073D0.
+The next step closes the current span. The old six-slot ring aged
+pending answers on every step, even when no new query was needed.
+7232f67 polls with GetData flags 0 on each step but expires a slot
+only after six more sample opportunities. No extra queries, GPU
+flush or waiting loop. Summary ticks delimit readback windows.
+Submissions can precede them. 54abbc8 also suppresses draw timings
+before calibration, previously seen as 423,162.407 ms for a record
+step in the first summary of 235904. Exclude that summary.
+
+**Measured.** Device ms per ready sample, weighted by readbacks.
+Pass columns sum the reported top 20 entries across finishes by ID
+and class. These are lower bounds if a smaller entry falls out of the
+list. No disjoint answers or table overflow. Each dual sample has a
+4036x3376 main target, single-pass 8072x3376. The four-step cadence
+can favor one eye. These are not whole desktop or VR frame times.
+
+| Slot 1 | Mode | Ready / lost | Span | Grass 405 | Leaves 14 | Image space | Grass records |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 003103 | dual before | 130 / 111 | rejected | — | — | — | — |
+| 003329 | single before | 119 / 0 | 56.878 | 23.598 | 10.871 | 5.156 | 73 |
+| 004044 | dual after | 232 / 0 | 29.645 | 13.671 | 4.725 | 3.163 | 73 |
+| 004310 | single after | 119 / 0 | 57.425 | 25.083 | 9.797 | 5.106 | 68 |
+
+**Measured.** Host counters at 1 Hz, 35 readings per run from
+forest + 3 s through finish. Means except for the temperature peak.
+No process swap. GPU memory and utilization are system-wide.
+
+| Slot 1 | GPU busy % | MHz | Peak °C | RssAnon MiB | VRAM MiB | GTT MiB |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 003103 | 99.6 | 1352 | 69 | 359.5 | 1015.3 | 2021.0 |
+| 003329 | 99.4 | 1361 | 69 | 372.1 | 1015.7 | 2416.6 |
+| 004044 | 99.4 | 1364 | 69 | 362.5 | 1015.3 | 2030.1 |
+| 004310 | 99.5 | 1378 | 70 | 355.3 | 1015.7 | 2424.9 |
+
+**Derived.** The ring change recovered samples. This is a profiler
+fix. TallGrassShader 405 and SpeedTreeLeafShader 14 led the
+weighted totals and appeared in all six windows of each complete run.
+Together their single-pass entries account for about 61% of the
+stamped span. Paired GTT differences +395.6 / +394.8 MiB agree with
++393.1 MiB (1993.6 to 2386.7) in 235904 / 000130 above.
+**Unverified.** Attribution of memory to particular surfaces, which
+eye the cadence favors, and the reason for the different grass counts.
+No pixel equivalence, FPS improvement or leak follows from these means.
