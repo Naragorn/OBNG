@@ -91,6 +91,99 @@ procedure compared; every folder listed again and compared).
 - **Not done**: a long session with it; the first plays (lever below). Both harness runs of the menu scenario are
   marked FAIL for OBVR's own expectation "Tablet: the Inventory page read" (not looked into; OBVR told).
 
+### Mounted ambient birds on Deck, 2026-12-28
+
+**Read** in Steam 1.2.0416, checked against AudioManager.cpp and LoadingMenu.cpp.
+Sound creation 0x006AC610 from 0x006AE26A can pick a WAV at 0x006A9CD0 before the WAV reader
+0x006AABD0 opens it. The game procedure 0x006AAAA0 calls 0x00431130 at 0x006AAAC3 and
+0x0042C8E0 at 0x006AAB3C. The DirectSound creation call at 0x006AAF26 uses slot 3, then the
+reader locks the buffer at 0x006AAF96 and fills it at 0x006AAFB2. LoadingMenu 0x005AD980 pauses
+the loader at 0x005ADADC and resumes it at 0x005ADB0D.
+
+**Derived** The existing cache still pays to open and read the first time a sound plays.
+`[Route] BirdPreload=2` uses that loader pause once to prepare the forest and generic WAVs under
+`Data/Sound/FX/Ambient/Regions/Birds`. The game still chooses the file and makes the buffer
+at playback. We assume sound files stay fixed until exit, as for SoundFileCache. No random draws
+at load time. The game lists names and resolves each path, including loose overrides.
+With the alternate folder search, a refused loading hook, or SoundFileCache off there is no preload.
+Up to 48 listed entries, 1 MiB per file and 8 MiB of payload within the existing 24 MiB cache.
+Skip nonmatching RIFF lengths, duplicates and over-budget files. A preparation never displaces a
+played sound. Unplayed entries go first when playback needs space. Zero or an absent key disables
+the pass. Mode 1 compares, as does SoundFileCache=2 with either enabled preload mode.
+
+**Measured** Class A check at code edb4250, OBNG.dll 1047c0cbb4bda4b5, `211902-slot1`.
+37 complete files, 8,294,086 bytes, independently reopened and compared at load in 20.593 ms
+including both reads. Playback used the game's answers alongside the prepared ones. 32 prepared
+opens, 956 read and seek comparisons through the last summary, zero differences at either stage.
+BirdPreloadTest, SoundFileCacheLogicTest, WavFillLogicTest and BodyTexturePreloadLogicTest passed
+on 32-bit clang. BirdPreloadTest also passed with 64-bit GCC and address and undefined behavior
+sanitizers.
+
+**Measured** Comparison identifiers are `obng-priory-gallop/20261228-HHMMSS-slot1`. Same code,
+OBVR 16f19d0903a2b857, OBNG.ini e0e906629c7ffa60 before overrides, isolated exclusive runs with
+the Dream Air stand-in at 72 Hz, 1536 x 1536 per eye, Proton, no SteamVR.
+Use the long-range settings and interval exclusions in [the mounted ride](cell-change-hitches.md#2026-12-28--mounted-ride-east-from-weynon-priory).
+GrassTerrain, GrassEmpty, AttachBoundReuse and WavFill at 2, SoundFileCache at 1.
+`[Probe] SlowCalls=1` plus `BirdSounds=1` records both bird folders including calls below 3 ms.
+The optional probe checks the five bytes at 0x006AAF23 before timing the original buffer call.
+It buffers records per summary. Pick covers 0x006A9CD0, open includes a cache fill on first use,
+create covers the DirectSound call and copy covers WavFill. These parts leave some of the outer
+call unaccounted for. Keep calls ending during work in retained intervals from gallop to finish.
+Means and maxima are in ms. The two conditions differ only in BirdPreload. The game randomizes calls.
+
+```sh
+python3 tools/re/ride-frame-split.py RUN --hz 72 --skip-after 3 --from gallop --to finish --birds --lines 0
+```
+
+| Run | Preload | Distances | Late / total | Work mean / max | Interval mean / max | Bird calls | Total per call mean / max | Load pass |
+|---|---|---|---|---|---|---|---|---|
+| 212151 | off | 6429, 6164 | 285 / 1439 | 12.74 / 34.80 | 16.66 / 41.67 | 7 | 0.5703 / 1.3024 | — |
+| 212413 | on | 6390, 6108 | 314 / 1408 | 12.82 / 38.30 | 17.04 / 41.67 | 11 | 0.1522 / 0.2983 | 12.847 |
+| 212931 | on | 6420, 6086 | 293 / 1432 | 12.83 / 33.17 | 16.74 / 41.67 | 0 | — | 11.902 |
+| 213153 | off | 6410, 6111 | 306 / 1419 | 12.78 / 31.14 | 16.89 / 41.67 | 11 | 0.4509 / 0.8953 | — |
+
+**Measured** 212644 failed the course check (heading −84.8°, distances 40.3 and 0) and was
+excluded. All four retained runs started at 93°. No cache evictions through the last summary.
+At the last summary the cache held 13.9 and 16.6 MiB off, 19.9 MiB in each enabled run.
+Across all summaries, including the time outside the gallop, the 51 control calls averaged
+0.4713 ms with a maximum of 1.3437 ms. The 38 prepared calls averaged 0.2093 ms with a
+maximum of 0.8891 ms. The pilot 211047 (40bd5ec) also had no bird call over 3 ms.
+
+**Measured** Pooled retained gallop calls, mean / maximum in ms.
+
+| Mode | Calls | Total | Pick | Open | Create | Copy |
+|---|---|---|---|---|---|---|
+| Off | 18 | 0.4973 / 1.3024 | 0.0067 / 0.0132 | 0.3115 / 0.9504 | 0.1147 / 0.4320 | 0.0218 / 0.0450 |
+| On | 11 | 0.1522 / 0.2983 | 0.0073 / 0.0132 | 0.0025 / 0.0049 | 0.0829 / 0.2213 | 0.0333 / 0.0438 |
+
+**Derived** The 15 control fills took 0.3733 / 0.9504 ms to open. The three ordinary cache hits
+took 0.0028 / 0.0038 ms, close to the prepared hits. Preloading moves the first read to the
+loading screen. All 11 retained prepared hits came from one ride. The paired work means were
+12.76 ms off and 12.83 ms on, maxima 34.80 and 38.30. The late shares were 591/2858 (20.68%)
+and 607/2840 (21.37%). No consistent frame improvement. The largest work interval in each run
+was at 28.92–29.19 s. In 212931 no bird call occurred during the entire gallop.
+
+**Measured** Separate diagnostic `20261228-213215-slot2` with preload, 6,378 and 6,084 units.
+Added F1–F22 from `tools/hand-scripts/obng-priory-gallop-timed.ini`, PauseWaits and LoaderWaits
+(OBNG.ini 6d2a228df539c424). Excluded from the paired comparison. As in the previous mounted
+profile, align each UpdateStep 0x0040D800 by subtracting its duration from its end tick.
+Each start below falls inside the listed update, within 0.37 ms of the preceding present end.
+UpdateStep also covers the following render and wait. Nested times must not be added again.
+
+| Seconds after gallop | Interval | Render | Update | Timed work during update |
+|---:|---:|---:|---:|---|
+| 9.51 | 27.76 | 11.14 | 15.53 | 12.55 in nine grass updates 0x004EB3F0 |
+| 18.73 | 27.78 | 6.81 | 11.98 | 8.93 in nine grass updates |
+| 18.80 | 27.78 | 8.20 | 10.76 | 8.17 in IOManager 0x00433590 |
+| 23.48 | 41.66 | 11.15 | 21.31 | 13.36 in GridArrayLoad 0x00444340, including 6.06 in five AttachModels 0x004D5BD0, 3.04 in 25 cell attaches 0x004441A0 and 2.39 in the distant update 0x00483D60 |
+| 29.33 | 41.67 | 8.82 | 23.21 | 18.11 in nine grass updates, longest 6.59, plus 1.78 in IOManager |
+
+**Derived** No bird call overlapped those five updates. At 29.33 s grass alone exceeded the
+13.89 ms period. The next useful split is the cost per cell inside that nine-call burst, including
+the amount of actual grass built. **Unverified** The specific stage responsible for the older 20.54 and 20.23 ms
+bird calls remains unknown. Neither returned in the controls. Performance with SteamVR, long rides or other
+sound packs remains untested. No deployment.
+
 ## Levers left (not built)
 
 - A sound's first play: the folder's other files read on a worker when its listing is first kept (the menus'

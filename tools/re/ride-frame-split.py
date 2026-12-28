@@ -18,6 +18,7 @@ Usage: ride-frame-split.py <run folder>... [--from MARK] [--to MARK] [--skip-pic
              stretches as lists of the same length, counted together: --from s1,s2 --to s1-walk,s2-walk (the times
              printed are from the first --from mark)
   --lines    how many of the missed beats to list per run (default: all)
+  --birds    summarize [Probe] BirdSounds=1 calls ending in retained work intervals (requires SlowCalls=1)
   --hz N     use the configured headset rate instead of inferring it from the median interval
   --skip-after N   exclude beats overlapping the first N seconds after each mark, including the mark itself
   --samples  name what the render sampler caught in each missed beat's render and update, Oblivion.exe by the
@@ -110,6 +111,38 @@ def read(run):
     return cap, beats, skipped, menu, sum(b - a for a, b in stretches) / 1e7
 
 
+def bird_sounds(run, beats):
+    path = os.path.join(run, 'plugin-logs', 'OBNG.log')
+    if not os.path.isfile(path):
+        sys.exit(f'{path} missing')
+    with open(path, errors='replace') as log:
+        lines = [line.strip() for line in log if line.startswith('BirdSound: ')]
+    if not any(line.endswith(' installed') for line in lines):
+        sys.exit(f'{run} has no installed BirdSounds probe')
+    starts = [b['ticks'][0] for b in beats]
+    rows = []
+    for line in lines:
+        if line.startswith('BirdSound: WAV buffer probe '):
+            continue
+        if line.startswith('BirdSound: dropped '):
+            sys.exit(f'{run} has incomplete bird records ({line})')
+        m = re.fullmatch(r'BirdSound: end (\d+) folder \w+ source (\w+) total ([\d.]+) pick ([\d.]+) '
+                         r'open ([\d.]+) create ([\d.]+) copy ([\d.]+) ms', line)
+        if not m:
+            sys.exit(f'{run} has an unreadable bird record ({line})')
+        end = int(m[1])
+        i = bisect.bisect_right(starts, end) - 1
+        if i >= 0 and end <= beats[i]['ticks'][2]:
+            rows.append((m[2], *map(float, m.groups()[2:])))
+    print(f'  bird calls ending in retained work intervals {len(rows)}')
+    if not rows:
+        return
+    print('    source counts ' + ', '.join(f'{k} {v}' for k, v in sorted(collections.Counter(r[0] for r in rows).items())))
+    for index, name in enumerate(('total', 'pick', 'open', 'create', 'copy'), 1):
+        times = [r[index] for r in rows]
+        print(f'    {name} mean / max {st.mean(times):.4f} / {max(times):.4f} ms')
+
+
 def sampler(cap, export):
     starts = sorted(int(os.path.basename(p)[2:-2], 16) for p in glob.glob(os.path.join(export, '0x*.c')))
     pages = {int(r['page'], 16): r['module'] for r in csv.DictReader(open(os.path.join(cap, 'samples-modules.csv')))}
@@ -143,6 +176,8 @@ for run in [a for a in sys.argv[1:] if os.path.isdir(a) and a != export]:
         intervals = [b['beat'] for b in beats]
         print(f"  work mean / max {st.mean(work):.2f} / {work[-1]:.2f} ms, "
               f"interval mean / max {st.mean(intervals):.2f} / {max(intervals):.2f} ms at {HZ:g} Hz")
+    if '--birds' in sys.argv:
+        bird_sounds(run, beats)
     for part in ('render', 'update'):
         values = sorted(b[part] for b in beats)
         print(f"  the {part}: median {st.median(values):.2f} ms, p90 {values[int(len(values) * 0.9)]:.2f}, p99 {values[int(len(values) * 0.99)]:.2f}")

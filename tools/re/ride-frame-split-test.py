@@ -53,6 +53,34 @@ class RideTest(unittest.TestCase):
         self.cap.rename(self.run_dir / 'OBVR-performance-1-5')
         self.assertIn('3 beats', self.check_run('--skip-pictures'))
 
+    def test_birds_exclude_screenshots_and_pose_waits(self):
+        path = self.run_dir / 'plugin-logs' / 'OBNG.log'
+        path.parent.mkdir()
+        def record(end, ms, source):
+            return (f'BirdSound: end {end} folder generic source {source} total {ms} '
+                    'pick 0.1 open 0.2 create 0.3 copy 0.4 ms\n')
+        path.write_text('BirdSound: WAV buffer probe at 006AAF23 installed\n' +
+                        record(1200000, 15, 'first') + record(2100000, 3, 'prepared') +
+                        record(2450000, 1, 'memory') + record(3900000, 12, 'first'))
+        # The 0.05 s exclusion includes the first and second beats.
+        output = self.check_run('--birds', '--skip-after', '0.05')
+        self.assertIn('work intervals 0', output)
+        output = self.check_run('--birds')
+        self.assertIn('work intervals 3', output)
+        self.assertIn('source counts first 1, memory 1, prepared 1', output)
+        self.assertIn('total mean / max 6.3333 / 15.0000 ms', output)
+        self.assertIn('open mean / max 0.2000 / 0.2000 ms', output)
+
+    def test_birds_refuse_incomplete_capture(self):
+        path = self.run_dir / 'plugin-logs' / 'OBNG.log'
+        self.assertIn('missing', self.check_run('--birds', fail=True))
+        path.parent.mkdir()
+        path.write_text('BirdSound: WAV buffer probe at 006AAF23 refused\n')
+        self.assertIn('no installed', self.check_run('--birds', fail=True))
+        for line, message in [('dropped 1', 'incomplete'), ('end bad', 'unreadable')]:
+            path.write_text(f'BirdSound: WAV buffer probe at 006AAF23 installed\nBirdSound: {line}\n')
+            self.assertIn(message, self.check_run('--birds', fail=True))
+
     def test_invalid_options(self):
         for args in [('--hz', 'nan'), ('--skip-after', '-1'), ('--hz',), ('--hz', '0')]:
             self.assertIn('positive number', self.check_run(*args, fail=True))
