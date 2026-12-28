@@ -235,3 +235,57 @@ The mean frame interval fell in 16 of 25 pairs (equal weights
 had 49–51 fighting and 44–46 targeting the player. Every interval
 exceeded 16.67 ms. **Derived.** The reliable gain here is local to
 the instrumented subtree. The whole-frame difference is uncertain.
+
+## Request child flags and bounds at the selected loop entry, 2026-12-28
+
+**Read.** NiNode::UpdateSelectedDownwardPass (0x0070A190, also
+NiNode.cpp and the NiNode vtable 0x00A7E38C slot +0x64) skips empty
+nodes at 0x0070A1D0. It pushes ESI and jumps over padding at
+0x0070A1D7. Each iteration from 0x0070A1E0 reads the array at
+EDI +0xB0 and the EBX-th child. For a non-null child it reads +0x18
+at 0x0070A1ED, conditionally updates through +0x64 or +0x68 and then
+tests the radius at +0x2C. The live count at +0xB6 is reloaded
+before the back edge at 0x0070A266. These fields agree with the
+independent downward walk at 0x0070A0D0.
+
+**Derived.** Class A, 98d3ff6. [SelectedPrefetch](../../plugin/src/SelectedPrefetch.cpp)
+uses the jump and padding for one call per nonempty node. The
+original loop reads every slot again after every callback. No pointer
+is kept. The helper issues hints at +0x18 and +0x2F without chasing
+any child pointer. It ignores holes, singletons and null arrays.
+The default limit is 256. Values outside 1–512, a changed vtable,
+header, head or back edge all refuse the route. An absent key leaves
+the game untouched. Mode 1 also compares array descriptors and
+slot words. Mode 2 is for timing or use. The code only assumes a
+stable array during the hint call, with no intervening game code.
+[AMD's example](https://gpuopen.com/learn/cpu-performance-guide/cpu-performance-guide-part2/)
+motivated checking the overall cost of extra reads for scattered
+objects. The decision below uses the game's own measurements.
+
+**Measured.** The 32-bit test and 64-bit address and undefined
+behavior sanitizer runs passed. The generated x86 issued both hints.
+[Full-rate forest](../../knowledge/cell-script-pass.md#full-rate-animation-lookahead-on-deck-2026-12-28)
+at 1280 × 800, CellAnimPrefetch=2. Run 234417-slot1 used 4ee22ba
+with a private additional script hint check (DLL 4af3807bdb85cb40,
+INI 32ea400257930299, SelectedPrefetch=1, CellScriptPrefetch=1,
+SoundReserve=1, SoundFileCache=2). In 11,944,215 node visits
+27,020,985 slots were checked and zero values changed. No controller
+was run twice. These are checks of source memory, with no new
+arithmetic result. This run and the next completed the script.
+The only harness failure was the flat run's missing VR display lines.
+
+**Measured.** 234630-slot1 used the regular 4ee22ba DLL b1e9f0df4362a550,
+diagnostic INI 01d493f57bc5c076 with SelectedPrefetch=2 and
+SelectedPrefetchAlternate=1. Use pairs.py with forest:finish,
+SelectedPrefetch, anim, default guards. 30 complete pairs, one
+trailing second excluded and zero combatants. The fixed entry hook
+is on both sides. Node updates (0x004D4970) took 0.9122 to 0.8825 ms
+per step (all 30 lower, paired SE 0.0025). The mean frame by window
+was 7.4570 to 7.4812 ms (11 lower, paired SE 0.0235). Across 3,798
+off and 3,784 on frames the mean / p95 / p99 / worst went from
+7.456 / 8.210 / 10.079 / 15.422 to 7.480 / 8.282 / 10.421 / 15.299 ms.
+Neither side exceeded 16.67 ms.
+
+**Derived.** Leave this out of both presets. The small local saving
+did not survive the complete frame in this forest, even before
+accounting for the entry call.

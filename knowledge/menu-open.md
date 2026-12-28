@@ -380,3 +380,38 @@ separate startup and cache costs from continuing growth.
 
 **Unverified** A leak, cold-storage benefit, performance on modded
 saves, Windows, SteamVR or a real headset.
+
+## WAV cache allocation and failed reads on Deck, 2026-12-28
+
+**Read.** MMIOReadBSFileProc at 0x006AAAA0 reads the BSFile handle
+at MMIOINFO +0x30 (0x006AAB22). Without it, 0x006AAB29 returns
+0x105. With a handle, 0x006AAB3C calls 0x0042C8E0 and 0x006AAB41
+adds the returned count to the disk offset. The independent BSFile
+and NiBinaryStream declarations agree with this path. A valid read
+can return 261 bytes. The old OBNG fill treated negative or oversized
+counts as EOF and could keep the valid prefix of a failed read.
+
+**Derived.** Class A, 4ee22ba. [ReadContents](../src/engine/sound/SoundReadLogic.h)
+keeps the original 64 KiB requests and first checks the handle.
+A failed allocation in the scratch or payload buffer or an invalid
+count now leaves the path eligible for retry. The playback fill
+reopens the original file and never publishes partial data. Crossing
+1 MiB bypasses another fill as before, without appending the oversized
+suffix. [Route] SoundReserve=1 asks for a bounded RIFF/WAVE length
+after a full first chunk. Only the original read counts decide
+the bytes and EOF, including trailing bytes in loose mod files.
+Zero or absent leaves the previous growth strategy. Eviction still
+uses the same 24 MiB logical budget and LRU order. Capacity is
+tracked separately, excluding maps, allocator overhead, scratch
+buffers and data still pinned by a reader after eviction.
+
+**Measured.** The 32-bit suite and the 64-bit address and undefined
+behavior sanitizer test exercised short and invalid reads, headers
+up to UINT32_MAX, trailing data, limits, retries, duplicates and
+evictions. [Forest check](../docs/subsystems/scene-update.md#request-child-flags-and-bounds-at-the-selected-loop-entry-2026-12-28)
+234417-slot1 used SoundReserve=1, SoundFileCache=2 and BirdPreload=2
+(in compare mode). 12,428 answer checks and 37 complete preload
+re-reads (8,294,086 bytes), zero answer, folder or preload
+mismatches. Last summary 105 cached files, 20,929,942 payload bytes
+and the same capacity. **Unverified.** A read failure was not seen
+in play. The allocation counter alone cannot explain process RSS.
