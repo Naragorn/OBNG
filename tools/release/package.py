@@ -53,9 +53,12 @@ def ini_problems(text):
             if on:
                 problems.append(f'[{section}] is for development, on in the player INI: {", ".join(on)}')
     play_only = {'periodicallies', 'combatjoin', 'combatactive', 'combatlookup', 'combatstop'}
+    grass_routes = {'grasssweep', 'grassbound', 'grassterrain', 'grassempty'}
     for key, value in ini['Route'].items() if ini.has_section('Route') else ():
         if key.casefold() in play_only and value.strip() not in ('0', '1'):
             problems.append(f'[Route] {key} must be 0 or 1 for play')
+        if key.casefold() in grass_routes and value.strip() not in ('0', '2'):
+            problems.append(f'[Route] {key} must be 0 or 2 for play')
     for section, key, value in NEEDED:
         if not ini.has_section(section) or ini[section].get(key, '').strip() != value:
             problems.append(f'[{section}] {key}={value} is missing (OBVR\'s single pass needs it)')

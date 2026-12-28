@@ -25,6 +25,10 @@ for key in ('PeriodicAllies', 'CombatJoin', 'CombatActive', 'combatjoin', 'Comba
     for mode in ('0', '1', '2', '3', '4'):
         ini = GOOD.replace('[Route]', f'[Route]\n{key}={mode}')
         check(len(p.ini_problems(ini)) == int(mode not in ('0', '1')), f'{key} mode {mode}')
+for key in ('GrassSweep', 'grasssweep', 'GrassBound', 'GRASSBOUND', 'GrassTerrain', 'GrassEmpty'):
+    for mode in ('0', '1', '2', '3', 'invalid'):
+        ini = GOOD.replace('[Route]', f'[Route]\n{key}={mode}')
+        check(len(p.ini_problems(ini)) == int(mode not in ('0', '2')), f'{key} mode {mode}')
 check(len(p.ini_problems(GOOD.replace('Memory=0', 'CombatJoinTiming=1'))) == 1, 'join timing enabled')
 check(len(p.ini_problems(GOOD.replace('Memory=0', 'CombatScripts=1'))) == 1, 'script trace enabled')
 for preset in ('OBNG.ini', 'OBNG-player.ini'):

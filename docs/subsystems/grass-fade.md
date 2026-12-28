@@ -331,6 +331,115 @@ The clean runs cannot separate sound creation, model loading and
 grass within a frame. Player mods and actual SteamVR pacing remain
 untested.
 
+## One index per camera update
+
+**Measured** A timer run on 866c552 (DLL 2371a47939016370, private
+INI 49863523388636c7), obng-priory-gallop/20261228-215728-slot1.
+The three busy reports with 558, 594 and 432 calls to UpdateGrassForCell
+0x004EB3F0 totalled 475.808 ms. They included 486,504 calls to
+ContainsChunk 0x007C2EC0 at 344.663 ms. On the 39.481 ms update
+ending at tick 410404333933, nine cells took 21.204 ms. Of those,
+3,230 membership queries took 3.532 ms and 354 CreateGrass calls
+at 0x004EA8A0 took 16.682 ms including 9.772 ms in AddGrass
+0x007C4F50. Updating group bounds at 0x008126D0 took 0.540 ms in
+427 calls. Short calls pay the timer overhead thousands of times.
+These are inclusive diagnostics, excluded from the comparison.
+
+**Read** In Steam 1.2.0416 the camera call at 0x0066C162 enters
+0x004EBDA0. Each of up to nine cells queries the same grass map.
+At 0x004EB89D..0x004EB8A6 the caller passes a grass kind and seed
+to 0x007C2EC0. It uses GetAt 0x0055E000 on 0x00B2CBC4, then walks
+the list at result +0x34, starting at +0x38. Nodes store next at
++0 and seed at +8 (0x007C2EF0..0x007C2EFC). Cross-checks include
+TESTerrainLODManager.cpp and TallGrassShaderProperty.cpp.
+
+**Read** AddGrass 0x007C4F50 looks up that map at 0x007C5144, takes
+the same list at 0x007C517D and appends at 0x007C5180. The target
+0x005B1E20 maintains first, last and count at list +4, +8 and
++12, consistent with NiTListBase.h. Removal by chunk at 0x007C3A8F
+or by cell at 0x007C3BB4 calls 0x007AA860 which decrements the
+count at 0x007AA893.
+
+**Derived** Class A, `[Route] GrassSweep` in a901ecf. Mode 0 or a
+missing key leaves the lookup alone. Mode 1 compares and returns the
+game's answer. Mode 2 indexes the exact seeds once per stable list in
+one synchronous camera call. Every query still starts with the game's
+live map. No saved list address is dereferenced. Invalidate before
+the append even if a removal could balance the count. Without an
+insertion, removal shrinks the list. Rebuilding at a recycled address
+also requires an insertion. Endpoints and count must still match.
+This reasoning assumes the shipped writers. An external plugin that
+changes seeds in place during this call is untested.
+
+**Derived** Leave short, changing or malformed lists, exhausted
+storage and long collision chains to the game. Fail closed on
+changed call bytes or a requested GrassChunkIndex. A nested camera
+call interrupts reuse. Only the owner touches the 75,780-byte fixed
+index. No allocation, tracking of seeds across camera calls, change
+to grass placement, density, cone selection or draw order. The
+older persistent GrassChunkIndex stays off.
+
+**Measured** Class A comparison on a901ecf, DLL bdfb83316462653f,
+obng-priory-gallop/20261228-220544-slot1. 524,718 compared,
+14,917 direct fallbacks, zero differences. The run covered
+6,413.6 and 6,186.1 units. Both 32-bit test suites passed
+(138 engine and 81 plugin tests). GrassSweepTest also passed with
+ASan and UBSan at 64 bits, including recycled addresses, collisions,
+inconsistent endpoints, cycles, insertions and capacity limits.
+
+**Measured** A separate comparison at shorter range, with both
+GrassAllAround options off, passed obng-grass-cache/20261228-223708-slot1.
+Two cells, return and fast traversal at end 3000 and fade start 2000.
+46,507 answers compared, zero differences and 27,370 direct
+fallbacks. The cone stayed at 0.701 at the stop mark. Functionality
+only. These timings do not enter the full-range comparison.
+
+**Measured** Same DLL and ride, script 3c03f1140297fb19, 2026-12-28,
+Deck on AC. Exclusive headless slots, Dream Air stand-in at 72 Hz,
+1536 by 1536 per eye, OBVR 16f19d0903a2b857 and INI 93178bc12b9f1cde,
+stock ESM, ten official plugins, sound on. Grass end 8000, fade
+start 7000, minimum size 80. Base OBNG.ini 32ac86b1df7b19b8 is
+the 866c552 player example with update checks off, a 10 s summary
+timer, GrassAllAround=1 in OBNG only, GrassTerrain, GrassEmpty,
+AttachBoundReuse and BirdPreload at 2, GrassCache and GrassChunkIndex
+off. Only GrassSweep varied. These controls use the game's original
+membership check with the other routes unchanged.
+
+**Measured** Grass counters span all 30 seconds. Frame work, in ms,
+includes render through present and the update up to the next pose
+wait. Exclude menus and three seconds after each mark with
+`tools/re/ride-frame-split.py --hz 72 --skip-after 3 --from gallop --to finish --lines 0`
+(b070e9c). Over budget means work above 13.89 ms, late means two
+pose wait ends more than 20.83 ms apart. Numbers below use the
+unrounded thresholds.
+
+| Run | Route | Builds | Grass total / mean | Work mean / p95 / p99 / worst | Over / late / total | Interval mean / worst |
+|---|---:|---:|---:|---:|---:|---:|
+| 221017-slot1 | 0 | 182 | 474.0 / 2.604 | 12.374 / 16.180 / 19.795 / 31.354 | 243 / 244 / 1480 | 16.188 / 41.663 |
+| 221240-slot1 | 2 | 183 | 201.7 / 1.102 | 12.578 / 15.812 / 19.077 / 30.850 | 259 / 259 / 1465 | 16.363 / 41.669 |
+| 221503-slot1 | 2 | 183 | 209.0 / 1.142 | 12.541 / 15.711 / 18.183 / 32.818 | 269 / 270 / 1455 | 16.476 / 41.668 |
+| 221725-slot1 | 0 | 185 | 493.0 / 2.665 | 12.742 / 16.288 / 19.938 / 35.338 | 310 / 310 / 1414 | 16.944 / 41.667 |
+
+**Measured** All four rides passed, with 12,337.8 to 12,555.9 units
+travelled and 370 to 374 patches at finish. Active runs served
+520,229 and 515,691 queries with 14,819 and 14,703 direct fallbacks.
+The maximum grass time had already been set before gallop. No
+isolated worst grass call can be read from these summaries.
+
+**Derived** Grass cost per build fell 57.7% in one order and 57.1%
+in the other. The pooled totals were 967.0 ms for 367 builds and
+410.7 ms for 366 (2.635 to 1.122 ms per build, down 57.4%).
+Across 2,894 control and 2,920 active intervals the update mean
+went from 3.486 to 3.278 ms and the render mean from 9.069 to
+9.281 ms. Combined work mean / worst was 12.554 / 35.338 versus
+12.560 / 32.818 ms. P95 went from 16.240 to 15.731, p99 from
+19.938 to 18.610. Late intervals went from 554 to 529. The longest
+interval still spanned three refreshes in both cases.
+
+**Unverified** A net frame rate gain. The two control rides differ
+by more than the change in mean work. Full player load orders,
+compositor behaviour and real headset timing remain open.
+
 ## Optional grass placement cache
 
 Use this after the final texture, mesh and plugin changes, including the
