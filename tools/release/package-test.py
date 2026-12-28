@@ -25,7 +25,7 @@ for key in ('PeriodicAllies', 'CombatJoin', 'CombatActive', 'combatjoin', 'Comba
     for mode in ('0', '1', '2', '3', '4'):
         ini = GOOD.replace('[Route]', f'[Route]\n{key}={mode}')
         check(len(p.ini_problems(ini)) == int(mode not in ('0', '1')), f'{key} mode {mode}')
-for key in ('CellAnimPrefetch', 'CELLANIMPREFETCH', 'GrassSweep', 'grasssweep', 'GrassBound', 'GRASSBOUND', 'GrassTerrain', 'GrassEmpty'):
+for key in ('SelectedPrefetch', 'SELECTEDPREFETCH', 'CellAnimPrefetch', 'CELLANIMPREFETCH', 'GrassSweep', 'grasssweep', 'GrassBound', 'GRASSBOUND', 'GrassTerrain', 'GrassEmpty'):
     for mode in ('0', '1', '2', '3', 'invalid'):
         ini = GOOD.replace('[Route]', f'[Route]\n{key}={mode}')
         check(len(p.ini_problems(ini)) == int(mode not in ('0', '2')), f'{key} mode {mode}')

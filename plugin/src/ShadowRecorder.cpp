@@ -25,6 +25,7 @@
 #include "CellListAhead.h"
 #include "CellListFar.h"
 #include "CullPrefetch.h"
+#include "SelectedPrefetch.h"
 #include "TreeNodeCull.h"
 #include "TreeUpdateTurns.h"
 #include "PassListKeep.h"
@@ -186,6 +187,12 @@ static void LogAssetSummaries() {
 	LogNativeCaches();
 }
 
+static void LogPrefetchSummaries() {
+	LogCullPrefetchSummary();
+	LogSelectedPrefetchSummary();
+	LogCellListAheadSummary();
+}
+
 static void LogCellAttachmentSummaries() {
 	LogLightAttachSpreadSummary();
 	LogGrassChunkIndexSummary();
@@ -335,8 +342,7 @@ void SummaryIfDue(UInt32 tick, const shadow::PlannerSample* planner, bool resetP
 	LogPassListKeepSummary();
 	LogPassListCullSummary();
 	LogTreeNodeCullSummary();
-	LogCullPrefetchSummary();
-	LogCellListAheadSummary();
+	LogPrefetchSummaries();
 	LogCellListFarSummary();
 	LogShadowReceiverFilterSummary();
 	LogActorThreadsSummary();

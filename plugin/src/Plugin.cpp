@@ -31,6 +31,7 @@
 #include "CellListAhead.h"
 #include "CellListFar.h"
 #include "CullPrefetch.h"
+#include "SelectedPrefetch.h"
 #include "TreeNodeCull.h"
 #include "TreeUpdateTurns.h"
 #include "PassListKeep.h"
@@ -522,6 +523,7 @@ void InstallLateProbes(const char* path) {
 	obng::plugin::InstallPassListCull(path, &Log);      // four entries of the batch renderer, before the [Timed] lines
 	obng::plugin::InstallTreeNodeCull(path, &Log);      // a setting of the occlusion culler's walk
 	obng::plugin::InstallCullPrefetch(path, &Log);
+	obng::plugin::InstallSelectedPrefetch(path, &Log);
 	obng::plugin::InstallCellListAhead(path, &Log);
 	obng::plugin::InstallCellListFar(path, &Log);
 	obng::plugin::InstallPassListKeep(path, &Log);      // the relight's two call sites and three vtable slots, no entry
