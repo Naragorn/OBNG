@@ -3413,6 +3413,9 @@ At Tamriel -27 -3, everybody calm, OBNG was slower than the game alone in one di
   picture are the game's again (seen side by side), and OBNG is faster in all four directions, north by 21 %.
 - **The price of that distance** is 2.2 ms looking north and 0.4 to 0.9 ms elsewhere, with `LodMerge=1` on (1 620 copies merged into 366 shapes).
   The profile shows it as draws: DrawPass, the texture stages, the property lookups and D3D9.DLL.
+- **Not worth a lever for the fights and cities**: there the same distance costs nothing that shows (**measured**, one run a side right after
+  each other, with / `LodLists=0`): Chorrol 10.40 / 10.88, Skingrad 8.57 / 8.73, the fight early 21.05 / 21.33, late 17.53 / 17.30 ms. Open for
+  the woods alone: merging the far copies over several cells instead of one cell at a time (**derived**: fewer draws; not tried).
 - Not it: `Lighting30Kinds=0` changes nothing there (8.29 ms).
 - Every eighth frame is 1.5 to 2 ms longer looking north: the water reflection's turn (`WaterReflectionEvery=8`), 0.2 ms on average.
 
