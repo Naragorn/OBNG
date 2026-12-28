@@ -437,3 +437,37 @@ from 73 instrumented steps.
 
 **Measured** [The render and cell follow-up](combat-render.md#full-rate-deck-render-and-cell-costs-2026-12-28)
 separates the two cell passes, with 44–48 active in the render blocks.
+
+### Original and full rate without step timers
+
+**Measured.** Runs 231550-slot1 (A, no OBNG) and 232001-slot1
+(B, 737940a, DLL c6a6d980f39e8a4f, INI a41094df7af7635d)
+used the same script and settings above with the
+[frame observer](../tools/bench/frames/README.md) ea3a743c68de1b75.
+Both finished at 1280 × 800. Each harness result failed only the
+three missing VR display lines. Intervals below are between successive
+ends of Swap (0x0040D4D0). A count must hold at both ends. All rows
+missed the 16.67 ms budget on every interval.
+
+| Run and selection | Fighting | Targeting player | Intervals | Mean | p95 | p99 | Worst | Swap | Outside Swap |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| A, all four late views | 51–53 | 48–49 | 1,587 | 38.915 | 47.384 | 52.056 | 103.869 | 17.247 | 21.668 |
+| B, all four late views | 49–51 | 46 | 1,771 | 34.891 | 40.628 | 43.313 | 46.512 | 16.404 | 18.487 |
+| B, return50 | 50 | 46 | 377 | 36.883 | 42.137 | 43.913 | 46.122 | 17.594 | 19.290 |
+| B, reverse50 | 50 | 46 | 455 | 35.085 | 40.080 | 42.445 | 45.441 | 15.939 | 19.145 |
+| B, front at 50 only | 50 | 46 | 196 | 32.922 | 37.099 | 39.698 | 43.313 | 16.091 | 16.831 |
+| B, late views at 50 pooled | 50 | 46 | 1,028 | 35.332 | 40.974 | 43.579 | 46.122 | 16.575 | 18.757 |
+| A, turn to return50 at 50 | 50 | 44–47 | 114 | 37.577 | 44.015 | 49.975 | 54.023 | 16.428 | 21.149 |
+| A, same with 45 targeting | 50 | 45 | 41 | 36.823 | 42.068 | 45.190 | 45.190 | 16.317 | 20.507 |
+| B, same with 45 targeting | 50 | 45 | 24 | 38.308 | 42.056 | 42.535 | 42.535 | 17.083 | 21.225 |
+
+**Derived.** The observer correctly failed its all-four-views test
+for 50. A had no such late interval, B none in rear. The first
+two complete B windows at exactly 50 lasted 13.90 and 15.96 seconds.
+The pooled 36.32 seconds at 50 average 28.30 FPS. The mean is
+18.665 ms above budget and work outside Swap alone exceeds 16.67 ms.
+The late A/B difference cannot establish a speedup. Even the
+post-selected same-count samples from the earlier turn cover different
+seconds (A +48.00–49.51, B +51.04–51.96) and are too short.
+**Unverified.** Stable 60 at 50 and performance with a modded crowd
+remain open.

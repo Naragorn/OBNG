@@ -171,3 +171,35 @@ caused solely by bound reuse, why 203949-slot1 faced west, simultaneous
 use of the scratch buffer, compatibility with other plugins changing
 the scene code and real headset pacing. The paired results support
 the local change. The supplied INI enables it with AttachBoundBatch off.
+
+## Leave actor statistics dormant when there is no consumer, 2026-12-28
+
+**Read.** ActorAnimData::ApplyAnimData (0x00471F20) reaches
+NiAVObject::Update (0x00707370). In the flat route, the diagnostic
+port counted the property and controller chains before the engine
+walked them, timed each geometry bound separately and published
+interlocked totals even when no summary could be written.
+
+**Derived.** Class A, 255cefe. With no summary timer, TimeInfoUpdate
+or RangeWalk shadow and no call counters, the route now uses the
+plain scene port and the same forward and bounds passes without
+those counts. The x87 rounding guard still covers the subtree. Parent
+propagation, update order, controllers, collision writes and the
+unused-bone probe stay in place. [Route] ActorUpdateStats=1 retains
+the timers, 0 explicitly leaves them out. CollisionWrites or
+ActorFarAlternate still forces them on. Refusal to install the route
+leaves the timing probe alone.
+
+**Measured.** 139 engine and 81 plugin tests passed. SceneUpdateOracleTest
+mapped the isolated 1.2.0416 EXE. For 300 trees and 3,240 objects
+the flat pass matched every world transform and bound bit for bit
+under 0x007F and 0x0C7F. In the [market return](../../knowledge/menu-open.md#market-return-with-a-full-rate-desktop-profile-on-deck-2026-12-28)
+run 232530-slot1, 255cefe DLL 9f941b2bc4477b37 and the full-rate
+profile with Shadow ActorUpdate=1 and Route ActorUpdate=0, the
+in-game scene check reported 213,739 calls with zero mismatches.
+Its verification port compares the transforms and bounds while
+firing the live controllers once. The desktop script finished at
+1280 × 800 with only the missing headset lines in the harness verdict.
+The guarded return had 2,548 intervals, mean / p95 / p99 / worst
+6.669 / 8.073 / 10.685 / 38.097 ms, one over 16.67 ms.
+**Unverified.** Those are costs with checking enabled.
