@@ -1,0 +1,13 @@
+cmake_minimum_required(VERSION 3.20)
+project(OBNGLandscape LANGUAGES CXX)
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+add_executable(obng-landscape Main.cpp)
+include(CTest)
+if(BUILD_TESTING)
+    add_executable(landscape-test LandTest.cpp)
+    add_test(NAME terrain_native COMMAND landscape-test)
+    find_package(Python3 3.11 REQUIRED COMPONENTS Interpreter)
+    add_test(NAME terrain COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../../tools/landscape/test_landscape.py" $<TARGET_FILE:obng-landscape>)
+endif()

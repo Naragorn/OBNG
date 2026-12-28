@@ -61,7 +61,9 @@ bloom and a simulated 90 Hz headset, without SteamVR. These times exclude the wa
 
 Oblivion shows few buildings in the distance. [JALOD - Cyrodiil](https://www.nexusmods.com/oblivion/mods/56789) adds
 castles, forts, ruins and more to the horizon. From OBNG 0.2.0 on, download it, install it like any other mod and play.
-**You do not need a LOD generator.**
+**You do not need an object LOD generator.** [JALOD – Oblivion Realm](https://www.nexusmods.com/oblivion/mods/56951)
+adds distant towers and bridges to the Oblivion planes. For terrain changed by mods, see the
+[optional landscape generator](docs/subsystems/landscape-lod.md), a separate pre-launch tool.
 
 - **What OBNG does:** when the game starts, it works out from your active mods what stands where in the distance (about
   half a second). While you play, it joins the buildings and rocks of each area so they draw faster. Added or removed a

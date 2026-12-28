@@ -1,0 +1,35 @@
+# Terrain LOD on both sides of the Tamriel meridian and in JALOD's first realm.
+# Use the full LOD settings (no --light), a private Data overlay and no SteamVR.
+ini Debug EyeDump=1
+ini Debug EyeDumpDivisor=2
+ini Debug LoadTrace=1
+console-at ready set timescale to 0
+console-at ready set gamehour to 12
+console-at ready cow Tamriel 1 15
+console-at clear fw 38EEE
+console-at gate cow OblivionRD001 13 14
+console-at back cow Tamriel -2 14
+console-at sunny fw 38EEE
+expect HandScript: finished
+expect Load trace: the load took
+reject HandScript: WARNING
+wait 9
+mark ready
+wait 12
+mark clear
+wait 4
+mark valley
+head yaw 120
+wait 3
+mark gate
+wait 16
+mark realm
+head yaw 240
+wait 3
+mark back
+wait 16
+mark sunny
+head yaw 0
+wait 4
+mark west
+wait 2
