@@ -12,7 +12,7 @@ namespace su = obng::engine::scene::scene_update;
 
 struct Fake {
 	std::array<Bound, kLimit + 1> values{};
-	unsigned merges = 0, reads = 0;
+	unsigned merges = 0, reads = 0, copies = 0;
 	unsigned self = kLimit + 1;
 
 	Fake() {
@@ -20,10 +20,13 @@ struct Fake {
 			values[i] = {{float(20 * i), 0.0f, 0.0f}, 2.0f};
 	}
 
-	bool Next(unsigned i, Bound& b) {
+	Slot Next(unsigned i, const Bound* expected, Bound& b) {
 		++reads;
+		if (i == self) return Slot::Refuse;
+		if (expected && Same(*expected, values.at(i))) return Slot::Equal;
+		++copies;
 		b = values.at(i);
-		return i != self;
+		return Slot::Loaded;
 	}
 
 	void Merge(Bound& b, const Bound& child) {
@@ -57,7 +60,7 @@ void Changes() {
 	step(50, kKey, "initial build");
 	Check(f.merges == 49, "all live children in order");
 	step(50, kKey, "identical");
-	Check(!f.merges, "no merge on replay");
+	Check(!f.merges && f.copies == 50 && f.reads == 100, "no copy or merge on replay");
 	step(51, kKey, "new tail");
 	Check(f.merges == 1, "only new tail merged");
 	step(32, kKey, "shrink");

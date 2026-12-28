@@ -11,6 +11,7 @@ namespace obng::engine::scene::bound_prefix {
 using scene_update::Bound;
 
 inline constexpr unsigned kLimit = 1024;
+enum class Slot { Refuse, Equal, Loaded };
 struct Key {
 	std::uint32_t control, tolerance;
 	bool operator==(const Key&) const = default;
@@ -46,8 +47,10 @@ public:
 		bool equal = true;
 		for (unsigned i = 0; i < n; ++i) {
 			Bound value;
-			if (!p.Next(i, value)) return false;
-			if (equal && i < previous && Same(input_[i], value)) continue;
+			const auto* expected = equal && i < previous ? &input_[i] : nullptr;
+			const Slot slot = p.Next(i, expected, value);
+			if (slot == Slot::Refuse) return false;
+			if (slot == Slot::Equal) continue;
 			if (equal && i) sum = prefix_[i - 1];
 			if (!Empty(value)) {
 				if (!Usable(value)) return false;

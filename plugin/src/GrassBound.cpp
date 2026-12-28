@@ -3,6 +3,7 @@
 #include <windows.h>
 #include <xmmintrin.h>
 #include <atomic>
+#include <cstring>
 
 #include "CodeWriter.h"
 #include "Memory.h"
@@ -38,11 +39,16 @@ struct Children {
 	Handle node, slots;
 	unsigned merges{};
 
-	bool Next(unsigned i, Bound& b) const {
+	bp::Slot Next(unsigned i, const Bound* expected, Bound& b) const {
 		const Handle child = eng::Dword(slots, 4 * i);
-		if (child == node) return false;
-		b = child ? eng::BoundAt(child, eng::kWorldBoundOffset) : Bound{};
-		return true;
+		if (child == node) return bp::Slot::Refuse;
+		static constexpr Bound empty{};
+		const void* source = child ? eng::Pointer(child + eng::kWorldBoundOffset) : &empty;
+		// Compare in place. Copying all 16 bytes via a temporary split
+		// the load into three stores and a dependent reload on x86.
+		if (expected && !std::memcmp(source, expected, sizeof(b))) return bp::Slot::Equal;
+		std::memcpy(&b, source, sizeof(b));
+		return bp::Slot::Loaded;
 	}
 
 	void Merge(Bound& b, const Bound& child) {
