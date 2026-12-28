@@ -88,3 +88,29 @@ after Swap (u64), targeting and total counters (i32), menu state
 and a reserved zero (u32). A different thread, exhaustion of 262,144
 slots, unexpected flags, truncated storage or a broken timeline
 invalidates a capture. Use separate runs for longer tests.
+
+## Full-rate comparisons
+
+For a separate benchmark with the unmodified game's work frequency,
+generate a private INI from this revision's player example.
+
+```sh
+mkdir -p build-full-rate
+python3 -B tools/bench/full_rate.py >build-full-rate/OBNG.ini
+python3 -B tools/bench/test_full_rate.py
+```
+
+This disables the player preset's lower update rates for distant
+actors, references, cells, scripts, trees, water, shadows and 3D sound.
+It also leaves wandering, the streaming budget, visibility tests,
+asset processing, distant lists, grass envelope and lighting selection
+to the game. Use `ini Render GrassAllAround=0` in the script to
+avoid an extra OBVR override. Other OBNG changes remain, including
+the scene update and vertex pack routes. Review the generated file
+when adding a new route. This is a measurement preset only.
+
+Run the same script and instrumentation in separate exclusive slots.
+For an unmodified engine control, start with a clean game base, omit
+OBNG.dll and OBNG.ini and keep OBVR and OBNGFrames. For an individual
+route, keep the same DLL and vary just its INI key. Separate both
+comparisons from player-preset measurements.

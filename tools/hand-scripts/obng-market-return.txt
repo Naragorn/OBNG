@@ -1,5 +1,6 @@
 # Two visits with AI and sound, separated by a visit to the wooded Gold Road.
 ini Render Enabled=0
+ini Render GrassAllAround=0
 ini Render Stereo=none
 ini Render SinglePassStereo=0
 ini Render GameResolutionWidth=1280
