@@ -76,3 +76,69 @@ returned false and left T as the kept writes would.
   cycles 0.21 % of the game thread, the cell walk's 0.33 %, the inventory walk's 0.96 %, perf of run 163241), and
   the route reads the same fields to know that a visit does nothing (derived). The pass's time is in the scripts
   that run. The route stays off.
+
+## Full-rate animation lookahead on Deck, 2026-12-28
+
+**Read.** In Steam 1.2.0416, TESObjectCELL::RunAnimations at 0x004CCC50
+enters the object lock before the two loads at 0x004CCC70, using the
+list at cell +0x48. It calls through +0x190 and +0x160 and loops
+back to those loads. Source names and traversal checked against
+TESObjectCELL.cpp. For a plain TESObjectREFR (vtable 0x00A46C44
+from the constructor at 0x004D9AA6 and xOBSE EventManager.cpp), the
+shipped slots at 0x00A46D98 and 0x00A46DA4 point to the 3D getter
+0x00422DE0 and UpdateAnimation 0x004E3F30, also in TESObjectREFR.cpp.
+0x004E3F72 uses +0x154. The subsequent path from 0x004E3F87 reads
+the child count at +0xB6, array through +0xB0 and first child's
+controller at +0x0C.
+
+**Derived.** Class A, 038778e. [CellAnimPrefetch](../plugin/src/CellListAhead.cpp)
+warms blocks of 16 while leaving every game and mod callback in
+the original loop. Only the two loads and test at 0x004CCC70 move.
+Both loads still execute after the hints. The predicted next block
+is compared with the live place and never dereferenced. Re-entry
+or editing the list between visits can change the next hint. The
+route assumes the locked list and plain objects are readable through
+each block with no intervening callback. It checks the loop and the
+two methods at installation, both slots again per block and the
+vtable before following the 3D pointer. Non-plain references still
+get their original calls. Missing key or zero leaves the code alone.
+Mode 1 compares the live head pair across the hints. Mode 2 enables
+the route. A reduced ReferenceAnimEvery refuses either mode.
+
+**Measured.** Exclusive parallel flat harness as for the
+[market](menu-open.md#market-return-with-a-full-rate-desktop-profile-on-deck-2026-12-28),
+[fixed forest](../tools/hand-scripts/obng-woods-flat.txt) 84502cb655b32d46,
+OBVRHarness, noon, 1280 × 800, no VSync, layers on, full-rate B,
+DLL cf9ed71009f3fd85, diagnostic INI 01d493f57bc5c076 with one-second
+summaries. The desktop runs finished and failed only the harness's
+three missing VR display lines. Mode 1, 230703-slot1, compared
+3,409,675 block heads with zero differences. It compared the actual
+reference and next link without invoking a controller twice.
+**Unverified.** This does not cover arbitrary third-party patches
+or every callback's internal side effects.
+
+**Measured.** Mode 2 with CellAnimPrefetchAlternate=1, 230930-slot1.
+Both modes kept the stub. Compare using [pairs.py](../tools/bench/frames/pairs.py)
+from ea0591f with forest:finish, CellAnimPrefetch, anim, seven seconds
+settling (earlier summaries included a two-second gap) and 50 ms
+extra guard on the frame trace. All 62 complete one-second windows
+had zero combatants. Inclusive times in ms per 0x00440400 call,
+then the mean frame interval. SE describes the 31 pair differences.
+
+| Work | Off | On | Difference | SE | Pairs lower |
+|---|---:|---:|---:|---:|---:|
+| 0x004CCC50 | 1.0712 | 0.5635 | −0.5077 | 0.0036 | 31 |
+| 0x00440400 including 0x004CCC50 | 1.0756 | 0.5683 | −0.5074 | 0.0037 | 31 |
+| Scripts 0x004402F0 | 0.3650 | 0.4032 | +0.0381 | 0.0020 | 0 |
+| Cell animations 0x004424D0 | 0.8984 | 0.9367 | +0.0383 | 0.0029 | 0 |
+| Nodes 0x004D4970 within the preceding row | 0.8682 | 0.9042 | +0.0361 | 0.0028 | 0 |
+| Process lists 0x00678510 | 0.6763 | 0.7034 | +0.0271 | 0.0026 | 1 |
+| Scene 0x0070C0B0 | 3.2346 | 3.2525 | +0.0178 | 0.0099 | 15 |
+| Frame | 7.9124 | 7.5532 | −0.3592 | 0.0200 | 31 |
+
+**Measured.** Pooling frames instead of windows gave 3,696 off
+at 7.912 / 8.706 / 11.204 / 16.384 ms and 3,875 on at
+7.553 / 8.617 / 11.093 / 15.371 ms (mean / p95 / p99 / worst).
+Neither missed 60 Hz. **Derived.** Some of the local benefit is
+lost elsewhere in the step. The 47% reduction in the reference
+walk alone would overstate what the player sees.
