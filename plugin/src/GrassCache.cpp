@@ -9,11 +9,13 @@
 #include "CodeWriter.h"
 #include "GrassCacheStorage.h"
 #include "Memory.h"
+#include "engine/render/GrassEmpty.h"
 
 namespace obng::plugin {
 namespace {
 
 namespace gc = engine::render::grass_cache;
+namespace empty = engine::render::grass_empty;
 
 // Steam 1.2.0416, objdump and the two ends of each call in TESTerrainLODManager.
 // Only these two callers change. The game's chunk index, pools and unloads stay in charge.
@@ -54,10 +56,12 @@ using AddFn = void(__cdecl*)(UInt32, std::int32_t, std::int32_t, UInt32, UInt32,
 grass_storage::Table* g_table = nullptr;
 LogFn g_log = nullptr;
 bool g_replay = false;
+empty::Mode g_emptyMode = empty::Mode::Off;
+std::atomic<UInt32> g_proven{}, g_mismatches{};
 std::atomic<UInt32> g_requests{}, g_hits{}, g_kept{}, g_empty{}, g_rejected{}, g_changed{};
 struct Pending {
 	const Request& request;
-	gc::Patch& patch;
+	gc::Patch* patch;  // Null for a predicted empty submission in comparison mode.
 	bool submitted;
 };
 thread_local Pending* g_pending = nullptr;
@@ -82,7 +86,7 @@ void Record(Pending& pending, const gc::Point* positions, const float* colours, 
 		++g_rejected;
 		return;
 	}
-	auto& patch = pending.patch;
+	auto& patch = *pending.patch;
 	patch.count = count;
 	std::memcpy(&patch.after, reinterpret_cast<const void*>(pending.request.density), sizeof(patch.after));
 	std::memcpy(patch.positions, positions, count * sizeof(gc::Point));
@@ -100,21 +104,41 @@ void __cdecl Submit(UInt32 seed, std::int32_t x, std::int32_t y, UInt32 node, UI
                     const gc::Point* positions, const float* colours, UInt32 count) {
 	if (auto* capture = g_pending) {
 		const auto& r = capture->request;
-		if (r.seed == seed && r.x == x && r.y == y && r.node == node && r.param == param)
+		if (!capture->patch) capture->submitted = true;
+		else if (r.seed == seed && r.x == x && r.y == y && r.node == node && r.param == param)
 			Record(*capture, positions, colours, count);
 	}
 	reinterpret_cast<AddFn>(kAdd)(seed, x, y, node, param, positions, colours, count);
 }
 
-void __cdecl Place(Request request) {
+bool EmptyGrid(const Request& r) {
+	if (!r.density || !r.param || !r.land || !r.origin || !r.node) return false;
+	if (!(reinterpret_cast<const Land*>(r.land)->flags & 8)) return false;
+	gc::Density weights;
+	std::memcpy(&weights, reinterpret_cast<const void*>(r.density), sizeof(weights));
+	if (!empty::AllZero(weights)) return false;
+	UInt16 control = 0;
+	__asm fnstcw control
+	return empty::Bounded(*reinterpret_cast<const UInt32*>(kEvaluation), *reinterpret_cast<const UInt32*>(kMinimum),
+	                      reinterpret_cast<const Parameters*>(r.param)->spacing, control);
+}
+
+void CompareEmpty(const Request& r) {
+	Pending pending{r, nullptr, false};
+	g_pending = &pending;
+	reinterpret_cast<CreateFn>(kCreate)(r);
+	g_pending = nullptr;
+	gc::Density after;
+	std::memcpy(&after, reinterpret_cast<const void*>(r.density), sizeof(after));
+	if (pending.submitted || !empty::AllZero(after)) ++g_mismatches;
+}
+
+void PlaceCached(const Request& request) {
 	auto create = reinterpret_cast<CreateFn>(kCreate);
 	gc::Patch patch;
-	if (!g_table || g_pending || !Identify(request, patch.key)) {
+	if (!Identify(request, patch.key)) {
 		++g_rejected;
-		auto* outer = g_pending;
-		g_pending = nullptr;
 		create(request);
-		g_pending = outer;
 		return;
 	}
 	++g_requests;
@@ -130,11 +154,36 @@ void __cdecl Place(Request request) {
 		});
 		return;
 	}
-	Pending pending{request, patch, false};
+	Pending pending{request, &patch, false};
 	g_pending = &pending;
 	create(request);
 	g_pending = nullptr;
 	if (!pending.submitted) ++g_empty;
+}
+
+void __cdecl Place(Request request) {
+	if (auto* outer = g_pending) {
+		g_pending = nullptr;
+		reinterpret_cast<CreateFn>(kCreate)(request);
+		g_pending = outer;
+		return;
+	}
+	if (g_emptyMode != empty::Mode::Off && EmptyGrid(request)) {
+		if (g_emptyMode == empty::Mode::Compare) CompareEmpty(request);
+		g_proven.fetch_add(1, std::memory_order_relaxed);
+		return;
+	}
+	if (g_table) PlaceCached(request);
+	else reinterpret_cast<CreateFn>(kCreate)(request);
+}
+
+bool OriginalSampler() {
+	// Steam 1.2.0416, CreateGrass entry, both nearest conversions and zero-chance branch.
+	constexpr UInt8 entry[] = {0x55, 0x8b, 0xec, 0x83, 0xe4, 0xf8};
+	constexpr UInt8 indices[] = {0xdb, 0x5c, 0x24, 0x5c, 0xd9, 0x44, 0x24, 0x2c, 0xdb, 0x5c, 0x24, 0x54};
+	constexpr UInt8 bypass[] = {0x0f, 0x84, 0x82, 0x04, 0x00, 0x00};
+	return Verify(kCreate, entry, sizeof(entry)) && Verify(0x004EAAA7, indices, sizeof(indices)) &&
+	       Verify(0x004EABC9, bypass, sizeof(bypass)) && *reinterpret_cast<const double*>(0x00A30E48) == 3.0;
 }
 
 bool Redirect(UInt32 site, UInt32 target) {
@@ -147,27 +196,35 @@ bool Redirect(UInt32 site, UInt32 target) {
 }  // namespace
 
 void InstallGrassCache(const char* iniPath, LogFn log) {
-	if (!iniPath || g_table) return;
+	if (!iniPath || g_log) return;
 	const auto mode = GetPrivateProfileIntA("Route", "GrassCache", 0, iniPath);
-	if (mode != 1 && mode != 2) return;
+	const bool cache = mode == 1 || mode == 2;
+	const auto setting = GetPrivateProfileIntA("Route", "GrassEmpty", 0, iniPath);
+	const auto skip = empty::Select(setting, mode == 1, setting && OriginalSampler());
+	if (setting && skip == empty::Mode::Off) log("GrassEmpty: off, unsupported setting or changed sampler");
+	if (!cache && skip == empty::Mode::Off) return;
 	if (GetPrivateProfileIntA("Route", "GrassChunkIndex", 0, iniPath) != 0 ||
 	    !Verify(kCreateSite, kCreateBytes, sizeof(kCreateBytes)) || !Verify(kAddSite, kAddBytes, sizeof(kAddBytes))) {
-		log("GrassCache: off, conflicting grass route or changed placement calls");
+		log("GrassCache and GrassEmpty: off, conflicting grass route or changed placement calls");
 		return;
 	}
-	auto* table = new (std::nothrow) grass_storage::Table;
-	if (!table) {
-		log("GrassCache: off, no table memory");
+	auto* table = cache ? new (std::nothrow) grass_storage::Table : nullptr;
+	if (cache && !table) {
+		log("GrassCache and GrassEmpty: off, no table memory");
 		return;
 	}
-	if (!Redirect(kAddSite, reinterpret_cast<UInt32>(&Submit)) || !Redirect(kCreateSite, reinterpret_cast<UInt32>(&Place))) {
-		if (!Verify(kAddSite, kAddBytes, sizeof(kAddBytes)) && !SafeWrite(kAddSite, kAddBytes, sizeof(kAddBytes)))
+	const bool observe = cache || skip == empty::Mode::Compare;
+	if ((observe && !Redirect(kAddSite, reinterpret_cast<UInt32>(&Submit))) || !Redirect(kCreateSite, reinterpret_cast<UInt32>(&Place))) {
+		if (observe && !Verify(kAddSite, kAddBytes, sizeof(kAddBytes)) && !SafeWrite(kAddSite, kAddBytes, sizeof(kAddBytes)))
 			log("GrassCache: the submission call remains pass-through");
 		delete table;
-		log("GrassCache: off, could not redirect placement calls");
+		log("GrassCache and GrassEmpty: off, could not redirect placement calls");
 		return;
 	}
 	g_log = log;
+	g_emptyMode = skip;
+	if (skip != empty::Mode::Off) log("GrassEmpty: %s", skip == empty::Mode::Compare ? "compare" : "skip");
+	if (!table) return;
 	g_replay = mode == 2;
 	grass_storage::Start(*table, iniPath, log);
 	g_table = table;
@@ -175,6 +232,10 @@ void InstallGrassCache(const char* iniPath, LogFn log) {
 }
 
 void LogGrassCacheSummary() {
+	if (g_emptyMode == empty::Mode::Compare)
+		g_log("GrassEmpty: compared %u, mismatches %u", g_proven.load(), g_mismatches.load());
+	else if (g_emptyMode == empty::Mode::Skip)
+		g_log("GrassEmpty: skipped %u", g_proven.load());
 	if (g_table)
 		g_log("GrassCache: requests %u, %s %u, stored %u, empty %u, skipped %u, density changes %u",
 		      g_requests.load(), g_replay ? "hits" : "would reuse", g_hits.load(), g_kept.load(), g_empty.load(),

@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "Check.h"
+#include "engine/render/GrassEmpty.h"
 #include "engine/render/GrassPlacementFile.h"
 
 namespace {
@@ -145,6 +146,7 @@ void Concurrent() {
 // Optional real game captures. Compare against the serialized original submissions,
 // including mutations made by CreateGrass before each AddGrass call.
 bool VerifyCapture(const char* path) {
+	namespace empty = obng::engine::render::grass_empty;
 	std::ifstream stream(path, std::ios::binary | std::ios::ate);
 	if (!stream || stream.tellg() > std::streamoff(sizeof(Header) + Table<>::capacity * sizeof(Patch))) return false;
 	stream.seekg(0);
@@ -159,6 +161,9 @@ bool VerifyCapture(const char* path) {
 	while (!content.empty()) {
 		Patch input, out;
 		if (!Next(content, input) || !cache->Find(input.key, out)) return false;
+		// A genuine positive submission must never qualify for the empty fast path.
+		const auto& key = input.key;
+		if (empty::AllZero(key.density) && empty::Bounded(key.evaluation, key.minimum, key.spacing, 0x037f)) return false;
 		float grid[9];
 		std::memcpy(grid, input.key.density.data(), sizeof(grid));
 		bool equal = false;
