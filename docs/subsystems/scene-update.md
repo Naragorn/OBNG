@@ -48,3 +48,126 @@ bit under both control words), re/ledger.md. Verified 2026-11-09 (the gate:
 (`[Probe] ActorUpdateTiming`): 13.3 against 21.2 us an actor on the Gold
 Road, 22 against 34 us with 124 actors, 34-39 % saved; off in the shipped
 INI until decided (knowledge/render-thread-outside-the-pass.md).
+
+## Bounds when riding into a buffered cell
+
+**Read** in Steam 1.2.0416, checked against tes4decomp. At a grid move,
+TESObjectCELL::AttachModels 0x004D5BD0 tests the cell buffer at
+0x004D5C06. On a hit it updates the root at 0x004D5C1D, then calls
+UpdateReferences3DandProcess 0x004CB790 at 0x004D5C24. The short
+branch still walks the references (0x004CB7D6). This qualifies the
+older description in knowledge/background-loading.md. The direct
+loop in AttachModels with QueueReference 0x00438060 at 0x004D5D1A
+is on a miss.
+
+**Read** TESObjectREFR::UpdateReference3D 0x004DC100 can still queue
+a missing model at 0x004DC1BE. It calls AttachSound 0x004D9310 at
+0x004DC1F3. With a model it calls NiAVObject::Update 0x00707370 at
+0x004DC207 (time zero, controllers off), then the virtual physics
+setup at 0x004DC216. The downward pass at 0x00707387 precedes the
+parent read and the upward dispatch at 0x0070739A.
+
+**Read** NiNode::UpdateUpwardPass 0x00709EC0 saves the parent, calls
+the bound slot +0x78 and continues through the parent's +0x94 slot.
+NiNode::UpdateWorldBound 0x0070A360 clears only the radius, skips
+null and zero-radius children, copies the first contribution and
+merges subsequent bounds in slot order via 0x0072A6B0. The centre
+survives when there is no contribution. The bytes at 0x0070A381
+test the radius directly despite the more general visual-object
+predicate in the reconstructed source.
+
+**Derived** Class A route `[Route] AttachBoundReuse` (3322ee2)
+redirects only the call at 0x004DC207. It keeps the original virtual
+downward update and writes every parent bound immediately. It never
+delays attachment, changes physics, moves model loading or keeps
+pointers to nodes. For up to eight levels, each with 6 to 384 slots,
+it compares all 16 bytes per ordered child bound and the x87 control
+word. A hole contributes like an all-zero bound. A hit can reuse the
+last positive-radius result at that depth, even on a different node.
+A miss runs the original merge. A zero result, a self reference,
+a virtual override, unmasked exceptions or a busy scratch buffer
+prevents reuse. The buffer is claimed without waiting.
+
+Use 0 or omit the key to keep the game call. Mode 1 compares each
+hit with the original 16-byte result and leaves that result in place.
+Mode 2 uses hits. Keep AttachBoundBatch=0. Its experimental mode 2
+prevents installation. The route checks the call and function
+entries before OBNG installs its separate actor update detour.
+
+### Deck verification on 2026-12-28
+
+**Measured** [Mounted Priory route](../../knowledge/cell-change-hitches.md#2026-12-28--mounted-ride-east-from-weynon-priory),
+Steam Deck, Proton, exclusive headless slot without SteamVR. Dream
+Air stand-in at 72 Hz and 1536 by 1536 per eye. Full settings for
+timing, end / fade 8000 / 7000 and minimum 80. OBVR 16f19d0903a2b857,
+OBNG aaf8ede4fb1a4706, GrassTerrain=2, GrassEmpty=2, GrassAllAround
+in OBNG only, GrassCache=0, GrassChunkIndex=0, AttachBoundBatch=0.
+Use [the timing overlay](../../tools/hand-scripts/obng-priory-gallop-attach.ini)
+with the existing INI sections and uniform line endings.
+
+**Measured** Excluded 202407-slot1 and 202946-slot1. Mixing LF and
+CRLF caused the harness to add duplicate sections, leaving overrides
+inactive. Excluded 203216-slot1, which selected the plugin startup
+thread and compared nothing. The corrected build counted 6,468
+updates with parents off that thread in 203504-slot1. Its final
+summary reported 10,319 comparisons, zero mismatches, 20,527 original
+plain node calculations, five calls without a parent and zero busy
+fallbacks. Counts include setup. Six 32-bit tests passed, including
+SceneUpdateOracleTest against the game image. AttachBoundReuseTest
+also passed on 64-bit with ASan and UBSan.
+
+**Measured** F1-F6 in both directions, original / reuse and then
+reuse / original. Same DLL, INI (2b2f4676163e927e before overrides),
+headset and settings. Excluded 203949-slot1, which started facing
+west (-85 degrees) and stopped after 852 units. All four measured
+runs started at 93 degrees, crossed at about 4.5, 14 and 23.5 s
+and updated nine, five and five buffered cells respectively.
+The active runs served 10,304 and 10,298 parent bounds including
+setup. Times in ms, one value per crossing in travel order.
+
+| Run | Route | Reference update 0x004CB790 | AttachModels 0x004D5BD0 | GridArrayLoad 0x00444340 |
+|---|---:|---|---|---|
+| 203726-slot1 | 0 | 1.623 / 1.033 / 4.582 | 2.310 / 1.556 / 5.734 | 8.958 / 5.964 / 12.897 |
+| 204230-slot1 | 2 | 1.131 / 0.746 / 4.360 | 1.687 / 1.303 / 5.750 | 7.658 / 5.275 / 12.627 |
+| 204453-slot1 | 2 | 1.149 / 0.660 / 4.123 | 1.818 / 1.083 / 5.380 | 7.405 / 4.964 / 12.476 |
+| 204715-slot1 | 0 | 1.798 / 1.467 / 5.281 | 2.572 / 2.222 / 6.557 | 9.042 / 7.098 / 13.168 |
+
+**Measured** For each Scoped line take the inclusive ticks inside
+cell:Models for cell:Buffered and the total ticks for cell:Models
+and grid:Load. Divide each by ticks per ms. These are nested costs.
+The grid call must fit between the preceding present end and the
+next pose wait start. For the entire gallop use the same picture
+exclusions as the original ride (three seconds after each mark).
+Work excludes the wait. Intervals run from pose wait end to pose
+wait end, with late defined as over 1.5 periods. Mean / worst in ms.
+
+| Run | Route | Late / total | Work | Work p99 | Interval |
+|---|---:|---:|---:|---:|---:|
+| 203726-slot1 | 0 | 304 / 1419 | 12.86 / 33.63 | 21.24 | 16.89 / 41.67 |
+| 204230-slot1 | 2 | 301 / 1423 | 12.79 / 32.19 | 19.17 | 16.84 / 41.67 |
+| 204453-slot1 | 2 | 292 / 1433 | 12.77 / 32.41 | 18.57 | 16.74 / 41.67 |
+| 204715-slot1 | 0 | 311 / 1413 | 12.84 / 32.91 | 19.88 | 16.97 / 41.67 |
+
+**Derived** Across six crossings per mode, the reference update
+fell from 2.631 / 5.281 to 2.028 / 4.360 ms (mean down 22.9%,
+13.8% and 30.6% in the individual pairs). Model attachment went
+from 3.492 / 6.557 to 2.837 / 5.750 ms, the whole grid call from
+9.521 / 13.168 to 8.401 / 12.627 ms. Across the four gallops the
+late fraction went from 615 of 2,832 (21.72%) to 593 of 2,856
+(20.76%). The worst interval was still three refreshes.
+
+**Measured** 204938-slot1 with all 19 timers and reuse off, excluded
+from timing comparisons. At 23.48 s (grid end tick 369647411140)
+all five attached cells were buffered. Within 7.643 ms of attachment,
+0x004CB790 took 6.247 ms. UpdateReference3D 0x004DC100 ran 767 times,
+QueueReference 0x00438060 four times (1.066 ms), InitHavok 0x004E1FD0
+758 times (0.736 ms) and UpdateUpwardPass 0x00709EC0 4,559 times
+(1.662 ms). The number of queue calls is not a count of physical
+file reads. A further 3.325 ms in LoadGridCell 0x004441A0 and
+2.114 ms in the distant update 0x00483D60 were outside attachment.
+
+**Unverified** The fraction of the full grid or late interval change
+caused solely by bound reuse, why 203949-slot1 faced west, simultaneous
+use of the scratch buffer, compatibility with other plugins changing
+the scene code and real headset pacing. The paired results support
+the local change. The supplied INI enables it with AttachBoundBatch off.

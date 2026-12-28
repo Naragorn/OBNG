@@ -895,9 +895,8 @@ less contention would take off up to half; only spreading the unload over frames
 - **Who looks a cell up meanwhile:** by coordinate through the worldspace's map 0x004EFE80: the grid's attach
   0x004441A0 (0x004F1630 gets or loads the cell at once), 0x00447740, and the background load request 0x004BE090,
   which for a cell that exists and is in the buffer only refreshes it and otherwise queues a load task for it.
-- **A cell re-entering the grid from the buffer** takes 0x004D5BD0's short way (0x0043FEA0 true: 0x004CB790, no walk
-  of the references); only a cell not in the buffer has each reference's 3D queued (0x00438060) and attached. So a
-  buffered cell's references are expected to have their 3D.
+- **Read** A buffered cell takes 0x004D5BD0's short branch through 0x004CB790. It still walks references
+  and can [queue missing 3D at 0x004DC1BE](../docs/subsystems/scene-update.md#bounds-when-riding-into-a-buffered-cell).
 - **What follows for a spread** (derived):
   - Unloading one cell a frame instead of several makes it worse at a fixed rate: three evictions in one 26.7 ms step
     miss one period, three steps of one each would miss three (measured: `buf:Add ... x3` in one two-period step).
