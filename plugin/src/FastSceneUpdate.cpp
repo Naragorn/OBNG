@@ -10,6 +10,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include "ActorTimingPort.h"
 #include "HeadTurnBounds.h"
 #include "ProbeLogic.h"
 #include "SceneOrderCheck.h"
@@ -46,6 +47,8 @@ SRWLOCK g_lock = SRWLOCK_INIT;
 std::unordered_map<su::Handle, su::Order> g_orders;
 constexpr std::size_t kOrdersKeptAtMost = 2048;  // beyond this every order is dropped and rebuilt as needed
 bool g_ordersHeld = false;  // a batch holds order pointers across several lookups: nothing is dropped meanwhile (ActorBatch.cpp)
+
+bool g_measureActors = true;  // Set once at installation. The original timing probe always collects.
 
 // Counters for the summary (interlocked: the summary thread reads them).
 volatile LONG64 g_calls = 0;        // calls from ApplyAnimData
@@ -104,7 +107,7 @@ bool FarRunsNow(su::Order* order, su::Handle root) {
 			// Squared against squared: no root, and a NaN compares false (every call).
 			const float squared = x * x + y * y + z * z;
 			if (squared > g_farDistance * g_farDistance) {
-				InterlockedIncrement64(&g_farCalls);
+				if (g_measureActors) InterlockedIncrement64(&g_farCalls);
 				every = g_farOnNow != 0 ? g_farEvery : 1;
 			}
 		}
@@ -113,7 +116,7 @@ bool FarRunsNow(su::Order* order, su::Handle root) {
 	const bool runs = far_rate::RunsNow(state, root, every);
 	order->farCalls = state.calls;
 	order->farRan = state.ran;
-	if (!runs) {
+	if (!runs && g_measureActors) {
 		InterlockedIncrement64(&g_farSkipped);
 	}
 	return runs;
@@ -123,65 +126,6 @@ bool g_collisionWrites = false;
 SRWLOCK g_collisionWritesLock = SRWLOCK_INIT;
 probe::CollisionWrites g_collisionWritesSum;
 
-// The engine port with the geometry bounds timed (QueryPerformanceCounter
-// around each, about 20 ns a read; 15-25 geometries an actor).
-struct TimedPort : eng::Port {
-	LONGLONG geometryTicks = 0;
-	LONGLONG geometryCalls = 0;
-	LONGLONG collisionTicks = 0;
-	LONGLONG collisionCalls = 0;
-	LONGLONG controllerTicks = 0;
-	LONGLONG controllerCalls = 0;
-	// Counted, not timed: a clock read per call would cost more than the
-	// calls (250 controller walks an armoured actor; run 20261109-191706
-	// timed them once: 32-37 us with the clock's own 10 us inside).
-	// With [Probe] CollisionWrites: the node's local and world transform
-	// before and after the collision object's update, compared.
-	std::uint32_t collisionWrote = 0;
-	void AfterWorldData(su::Handle h) {
-		if (eng::Dword(h, eng::kCollisionObjectOffset) == 0) {
-			return;  // the engine port does nothing without one
-		}
-		++collisionCalls;
-		if (!g_collisionWrites) {
-			eng::Port::AfterWorldData(h);
-			return;
-		}
-		constexpr std::uint32_t kBoth = eng::kWorldTransformOffset + sizeof(su::Transform) - eng::kLocalTransformOffset;
-		UInt8 before[kBoth];
-		const void* transforms = reinterpret_cast<const void*>(static_cast<std::uintptr_t>(h + eng::kLocalTransformOffset));
-		std::memcpy(before, transforms, kBoth);
-		eng::Port::AfterWorldData(h);
-		if (std::memcmp(before, transforms, kBoth) != 0) {
-			++collisionWrote;
-		}
-	}
-	// What the walks find, counted: list nodes read, property updates and
-	// chain controllers fired (reusing the tick fields as plain counts).
-	void UpdateObjectControllers(su::Handle h, float time) {
-		++controllerCalls;
-		for (su::Handle node = eng::Dword(h, eng::kPropertyListOffset); node != 0; node = eng::Dword(node, 0)) {
-			++collisionTicks;  // list nodes
-			const su::Handle item = eng::Dword(node, 8);
-			if (item != 0 && eng::Dword(item, eng::kControllerOffset) != 0) {
-				++controllerTicks;  // fired
-			}
-		}
-		for (su::Handle c = eng::Dword(h, eng::kControllerOffset); c != 0; c = eng::Dword(c, 0x34)) {
-			++controllerTicks;
-		}
-		eng::Port::UpdateObjectControllers(h, time);
-	}
-	void GeometryBoundSelf(su::Handle h) {
-		LARGE_INTEGER a;
-		LARGE_INTEGER b;
-		QueryPerformanceCounter(&a);
-		eng::Port::GeometryBoundSelf(h);
-		QueryPerformanceCounter(&b);
-		geometryTicks += b.QuadPart - a.QuadPart;
-		++geometryCalls;
-	}
-};
 unsigned SizeBucket(std::uint32_t entries) {
 	for (unsigned i = 0; i < kSizeBuckets - 1; ++i) {
 		if (entries <= kSizeBounds[i]) {
@@ -209,11 +153,11 @@ su::Order* OrderFor(su::Handle root) {
 			g_orders.erase(it);
 		}
 		ReleaseSRWLockExclusive(&g_lock);
-		InterlockedIncrement64(&g_fallback);
+		if (g_measureActors) InterlockedIncrement64(&g_fallback);
 		return nullptr;
 	}
 	if (it != g_orders.end()) {
-		InterlockedIncrement64(&g_rebuilt);
+		if (g_measureActors) InterlockedIncrement64(&g_rebuilt);
 		it->second = su::Build(tree, root);
 		su::Order* order = &it->second;
 		MarkUnusedBones(order);
@@ -223,7 +167,7 @@ su::Order* OrderFor(su::Handle root) {
 	if (g_orders.size() >= kOrdersKeptAtMost && !g_ordersHeld) {
 		g_orders.clear();
 	}
-	InterlockedIncrement64(&g_built);
+	if (g_measureActors) InterlockedIncrement64(&g_built);
 	auto inserted = g_orders.emplace(root, su::Build(tree, root));
 	su::Order* order = &inserted.first->second;
 	MarkUnusedBones(order);
@@ -242,11 +186,20 @@ float TimeOf(UInt32 bits) {
 // The routed subtree without the parent's upward pass: the forward pass and
 // the bounds under the engine's rounding, accounted.
 void RoutedDown(su::Order* order, UInt32 timeBits, UInt32 flag) {
+	if (!g_measureActors) {
+		eng::Port port;
+		{
+			eng::RoundingFromX87 rounding;
+			su::Run(*order, port, TimeOf(timeBits), (flag & 0xFF) != 0);
+		}
+		CountUnusedBones(*order);
+		return;
+	}
 	const unsigned bucket = SizeBucket(static_cast<std::uint32_t>(order->entries.size()));
 	LARGE_INTEGER start;
 	LARGE_INTEGER middle;
 	LARGE_INTEGER end;
-	TimedPort port;
+	actor_stats::TimedPort port(g_collisionWrites);
 	QueryPerformanceCounter(&start);
 	{
 		eng::RoundingFromX87 rounding;
@@ -277,6 +230,10 @@ void RoutedDown(su::Order* order, UInt32 timeBits, UInt32 flag) {
 
 // The parent's upward pass, accounted to the same sums.
 void RoutedUp(const su::Order* order) {
+	if (!g_measureActors) {
+		eng::UpdateUpwardFrom(order->root);
+		return;
+	}
 	const unsigned bucket = SizeBucket(static_cast<std::uint32_t>(order->entries.size()));
 	LARGE_INTEGER start;
 	LARGE_INTEGER end;
@@ -293,7 +250,7 @@ void __fastcall RouteReplacement(void* self, void* /*edx*/, UInt32 timeBits, UIn
 		Original(self, timeBits, flag);
 		return;
 	}
-	InterlockedIncrement64(&g_calls);
+	if (g_measureActors) InterlockedIncrement64(&g_calls);
 	const su::Handle root = reinterpret_cast<UInt32>(self);
 	// The pointer outlives the lock: unordered_map keeps node addresses across inserts, and clear() runs under the
 	// lock before any run that follows it.
@@ -746,7 +703,7 @@ void HoldActorOrders(bool held) {
 }
 
 const void* PrepareActorSubtree(UInt32 root) {
-	InterlockedIncrement64(&g_calls);
+	if (g_measureActors) InterlockedIncrement64(&g_calls);
 	return OrderFor(root);
 }
 
@@ -780,7 +737,9 @@ UInt32 InstallRouteActorUpdate(const RouteSettings& settings, LogFn log) {
 	                        reinterpret_cast<const void*>(&RouteReplacement), &g_original, log, DetourRole::Route)) {
 		return grid;
 	}
+	g_measureActors = settings.MeasureActors();
 	g_mode = Mode::Route;
+	if (!g_measureActors) log("Route: actor update statistics off, using the uninstrumented scene port");
 	log("Route %s: the call from ActorAnimData::ApplyAnimData 0x00471F20 runs the flat subtree update (SceneUpdateLogic.h); every other "
 	    "caller continues in the original",
 	    kName);
@@ -938,6 +897,10 @@ void LogActorUpdateSummary() {
 	LogGridSummary();
 	LogActorSteps();
 	if ((g_mode != Mode::Route && g_mode != Mode::Timing) || g_log == nullptr) {
+		return;
+	}
+	if (!g_measureActors && g_mode == Mode::Route) {
+		LogUnusedBones(g_log);
 		return;
 	}
 	const LONG64 calls = InterlockedExchange64(&g_calls, 0);

@@ -897,7 +897,29 @@ void TestLoadActorTiming() {
 	      "the route keeps the entry, the timing is skipped and said");
 }
 
+void TestActorStatistics() {
+	Section("Actor bookkeeping follows the summary drivers and mandatory diagnostics");
+	for (unsigned mask = 0; mask < 16; ++mask) {
+		ShadowSettings shadow = NoShadow();
+		shadow.update = (mask & 1) != 0;
+		shadow.rangeWalk = (mask & 2) != 0;
+		shadow.callCounters = (mask & 4) != 0;
+		shadow.summaryTimer = (mask & 8) != 0;
+		Check(shadow.DrivesSummary() == (mask != 0), "any summary driver enables statistics by default");
+	}
+	for (unsigned mask = 0; mask < 8; ++mask) {
+		RouteSettings route;
+		route.actorUpdate = true;
+		route.actorStats = (mask & 1) != 0;
+		route.collisionWrites = (mask & 2) != 0;
+		route.actorFarAlternate = (mask & 4) != 0;
+		Check(route.MeasureActors() == (mask != 0), "collision and far diagnostics retain their measurements");
+		Check(route.Asked() == kRouteActorUpdateDetours, "same entry with and without counters");
+	}
+}
+
 int main() {
+	TestActorStatistics();
 	TestLoadActorUpdate();
 	TestLoadVolatilePack();
 	TestLoadActorTiming();

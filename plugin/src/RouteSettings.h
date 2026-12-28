@@ -137,6 +137,9 @@ struct RouteSettings {
 	bool actorUpdate = false;  // [Route] ActorUpdate: the call from ApplyAnimData 0x00471F20 runs the flat subtree update - the same transforms and bounds bit for bit without the recursion's virtual calls (FastSceneUpdate.cpp); off until measured
 	bool sqrt = false;  // [Route] Sqrt: _CIsqrt 0x00982C30 runs the generated dispatch - FSQRT without the CRT's exception path for the common case (FastSqrt.cpp); off until measured
 
+	bool actorStats = true;  // [Route] ActorUpdateStats defaults to the presence of a summary driver.
+	bool MeasureActors() const { return actorStats || collisionWrites || actorFarAlternate; }
+
 	UInt32 Asked() const {
 		return (rangeWalk ? kRouteRangeWalkDetours : 0u) + (stereoDraw ? kRouteStereoDrawDetours : 0u) +
 		       (stereoDraw && occlusionCull ? kRouteOcclusionCullDetours : 0u) + (sqrt ? kRouteSqrtDetours : 0u) +

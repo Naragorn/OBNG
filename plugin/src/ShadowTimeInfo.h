@@ -89,6 +89,10 @@ struct ShadowSettings {
 	UInt32 summaryEverySeconds = 10;
 	bool summaryTimer = false;   // a thread drives the summary (runs with no per-frame detour); off in play
 
+	// All callers of SummaryIfDue, in ShadowTimeInfo, ShadowRangeWalk,
+	// Probes (SetupTransformations) and the recorder's timer thread.
+	bool DrivesSummary() const { return update || rangeWalk || callCounters || summaryTimer; }
+
 	UInt32 Asked() const {
 		return (update ? 1u : 0u) + (init ? 1u : 0u) + (freeze ? 1u : 0u) + (unfreeze ? 1u : 0u) +
 		       (loadingMenuTick ? 1u : 0u) + (loadingMenuCtor ? 1u : 0u) + (rangeWalk ? kRangeWalkDetours : 0u) + (sqrt ? 1u : 0u) +

@@ -295,6 +295,26 @@ void ReadVolatilePack(obng::plugin::Settings& settings, const char* path) {
 	settings.route.volatilePack = GetPrivateProfileIntA("Route", "VolatilePack", 0, path);
 }
 
+void ReadActorSettings(obng::plugin::RouteSettings& r, const obng::plugin::ShadowSettings& s, const char* path) {
+	r.actorStats = GetPrivateProfileIntA("Route", "ActorUpdateStats", s.DrivesSummary() ? 1 : 0, path) != 0;
+	r.actorUpdate = GetPrivateProfileIntA("Route", "ActorUpdate", 0, path) != 0;
+	r.actorBatch = GetPrivateProfileIntA("Route", "ActorBatch", 0, path) != 0;
+	r.actorBatchTicks = GetPrivateProfileIntA("Route", "ActorBatchTicks", 0, path) != 0;
+	r.actorBatchAlternate = GetPrivateProfileIntA("Route", "ActorBatchAlternate", 0, path) != 0;
+	r.actorBatchProcessGone = GetPrivateProfileIntA("Route", "ActorBatchProcessGone", 1, path) != 0;
+	r.collisionWrites = GetPrivateProfileIntA("Probe", "CollisionWrites", 0, path) != 0;
+	r.actorUnusedBones = GetPrivateProfileIntA("Route", "ActorUnusedBones", 0, path) != 0;
+	r.actorFarEvery = GetPrivateProfileIntA("Route", "ActorFarEvery", 1, path);
+	if (GetPrivateProfileIntA("Route", "ActorFarWhole", 0, path) != 0) {
+		r.actorFarEvery = 1;  // the whole update is left out instead (ActorFarUpdate.cpp): not the skeleton's a second time
+	}
+	r.actorFarDistance = static_cast<float>(GetPrivateProfileIntA("Route", "ActorFarDistance", 6000, path));
+	r.actorFarAlternate = GetPrivateProfileIntA("Route", "ActorFarAlternate", 0, path) != 0;
+	r.actorUnusedFingers = GetPrivateProfileIntA("Route", "ActorUnusedFingers", 0, path) != 0;
+	r.unusedFingersAlternate = GetPrivateProfileIntA("Probe", "UnusedFingersAlternate", 0, path) != 0;
+	r.unusedBonesProbe = GetPrivateProfileIntA("Probe", "UnusedBones", 0, path) != 0;
+}
+
 bool ReadSettings(obng::plugin::Settings* settings) {
 	char path[MAX_PATH] = {};
 	if (!ActiveIniPath(path, sizeof(path))) {
@@ -348,24 +368,9 @@ bool ReadSettings(obng::plugin::Settings* settings) {
 	obng::plugin::RouteSettings& r = settings->route;
 	r.rangeWalk = GetPrivateProfileIntA("Route", "RangeWalk", 0, path) != 0;
 	r.sqrt = GetPrivateProfileIntA("Route", "Sqrt", 0, path) != 0;
-	r.actorUpdate = GetPrivateProfileIntA("Route", "ActorUpdate", 0, path) != 0;
 	r.gridUpdate = GetPrivateProfileIntA("Route", "GridUpdate", 0, path) != 0;
-	r.actorBatch = GetPrivateProfileIntA("Route", "ActorBatch", 0, path) != 0;
 	r.constantArrange = GetPrivateProfileIntA("Route", "ConstantArrange", 0, path) != 0;
-	r.actorBatchTicks = GetPrivateProfileIntA("Route", "ActorBatchTicks", 0, path) != 0;
-	r.actorBatchAlternate = GetPrivateProfileIntA("Route", "ActorBatchAlternate", 0, path) != 0;
-	r.actorBatchProcessGone = GetPrivateProfileIntA("Route", "ActorBatchProcessGone", 1, path) != 0;
-	r.collisionWrites = GetPrivateProfileIntA("Probe", "CollisionWrites", 0, path) != 0;
-	r.actorUnusedBones = GetPrivateProfileIntA("Route", "ActorUnusedBones", 0, path) != 0;
-	r.actorFarEvery = GetPrivateProfileIntA("Route", "ActorFarEvery", 1, path);
-	if (GetPrivateProfileIntA("Route", "ActorFarWhole", 0, path) != 0) {
-		r.actorFarEvery = 1;  // the whole update is left out instead (ActorFarUpdate.cpp): not the skeleton's a second time
-	}
-	r.actorFarDistance = static_cast<float>(GetPrivateProfileIntA("Route", "ActorFarDistance", 6000, path));
-	r.actorFarAlternate = GetPrivateProfileIntA("Route", "ActorFarAlternate", 0, path) != 0;
-	r.actorUnusedFingers = GetPrivateProfileIntA("Route", "ActorUnusedFingers", 0, path) != 0;
-	r.unusedFingersAlternate = GetPrivateProfileIntA("Probe", "UnusedFingersAlternate", 0, path) != 0;
-	r.unusedBonesProbe = GetPrivateProfileIntA("Probe", "UnusedBones", 0, path) != 0;
+	ReadActorSettings(r, s, path);
 	r.stereoDraw = GetPrivateProfileIntA("Route", "StereoDraw", 0, path) != 0;
 	bool eyesKnown = false;
 	r.stereoEyes = obng::plugin::StereoEyesFromIni(GetPrivateProfileIntA("Route", "StereoEyes", 1, path), &eyesKnown);
