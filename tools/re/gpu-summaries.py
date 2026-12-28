@@ -11,8 +11,14 @@ The stretch:
                           first --skip-first and the last --skip-last of them (for obng-profile-prison-fight-quiet.txt
                           the defaults leave the hold: the walk in before it, the end after it).
 
+  --pass-lists --from MARK --to MARK [--settle SECONDS]   sample-weighted, including loss counts.
+                          Exit 2 on loss, disjoint stamps, missing data or mixed main targets.
+                          In stereo this is per sampled shadow step, possibly only one eye.
+
 Usage: gpu-summaries.py <run folder>... [--from MARK --to MARK] [--skip-first 3] [--skip-last 2]"""
 import os, re, statistics as st, sys
+
+import gpu_passes
 
 
 def opt(name, default):
@@ -23,6 +29,26 @@ TICK = re.compile(r'Log: summary at tick (\d+)')
 LINE = re.compile(r'Probe: GPU passes - (\d+) frames read back .*?from the first stamp to the last ([\d.]+); actor shadows ([\d.]+); '
                   r'image space ([\d.]+)')
 MARK = re.compile(r'HandScript: mark (\S+) .*?tick (\d+)\)')
+if '--pass-lists' in sys.argv:
+    import argparse
+    parser = argparse.ArgumentParser(description=gpu_passes.__doc__)
+    parser.add_argument('runs', nargs='+')
+    parser.add_argument('--pass-lists', action='store_true')
+    parser.add_argument('--from', dest='start', required=True)
+    parser.add_argument('--to', required=True)
+    parser.add_argument('--settle', type=float, default=0.0)
+    args = parser.parse_args()
+    ok = True
+    for run in args.runs:
+        try:
+            if not gpu_passes.report(run, args.start, args.to, args.settle):
+                ok = False
+        except (OSError, ValueError) as error:
+            print(f"{run}  {error}", file=sys.stderr)
+            ok = False
+    sys.exit(0 if ok else 2)
+
+
 first, last = int(opt('--skip-first', '3')), int(opt('--skip-last', '2'))
 FROM, TO = opt('--from', ''), opt('--to', '')
 
@@ -32,7 +58,7 @@ def windows(run):
     the summary's clock. The GPU line comes after its summary's tick line (written by the render thread a frame
     later), so it belongs to the latest tick before it."""
     rows, ticks = [], []
-    for line in open(os.path.join(run, 'OBNG.log'), errors='ignore'):
+    for line in gpu_passes.plugin_log(run).open(errors='ignore'):
         t = TICK.search(line)
         if t:
             ticks.append(int(t[1]))
