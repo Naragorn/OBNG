@@ -9,6 +9,7 @@
 #include "CodeWriter.h"
 #include "GrassCacheStorage.h"
 #include "GrassTerrain.h"
+#include "GrassSweep.h"
 #include "Memory.h"
 #include "engine/render/GrassEmpty.h"
 
@@ -235,6 +236,7 @@ void InstallGrassCache(const char* iniPath, LogFn log) {
 
 void LogGrassCacheSummary() {
 	LogGrassTerrainSummary();
+	LogGrassSweepSummary();
 	if (g_emptyMode == empty::Mode::Compare)
 		g_log("GrassEmpty: compared %u, mismatches %u", g_proven.load(), g_mismatches.load());
 	else if (g_emptyMode == empty::Mode::Skip)
