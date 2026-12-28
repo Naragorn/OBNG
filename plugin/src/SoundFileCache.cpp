@@ -14,7 +14,7 @@
 #include "BirdSoundProbe.h"
 #include "Memory.h"
 #include "engine/sound/BirdPreloadLogic.h"
-#include "engine/sound/SoundFileCacheLogic.h"
+#include "engine/sound/SoundReadLogic.h"
 
 namespace obng::plugin {
 
@@ -61,6 +61,8 @@ struct Open {
 birds::Mode g_birds = birds::Mode::Off;
 unsigned g_preparedOpens = 0;
 sfc::Mode g_mode = sfc::Mode::Off;
+bool g_reserve{};
+unsigned g_readErrors{};
 LogFn g_log = nullptr;
 void* g_originalPick = nullptr;
 CRITICAL_SECTION g_lock;  // the tables and the counts
@@ -97,20 +99,15 @@ void Mismatch(const char* what, const char* path, unsigned long long ours, unsig
 	}
 }
 
-// The game's file read whole through the game's procedure, from where it stands (its start). False when it is larger
-// than a kept file may be.
-bool ReadWhole(LPSTR info, sfc::Bytes* bytes) {
-	std::vector<std::uint8_t> chunk(kChunk);
-	for (;;) {
-		const LRESULT got = Game(info, MMIOM_READ, reinterpret_cast<LPARAM>(chunk.data()), static_cast<LPARAM>(kChunk));
-		if (got <= 0 || static_cast<UInt32>(got) > kChunk) {
-			return true;
-		}
-		bytes->insert(bytes->end(), chunk.begin(), chunk.begin() + got);
-		if (bytes->size() > sfc::kFileMax) {
-			return false;
-		}
-	}
+// MMIOReadBSFileProc 0x006AAAA0 returns 0x105 for a missing handle.
+// That is also a valid byte count, so check the handle before reading.
+sfc::ReadResult ReadWhole(LPSTR info, sfc::Bytes& bytes) {
+	std::unique_ptr<std::uint8_t[]> chunk(new (std::nothrow) std::uint8_t[kChunk]{});
+	if (!chunk) return sfc::ReadResult::NoMemory;
+	return sfc::ReadContents(bytes, {chunk.get(), kChunk}, g_reserve, [info](std::span<std::uint8_t> dest) -> LRESULT {
+		if (!Record(info)->adwInfo[0]) return -1;
+		return Game(info, MMIOM_READ, reinterpret_cast<LPARAM>(dest.data()), static_cast<LPARAM>(dest.size()));
+	});
 }
 
 // The game's file closed and opened again: its state as after a first open.
@@ -159,11 +156,11 @@ LRESULT OnOpenFill(LPSTR info, LPARAM first, LPARAM second, const std::string& k
 		return opened;
 	}
 	auto bytes = std::make_shared<sfc::Bytes>();
-	const bool fits = ReadWhole(info, bytes.get());
+	const auto read = ReadWhole(info, *bytes);
 	EnterCriticalSection(&g_lock);
-	const sfc::Kept kept = g_store->Keep(key, bytes);
-	const bool serve = fits && kept != sfc::Kept::TooLarge;
-	++(serve ? g_counts.filled : g_counts.tooLarge);
+	const bool serve = sfc::KeepRead(*g_store, key, bytes, read);
+	if (read == sfc::ReadResult::Invalid || read == sfc::ReadResult::NoMemory) ++g_readErrors;
+	else ++(serve ? g_counts.filled : g_counts.tooLarge);
 	g_fillTicks += __rdtsc() - t0;
 	LeaveCriticalSection(&g_lock);
 	if (!serve || g_mode == sfc::Mode::Check) {
@@ -314,7 +311,7 @@ bool ReadBird(const char* path, sfc::Bytes& bytes) {
 	MMIOINFO record{};
 	auto* info = reinterpret_cast<LPSTR>(&record);
 	if (Game(info, MMIOM_OPEN, reinterpret_cast<LPARAM>(path), 0) != sfc::kAnswerOk) return false;
-	const bool read = ReadWhole(info, &bytes);
+	const bool read = ReadWhole(info, bytes) == sfc::ReadResult::Complete;
 	const LRESULT closed = Game(info, MMIOM_CLOSE, 0, 0);
 	return read && closed == sfc::kAnswerOk && birds::Complete(bytes);
 }
@@ -458,6 +455,7 @@ void InstallSoundFileCache(const char* iniPath, LogFn log) {
 		g_mode = sfc::Mode::Off;
 		return;
 	}
+	g_reserve = GetPrivateProfileIntA("Route", "SoundReserve", 0, iniPath) == 1;
 	g_birds = birds::ModeOf(GetPrivateProfileIntA("Route", "BirdPreload", 0, iniPath), g_mode);
 	const bool pick = InstallEntryDetour(kPickName, kPick, kPickBytes, sizeof(kPickBytes), reinterpret_cast<const void*>(&Pick), &g_originalPick, log,
 	                                     g_mode == sfc::Mode::Route ? DetourRole::Route : DetourRole::Shadow);
@@ -480,9 +478,13 @@ void LogSoundFileCacheSummary() {
 	const unsigned __int64 serveTicks = g_serveTicks;
 	const std::size_t files = g_store->Files();
 	const std::size_t total = g_store->Total();
+	const std::size_t reserved = g_store->Reserved();
+	const unsigned errors = g_readErrors;
 	const std::uint64_t dropped = g_store->Dropped();
 	const std::size_t folders = g_folders->Size();
 	LeaveCriticalSection(&g_lock);
+	g_log("SoundReserve: %s, %zu files, %zu bytes, %zu reserved, %u read failures returned to the game",
+	      g_reserve ? "on" : "off", files, total, reserved, errors);
 	if (prepared) g_log("BirdPreload: %u prepared opens since start", prepared);
 	const unsigned __int64 tsc = __rdtsc();
 	LARGE_INTEGER qpc{};
@@ -495,7 +497,7 @@ void LogSoundFileCacheSummary() {
 	g_log("Route: sound file cache (%s) - since the start %llu opens: %llu from memory (their reads, seeks and closes %.3f ms in all), %llu read whole and "
 	      "kept (%.3f ms in all), %llu left to the game's file (%llu too large, %llu not found); %zu files kept, %.1f MiB, %llu dropped for the budget; folder "
 	      "picks %llu, %llu from a kept listing, %llu listings asked, %zu kept; compared %llu, mismatches %llu, listing mismatches %llu",
-	      g_mode == sfc::Mode::Route ? "route" : "check", c.opens, c.served, ms(serveTicks), c.filled, ms(fillTicks), c.original + c.tooLarge + c.notFound,
+	      g_mode == sfc::Mode::Route ? "route" : "check", c.opens, c.served, ms(serveTicks), c.filled, ms(fillTicks), c.original + c.tooLarge + c.notFound + errors,
 	      c.tooLarge, c.notFound, files, static_cast<double>(total) / (1024.0 * 1024.0), dropped, c.picks, c.picksKept, c.listings, folders, c.compared,
 	      c.mismatches, c.listMismatches);
 }

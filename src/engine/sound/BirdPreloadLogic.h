@@ -3,7 +3,7 @@
 #include <cstring>
 #include <string_view>
 
-#include "SoundFileCacheLogic.h"
+#include "SoundReadLogic.h"
 
 namespace obng::engine::sound::birds {
 
@@ -32,11 +32,7 @@ constexpr bool Candidate(std::string_view key, std::string_view folder) {
 
 // A read that stops short must never become the answer to a later open.
 inline bool Complete(const file_cache::Bytes& bytes) {
-	if (bytes.size() < 44 || bytes.size() > file_cache::kFileMax) return false;
-	const auto* b = bytes.data();
-	const std::uint32_t size = b[4] | (std::uint32_t(b[5]) << 8) | (std::uint32_t(b[6]) << 16) |
-	                           (std::uint32_t(b[7]) << 24);
-	return !std::memcmp(b, "RIFF", 4) && !std::memcmp(b + 8, "WAVE", 4) && size == bytes.size() - 8;
+	return !bytes.empty() && file_cache::WaveSize(bytes) == bytes.size();
 }
 
 struct Budget {

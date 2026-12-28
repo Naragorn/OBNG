@@ -109,30 +109,34 @@ public:
 	bool Prepare(const std::string& key, std::shared_ptr<const Bytes> bytes) {
 		if (!bytes || !Fits(bytes->size()) || !CanPrepare(key) || bytes->size() > totalMax_ - total_) return false;
 		const auto size = bytes->size();
+		reserved_ += bytes->capacity();
 		files_.emplace(key, File{std::move(bytes), 0, true});
 		total_ += size;
 		return true;
 	}
 
+	void RefuseLarge(const std::string& key) {
+		if (refused_.size() < filesMax_ && !files_.contains(key)) refused_.emplace(key, true);
+	}
 	Kept Keep(const std::string& key, std::shared_ptr<const Bytes> bytes) {
 		if (files_.find(key) != files_.end()) {
 			return Kept::Already;
 		}
 		if (!Fits(bytes->size())) {
-			if (refused_.size() < filesMax_) {
-				refused_.emplace(key, true);
-			}
+			RefuseLarge(key);
 			return Kept::TooLarge;
 		}
 		while (!files_.empty() && (total_ + bytes->size() > totalMax_ || files_.size() >= filesMax_)) {
 			DropOldest();
 		}
+		reserved_ += bytes->capacity();
 		total_ += bytes->size();
 		files_.emplace(key, File{std::move(bytes), ++clock_});
 		return Kept::New;
 	}
 	std::size_t Files() const { return files_.size(); }
 	std::size_t Total() const { return total_; }
+	std::size_t Reserved() const { return reserved_; }
 	std::uint64_t Dropped() const { return dropped_; }
 
 private:
@@ -148,6 +152,7 @@ private:
 				oldest = it;
 			}
 		}
+		reserved_ -= oldest->second.bytes->capacity();
 		total_ -= oldest->second.bytes->size();
 		files_.erase(oldest);
 		++dropped_;
@@ -157,6 +162,7 @@ private:
 	std::size_t totalMax_;
 	std::size_t filesMax_;
 	std::size_t total_ = 0;
+	std::size_t reserved_ = 0;
 	std::uint64_t clock_ = 0;
 	std::uint64_t dropped_ = 0;
 	std::unordered_map<std::string, File> files_;
