@@ -149,3 +149,26 @@ ms and the count above 1/60 s. It excludes the first three seconds
 of each stop, intervals touching menus and all transition frames.
 Keep the load events themselves separate. As for frames.py, inspect
 the desktop failure before allowing --allow-missing-eyes.
+
+## Adjacent one-second comparisons
+
+Use the full-rate forest with a one-second summary timer, a Timed
+counter firing once per step named anim (0x00440400), CellAnimPrefetch=2
+and CellAnimPrefetchAlternate=1. The log switch must precede the Timed
+lines for the same period. Give the run directory to the reader.
+
+```sh
+python3 tools/bench/frames/pairs.py "$run" forest:finish CellAnimPrefetch anim --allow-missing-eyes
+```
+
+The first seven seconds after the start mark are for settling. Pair
+complete adjacent one-second periods, assigning the log's on/off to
+the period that just ended. A final unpaired period is reported and
+excluded. Compare inclusive timer sums divided by calls of the nominated
+timer. Frame rows exclude a further 50 ms just after each switch. The
+first table pools individual frame intervals. In the second, each
+period has equal weight. The last two columns give the standard error
+of paired differences and the number of pairs where on took less
+time. These are descriptive statistics for a single run. Repeated
+observations of one scene can be correlated. Check the population and
+the two separate builds before drawing a conclusion about frame cost.
