@@ -38,6 +38,19 @@ class PairsTest(unittest.TestCase):
             self.assertEqual(pairs[0][0]['refs'], .1)
             self.assertEqual(pairs[0][1]['frame.mean'], 10.)
 
+    def test_without_function_timers(self):
+        data = [period._replace(timers={}) for period in periods()]
+        samples, stats, tail = compare(data, rows(), 1000, '-', 60)
+        self.assertEqual((len(samples), tail), (2, 1))
+        self.assertEqual(set(samples[0][0]), {'frame.mean', 'frame.swap', 'frame.outside'})
+        self.assertEqual(stats['on']['mean'], 10)
+        with self.assertRaises(ValueError):
+            compare(periods(), rows(), 1000, '-', 60)
+        trace = rows()
+        trace[201] = trace[201]._replace(menu=1)
+        with self.assertRaises(ValueError):
+            compare(data, trace, 1000, '-', 60)
+
     def test_broken_series(self):
         data = periods()
         for bad in (data[:3], data[::2], data[1:]+data[:1]):

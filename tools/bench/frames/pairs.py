@@ -48,15 +48,18 @@ def windows(lines, label):
 def sample(window, rows, ends, rate, per, hz):
     if not 0.8 * rate <= window.end - window.start <= 1.2 * rate:
         raise ValueError('expected one-second summary periods')
+    frames_only = per == '-'
+    if frames_only and window.timers:
+        raise ValueError('frame-only comparison requires Timed off')
     n = window.timers.get(per, (0, 0))[0]
-    if n <= 0:
+    if not frames_only and n <= 0:
         raise ValueError(f'no calls of {per}')
     first = bisect.bisect_right(ends, window.start) - 1
     last = bisect.bisect_left(ends, window.end)
     if first < 0 or last >= len(ends):
         raise ValueError('trace fails to cover summary')
     span = rows[first:last+1]
-    if any(row.menu for row in span) or abs(len(span)-2-n) > 3:
+    if any(row.menu for row in span) or (not frames_only and abs(len(span)-2-n) > 3):
         raise ValueError(f'menu or mismatch between Swaps and {per}')
     _, kept = frames.select(span, {'start': window.start, 'end': window.end}, 'start', 'end', rate//20, None)
     if not kept:
@@ -151,7 +154,7 @@ def main():
     parser.add_argument('run', type=Path)
     parser.add_argument('window', help='start:stop marks')
     parser.add_argument('label', help='switch log prefix')
-    parser.add_argument('per', help='name of the timer firing once per game step')
+    parser.add_argument('per', help='timer firing once per step, or - for frames alone with Timed off')
     parser.add_argument('--skip-after', type=float, default=7)
     parser.add_argument('--hz', type=float, default=60)
     parser.add_argument('--also', action='append', default=[], help='another start:stop in chronological order')

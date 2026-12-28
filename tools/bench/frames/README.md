@@ -194,6 +194,13 @@ python3 tools/bench/frames/pairs.py "$fight" return50:reverse50 ActorUpdateStats
     --skip-after 3 --exclude-delays --allow-missing-eyes
 ```
 
+With function timing disabled pass `-` for the timer name to use
+the observed frame intervals alone. This is required for a switch
+that flips on the render thread after the summary request, such as
+DrawRejectAlternate. The reader rejects Timed rows in this mode.
+The same clock, pairing, transition guards and menu checks apply.
+There is no independent callback count to match against the Swaps.
+
 ## Stereo frame and GPU timing
 
 Use [obng-woods-native.txt](../../hand-scripts/obng-woods-native.txt)
