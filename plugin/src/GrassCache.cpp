@@ -10,6 +10,7 @@
 #include "GrassCacheStorage.h"
 #include "GrassTerrain.h"
 #include "GrassSweep.h"
+#include "GrassBound.h"
 #include "Memory.h"
 #include "engine/render/GrassEmpty.h"
 
@@ -199,6 +200,7 @@ bool Redirect(UInt32 site, UInt32 target) {
 
 void InstallGrassCache(const char* iniPath, LogFn log) {
 	InstallGrassTerrain(iniPath, log);
+	InstallGrassBound(iniPath, log);
 	if (!iniPath || g_log) return;
 	const auto mode = GetPrivateProfileIntA("Route", "GrassCache", 0, iniPath);
 	const bool cache = mode == 1 || mode == 2;
@@ -237,6 +239,7 @@ void InstallGrassCache(const char* iniPath, LogFn log) {
 void LogGrassCacheSummary() {
 	LogGrassTerrainSummary();
 	LogGrassSweepSummary();
+	LogGrassBoundSummary();
 	if (g_emptyMode == empty::Mode::Compare)
 		g_log("GrassEmpty: compared %u, mismatches %u", g_proven.load(), g_mismatches.load());
 	else if (g_emptyMode == empty::Mode::Skip)
