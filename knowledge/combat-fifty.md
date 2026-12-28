@@ -385,3 +385,55 @@ Keep this diagnostic at 1536 by 1536 separate from the 50-active
 target and later runs with the [full-rate preset](../tools/bench/full_rate.py)
 in 2e468a3. The latter restores the original update frequencies in
 place of the player's reduced rates.
+
+## Four alternating views on Deck, 2026-12-28
+
+**Measured** Same flat harness and [full-rate B profile](menu-open.md#market-return-with-a-full-rate-desktop-profile-on-deck-2026-12-28)
+as the market returns, OBVRHarnessTall and [one wave of fifty](../tools/hand-scripts/obng-fifty-loop.txt)
+from 5a4d326. Each run had AI and sound, weather 00038EEE at noon,
+ten groups of five, player invulnerable and the test-session target
+limit at 200. No actor, shadow, sight or animation rate reductions.
+All four late windows exclude three seconds after the initial
+turn. They run from return50 to reverse50, then front, rear and
+check50. Treat 0° and 180° separately. A total of 50 combat
+controllers need not all be bandits, or all target the player.
+
+**Measured** 224133-slot1, 737940a, private census DLL
+d038b6bc634a9ff7, INI c6059cabb03328bf, no separate flat
+observer. Script f5ee4002fa30d995 differs from the checked-in
+89fd1db7d94696fa only by a final blank line. The script finished
+at 1280 × 800. The harness failed only the three VR display strings
+in flat mode. This diagnostic uses the 15 [step timers](../tools/viblivion/step-tail.sh)
+with a 2 s summary. Select complete Main::OnIdle (0x0040D800)
+steps fully contained in a census span of at least one second,
+combining consecutive reports of 50 with no intervening other
+count and at most 50 ms between them.
+
+| First mark | Count range | Steps | Mean / p95 / p99 / worst ms | Steps at 50 |
+|---|---:|---:|---|---:|
+| return50 | 47–48 | 400 | 34.716 / 39.473 / 42.718 / 44.393 | 0 |
+| reverse50 | 47–50 | 452 | 35.124 / 40.883 / 43.279 / 55.263 | 73 |
+| front | 46–47 | 473 | 33.564 / 39.121 / 42.252 / 45.057 | 0 |
+| rear | 46–48 | 493 | 32.256 / 37.157 / 39.383 / 41.682 | 0 |
+
+**Measured** All 1,818 diagnostic steps exceeded 16.67 ms.
+The 73 at exactly 50 took 33.817 / 39.721 / 43.420 / 43.420 ms
+(mean / nearest-rank p95 / p99 / worst). Swap (0x0040D4D0)
+averaged 15.264 ms including 14.163 ms in NiDrawScene (0x0070C0B0).
+Process lists (0x00678510) averaged 10.919 ms including skeleton
+application (0x00471F20) 2.500, movement (0x00471C00) 1.372,
+detection (0x006411E0) 1.082 and combat (0x006245B0) 0.968.
+Outside those two groups, updating cells (0x004424D0) cost 3.317,
+running reference animations (0x00440400) 1.722, sound (0x006AE860)
+0.678 and scripts (0x004402F0) 0.669 ms.
+
+**Derived** The 17.15 ms mean gap to a 60 Hz step in this short
+profile exceeds the entire scene draw. Across all four windows,
+high actor work outside its timed children averaged 4.466 ms,
+rising to 7.344 in the slowest 5% of steps. Keep the two cell
+passes separate when investigating physics and animation.
+**Unverified** Sustained throughput at 50 cannot be inferred
+from 73 instrumented steps.
+
+**Measured** [The render and cell follow-up](combat-render.md#full-rate-deck-render-and-cell-costs-2026-12-28)
+separates the two cell passes, with 44–48 active in the render blocks.

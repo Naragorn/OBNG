@@ -376,3 +376,49 @@ python3 -B tools/viblivion/render_report.py "$capture_directory"
 summary even on status 1. Only the known missing flat headset metadata
 is acceptable for timing. For native pass the directory with FPSFrames.csv.
 Review the images separately.
+
+## Full-rate Deck render and cell costs, 2026-12-28
+
+**Measured.** Run 231143-slot1 used [the four views](combat-fifty.md#four-alternating-views-on-deck-2026-12-28)
+on the same flat setup, with 038778e and c1656a9, private
+[slot probe](../tools/viblivion/render_probe.py) DLL aa04fc7db0199e2a,
+INI a4a649614b938f1b, census and step timers. The script finished
+at 1280 × 800. The harness failed only the three VR display strings.
+This profile had **no** qualifying 50-combatant window. Across the
+four windows after the three-second guards, the 1,887 steps took
+32.613 / 37.657 / 40.476 / 44.751 ms (mean / p95 / p99 / worst).
+All exceeded 16.67 ms. The top 94 by duration spent 13.480 ms in
+process lists (0x00678510) against 9.809 for all steps. The scene
+draw (0x0070C0B0) grew from 14.514 to 15.290 ms.
+
+**Measured.** Use only whole render blocks inside each window below.
+The slot times are children of their respective primitive times,
+in ms per step. The two primitive paths are 0x007672F0 and
+0x00767520. With OcclusionCull off the intermediate walk, driver,
+finish, record and shape counters are unavailable. Their work stays
+in the enclosing times.
+
+| View | Fighting | Steps | Plain | Plain geometry | Skin | Skin geometry | Skin transform | Packs skipped / step |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| return50 | 44–47 | 416 | 4.796 | 2.612 | 3.598 | 0.876 | 0.859 | 63.5 |
+| reverse50 | 47–48 | 464 | 4.329 | 2.091 | 3.102 | 0.755 | 0.754 | 54.6 |
+| front | 48 | 464 | 4.655 | 2.498 | 3.762 | 0.926 | 0.899 | 64.6 |
+| rear | 48 | 464 | 4.294 | 2.083 | 3.285 | 0.774 | 0.803 | 54.9 |
+
+**Measured.** No declaration changes remained in the volatile pack
+counter. The already skipped calls still cost 0.348–0.435 ms a step.
+**Derived.** The next plain geometry comparison at 0x0077A310 should
+include the existing face pack work in 1422bd5 on the other branch.
+These measurements alone cannot attribute the geometry totals to faces.
+
+**Read.** TES::UpdateCellAnimations (0x004424D0) calls
+0x004823D0 at 0x00442563, with calls to 0x004CCCE0 at 0x004823DD
+and 0x004D4970 at 0x00482451. The latter includes 0x00563F20.
+The reference pass at 0x00440400 calls 0x004CCC50 separately.
+**Measured.** The 1,887 steps averaged 2.863 ms in 0x004424D0,
+including 2.838 in 0x004823D0, 0.057 in 0x004CCCE0 and 2.777 in
+0x004D4970 including 0.676 in 0x00563F20. The separate reference
+pass averaged 1.748 ms including 1.743 in 0x004CCC50. The script pass
+at 0x004402F0 averaged 0.689 including 0.348 in 0x004CB8C0.
+**Derived.** Prioritize the node work and the reference walk over
+0x004CCCE0. The latter is only one part of physics in the game.
