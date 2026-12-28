@@ -11,6 +11,13 @@
 
 namespace obng::plugin::gpu_passes {
 
+// FrameStart runs at the shadow step, which can run twice per stereo
+// beat. Poll every step, but only a new sample can consume a query slot.
+// The oldest unanswered frame yields its slot just before a full lap.
+inline bool Expired(std::uint32_t& missed, bool sampleDue, std::uint32_t capacity) {
+	return sampleDue && ++missed >= capacity;
+}
+
 // What one stamped span is.
 enum class Kind : std::uint8_t { kActorShadows, kList, kImageSpace };
 

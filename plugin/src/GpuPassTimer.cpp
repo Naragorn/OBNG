@@ -47,7 +47,7 @@ constexpr UInt32 kSpans = 384;
 struct Frame {
 	bool open = false;     // stamps being issued
 	bool pending = false;  // closed, waiting for the read-back
-	UInt32 age = 0;        // frames since it closed
+	UInt32 missed = 0;     // newer samples requested while still pending
 	IDirect3DQuery9* disjoint = nullptr;
 	IDirect3DQuery9* frequency = nullptr;
 	IDirect3DQuery9* begin[kSpans] = {};
@@ -153,14 +153,12 @@ void End(UInt32 frame, UInt32 i) {
 	f.ended[i] = Stamp(&f.end[i]);
 }
 
-// The oldest closed frames read back, without waiting; a frame not back
-// after kFrames - 1 newer ones is given up.
-void ReadBack() {
+// Do not flush or wait. The query ring is indexed by sampled passes.
+void ReadBack(bool sampleDue) {
 	for (Frame& f : g_frames) {
 		if (!f.pending) {
 			continue;
 		}
-		++f.age;
 		BOOL disjoint = FALSE;
 		UINT64 frequency = 0;
 		bool ready = f.disjoint->GetData(&disjoint, sizeof(disjoint), 0) == S_OK && f.frequency->GetData(&frequency, sizeof(frequency), 0) == S_OK;
@@ -178,7 +176,7 @@ void ReadBack() {
 			} else {
 				g_totals.AddFrame(f.spans, f.count, frequency);
 			}
-		} else if (f.age >= kFrames - 1) {
+		} else if (gp::Expired(f.missed, sampleDue, kFrames)) {
 			f.pending = false;
 			++g_totals.lost;
 		}
@@ -194,7 +192,7 @@ void CloseFrame() {
 	f.frequency->Issue(D3DISSUE_END);
 	f.open = false;
 	f.pending = true;
-	f.age = 0;
+	f.missed = 0;
 	g_current = kFrames;
 }
 
@@ -214,8 +212,9 @@ void FrameStart() {
 		g_device = device;
 		EnsureResetHook(device);
 	}
-	ReadBack();
-	if (!gp::g_on || (g_frameCount++ % g_every) != 0) {
+	const bool sampleDue = gp::g_on && g_frameCount++ % g_every == 0;
+	ReadBack(sampleDue);
+	if (!sampleDue) {
 		return;
 	}
 	for (UInt32 i = 0; i < kFrames; ++i) {

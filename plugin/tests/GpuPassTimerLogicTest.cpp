@@ -20,9 +20,31 @@ Span List(std::uint32_t finish, std::uint32_t pass, std::uint64_t begin, std::ui
 	return s;
 }
 
+void TestQueryLifetime() {
+	Section("Nonblocking query lifetime follows ring capacity");
+	constexpr std::uint32_t capacity = 6;
+	for (unsigned every : {1u, 3u, 4u, 64u}) {
+		std::uint32_t missed = 0;
+		unsigned early = 0;
+		for (unsigned pass = 1; pass < every*capacity; ++pass) {
+			early += Expired(missed, pass%every == 0, capacity);
+		}
+		Check(!early && missed == capacity-1, "keep all slots until a full lap is due");
+		Check(Expired(missed, true, capacity), "one slot reusable at the next request");
+	}
+	std::uint32_t missed = 0;
+	for (unsigned i = 1; i < 9; ++i) {
+		Check(!Expired(missed, i%4 == 0, capacity), "still pending before four dual-eye beats");
+	}
+	Check(missed == 2, "eight polls, two sample requests");
+	missed = 0;
+	Check(!Expired(missed, false, 1) && Expired(missed, true, 1), "single slot reused only on demand");
+}
+
 }  // namespace
 
 int main() {
+	TestQueryLifetime();
 	Section("FinishTracker: a new finish at the first list, another accumulator, or a pass id that does not rise");
 	{
 		FinishTracker t;
