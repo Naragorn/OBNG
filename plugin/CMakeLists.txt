@@ -30,7 +30,7 @@ target_sources(shadow PRIVATE src/DetectionProbe.cpp src/DetectionCache.cpp src/
 target_sources(shadow PRIVATE src/DdsFiles.cpp src/DdsCache.cpp src/AssetOptimizer.cpp)
 target_sources(shadow PRIVATE src/BetterCitiesShapes.cpp src/MeshMerge.cpp src/BodyJoin.cpp src/CollisionTree.cpp src/ArchiveInflate.cpp src/UnusedBones.cpp)
 target_sources(shadow PRIVATE src/UpdateFetch.cpp src/UpdateNotice.cpp)
-target_sources(shadow PRIVATE src/SweepCache.cpp)
+target_sources(shadow PRIVATE src/SweepCache.cpp src/GeometryPackSkip.cpp)
 # The update notice compares plugin/VERSION's one line with the latest release.
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS VERSION)
 file(STRINGS VERSION OBNG_VERSION LIMIT_COUNT 1)

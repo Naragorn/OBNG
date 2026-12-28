@@ -105,6 +105,7 @@ UnlockFn g_unlock = nullptr;
 LogFn g_log = nullptr;
 bool g_layouts = false;
 volatile LONG64 g_equivalent = 0;
+UnlockListener g_listener = nullptr;
 
 // 0x0076FE20 and 0x00770120 use this declaration's slots +6C/+70/+74.
 // 0x00771150 reads +28 (modified) and +30 (the device declaration).
@@ -258,6 +259,9 @@ void VerifyOrKeepStream(UInt32 manager, UInt32 buffer) {
 }
 
 UInt32 __fastcall UnlockReplacement(void* self, void* /*edx*/, UInt32 buffer) {
+	if (g_listener != nullptr) {
+		g_listener(reinterpret_cast<UInt32>(self), buffer);
+	}
 	AcquireSRWLockExclusive(&g_lock);
 	const bool inPack = g_packRecord != 0 && GetCurrentThreadId() == g_packThread;
 	g_owners.Wrote(buffer, inPack ? g_packRecord : 0);
@@ -459,6 +463,21 @@ UInt32 Install(Mode mode, UInt32 setting, LogFn log) {
 }
 
 }  // namespace
+
+bool MoveToUnsharedBuffers(UInt32 record) { return OwnBuffers(record); }
+
+bool IsUnsharedRecord(UInt32 record) {
+	const UInt32 owner = At<UInt32>(record + kRecordOwner);
+	return owner != 0 && At<UInt32>(owner) == kUnsharedGroupVtable;
+}
+
+bool ListenToUnlocks(UnlockListener listener) {
+	if (g_unlock == nullptr) {
+		return false;
+	}
+	g_listener = listener;
+	return true;
+}
 
 UInt32 InstallRouteVolatilePack(const RouteSettings& settings, LogFn log) { return settings.volatilePack ? Install(Mode::Route, settings.volatilePack, log) : 0; }
 UInt32 InstallShadowVolatilePack(const ShadowSettings& settings, LogFn log) { return settings.volatilePack ? Install(Mode::Shadow, settings.volatilePack, log) : 0; }
