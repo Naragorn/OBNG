@@ -296,3 +296,87 @@ Status: class A, check and served paths exercised on Windows below. Prior art in
   (0x00583D50 answers 1 for a menu without a timer).
 - **Derived.** An engine that lets the world run behind menus has to close or suspend them when a conversation starts.
   OBVR closes them at the entry of 0x0059ED30.
+
+## Market return with a full-rate desktop profile on Deck, 2026-12-28
+
+**Measured** Steam 1.2.0416, Deck on AC, headless exclusive OBVR
+slots with no SteamVR, 1280 × 800 back buffer, presentation interval
+zero. Script [obng-market-return](../tools/hand-scripts/obng-market-return.txt)
+c2e02ebd45fe2fc2, OBVRHarness, game base with Oblivion.esm and ten
+official plugins, AI and sound on, grass end 8000, fade start 7000,
+density setting 80. OBVR 16f19d0903a2b857 and base INI
+93178bc12b9f1cde, [flat observer](../tools/bench/frames) a148a14
+(ea3a743c68de1b75) in all four runs. Each script finished. All
+four runner summaries are FAIL solely for missing eye textures,
+display rate and IPD in desktop mode. The reader explicitly allowed
+only that failure. No player game or save changes.
+
+**Measured** A omits OBNG. B and C use 737940a, DLL c6a6d980f39e8a4f
+and INI a41094df7af7635d. Reproduce the INI by applying
+[full_rate.profile](../tools/bench/full_rate.py) at 2e468a3 to
+the [grass control](../docs/subsystems/grass-fade.md#one-index-per-camera-update)
+32ac86b1df7b19b8 then setting GrassSweep=2. GrassBound remains absent.
+B uses LoadingBarWait=2 and C overrides just this key to 0.
+The game's own update rates, assets and grass coverage apply to all
+four. Keep the two OBNG settings separate when comparing loads.
+
+**Read** LoadingMenu::WaitForBar (0x005ADB40) drives the bar at
+0x005ADBA4. [LoadingBarWait](../plugin/src/LoadingBarWait.cpp)
+mode 2 lets the bar catch up in one step after the real work.
+This visibly changes progress. See [the wait](background-loading.md#loadingbarwait-class-b-visible).
+
+**Measured** OBVR LoadTrace event durations in ms. The two events
+before ready are separate. No filesystem cache flush between runs.
+Read is MiB charged to the game by Linux, not total asset bytes.
+
+| Slot 1 | Setting | Startup | Save | Market | Woods | Return | Loop passes on return | Read |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| 224604 | A | 2057.2 | 2688.4 | 2653.8 | 2879.7 | 2463.5 | 6,627,299 | 48.3 |
+| 224843 | B | 507.8 | 1586.0 | 1216.1 | 1486.6 | 1274.4 | 244 | 3.6 |
+| 225131 | C | 487.0 | 2610.1 | 2213.7 | 2368.4 | 2236.8 | 6,642,124 | 5.0 |
+| 225408 | A | 2107.6 | 2669.2 | 2539.4 | 2850.1 | 2434.8 | 6,495,010 | 1.4 |
+
+**Derived** Against the second A with warm filesystem caches, C
+saved 325.7, 481.7 and 198.0 ms across the three moves. B against
+C saved another 997.6, 881.8 and 962.4 ms with the visible change.
+These are whole-profile differences with a single run of each B
+and C. Startup is a load event, not time since the process started.
+
+**Measured** Main-loop intervals from market to out, woods to back
+and repeat to done excluding the first three seconds and any menu
+endpoints. The player faced −153.7°, 0° and −153.7° at the stops,
+within 5 world units of the requested market coordinates. No active
+combatants at either end of any reported interval. Time in ms, over
+1/60 s counted before rounding. Linux process memory sampled at 1 Hz
+with a precursor to [host.py](../tools/bench/frames/host.py) in
+5a4d326. Rechecked with returns.py from that commit. The final row
+of 225408 lost its process memory fields about 18 s after done as
+the game exited. Discard only that row.
+
+| Run | Stop | Mean | p95 | p99 | Worst | Over / total | Mean RSS / anonymous MiB |
+|---|---|---:|---:|---:|---:|---:|---:|
+| 224604 A | Market | 9.724 | 11.242 | 13.769 | 23.358 | 3 / 1747 | 450.2 / 307.0 |
+| | Woods | 7.307 | 8.284 | 10.674 | 15.750 | 0 / 2325 | 449.5 / 297.1 |
+| | Return | 8.361 | 9.444 | 13.035 | 30.862 | 5 / 2032 | 477.0 / 328.6 |
+| 224843 B | Market | 10.036 | 11.388 | 15.082 | 19.722 | 9 / 1692 | 472.7 / 335.0 |
+| | Woods | 7.103 | 8.227 | 10.301 | 14.538 | 0 / 2391 | 459.6 / 328.6 |
+| | Return | 6.754 | 8.370 | 10.300 | 13.788 | 0 / 2515 | 512.5 / 369.6 |
+| 225131 C | Market | 8.867 | 10.045 | 12.500 | 16.228 | 0 / 1916 | 473.9 / 330.7 |
+| | Woods | 7.224 | 8.075 | 10.130 | 13.757 | 0 / 2352 | 478.7 / 325.8 |
+| | Return | 6.079 | 7.038 | 9.782 | 14.212 | 0 / 2795 | 520.0 / 371.1 |
+| 225408 A | Market | 7.917 | 10.147 | 11.803 | 38.286 | 2 / 2145 | 441.7 / 303.4 |
+| | Woods | 7.271 | 8.471 | 10.617 | 15.476 | 0 / 2336 | 441.0 / 291.6 |
+| | Return | 6.331 | 7.287 | 10.246 | 18.190 | 2 / 2684 | 460.0 / 325.3 |
+
+**Measured** Peak RSS in run order was 478.7, 513.8, 521.4 and
+473.4 MiB. No sampled process swap.
+
+**Derived** The two controls differ by 1.807 ms on first arrival
+and 2.030 ms on return. World simulation continued and bystanders
+could move. There is no reliable market FPS change here. On return
+B held 41.0 MiB more anonymous memory than the first A and C held
+45.8 MiB more than the second A. Repeated visits are needed to
+separate startup and cache costs from continuing growth.
+
+**Unverified** A leak, cold-storage benefit, performance on modded
+saves, Windows, SteamVR or a real headset.
