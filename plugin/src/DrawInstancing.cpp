@@ -749,8 +749,7 @@ void WriteSummaryIfRequested() {
 	LARGE_INTEGER frequency{};
 	QueryPerformanceCounter(&qpc);
 	QueryPerformanceFrequency(&frequency);
-	const double seconds = static_cast<double>(qpc.QuadPart - g_summaryQpc.QuadPart) / static_cast<double>(frequency.QuadPart);
-	const double ticksPerMs = seconds > 0.0 && g_summaryTsc != 0 ? static_cast<double>(tsc - g_summaryTsc) / (seconds * 1000.0) : 0.0;
+	const double ticksPerMs = di::TicksPerMs(g_summaryTsc, tsc, g_summaryQpc.QuadPart, qpc.QuadPart, frequency.QuadPart);
 	g_summaryTsc = tsc;
 	g_summaryQpc = qpc;
 	char line[2000];

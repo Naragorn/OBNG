@@ -838,6 +838,15 @@ struct Counts {
 	std::uint64_t instancedTicks = 0;  // their time with everything they set and put back
 };
 
+// Only adjacent valid summary boundaries provide a rate. At startup a
+// count of TSC ticks alone says nothing about the elapsed milliseconds.
+inline double TicksPerMs(std::uint64_t t0, std::uint64_t t1, std::int64_t q0, std::int64_t q1, std::int64_t frequency) {
+	if (t0 == 0 || t1 <= t0 || q0 <= 0 || q1 <= q0 || frequency <= 0) {
+		return 0.0;
+	}
+	return static_cast<double>(t1 - t0) * static_cast<double>(frequency) / (1000.0 * static_cast<double>(q1 - q0));
+}
+
 inline void Format(const Counts& c, Mode mode, bool onInWindow, double ticksPerMillisecond, char* out, std::size_t size) {
 	const double frames = c.frames != 0 ? static_cast<double>(c.frames) : 1.0;
 	int used = std::snprintf(out, size, "Route: draw instancing (%s%s) - %.1f records a frame in pass lists, %.1f waited; at once:", ModeName(mode),
@@ -859,8 +868,13 @@ inline void Format(const Counts& c, Mode mode, bool onInWindow, double ticksPerM
 	for (int i = 0; i < static_cast<int>(Fallback::kCount) && used > 0 && static_cast<std::size_t>(used) < size; ++i) {
 		used += std::snprintf(out + used, size - static_cast<std::size_t>(used), " %s %llu", FallbackName(static_cast<Fallback>(i)), static_cast<unsigned long long>(c.fellBack[i]));
 	}
+	const double tpm = ticksPerMillisecond;
 	if (used > 0 && static_cast<std::size_t>(used) < size) {
-		const double tpm = ticksPerMillisecond > 0.0 ? ticksPerMillisecond : 1.0;
+		if (!(tpm > 0.0) || !std::isfinite(tpm) || !c.frames) {
+			std::snprintf(out + used, size - static_cast<std::size_t>(used), "; %llu predictions noted; timing unavailable",
+			              static_cast<unsigned long long>(c.learned));
+			return;
+		}
 		std::snprintf(out + used, size - static_cast<std::size_t>(used),
 		              "; %llu predictions noted; the record step %.3f ms a frame, the flushes %.3f ms a frame (the replayed draws inside), of that the instanced device draws %.3f ms (%.1f a frame, %.2f us each)",
 		              static_cast<unsigned long long>(c.learned), static_cast<double>(c.siteTicks) / tpm / frames, static_cast<double>(c.flushTicks) / tpm / frames,
@@ -869,7 +883,6 @@ inline void Format(const Counts& c, Mode mode, bool onInWindow, double ticksPerM
 		used = static_cast<int>(std::strlen(out));
 	}
 	if (used > 0 && static_cast<std::size_t>(used) < size && c.parityFrames[0] != 0 && c.parityFrames[1] != 0) {
-		const double tpm = ticksPerMillisecond > 0.0 ? ticksPerMillisecond : 1.0;
 		std::snprintf(out + used, size - static_cast<std::size_t>(used), "; the pass lists' draws %.3f ms a frame with it on (%llu frames), %.3f ms off (%llu frames)",
 		              static_cast<double>(c.listTicks[1]) / tpm / static_cast<double>(c.parityFrames[1]), static_cast<unsigned long long>(c.parityFrames[1]),
 		              static_cast<double>(c.listTicks[0]) / tpm / static_cast<double>(c.parityFrames[0]), static_cast<unsigned long long>(c.parityFrames[0]));

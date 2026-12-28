@@ -6,6 +6,7 @@
 
 #include <cmath>
 #include <cstring>
+#include <limits>
 #include <string>
 
 using namespace obng::plugin::draw_instancing;
@@ -182,6 +183,68 @@ void TestEarlyReject() {
 	route.Compare(Why::kFirstOfList, false, false);
 	route.Compare(Why::kMultiPass, true, true);
 	Check(route.checked == 4 && route.mismatches == 3, "all three counterexamples counted");
+}
+
+void TestFormat() {
+	Section("Format: the summary line names the waits, the flushes, the instanced draws and the checks");
+	{
+		Counts c;
+		c.frames = 10;
+		c.records = 1000;
+		c.why[static_cast<int>(Why::kWaits)] = 600;
+		c.why[static_cast<int>(Why::kFirstOfList)] = 100;
+		c.flushes[static_cast<int>(Flush::kListEnd)] = 50;
+		c.groups = 300;
+		c.groupsMulti = 100;
+		c.instances = 400;
+		c.drawnInstanced = 90;
+		c.fellBack[static_cast<int>(Fallback::kProgram)] = 10;
+		char line[1600];
+		Format(c, Mode::kInstanced, true, 2.0, line, sizeof(line));
+		const std::string s(line);
+		Check(s.find("instanced") != std::string::npos, "the mode named");
+		Check(s.find("100.0 records a frame") != std::string::npos && s.find("60.0 waited") != std::string::npos, "records and waits a frame");
+		Check(s.find("first of list 10.0") != std::string::npos, "a reason with its rate");
+		Check(s.find("90 of 100 groups of two or more drawn instanced") != std::string::npos, "the instanced groups");
+		Check(s.find("programs 10") != std::string::npos, "a fallback named");
+		Format(c, Mode::kInstanced, false, 2.0, line, sizeof(line));
+		Check(std::string(line).find("off in this window") != std::string::npos, "an alternate window off said so");
+		VerifyCounts v;
+		v.Note(Compared::kMvp, 2e-7);
+		FormatVerify(v, line, sizeof(line));
+		Check(std::string(line).find("ModelViewProj 1 checked, 0 over") != std::string::npos, "the verify line");
+	}
+}
+
+void TestTiming() {
+	Section("Only calibrated ticks can be printed as elapsed time");
+	Check(TicksPerMs(0, 20, 1, 21, 1000) == 0 && TicksPerMs(20, 20, 1, 21, 1000) == 0, "missing or stalled TSC");
+	Check(TicksPerMs(20, 10, 1, 21, 1000) == 0, "backwards TSC cannot wrap");
+	Check(TicksPerMs(1, 21, 0, 20, 1000) == 0 && TicksPerMs(1, 21, 20, 1, 1000) == 0, "missing or reversed QPC");
+	Check(TicksPerMs(1, 21, 1, 1, 1000) == 0 && TicksPerMs(1, 21, 1, 21, 0) == 0, "no time or frequency");
+	const double rate = TicksPerMs(10, 6000000010ull, 2, 20000002, 10000000);
+	Check(rate == 3000000., "3 GHz over two seconds");
+	Counts c;
+	c.frames = 4;
+	c.learned = 17;
+	c.siteTicks = 6000000;
+	c.parityFrames[0] = c.parityFrames[1] = 2;
+	c.listTicks[0] = 9000000;
+	c.listTicks[1] = 6000000;
+	char line[1600];
+	for (const double bad : {0., -1., std::numeric_limits<double>::infinity(), std::numeric_limits<double>::quiet_NaN()}) {
+		Format(c, Mode::kInstanced, true, bad, line, sizeof(line));
+		const std::string text(line);
+		Check(text.find("17 predictions noted; timing unavailable") != std::string::npos && text.find(" ms") == std::string::npos,
+		      "keep the counts but no uncalibrated times");
+	}
+	Format(c, Mode::kInstanced, true, rate, line, sizeof(line));
+	const std::string timed(line);
+	Check(timed.find("record step 0.500 ms") != std::string::npos && timed.find("1.500 ms off") != std::string::npos,
+	      "record and list times use the same calibration");
+	c.frames = 0;
+	Format(c, Mode::kInstanced, true, rate, line, sizeof(line));
+	Check(std::string(line).find("timing unavailable") != std::string::npos, "no timing without a frame");
 }
 
 int main() {
@@ -502,34 +565,8 @@ int main() {
 		Check(v.checked[static_cast<int>(Compared::kTextures)] == 2 && v.over[static_cast<int>(Compared::kTextures)] == 1, "equality checks: one of two apart");
 	}
 
-	Section("Format: the summary line names the waits, the flushes, the instanced draws and the checks");
-	{
-		Counts c;
-		c.frames = 10;
-		c.records = 1000;
-		c.why[static_cast<int>(Why::kWaits)] = 600;
-		c.why[static_cast<int>(Why::kFirstOfList)] = 100;
-		c.flushes[static_cast<int>(Flush::kListEnd)] = 50;
-		c.groups = 300;
-		c.groupsMulti = 100;
-		c.instances = 400;
-		c.drawnInstanced = 90;
-		c.fellBack[static_cast<int>(Fallback::kProgram)] = 10;
-		char line[1600];
-		Format(c, Mode::kInstanced, true, 2.0, line, sizeof(line));
-		const std::string s(line);
-		Check(s.find("instanced") != std::string::npos, "the mode named");
-		Check(s.find("100.0 records a frame") != std::string::npos && s.find("60.0 waited") != std::string::npos, "records and waits a frame");
-		Check(s.find("first of list 10.0") != std::string::npos, "a reason with its rate");
-		Check(s.find("90 of 100 groups of two or more drawn instanced") != std::string::npos, "the instanced groups");
-		Check(s.find("programs 10") != std::string::npos, "a fallback named");
-		Format(c, Mode::kInstanced, false, 2.0, line, sizeof(line));
-		Check(std::string(line).find("off in this window") != std::string::npos, "an alternate window off said so");
-		VerifyCounts v;
-		v.Note(Compared::kMvp, 2e-7);
-		FormatVerify(v, line, sizeof(line));
-		Check(std::string(line).find("ModelViewProj 1 checked, 0 over") != std::string::npos, "the verify line");
-	}
+	TestFormat();
+	TestTiming();
 
 	return Failures();
 }
