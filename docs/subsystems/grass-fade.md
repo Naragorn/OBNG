@@ -198,6 +198,23 @@ to walking (including the mark capture) peaked at 42.68 / 33.27 ms.
 Only four movement updates were observed. Frame means are close enough
 that these runs do not establish an overall FPS improvement.
 
+## Skipping empty grass grids
+
+The supplied OBNG.ini uses `[Route] GrassEmpty=2` and `GrassChunkIndex=0`.
+This works with `GrassCache=0`. It allocates no placement table and reads
+no placement file. In an existing INI a missing GrassEmpty key means 0
+and leaves this shortcut off. To check a setup use 1 and enable the
+summary timer in [Log]. The original game handles each prediction while
+OBNG counts unexpected submissions and changes to any of the nine weights.
+
+**Derived** from [the sampler](../../knowledge/cell-change-hitches.md#empty-grass-grids).
+The shortcut requires nine exact positive zeros, a loaded LAND, normal
+x87 rounding and a sample grid of at most six per axis. The cap or the
+grass model's spacing must prove that bound. Seven or more samples can
+round past the last density index. Those requests keep the normal path,
+even with all weights zero. No unsuccessful roll is remembered. The
+decision is made afresh whenever the game asks for a patch.
+
 ## Optional grass placement cache
 
 Use this after the final texture, mesh and plugin changes, including the
@@ -206,8 +223,10 @@ The grass route changes placement in loaded exterior cells. The game still
 decides what is in range and renders every blade. No ESP or save edit.
 
 In the existing OBNG.ini under `[Route]` leave `GrassChunkIndex=0`.
-`GrassCache=0` is the default and installs neither patch. With 1 the
-original builder always runs and the summary counts possible reuse. With
+`GrassCache=0` is the default. Set both GrassEmpty and GrassCache to 0
+to leave the placement calls untouched. With GrassCache at 1 the original
+builder always runs, GrassEmpty at 2 becomes comparison only, and the
+cache summary counts possible reuse. With
 2 a hit submits the first successful placement again. Both modes collect
 new results. `GrassCacheDisk=1` loads OBNG-Grass.bin next to the DLL at
 startup and refreshes it on a worker after changes, at most once per ten

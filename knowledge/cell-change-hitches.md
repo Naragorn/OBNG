@@ -803,3 +803,107 @@ GrassPlacementCacheTest restored and resubmitted all four files (record,
 warm, spacing change and preparation) with zero differences on 32-bit
 clang and 64-bit GCC with AddressSanitizer and UndefinedBehaviorSanitizer.
 This tests submission values before the game's pool and renderer.
+
+## Empty grass grids
+
+**Read** in Steam 1.2.0416, MD5 cdd2f0c5eff198d4f26b7b5b54ce4930.
+The CreateGrass 0x004EA8A0 disassembly and the TESTerrainLODManager
+reconstruction agree on the grid dimensions. The x87 instructions settle
+the rounding question. At 0x004EA9A0..0x004EA9B4 the extent divided by
+the model's spacing is truncated and the prior control word restored.
+The integer division at 0x004EA9B8 caps that count per axis at
+floor(extent / iMinGrassSize). The cap can divide the nine caller
+weights by a positive scale at 0x004EA9DF..0x004EA9EE.
+
+**Read** the numerator at 0x00A30E48 loaded at 0x004EAA07 is 3.0.
+The step is divided by the sample count and stored as a float at
+0x004EAA15..0x004EAA17. FISTP at 0x004EAAA7 and 0x004EAAAF uses the
+restored x87 rounding mode. The base index at 0x004EAAC3..0x004EAAD9
+is x + 3*y. The neighbour reads at 0x004EAAF7..0x004EAB5C clamp
+increments at index 2. At 0x004EABB1 the multiplier at 0x00A47A50
+is 32768.0. A zero chance branches from 0x004EABC9 to 0x004EB051,
+before the first random draw at 0x004EABD4.
+
+**Derived** with nearest-even rounding the largest input to FISTP
+for six samples is exactly 5 * 0.5 = 2.5, which rounds to 2. For fewer
+samples the maximum is at most 2.4 before rounding. For seven samples
+18/7 rounds to 3, so nine zeros alone cannot prove the result. This
+explains why the previous size-64 observations must stay eligible for
+the original builder. Which values were read in those cases remains
+**unverified**. No sampling beyond the nine weights is added here.
+
+**Derived** GrassEmpty in e232250 requires a loaded LAND, the normal
+masked x87 nearest mode, nine bitwise positive zeros and a bound of
+six samples per axis. The larger of spacing and minimum size must
+reach floor(extent / 7) + 1. Both divisors must be in [1, extent].
+Under these conditions scaling preserves zero, all interpolation
+terms are zero and no draw or submission occurs. There is no entry
+kept for an unsuccessful random roll. The comparison mode observes
+AddGrass 0x007C4F50 at 0x004EB0A6 and the final bytes of all nine
+weights for each prediction. Active mode on its own hooks only
+0x004EB986. With GrassCache recording it always compares.
+
+**Measured** GrassEmptyTest on 32-bit clang and 64-bit GCC with
+AddressSanitizer and UndefinedBehaviorSanitizer. All 5,570,560
+integer minimum and spacing pairs over extents 256, 512, 1024 and
+2048 were checked against the sample indices. GrassPlacementCacheTest
+found no eligible skip among the positive records in the four captures
+from the preceding trial. Invalid settings, changed rounding and the
+six-to-seven boundary have separate checks.
+
+### Deck runs for GrassEmpty, e232250
+
+**Measured** on Steam Deck, SteamOS and Proton 11 on 2026-12-28,
+`tools/hand-scripts/obng-grass-cache.txt`. Same stock profile, headless
+exclusive slots, stand-in Dream Air 1536x1536 per eye at 72 Hz without
+SteamVR, full grass settings and five-second summary timer as the preceding
+trial. No --light because this measures rendering. End 8000, fade 7000,
+GrassChunkIndex=0, GrassAllAround in OBNG only. All times in ms. The
+first baseline uses the preceding DLL a2bb16a1199e63c2 with no placement
+hooks. DLL hashes below are SHA256 prefixes. The final DLL is
+8e50029a65f1d18d. The initial comparison DLL 78f85ef9b85c60a1 checked
+LAND before returning a prediction but after reading the grid. The
+final version checks LAND first and reports skips separately.
+
+**Measured** comparison at minimum 80, 150813-slot3 PASS on the initial
+comparison DLL, 200,297 predictions and zero mismatches. At minimum
+64, 150958-slot2 PASS on the final DLL with GrassCache=1. The requested
+GrassEmpty=2 selected comparison only, 52,055 predictions and zero
+mismatches. The file held 5,412 positive entries, including 2,547 with
+zero weights, all with model spacing at most 70. None qualified for a
+skip. 32-bit and sanitized 64-bit tests replayed all 92,144 blades with
+zero differences. These are comparison runs, excluded from speed claims.
+
+**Measured** 151628-slot2 PASS at minimum 64 with GrassEmpty=2 and
+GrassCache=2. The final DLL reloaded the 5,412 entries from 150958,
+skipped 52,055 empty grids and served 4,214 hits for the remaining
+9,014 cache requests. This checks coexistence. The random placement
+cache and the empty-grid shortcut are separately switchable.
+
+**Measured** minimum 80, no placement cache. Four PASS runs of
+obng-grass-cache on 2026-12-28. Grass totals and build mean / worst
+are through the stop mark. Fast grass is the difference of the fast and
+stop counters, shown as total time / builds. Frame columns are mean /
+worst using the same ten-second windows as the preceding trial. Walk
+includes the return transition. Fast is the second FrameClockTrace
+line after the fast mark, contained within the fast segment. Times in ms.
+
+| Run | GrassEmpty | Builds | Grass total | Grass mean / worst | Fast grass / builds | Walk frame | Fast frame | Skips |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| 150710-slot2 | off, preceding DLL | 130 | 639.0 | 4.915 / 31.55 | 512.1 / 116 | 21.061 / 56.390 | 17.657 / 30.645 | 0 |
+| 151105-slot3 | 2 | 130 | 484.3 | 3.725 / 31.11 | 365.6 / 116 | 20.564 / 40.897 | 17.266 / 42.620 | 199954 |
+| 151454-slot3 | 0, final DLL | 129 | 679.9 | 5.271 / 33.23 | 545.1 / 115 | 21.368 / 56.169 | 18.203 / 43.634 | 0 |
+| 152137-slot2 | 2 | 130 | 470.1 | 3.616 / 38.02 | 343.1 / 116 | 21.979 / 42.640 | 16.728 / 30.320 | 202088 |
+
+**Measured** in the return screenshots (06-again), the first pair has
+different weather despite the same console command. Both returns in the
+second pair show sun and grass. Individual plants differ between runs.
+The second pair uses the same final DLL with only GrassEmpty changed.
+
+**Derived** on this scenario total grass work fell 24.2% and 30.9%
+in the two pairs. The second pair's worst grass build rose from 33.23
+to 38.02 ms. The worst fast frame went in opposite directions between
+pairs. These results do not establish a general reduction in stutters.
+**Unverified** on a real headset, a mounted horse and third-party grass
+builders. The supplied INI turns on only the class A empty shortcut of
+the three grass routes. Existing INIs without the key keep it off.
