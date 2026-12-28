@@ -1,0 +1,54 @@
+# Two visits with AI and sound, separated by a visit to the wooded Gold Road.
+ini Render Enabled=0
+ini Render Stereo=none
+ini Render SinglePassStereo=0
+ini Render GameResolutionWidth=1280
+ini Render GameResolutionHeight=800
+ini SelfCheck ShowPanel=0
+ini Hands Enabled=0
+ini Debug LoadTrace=1
+ini Debug FrameClockTrace=1
+console-at ready tgm
+console-at ready SetNumericINISetting "fAutoVanityModeDelay:Camera" 100000
+console-at ready coc ICMarketDistrict01
+console-at first CloseAllMenus
+console-at first set gamehour to 10
+console-at first set timescale to 0
+console-at first fw 00038EEE
+console-at first player.setpos x 32300
+console-at first player.setpos y 69785
+console-at first player.setangle z 153.7
+console-at out cow Tamriel -27 -3
+console-at woods-setup CloseAllMenus
+console-at woods-setup fw 00038EEE
+console-at woods-setup player.setangle z 0
+console-at back coc ICMarketDistrict01
+console-at second CloseAllMenus
+console-at second fw 00038EEE
+console-at second player.setpos x 32300
+console-at second player.setpos y 69785
+console-at second player.setangle z 153.7
+expect HandScript: finished
+reject HandScript: WARNING
+reject Dialogue focus
+wait 9
+mark ready
+wait 10
+mark first
+wait 7
+mark market
+wait 20
+mark out
+wait 12
+mark woods-setup
+wait 7
+mark woods
+wait 20
+mark back
+wait 10
+mark second
+wait 7
+mark repeat
+wait 20
+mark done
+wait 4

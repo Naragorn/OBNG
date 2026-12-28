@@ -1,0 +1,90 @@
+# Main-loop timing on the Classic desktop
+
+This optional xOBSE observer is separate from the plugin build. Load
+the same observer on both sides, including runs without OBNG. Keep
+the instrument out of a player's installation. Use a fresh game
+mirror with only the intended test plugins.
+
+```sh
+cmake -S tools/bench/frames -B build-frames -G Ninja -DCMAKE_BUILD_TYPE=Release \
+  --toolchain "$PWD/plugin/cmake/toolchain-linux-clang-cl.cmake"
+cmake --build build-frames
+python3 -B tools/bench/frames/test_frames.py
+```
+
+Add the following to the OBVR harness arguments. Use the same game
+INI, save, sound, render settings, driver and display on each side.
+
+```sh
+--headless --parallel --exclusive --no-steamvr \
+--plugin "$PWD/build-frames/OBNGFrames.dll" --env OBNG_FRAME_TRACE=1 \
+--game-ini 'Display:iSize W=1280' --game-ini 'Display:iSize H=800' \
+--game-ini Display:iPresentInterval=0
+```
+
+Use [the market return](../../hand-scripts/obng-market-return.txt)
+with OBVRHarness, or generate the Gold Road fight with
+`python3 tools/viblivion/combat.py classic fifty-hold` and use
+OBVRHarnessTall. Also put `ini Render GameResolutionWidth=1280` and
+`ini Render GameResolutionHeight=800` in the generated script. OBVR
+can override the requested game size even in flat mode. Check the
+game actually reached the intended views. Run the reader on the resulting folder containing summary.md.
+
+```sh
+python3 -B tools/bench/frames/frames.py "$market" --size 1280x800 market:out woods:back repeat:done
+python3 -B tools/bench/frames/frames.py "$fight" --size 1280x800 return50:reverse50 reverse50:check50 --actors 50
+```
+
+Some runner versions expect eye textures, rate and IPD even when
+`ini Render Enabled=0`. The reader rejects failed runs by default.
+Only use `--allow-missing-eyes` if that single check failed in a
+completed desktop scenario. The reader prints the failure. It does
+not change the harness result.
+
+## What the numbers cover
+
+**Read** In Steam 1.2.0416, Main::OnIdle 0x0040D800 calls
+Main::Swap 0x0040D4D0 at 0x0040DF54. The receiver is in ECX,
+there are no stack arguments and no return value is used. See
+[the frame clock](../../../re/functions/0x0040D800.md) and
+the names in tes4decomp Main.cpp. Other loops also call Swap.
+Observe only this call site. The debug display reads the active
+combatant and player-target counts at 0x0061EBF8 and 0x0061EBFE,
+confirmed by CombatController.cpp and the independent
+[step census](../../viblivion/CombatCensus.inc). The menu query
+0x00578F60 is the one used by the game at 0x0040D800 and mapped
+by OBVR's GameAddresses.h.
+
+**Derived** One interval runs from the end of one Swap to the
+end of the next. Swap includes presentation and any blocking.
+Outside includes update, work between steps and any scheduling
+delay. These are elapsed times on the main thread. They cannot
+separate GPU time or count compositor frames. FPS divides the
+number of retained intervals by their combined time. Percentiles
+use sorted index floor(N p), like ride-frame-split.py.
+
+**Derived** Exclude any interval with an endpoint in menu mode,
+outside the requested marks or overlapping the first three seconds
+after any mark (the runner takes pictures). With `--actors 50`,
+both samples must show exactly 50 combatants. The PC range reports
+how many targeted the player. A sample at each endpoint cannot
+rule out a change in between. Empty windows return a nonzero
+exit status. Use OBVR's load trace for time on a loading screen.
+
+## Capture format
+
+The DLL checks the harness environment, game version, load base
+and code bytes before patching. An existing OBNGFrames.log in
+the game folder prevents installation. A pre-touched file mapping
+lets the harness collect complete rows after terminating the game,
+even without a plugin shutdown callback. Budget about 8 MiB per run.
+There are no file calls in the per-step observer.
+
+The binary log copied into `plugin-logs` is little-endian. The
+32-byte header contains the eight-byte signature `OBNGFR01`, stride
+and capacity (u32), QPC frequency (u64), published row count and
+invalid flag (u32). Each 32-byte row holds QPC ticks before and
+after Swap (u64), targeting and total counters (i32), menu state
+and a reserved zero (u32). A different thread, exhaustion of 262,144
+slots, unexpected flags, truncated storage or a broken timeline
+invalidates a capture. Use separate runs for longer tests.
