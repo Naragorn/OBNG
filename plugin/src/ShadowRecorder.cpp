@@ -23,6 +23,7 @@
 #include "ActorShadowRest.h"
 #include "WaterReflectionRest.h"
 #include "CellListAhead.h"
+#include "DecalTriangle.h"
 #include "CellListFar.h"
 #include "CullPrefetch.h"
 #include "SelectedPrefetch.h"
@@ -187,7 +188,8 @@ static void LogAssetSummaries() {
 	LogNativeCaches();
 }
 
-static void LogPrefetchSummaries() {
+static void LogSceneSummaries() {
+	LogDecalTriangleSummary();
 	LogCullPrefetchSummary();
 	LogSelectedPrefetchSummary();
 	LogCellListAheadSummary();
@@ -342,7 +344,7 @@ void SummaryIfDue(UInt32 tick, const shadow::PlannerSample* planner, bool resetP
 	LogPassListKeepSummary();
 	LogPassListCullSummary();
 	LogTreeNodeCullSummary();
-	LogPrefetchSummaries();
+	LogSceneSummaries();
 	LogCellListFarSummary();
 	LogShadowReceiverFilterSummary();
 	LogActorThreadsSummary();

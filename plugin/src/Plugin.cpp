@@ -29,6 +29,7 @@
 #include "ActorShadowRest.h"
 #include "WaterReflectionRest.h"
 #include "CellListAhead.h"
+#include "DecalTriangle.h"
 #include "CellListFar.h"
 #include "CullPrefetch.h"
 #include "SelectedPrefetch.h"
@@ -523,6 +524,7 @@ void InstallLateProbes(const char* path) {
 	obng::plugin::InstallPassListCull(path, &Log);      // four entries of the batch renderer, before the [Timed] lines
 	obng::plugin::InstallTreeNodeCull(path, &Log);      // a setting of the occlusion culler's walk
 	obng::plugin::InstallCullPrefetch(path, &Log);
+	obng::plugin::InstallDecalTriangle(path, &Log);
 	obng::plugin::InstallSelectedPrefetch(path, &Log);
 	obng::plugin::InstallCellListAhead(path, &Log);
 	obng::plugin::InstallCellListFar(path, &Log);
