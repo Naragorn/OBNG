@@ -471,3 +471,54 @@ post-selected same-count samples from the earlier turn cover different
 seconds (A +48.00–49.51, B +51.04–51.96) and are too short.
 **Unverified.** Stable 60 at 50 and performance with a modded crowd
 remain open.
+
+### Slow AI packages in four late views, 2026-12-29
+
+**Measured.** Two diagnostic runs with the private step timer build
+of 737940a (d038b6bc634a9ff7), full-rate workload, same exclusive
+1280x800 desktop slot, OBVRHarnessTall and [four turns](../tools/hand-scripts/obng-fifty-loop.txt).
+Both completed, with only the missing headset lines flagged by the
+harness. Start three seconds after each of return50, reverse50,
+front and rear. End at the next mark, last at check50. Times are
+inclusive, nested and from instrumented runs.
+
+**Measured.** 20261228-235220-slot1, INI 4b0aabfb61e3ce3e,
+step 0x0040D800 over 1 ms. 18 timers accepted. 1,798 complete
+steps, 45–47 fighting, all above budget. Mean / p95 / p99 / worst
+34.254 / 39.815 / 42.513 / 48.136 ms. Middle half and slowest 90
+by whole step duration (`tools/viblivion/step_tail.py`).
+
+| Timer | All | Middle half | Slowest 5% | Max |
+|---|---:|---:|---:|---:|
+| Swap 0x0040D4D0 | 15.993 | 16.039 | 17.127 | 22.519 |
+| ProcessLists 0x00678510 | 10.620 | 10.506 | 14.357 | 20.716 |
+| High list 0x00677EC0 | 10.468 | 10.349 | 14.161 | 19.958 |
+| Actor::Process 0x00605770 | 9.338 | 9.219 | 12.893 | 18.668 |
+| HighProcess::Update 0x0063A210 | 2.459 | 2.397 | 4.990 | 10.358 |
+| Actor::UpdateTimedSystems 0x005FAAE0 | 1.045 | 1.007 | 1.612 | 5.855 |
+| Combat 0x006245B0 | 0.886 | 0.849 | 1.430 | 5.675 |
+| Actor::Update 0x00603CA0 | 6.229 | 6.213 | 6.707 | 8.797 |
+| Skeleton 0x00471F20 | 2.377 | 2.376 | 2.586 | 3.406 |
+| Actor::Move 0x005EFAE0 | 2.040 | 2.029 | 2.159 | 3.113 |
+| Detection 0x006411E0 | 1.114 | 1.114 | 1.255 | 4.461 |
+| Audio 0x006AE860 | 0.659 | 0.577 | 1.601 | 4.906 |
+
+**Measured.** 20261229-000403-slot1, INI 70f31c956d438f74,
+spike on 0x0063A210 over 0.25 ms. Of 22 timers, 21 installed.
+VoiceDecode already owned 0x006A9E00. Profiler 1 exported 4,031
+frames but no samples.csv. OBVR's NoteRenderThread is in the VR
+scene hook. The desktop timings below come only from the spike
+records, with no stack or instruction pointer inference.
+
+**Measured.** 48–50 fighting, 47–49 targeting the player. The
+four guarded views contained 485 / 321 / 298 / 313 slow package
+calls. Of their 2,228.807 ms (max 6.237), Actor::PickAnimations
+0x005FCAB0 ran in all 1,417, summing to 2,112.359 ms (max 6.231).
+AudioManager::FillBufferFromWavFile 0x006AABD0 ran 1,488 times
+in 787 of them, 542.044 ms, maximum combined 3.454 ms per slow
+package. **Derived.** Animation selection covers 94.8% of the
+selected package time, but this includes attack handling and its
+effects. The WAV reader accounts for 24.3% of the same total.
+Do not add those percentages or apply them to all packages.
+**Unverified.** Benefit of any scheduling change. No combat or
+animation work was delayed.

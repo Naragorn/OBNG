@@ -289,3 +289,22 @@ Neither side exceeded 16.67 ms.
 **Derived.** Leave this out of both presets. The small local saving
 did not survive the complete frame in this forest, even before
 accounting for the entry call.
+
+**Measured.** The combat follow-up (20261229-000836-slot1) used
+4ee22ba with the same DLL, timers and switches, CellAnimPrefetch=2,
+OBVRHarnessTall and the four late views of obng-fifty-loop. Exclusive
+desktop 1280x800. The script finished with the same missing-eye
+diagnostic. Three seconds after each turn, 50 ms after each switch,
+26 pairs with 48–51 fighting and 48 targeting the player. One delayed
+pair and two trailing periods were excluded. Per-pair means in ms
+
+| Scope | Off | On | SE of change | Lower pairs |
+|---|---:|---:|---:|---:|
+| Node update 0x004D4970 | 2.0425 | 2.0523 | 0.0273 | 11 |
+| Frame | 29.3519 | 29.3810 | 0.1312 | 12 |
+
+**Measured.** Pooled off (812) and on (817) mean, p95, p99 and
+worst 29.306 / 34.234 / 36.610 / 64.238 and
+29.343 / 33.915 / 36.449 / 40.712 ms. Every interval exceeded
+16.667 ms. **Derived.** No reliable frame saving in either test.
+Keep SelectedPrefetch off.
