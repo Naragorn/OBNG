@@ -193,3 +193,40 @@ python3 tools/bench/frames/pairs.py "$fight" return50:reverse50 ActorUpdateStats
     --also reverse50:front --also front:rear --also rear:check50 \
     --skip-after 3 --exclude-delays --allow-missing-eyes
 ```
+
+## Stereo frame and GPU timing
+
+Use [obng-woods-native.txt](../../hand-scripts/obng-woods-native.txt)
+in a parallel, headless, exclusive OBVR slot without SteamVR. Match the
+requested 4036x3376 per eye and 90 Hz, and record game settings separately.
+For the one-pass comparison change only SinglePassStereo to 1 with OBNG
+stereo enabled. The harness must pass. No OBNGFrames DLL is involved.
+Read each capture with the same window, for example
+
+```sh
+python3 tools/bench/frames/stereo.py "$run" forest:finish --duration 28
+```
+
+The clock for profiler startup precedes script time. Require coverage
+of all 28 seconds after the three-second guard and discard partial beats
+on both edges. A beat runs from the end of one poses_wait to the next.
+Work ends at the *start* of the next wait and splits at the end of the
+intervening present. Each beat must have one or two passes in a consistent
+pattern and one copy for each eye. The profiler calls both patterns
+world_dual. This identifies the recorded work, not the contents of the eyes.
+
+The scene carries the old present counter, the following present and frame
+the incremented one (OBVR src/perf/Profiler.cpp). Use the pass index for
+scene_pass and the eye for eye_capture. OBVR's GPU copy context sets the
+eye and VR frame but no pass index (src/render/HeadsetRenderer.cpp).
+The CPU copy context sets the pass index and eye but leaves VR frame zero.
+Check nonzero VR IDs against the frame, reject ambiguous or missing matches,
+and require ready, ordered GPU timestamp pairs at a common rate per beat.
+Queries pending outside the view are reported for the whole capture.
+
+CPU spans include any driver stalls. GPU elapsed time uses the device
+clock, can include queue gaps and overlaps the CPU. Never add those clocks
+or subtract one from the other. The total GPU scene time sums the passes
+of a beat, the copy time sums the two eye copies. Each output row reports
+nearest-rank quantiles and the count above the stand-in's refresh budget.
+The stand-in measures no compositor or reprojection work.
