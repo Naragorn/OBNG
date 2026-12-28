@@ -27,8 +27,9 @@ bool OcclusionCullSeeThroughEnds(UInt32 geometry, occlusion_cull::see_through::P
                                  float margin, UInt32 eyes);
 
 // The tests going out: in mode 2 those that would read through a kept surface are taken out of the batch; a traced
-// batch's names, parents and bounds follow their tests.
-void OcclusionCullSeeThroughKeepTests(occlusion_cull::Batch* batch);
+// batch's names, parents and bounds follow their tests, and `log` gets a line for each kept surface (its flags, its
+// rectangle, the tests it alone would drop) and one for the record that ended the tests.
+void OcclusionCullSeeThroughKeepTests(occlusion_cull::Batch* batch, LogFn log);
 
 void OcclusionCullSeeThroughSummary(LogFn log, std::uint64_t passes);
 

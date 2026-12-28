@@ -377,6 +377,27 @@ limit, the game without mods, the actors' AI off, four views a place; mean frame
 - So it stays off on the flat screen. `OcclusionCullTreeNodes` and `PassListCull` have nothing to do there while it is off.
 - Runs: cullflat/20261228-105618, -111437, -111853 (off), -110035, -110451, -112629 (on), none with a crash.
 
+### With Better Cities on the flat screen: a loss in the fight (2026-12-28)
+
+**Measured** on the Steam Deck with Better Cities and Unique Landscapes, 1280x800, alone in the harness, two runs a side, one DLL,
+`OcclusionCullFlat=0` against `1`; mean frame time in ms:
+
+| place | off | on | off, the runs | on, the runs |
+|---|---:|---:|---|---|
+| Chorrol, 25 against 25, early | 20.27 | 21.30 | 20.43 20.11 | 21.69 20.91 |
+| the same, late | 17.08 | 17.67 | 17.54 16.61 | 18.11 17.24 |
+| Chorrol, the city | 10.77 | 10.40 | 10.88 10.67 | 10.35 10.44 |
+| Skingrad, the city | 8.54 | 8.45 | 8.48 8.59 | 8.33 8.57 |
+
+- In the fight a pass costs the culler about 1.2 ms, 1.0 of it the decisions, and leaves out 186 of 1 896 draws (the culler's own summary).
+- **Why so few** (**measured** with the trace below, 50 passes before the fight): 318 of 555 tests a pass are dropped because a kept
+  see-through surface lies in front, and every pass ends its tests early, before a "LOD Trees" piece of radius 21 969. The surfaces that
+  drop most: the posters (Broadsheet01), StatueChorrol01, ChorrolMageGuild01, Farmhouse03, FaceGenHair and torches. All of them write
+  depth (z-buffer flags 000F), so a rule "a see-through surface that writes no depth hides nothing" would free none of them.
+- So `OcclusionCullFlat` stays 0. The 0.4 ms in Chorrol's streets are not worth 0.6 to 1.0 ms in its fight.
+- Runs: fightC/20261228-162946, -163834 (off), -161152, -164048 (on), city2/20261228-163408, -164303 (off), -163201, -170003 (on), the
+  trace fightC/20261228-163412; none with a crash.
+
 ### The trace ([Route] OcclusionCullTrace=N, OcclusionCullTraceDepth)
 
 For such a hunt: every 75th eye pass, N times, the log gets the camera and
@@ -390,7 +411,10 @@ test among the pass's first 512 with its name, parent node, bound,
 rectangles, depth and pixel count, plus a second query of the same
 rectangles at the bound's far depth (or at OcclusionCullTraceDepth). INI:
 tools/hand-scripts/obng-measure-cull-trace.ini. Off by default, costs
-nothing then.
+nothing then. Since 2026-12-28 a traced pass also names every kept
+see-through surface (parent, alpha and z-buffer flags, bound, rectangle,
+how many of the pass's tests it alone would drop) and the record that
+ended the tests.
 
 ## Nodes left out at the cull walk (2026-11-10, class C, `[Route] OcclusionCullNodes`)
 
