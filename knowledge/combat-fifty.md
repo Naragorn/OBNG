@@ -338,3 +338,50 @@ wait earlier in the scene.
 profilers, sustained throughput in VR, the effect of x64 alone and
 the corresponding cost with Maskar remain open. No player settings or
 shipped game paths changed in this study.
+
+## Desktop frame observer on Deck, 2026-12-28
+
+**Measured** Steam 1.2.0416 cdd2f0c5eff198d4f26b7b5b54ce4930,
+stock ESM plus ten official plugins, sound on, OBVRHarnessTall,
+OBVR 16f19d0903a2b857 in exclusive headless slots, no SteamVR,
+Render.Enabled=0, Stereo=none. Every flat run below finished its
+script. The harness verdict was **FAIL** for the three absent eye,
+rate and IPD lines only. It tests for them even in flat mode. Use
+[frames.py](../tools/bench/frames/README.md) with
+`--allow-missing-eyes` only for this case.
+
+**Measured** The first market and combat pilots, 215951-slot1
+and 220225-slot1 on 866c552, produced no MangoHud CSV. The Proton
+log reported a missing libxkbcommon.so.0 for the 32-bit overlay.
+The market had an actual 1280 by 800 back buffer. The fight requested
+the same in Oblivion.ini but OBVR set 1536 by 1536. The game window
+image was 1536 by 864. Set both GameResolution dimensions explicitly
+in a flat script and require the logged back buffer via `--size`.
+
+**Measured** 222002-slot1, first observer b2bb8a3934f7c175.
+Zero rows, invalid flag set. This observer accepted only the xOBSE
+load thread. No timing used. During the second turn the independent
+census reached 53 active after a period at 50. Spawning 50 does
+not guarantee the same active total throughout the fight.
+
+**Measured** 222400-slot1, [observer](../tools/bench/frames) a148a14,
+DLL ea3a743c68de1b75. Claim the first actual OnIdle thread. The
+private census relink of 866c552 (DLL d6f72b9c67e3443f, OBNG.ini
+32ac86b1df7b19b8) ran alongside the observer. Use the classic
+`fifty-hold` script with the wait before return50 extended from 34
+to 48 seconds. For each complete census record from wave50 to
+check50, take the latest Swap end at or before each endpoint.
+All 4,543 steps matched the compressed record's player-target and
+total counts. All interval lengths in steps agreed. Delay from Swap
+end to the census sample at the endpoints averaged 1.97 µs, max
+55.7 µs. This checks alignment, not instrumentation overhead.
+
+**Measured** Both return50 to reverse50 and reverse50 to check50
+held 48 active, 48 targeting the player. After removing three
+seconds after each mark the first had 369 intervals, mean / p95 /
+p99 / worst 37.907 / 43.835 / 45.121 / 46.013 ms. The second had
+369 at 35.052 / 40.417 / 43.802 / 44.502 ms. All exceeded 16.67 ms.
+Keep this diagnostic at 1536 by 1536 separate from the 50-active
+target and later runs with the [full-rate preset](../tools/bench/full_rate.py)
+in 2e468a3. The latter restores the original update frequencies in
+place of the player's reduced rates.
