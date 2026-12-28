@@ -91,7 +91,6 @@ constexpr UInt32 kMaterialAlpha = 0x50;
 constexpr UInt32 kEffectWords = 0x0C;
 constexpr UInt32 kLightingPropertyVtables[] = {0x00A92524, 0x00A91384, 0x00A9576C};  // BSShaderLightingProperty, BSShaderPPLightingProperty, Lighting30ShaderProperty (its light scale fForcedDarkness +0x94: tes4decomp BSShaderProperty.h)
 constexpr UInt32 kShaderPassObject = 0x3C;  // what slot 12 sets up (re/export/rea-all 0x77a1b0.c)
-constexpr std::uint32_t kLearnedAfter = 8;  // a key seen this often the same way is not looked at again
 
 using RenderPassListFn = UInt32(__fastcall*)(void* self, void* edx, UInt32 pass, UInt32 mode);
 using DrawRenderPassFn = UInt32(__fastcall*)(void* self, void* edx, UInt32 record, UInt32 pass);
@@ -148,40 +147,11 @@ struct Drawing {
 };
 Drawing g_drawing;
 
-// A group's leader drawn instanced.
-struct Emission {
-	bool on = false;
-	UInt32 geometry = 0;
-	UInt32 passObject = 0;
-	di::ProgramKind kind = di::ProgramKind::kNone;
-	di::InstanceRows rows{};  // the leader's
-	std::uint32_t first = 0;
-	std::uint32_t count = 0;
-	bool checked = false;
-	bool used = false;
-	bool failed = false;
-	di::Fallback why = di::Fallback::kNotDrawn;
-};
+using di::Emission;
+using di::Verifying;
 Emission g_emission;
-
-// Mode 1: the record whose device state is read at its first device draw.
-struct Verifying {
-	bool on = false;
-	bool leader = false;
-	bool done = false;
-	bool haveLeader = false;
-	UInt32 geometry = 0;
-	UInt32 record = 0;
-	UInt32 pass = 0;
-	di::ProgramKind kind = di::ProgramKind::kNone;
-	di::OnePassState onePassLeader{};
-	di::InstanceRows leaderRows{};
-	float leaderScale = 0.0f;
-	di::InstanceRows rows{};
-	di::Derived derived{};
-	di::DeviceState leaderState{};
-};
 Verifying g_verifying;
+di::EarlyReject g_reject;
 
 bool LightingProperty(UInt32 vtable) {
 	return vtable == kLightingPropertyVtables[0] || vtable == kLightingPropertyVtables[1] || vtable == kLightingPropertyVtables[2];
@@ -198,20 +168,32 @@ UInt32 PropertyAt(UInt32 state, UInt32 slot) {
 // rest of the key is read.
 struct RecordRead {
 	di::Facts facts;
+	bool reject = false;
 	di::Key key;
 	di::PredictKey predict;
 	UInt32 state = 0;  // the property state
 };
 
+di::PredictKey ReadProgram(UInt32 geometry, UInt32 pass, UInt32 shaderProperty) {
+	return {Dword(geometry + kGeometryShader), pass, shaderProperty != 0 ? Dword(shaderProperty + kShaderFlags) : 0};
+}
+
 void ReadFactsUnguarded(UInt32 geometry, UInt32 pass, RecordRead* out) {
 	di::Facts& f = out->facts;
 	f.geometry = true;
-	f.skinned = Dword(geometry + kGeometrySkin) != 0;
 	const UInt32 state = Dword(geometry + kGeometryProperties);
 	out->state = state;
+	const UInt32 shaderProperty = PropertyAt(state, 4);
+	out->predict = ReadProgram(geometry, pass, shaderProperty);
+	const di::Prediction* known = g_predictions.Find(out->predict);
+	f.predicted = di::Supported(known);
+	out->reject = (g_reject.use || g_reject.check) && di::CanReject(known, g_pending.Empty());
+	if (out->reject && g_reject.use) {
+		return;
+	}
+	f.skinned = Dword(geometry + kGeometrySkin) != 0;
 	const UInt32 alpha = PropertyAt(state, 0);
 	const UInt32 material = PropertyAt(state, 2);
-	const UInt32 shaderProperty = PropertyAt(state, 4);
 	const UInt32 zbuffer = PropertyAt(state, 9);
 	f.hasAlpha = alpha != 0;
 	f.alphaFlags = alpha != 0 ? Word(alpha + kPropertyFlags) : 0;
@@ -220,7 +202,11 @@ void ReadFactsUnguarded(UInt32 geometry, UInt32 pass, RecordRead* out) {
 	f.shaderAlpha = shaderProperty != 0 ? Float(shaderProperty + kShaderAlpha) : 1.0f;
 	f.materialAlpha = material != 0 ? Float(material + kMaterialAlpha) : 1.0f;
 	f.multiPass = !g_multiPass && shaderProperty != 0 && Word(shaderProperty + kShaderPassCount) > 1;
-	out->predict = di::PredictKey{Dword(geometry + kGeometryShader), pass, shaderProperty != 0 ? Dword(shaderProperty + kShaderFlags) : 0};
+	if (out->reject && g_reject.check) {
+		// Check against a fresh lookup after the full property reads.
+		out->predict = ReadProgram(geometry, pass, PropertyAt(Dword(geometry + kGeometryProperties), 4));
+		f.predicted = g_predictions.Predicts(out->predict);
+	}
 }
 
 void ReadKeyUnguarded(UInt32 record, UInt32 geometry, UInt32 pass, RecordRead* out) {
@@ -517,11 +503,21 @@ UInt32 __stdcall DecideRecord(UInt32 record) {
 	r.facts.inList = true;
 	r.facts.inWalk = InWalk(record, &r.facts.first);
 	r.facts.readable = geometry != 0 && ReadFacts(geometry, pass, &r);
-	r.facts.predicted = r.facts.readable && g_predictions.Predicts(r.predict);
+	if (r.reject && g_reject.use && r.facts.readable) {
+		++g_counts.why[static_cast<int>(di::Why::kExcludedProgram)];
+		g_drawing.learnable = false;
+		g_learnGeometry = 0;
+		NoteSiteTicks(t0);
+		return 0;
+	}
 	di::Why why = di::Decide(r.facts);
 	if (why == di::Why::kWaits && !ReadKey(record, geometry, pass, &r)) {
 		why = di::Why::kUnreadable;
 		r.facts.readable = false;
+	}
+	if (r.reject && g_reject.check) {
+		const bool learnable = r.facts.readable && r.facts.geometry && !r.facts.skinned;
+		g_reject.Compare(why, g_pending.Empty(), learnable && !di::LearningDone(g_predictions.Find(r.predict)));
 	}
 	++g_counts.why[static_cast<int>(why)];
 	if (why == di::Why::kWaits) {
@@ -586,7 +582,7 @@ void Learn(UInt32 device, UInt32 shader, UInt32 geometry) {
 		return;  // the cast gave the renderer's default shader
 	}
 	const di::Prediction* known = g_predictions.Find(g_drawing.predict);
-	if (known != nullptr && (known->unstable || known->seen >= kLearnedAfter)) {
+	if (di::LearningDone(known)) {
 		return;
 	}
 	const di::ProgramKind kind = di::ProgramKindOf(device);
@@ -758,6 +754,13 @@ void WriteSummaryIfRequested() {
 	g_summaryTsc = tsc;
 	g_summaryQpc = qpc;
 	char line[2000];
+	if (g_reject.alternate) {
+		g_log("DrawReject: %s until tick %lld", g_reject.use ? "on" : "off", qpc.QuadPart);
+		g_reject.use = !g_reject.use;
+	}
+	if (g_reject.check) {
+		g_log("DrawReject: checked %llu, mismatches %llu", g_reject.checked, g_reject.mismatches);
+	}
 	di::Format(g_counts, g_mode, g_onNow, ticksPerMs, line, sizeof(line));
 	g_log("%s", line);
 	if (g_mode == di::Mode::kVerify) {
@@ -931,6 +934,8 @@ void InstallDrawInstancing(const char* iniPath, const RouteSettings& route, LogF
 	g_log = log;
 	bool known = false;
 	g_mode = di::ModeFromIni(static_cast<int>(GetPrivateProfileIntA("Route", "DrawInstancing", 0, iniPath)), &known);
+	g_reject.Configure(GetPrivateProfileIntA("Route", "DrawReject", 0, iniPath),
+	                   GetPrivateProfileIntA("Route", "DrawRejectAlternate", 0, iniPath) == 1);
 	g_alternate = GetPrivateProfileIntA("Route", "DrawInstancingAlternate", 0, iniPath);
 	g_lightsMode = GetPrivateProfileIntA("Route", "DrawInstancingLights", 2, iniPath);
 	g_multiPass = GetPrivateProfileIntA("Route", "DrawInstancingMultiPass", 0, iniPath) != 0;

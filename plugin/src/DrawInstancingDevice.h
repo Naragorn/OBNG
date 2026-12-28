@@ -36,6 +36,39 @@ struct DeviceState {
 	std::uint32_t declaration;
 };
 
+// A group's leader drawn instanced.
+struct Emission {
+	bool on = false;
+	std::uint32_t geometry = 0;
+	std::uint32_t passObject = 0;
+	ProgramKind kind = ProgramKind::kNone;
+	InstanceRows rows{};  // the leader's
+	std::uint32_t first = 0;
+	std::uint32_t count = 0;
+	bool checked = false;
+	bool used = false;
+	bool failed = false;
+	Fallback why = Fallback::kNotDrawn;
+};
+
+// Mode 1: the record whose device state is read at its first device draw.
+struct Verifying {
+	bool on = false;
+	bool leader = false;
+	bool done = false;
+	bool haveLeader = false;
+	std::uint32_t geometry = 0;
+	std::uint32_t record = 0;
+	std::uint32_t pass = 0;
+	ProgramKind kind = ProgramKind::kNone;
+	OnePassState onePassLeader{};
+	InstanceRows leaderRows{};
+	float leaderScale = 0.0f;
+	InstanceRows rows{};
+	Derived derived{};
+	DeviceState leaderState{};
+};
+
 bool ReadDeviceState(std::uint32_t device, DeviceState* out);
 
 // The device's vertex registers c0..c33.

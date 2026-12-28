@@ -98,12 +98,13 @@ enum class Why : std::uint8_t {
 	kDepthOff,
 	kMultiPass,
 	kNotPredicted,
+	kExcludedProgram,
 	kCount,
 };
 
 constexpr const char* WhyName(Why w) {
 	constexpr const char* kNames[] = {"waits",   "not in a list", "not the walk's item", "first of list", "unreadable", "no geometry", "skinned",
-	                                  "translucent", "blended", "depth not written", "more passes", "pass not predicted", "?"};
+	                                  "translucent", "blended", "depth not written", "more passes", "pass not predicted", "excluded program", "?"};
 	return kNames[static_cast<int>(w)];
 }
 
@@ -387,6 +388,44 @@ struct Prediction {
 	std::uint32_t seen = 0;
 };
 
+constexpr std::uint32_t kLearnedAfter = 8;  // the existing device learning limit
+
+constexpr bool LearningDone(const Prediction* known) {
+	return known != nullptr && (known->unstable || known->seen >= kLearnedAfter);
+}
+
+// This key cannot queue a draw or learn anything on the device. Still look
+// up each record's own shader, pass and flags. Even one pending record needs
+// the full depth/alpha decision to preserve the original order at a barrier.
+constexpr bool CanReject(const Prediction* known, bool empty) {
+	return empty && LearningDone(known) && (known->unstable || known->kind == 0);
+}
+
+struct EarlyReject {
+	bool check = false;
+	bool use = false;
+	bool alternate = false;
+	std::uint64_t checked = 0;
+	std::uint64_t mismatches = 0;
+
+	void Configure(std::uint32_t mode, bool flip = false) {
+		check = mode == 1;
+		use = mode == 2;
+		alternate = use && flip;
+	}
+
+	// Shadow an ordinary record through the original queue, ordering and
+	// device-learning predicates, including any intervening changes in state.
+	void Compare(Why why, bool empty, bool wouldLearn) {
+		++checked;
+		mismatches += why == Why::kWaits || !empty || wouldLearn;
+	}
+};
+
+constexpr bool Supported(const Prediction* known) {
+	return known != nullptr && known->kind != 0 && !known->unstable;
+}
+
 class Predictions {
 public:
 	static constexpr std::uint32_t kSlots = 1024;  // a power of two
@@ -397,8 +436,7 @@ public:
 	}
 
 	bool Predicts(const PredictKey& k) const {
-		const Prediction* p = Find(k);
-		return p != nullptr && p->kind != 0 && !p->unstable;
+		return Supported(Find(k));
 	}
 
 	void Note(const PredictKey& k, std::uint32_t passObject, std::uint8_t kind) {

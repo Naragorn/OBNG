@@ -91,6 +91,99 @@ Mat4 SomeShadow() {
 
 }  // namespace
 
+void TestPredictions() {
+	Section("Predictions: learned, kept, and dropped for good when a key draws two ways");
+	{
+		static Predictions p;
+		const PredictKey k{0x100, 0x20, 0x8};
+		Check(p.Find(k) == nullptr, "nothing known at first");
+		p.Note(k, 0x500, true);
+		const Prediction* found = p.Find(k);
+		Check(found != nullptr && found->passObject == 0x500 && found->kind == 1 && found->seen == 1, "noted: the pass object, SLS2003, seen once");
+		Check(p.Predicts(k), "it predicts");
+		p.Note(k, 0x500, true);
+		Check(p.Find(k)->seen == 2 && p.Predicts(k), "seen again the same way");
+		p.Note(k, 0x600, true);
+		Check(!p.Predicts(k) && p.Find(k)->unstable, "another pass object for the same key: unstable, never predicted again");
+		p.Note(k, 0x500, true);
+		Check(!p.Predicts(k), "still not, after the first way again");
+		const PredictKey other{0x100, 0x21, 0x8};
+		p.Note(other, 0x700, false);
+		Check(!p.Predicts(other), "a pass without SLS2003 is known but not predicted");
+		p.Forget(other);
+		Check(p.Find(other)->unstable, "forgotten: marked unstable");
+		const PredictKey third{0x101, 0x21, 0x8};
+		p.Note(third, 0x800, true);
+		p.Note(third, 0x800, false);
+		Check(!p.Predicts(third), "the same pass object with other programs: unstable");
+		const PredictKey onePass{0x102, 0x12D, 0x8};
+		p.Note(onePass, 0x900, 2);
+		Check(p.Predicts(onePass) && p.Find(onePass)->kind == 2, "the one pass's SM3000: predicted, its kind kept");
+		p.Note(onePass, 0x900, 3);
+		Check(!p.Predicts(onePass), "the same key with SM3002 once: unstable");
+	}
+
+	Section("Predictions: a full table refuses new keys and keeps the old");
+	{
+		static Predictions p;
+		std::uint32_t noted = 0;
+		for (std::uint32_t i = 0; i < Predictions::kSlots + 10; ++i) {
+			p.Note(PredictKey{i, 1, 0}, 0x10 + i, true);
+			noted += p.Find(PredictKey{i, 1, 0}) != nullptr ? 1u : 0u;
+		}
+		Check(noted == Predictions::kSlots, "as many keys as slots");
+		Check(p.Predicts(PredictKey{0, 1, 0}), "the first is still there");
+	}
+}
+
+void TestEarlyReject() {
+	Section("Early reject only when the device would neither learn nor instance");
+	EarlyReject route;
+	route.Configure(99);
+	Check(!route.use && !route.check, "unknown mode disabled");
+	route.Configure(1, true);
+	Check(route.check && !route.use && !route.alternate, "compare without using or alternating");
+	route.Configure(2, true);
+	Check(route.alternate && route.use, "only routing may alternate");
+	route.Configure(2);
+	Check(route.use && !route.check && !route.alternate, "use without comparing or alternating");
+	route.Configure(0);
+	Check(!route.use && !route.check, "off");
+	Check(!CanReject(nullptr, true), "new or table full, keep learning");
+	const PredictKey key{1, 2, 3};
+	Predictions table;
+	for (std::uint32_t seen = 0; seen < 8; ++seen) {
+		Check(!CanReject(table.Find(key), true), "still learning an unsupported program");
+		table.Note(key, 0x1234, 0);
+	}
+	Check(CanReject(table.Find(key), true), "this unsupported key has finished learning");
+	Check(!CanReject(table.Find({1, 2, 4}), true), "changed flags");
+	Check(!CanReject(table.Find({1, 3, 3}), true), "different pass");
+	Check(!CanReject(table.Find({4, 2, 3}), true), "different shader");
+	Check(!CanReject(table.Find(key), false), "waiting draws require an order test");
+	for (std::uint8_t kind = 0; kind <= 5; ++kind) {
+		for (bool unstable : {false, true}) {
+			for (std::uint32_t seen : {1u, 7u, 8u, 9u}) {
+				const Prediction p{key, 0x1234, kind, unstable, seen};
+				const bool learned = unstable || seen >= 8;
+				Check(LearningDone(&p) == learned, "device learning cutoff");
+				Check(CanReject(&p, true) == (learned && (unstable || !kind)), "only terminal negative predictions");
+				Check(!CanReject(&p, false), "no shortcut across a pending group");
+				if (CanReject(&p, true)) {
+					Facts f = Waiting();
+					f.predicted = kind != 0 && !unstable;
+					Check(Decide(f) == Why::kNotPredicted, "even an otherwise eligible record cannot wait");
+				}
+			}
+		}
+	}
+	route.Compare(Why::kNotPredicted, true, false);
+	route.Compare(Why::kWaits, true, false);
+	route.Compare(Why::kFirstOfList, false, false);
+	route.Compare(Why::kMultiPass, true, true);
+	Check(route.checked == 4 && route.mismatches == 3, "all three counterexamples counted");
+}
+
 int main() {
 	Section("ModeFromIni: 0, 1 and 2 known, anything else off and said");
 	{
@@ -253,48 +346,8 @@ int main() {
 		Check(LightsWord(many, 20, 2) == LightsWord(other, 20, 2), "all: lights beyond sixteen do not count");
 	}
 
-	Section("Predictions: learned, kept, and dropped for good when a key draws two ways");
-	{
-		static Predictions p;
-		const PredictKey k{0x100, 0x20, 0x8};
-		Check(p.Find(k) == nullptr, "nothing known at first");
-		p.Note(k, 0x500, true);
-		const Prediction* found = p.Find(k);
-		Check(found != nullptr && found->passObject == 0x500 && found->kind == 1 && found->seen == 1, "noted: the pass object, SLS2003, seen once");
-		Check(p.Predicts(k), "it predicts");
-		p.Note(k, 0x500, true);
-		Check(p.Find(k)->seen == 2 && p.Predicts(k), "seen again the same way");
-		p.Note(k, 0x600, true);
-		Check(!p.Predicts(k) && p.Find(k)->unstable, "another pass object for the same key: unstable, never predicted again");
-		p.Note(k, 0x500, true);
-		Check(!p.Predicts(k), "still not, after the first way again");
-		const PredictKey other{0x100, 0x21, 0x8};
-		p.Note(other, 0x700, false);
-		Check(!p.Predicts(other), "a pass without SLS2003 is known but not predicted");
-		p.Forget(other);
-		Check(p.Find(other)->unstable, "forgotten: marked unstable");
-		const PredictKey third{0x101, 0x21, 0x8};
-		p.Note(third, 0x800, true);
-		p.Note(third, 0x800, false);
-		Check(!p.Predicts(third), "the same pass object with other programs: unstable");
-		const PredictKey onePass{0x102, 0x12D, 0x8};
-		p.Note(onePass, 0x900, 2);
-		Check(p.Predicts(onePass) && p.Find(onePass)->kind == 2, "the one pass's SM3000: predicted, its kind kept");
-		p.Note(onePass, 0x900, 3);
-		Check(!p.Predicts(onePass), "the same key with SM3002 once: unstable");
-	}
-
-	Section("Predictions: a full table refuses new keys and keeps the old");
-	{
-		static Predictions p;
-		std::uint32_t noted = 0;
-		for (std::uint32_t i = 0; i < Predictions::kSlots + 10; ++i) {
-			p.Note(PredictKey{i, 1, 0}, 0x10 + i, true);
-			noted += p.Find(PredictKey{i, 1, 0}) != nullptr ? 1u : 0u;
-		}
-		Check(noted == Predictions::kSlots, "as many keys as slots");
-		Check(p.Predicts(PredictKey{0, 1, 0}), "the first is still there");
-	}
+	TestPredictions();
+	TestEarlyReject();
 
 	Section("PackWorld: rotation times scale and translation minus the origin, each once rounded to float (0x00761AE0)");
 	{
