@@ -994,3 +994,5 @@ selection, reading and buffer creation separately before changing sound caching.
 
 **Unverified** The source of the clean run's worst frame, any gain from those changes, the player's
 full mod list and real headset pacing. The probes do not locate the wait inside sound creation.
+
+**Measured** Follow-up on the [duplicate grass terrain queries](../docs/subsystems/grass-fade.md#mounted-test-on-2026-12-28) in daa59d5.

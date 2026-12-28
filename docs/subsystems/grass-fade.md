@@ -215,6 +215,122 @@ round past the last density index. Those requests keep the normal path,
 even with all weights zero. No unsuccessful roll is remembered. The
 decision is made afresh whenever the game asks for a patch.
 
+## Preparing the terrain for grass
+
+**Read** in Steam 1.2.0416, checked against tes4decomp. CreateGrass
+0x004EA8A0 draws random numbers at 0x004EABD4, 0x004EABEA and
+0x004EAC02. AddGrass 0x007C4F50 reseeds at 0x007C4FE4 and draws at
+0x007C5000 and 0x007C5074. At 0x004EAC9E the builder calls
+TESObjectLAND::GetCoordData 0x004C3030. At 0x004EACB5 it asks
+TES::GetLandHeight 0x00440590 about the same point. On a miss that
+lookup changes the last cell at TES+0x30 (0x00440641..0x00440646).
+On a loaded cell the call at 0x00440670 reaches 0x004C5B50, which
+calls 0x004C3030 again at 0x004C5B64 before interpolating the height
+through 0x004C44C0 at 0x004C5B8C.
+
+**Read** 0x004C3181..0x004C33CF splits a cell into four 2048-unit
+quadrants. Each has 16 by 16 tiles with alternating diagonals on a
+17 by 17 vertex grid. The search reads each corner through GetVertex
+0x004C1DD0 at 0x004C3401, takes a square root at 0x004C345E and
+reads the winner again at 0x004C34B7.
+
+**Derived** Moving placement to an earlier cell risks changing the
+random sequence. Class A route `[Route] GrassTerrain` (daa59d5)
+prepares only the shared triangle indices at compile time (2 KiB).
+It selects the nearest corner from live vertices, then passes that
+same triangle to the original height interpolation. There is no
+per-cell allocation, engine reference kept across calls, worker,
+change to the grass distances or change to the order of submissions.
+
+**Derived** The shortcut requires the same loaded exterior LAND in
+the last cell, ordinary rounding and masked exceptions. A miss,
+an edge, an uncertain diagonal or nearest corner, or an unexpected
+vertex distance keeps both original queries. This preserves cache
+updates and lazy LAND creation through GetLand 0x004CE3C0. The hook
+checks the argument setup, both calls and the four function entries
+before installation. Only the grass call site changes.
+
+The supplied INI enables GrassTerrain=2. Use 0 or omit the key to
+keep the original queries. With 1, the game keeps its own outputs
+and OBNG compares the success flag, all 78
+written coordinate bytes and the four height bytes. With 2, the game
+uses the prepared result on a hit. Enable the summary timer in
+`[Log]` for the hit and fallback counts.
+
+### Mounted test on 2026-12-28
+
+**Measured** [Weynon Priory ride](../../knowledge/cell-change-hitches.md#2026-12-28--mounted-ride-east-from-weynon-priory),
+the same 30 s gallop and full grass settings (end 8000, fade 7000,
+minimum 80). Deck, exclusive headless slot, no SteamVR, Dream Air
+stand-in at 72 Hz and 1536 by 1536 per eye. Stock ESM and ten
+official plugins. GrassAllAround in OBNG only, GrassEmpty=2,
+GrassCache=0 and GrassChunkIndex=0.
+
+**Measured** 174206-slot2 (408f0b6 tree, DLL 8e50029a65f1d18d)
+with [nested timers](../../tools/hand-scripts/obng-priory-gallop-grass.ini).
+In the step ending at tick 258520840152, nine UpdateGrassForCell
+0x004EB3F0 calls cost 27.658 ms, including 354 CreateGrass
+0x004EA8A0 calls at 23.332 ms. AddGrass 0x007C4F50 took 8.097 ms,
+19,678 coordinate calls took 5.695 ms and 9,707 world height calls
+took 4.417 ms. The timers add overhead and the height calls include
+coordinate calls. Exclude this capture from speed comparisons.
+
+**Measured** Class A verification, daa59d5 (DLL bfa8c4ef3ec96c6e),
+175430-slot2. The mounted pass covered 6,395 and 6,162 units.
+The last summary reported 62,948 comparisons with zero coordinate
+or height mismatches and 5,680 original pairs. Counts include setup.
+The four 32-bit tests for terrain, empty grids, the placement cache
+and chunk lookup passed. The terrain test also passed with ASan and
+UBSan at 64 bits, including 12,288 probes across three cell origins.
+
+**Measured** Same DLL, script, INIs and settings as the comparison
+above, with only GrassTerrain changed. The OBVR grass counters from
+gallop to finish include the screenshot windows. The frame columns
+omit those windows as in the original ride. Times in ms. Work is
+render through present plus update to the next pose wait. Interval
+is the time between pose wait ends. A late interval exceeds 20.83 ms.
+Work and interval show mean / worst.
+
+| Run | Route | Builds | Grass total | Per build | Late / total | Work | Work p99 | Interval |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 180010-slot2 | 0 | 185 | 510.7 | 2.761 | 320 / 1403 (22.81%) | 12.72 / 41.33 | 21.09 | 17.10 / 41.68 |
+| 180232-slot2 | 2 | 185 | 478.7 | 2.588 | 315 / 1410 (22.34%) | 12.59 / 30.74 | 19.59 | 17.01 / 41.67 |
+| 180505-slot2 | 2 | 185 | 457.9 | 2.475 | 299 / 1426 (20.97%) | 12.63 / 31.53 | 20.84 | 16.81 / 41.67 |
+| 180932-slot2 | 0 | 185 | 503.8 | 2.723 | 349 / 1374 (25.40%) | 12.88 / 38.35 | 20.25 | 17.45 / 41.67 |
+
+**Measured** The active runs served 62,730 and 62,874 queries with
+5,728 and 5,743 original pairs respectively. Both controls had the
+route off. The rides covered 12,522 to 12,597 units and finished
+with 373 to 375 patches. The grass counter's running maximum already
+held its final value before gallop in all four runs, so it cannot
+give the worst grass build during the ride.
+
+**Measured** Maximum update in a 0.45 s radius around each spike
+from the earlier instrumented rides. Use the start of each interval
+relative to gallop in `tools/re/ride-frame-split.py`. These windows
+include any coincident work. The 23.45 s window covers a grid move.
+
+| Run | Route | 9.40 s | 18.75 s | 23.45 s | 29.13 s |
+|---|---:|---:|---:|---:|---:|
+| 180010-slot2 | 0 | 15.10 | 20.06 | 20.87 | 29.69 |
+| 180232-slot2 | 2 | 12.88 | 13.28 | 19.63 | 21.56 |
+| 180505-slot2 | 2 | 15.58 | 13.15 | 17.04 | 21.94 |
+| 180932-slot2 | 0 | 17.10 | 16.45 | 24.39 | 28.79 |
+
+**Derived** Across 370 builds per mode, the grass total fell from
+1,014.5 to 936.6 ms (7.7%). The reductions were 6.3% and 9.1% with
+the order reversed. Pooling intervals, work mean / worst went from
+12.80 / 41.33 to 12.61 / 31.53 ms, p99 from 20.31 to 20.28 ms.
+Interval mean / worst went from 17.27 / 41.68 to 16.91 / 41.67 ms.
+Late intervals fell from 669 of 2,777 (24.09%) to 614 of 2,836
+(21.65%). The longest interval still spanned three refreshes.
+
+**Unverified** How much of the change in late intervals is due to
+terrain alone. Even the grid window varied by several milliseconds.
+The clean runs cannot separate sound creation, model loading and
+grass within a frame. Player mods and actual SteamVR pacing remain
+untested.
+
 ## Optional grass placement cache
 
 Use this after the final texture, mesh and plugin changes, including the
@@ -223,9 +339,9 @@ The grass route changes placement in loaded exterior cells. The game still
 decides what is in range and renders every blade. No ESP or save edit.
 
 In the existing OBNG.ini under `[Route]` leave `GrassChunkIndex=0`.
-`GrassCache=0` is the default. Set both GrassEmpty and GrassCache to 0
-to leave the placement calls untouched. With GrassCache at 1 the original
-builder always runs, GrassEmpty at 2 becomes comparison only, and the
+`GrassCache=0` is the default. Set GrassEmpty, GrassTerrain and GrassCache
+to 0 to leave the placement and terrain calls untouched. With GrassCache
+at 1 the original builder always runs, GrassEmpty at 2 becomes comparison only, and the
 cache summary counts possible reuse. With
 2 a hit submits the first successful placement again. Both modes collect
 new results. `GrassCacheDisk=1` loads OBNG-Grass.bin next to the DLL at
