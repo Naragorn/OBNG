@@ -124,3 +124,64 @@ A data-driven impact-effect table (surface/material x damage type ->
 particle + decal), pooled GPU particles and a deferred/projected decal
 system with a budget, instead of per-hit NIF clones attached to scene
 nodes. Unverified against any specific engine here.
+
+## What a melee hit costs in the full-rate battle
+
+**Measured.** 2026-12-29 local, base 737940a with diagnostic Timed
+hooks, DLL d038b6bc634a9ff7. Exclusive parallel, no SteamVR,
+OBVRHarnessTall and the four late views of obng-fifty-loop from
+5a4d326, from 3 s after each turn through the next mark. These are
+conditional timings. A nested call's time belongs to its parent too.
+
+**Measured.** 20261229-002220-slot1 passed. Dual 1536 by 1536 at
+72 Hz, 46 fighting and 46 targeting the player throughout those
+views. Script 8020b625559f3ad9, INI 66258ce17f9c0da7. 33 of 34
+timers installed, the file cache already owned 0x006A9CD0. Inside
+1,958 spikes over 0.25 ms at 0x0063A210, 2,692.832 ms total,
+5.518 ms maximum, inclusive totals were
+
+| Call | Calls | Total ms |
+| --- | ---: | ---: |
+| PickAnimations 0x005FCAB0 | 1,958 | 2,584.650 |
+| Attack 0x005FEBF0 | 1,616 | 2,542.867 |
+| Hit 0x005EE760 | 1,554 | 1,499.858 |
+| Sound creation 0x006AC610 | 2,793 | 847.953 |
+| FillBufferFromWavFile 0x006AABD0 | 2,393 | 731.272 |
+
+**Measured.** 100,371 PC samples in the capture beginning at 112 s.
+51,491 fell in those views and 2,517 in the selected spikes. 1,588
+of those 2,517 PCs were in the EXE. The sampler held the thread for
+132.5 µs on average, up to 17.0803 ms. This run cannot measure FPS.
+
+- 629 at ntdll+0xE0C0. All 629 corresponding spikes included sound
+  creation, 588 included WAV filling. Candidate stack word x3 maps
+  to DSOUND.dll in all 629.
+- 172 at 0x00677D3B, inside temporary effect list traversal.
+- 126 in 0x0056CB70–0x0056CCD1, the decal triangle test. A further
+  123 in 0x0056ECD0–0x0056FBCF, geometry decal initialization.
+
+**Read.** The 32-bit Proton ntdll.dll (0312a9c44f06fd4a) exports
+NtWaitForAlertByThreadId at RVA 0xE0B4. RVA 0xE0C0 is inside its
+stub. 0x00678D30 calls the list insertion at 0x00677CF0, returning
+to 0x00678D7F. At 0x00677D35–0x00677D3E traversal follows the next
+link at +4 to the end of the chain.
+
+**Derived.** The waits merit a separate sound buffer experiment.
+The PCs locate waits, but candidate stack words cannot prove who
+initiated them. Keeping a tail would require proof of invalidation
+across removals and list resets. A stale tail would corrupt a list.
+
+**Measured.** 20261229-003637-slot1, 1280 by 800 desktop,
+INI 9607465f58f8f2a2, 24 of 25 timers (0x00439EB0 already owned).
+All marks and script finish present. Only the absent headset check
+failed as expected with Render disabled. No PC sample export.
+47–49 fighting and targeting. The same four windows contained
+302 / 330 / 328 / 305 hits at 0x005EE760 over 0.01 ms. Total
+1,556.800 ms, maximum 2.201 per hit. 1,482 particle constructors
+0x005713F0 used 433.298 ms including 373.584 in 1,482 clone calls
+0x00700900. 9,309 AddTempEffect calls 0x00678D30 used 186.778 ms.
+1,482 area calls at 0x004D3B10 used 222.666 ms. Recursive decal
+work at 0x004CF1A0 counted 18,860 entries and 2,620.031 ms,
+exceeding even the parent total. **Derived.** Do not use inclusive
+recursive sums as a speedup ceiling. **Unverified.** Savings from
+changes to the effect list, cloning or sound in this scene.
