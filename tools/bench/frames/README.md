@@ -148,6 +148,15 @@ and swap are in KiB. Physical reads are cumulative bytes charged to
 the process, affected by the operating system file cache. A rising
 RSS alone does not demonstrate a leak.
 
+On card0 with the amdgpu driver the observer also appends raw hwmon
+channels to each row. Per the [Linux amdgpu sensor documentation](https://docs.kernel.org/gpu/amdgpu/thermal.html),
+freq1_input is the graphics clock in Hz, temp1_input the die reading
+in thousandths of a degree Celsius, power1_average and power1_cap
+the reported average and selected cap in microwatts. APU power
+includes the CPU. These sparse observations may reveal different
+conditions between runs. They cannot establish why one frame was late.
+Unavailable channels are blank. Older captures without them remain usable.
+
 Use --host only after checking that Wine's 10 MHz QPC and Linux
 monotonic timestamps agree for the run. The report checks coverage,
 sample spacing, mark order and one load per move following the two

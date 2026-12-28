@@ -12,7 +12,8 @@ SLOTS = Path.home() / '.local/share/obvr-harness'
 GPU = Path('/sys/class/drm/card0/device')
 MEMORY = ('VmRSS', 'RssAnon', 'VmHWM', 'VmSwap')
 DEVICE = ('gpu_busy_percent', 'mem_info_vram_used', 'mem_info_gtt_used')
-HEADER = ('tick', 'pid', *MEMORY, 'cpu_ticks', 'io_read_bytes', *DEVICE, 'ac')
+HWMON = ('freq1_input', 'temp1_input', 'power1_average', 'power1_cap')
+HEADER = ('tick', 'pid', *MEMORY, 'cpu_ticks', 'io_read_bytes', *DEVICE, 'ac', *HWMON)
 
 
 def game(root, slots=SLOTS):
@@ -49,7 +50,18 @@ def metric(path):
         return ''  # Optional system-wide values.
 
 
-def sample(p, gpu=GPU, ac=Path('/sys/class/power_supply/ACAD/online')):
+def sensors(gpu=GPU):
+    # Different hwmon drivers reuse the same numeric channel names.
+    for folder in (gpu / 'hwmon').glob('hwmon*'):
+        try:
+            if (folder / 'name').read_text().strip() == 'amdgpu':
+                return folder
+        except (FileNotFoundError, PermissionError):
+            continue
+    return None
+
+
+def sample(p, gpu=GPU, ac=Path('/sys/class/power_supply/ACAD/online'), monitor=None):
     status = (p / 'status').read_text()
     fields = (p / 'stat').read_text().rsplit(')', 1)[1].split()
     if fields[0] in ('Z', 'X'):
@@ -58,12 +70,14 @@ def sample(p, gpu=GPU, ac=Path('/sys/class/power_supply/ACAD/online')):
     values = dict(re.findall(r'^(\w+):\s+(\d+)', status + '\n' + io, re.M))
     return (time.monotonic_ns() // 100, p.name, *(int(values[k]) for k in MEMORY),
             int(fields[11]) + int(fields[12]), int(values['read_bytes']),
-            *(metric(gpu / k) for k in DEVICE), metric(ac))
+            *(metric(gpu / k) for k in DEVICE), metric(ac),
+            *(metric(monitor / k) if monitor else '' for k in HWMON))
 
 
 def observe(proc, root, output):
     table = csv.writer(output)
     table.writerow(HEADER)
+    monitor = sensors()
     slot = process = None
     while proc.poll() is None:
         slot = slot or game(root)
@@ -72,7 +86,7 @@ def observe(proc, root, output):
             try:
                 if (process / 'cwd').readlink() != slot:
                     break
-                row = sample(process)
+                row = sample(process, monitor=monitor)
             except (FileNotFoundError, ProcessLookupError):
                 break
             if row is None:
