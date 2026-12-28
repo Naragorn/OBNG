@@ -591,7 +591,7 @@ void IssueFarTests() {
 }
 
 void EndTests() {
-	OcclusionCullSeeThroughKeepTests(g_batch);  // [Route] OcclusionCullBeforeBlend=2: none reads through a blended surface
+	OcclusionCullSeeThroughKeepTests(g_batch, g_log);  // [Route] OcclusionCullBeforeBlend=2: none reads through a blended surface
 	if (g_batch->traced) {
 		char ids[1400];
 		cull::FormatPassIds(g_frame, g_passIds, *g_batch, ids, sizeof(ids));

@@ -47,6 +47,7 @@
 #include "SweepCache.h"
 #include "FaceGenCacheBudget.h"
 #include "FaceGenLoad.h"
+#include "GeometryPackSkip.h"
 #include "SoundFileCache.h"
 #include "AnimationNameArena.h"
 #include "HangWatch.h"
@@ -547,6 +548,7 @@ uint32_t InstallProbesSideEffect(const obng::plugin::ShadowSettings& settings) {
 		obng::plugin::InstallCodePatchProbe(path, &Log);
 		obng::plugin::InstallContactDedup(path, &Log);
 		obng::plugin::InstallSweepCache(path, &Log);
+		obng::plugin::InstallGeometryPackSkip(path, &Log);
 		obng::plugin::InstallLodLists(path, &Log);  // [Route] the two pushes of the distant files' names 0x004BD57F and 0x004F2903; before the loose file listing, which would not know files written after it
 		obng::plugin::InstallFileFindCache(path, &Log);  // FindFile's entry (not with a [Timed] line on 0x00431020)
 		obng::plugin::InstallLooseFileList(path, &Log);  // FileFinder's search slot's entry 0x00431800

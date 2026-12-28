@@ -552,3 +552,41 @@ replaying identical frames. The earlier 14.080 ms scene profile used
 a different fight and instrumentation. The comparison with 0.1.5 under the
 player's mod list and the causes of the long frames are in
 [combat-tail.md](combat-tail.md), stereo in [combat-vr.md](combat-vr.md).
+
+## The parts of a face without a skin: packed at every draw, and left out (2026-12-28)
+
+Class A, verified. `[Route] GeometryPackSkip` (src/engine/render/GeometryPackLogic.h, plugin/src/GeometryPackSkip.cpp; test
+tests/GeometryPackLogicTest.cpp). Chorrol with Better Cities and Unique Landscapes, 25 against 25, Steam Deck, flat, 1280x800.
+
+- **Read.** Eyes, mouth, teeth, tongue and ears are geometry without a skin, each with a morph controller, marked volatile (0x8000 in the
+  data's word +0x2E). For such data NiDX9Renderer::PackGeometryBuffer 0x00767B40 sets every dirty bit at every draw (0x00767CE9-0x00767CF7)
+  and packs all of it, entry by entry of the declaration (0x0076F590), into the ring all volatile geometry shares. The mark a morph leaves
+  (bit 0) therefore decides nothing.
+- **Measured** in the check (`GeometryPackSkip=2`, the game packs, the bytes of two packs with the same sources are compared where the
+  declaration writes): 86 to 95 % of these packs repeat the one before. 0 of 347 624 streams differ in a fight, 0 of 61 766 in Chorrol and Skingrad
+  (fightCp/20261228-173622, city2p/20261228-173414), 0 of 232 203 in stereo with the stand-in headset (fightCv/20261228-181409).
+- **The route** does for them what VolatilePack does for the skinned heads: after two equal packs the record moves to the unshared group,
+  and an equal pack is left out. 25 000 packs in 5 s of the fight, 500 to 600 are made because the part moved. Sources that are not
+  understood (24 packs a frame in every view, **unverified**: the HUD) get the engine's pack.
+- **Comparing everything eats most of the gain.** The first form compared all sources, 11 KB a part: PrepareGeometryForRendering
+  1.60 -> 1.54 ms early in the fight; late 2.01 and 2.80 -> 1.64 and 1.86, too far apart to tell (two runs a side).
+  The form that is in compares the arrays' addresses and counts, takes no mark but the positions' for an answer, and compares the
+  positions' bytes: about one part in a hundred has its positions written without a mark, so these have to be looked at. That the other
+  arrays never change without a mark is **measured**, not read: the short question agreed with the full comparison in 225 648 packs of a
+  fight and 45 751 of the cities, 0 wrong (fightCp/20261228-181910-slot2, city2p/20261228-181910-slot1).
+
+**Measured**, `GeometryPackSkip` 0 / 1, three runs a side in turn, alone in the harness, stopwatches on two functions, ms a frame:
+
+| | off | on | off, the runs | on, the runs |
+|---|---:|---:|---|---|
+| PrepareGeometryForRendering, fight early | 1.71 | 1.10 | 1.54 1.86 1.74 | 1.18 1.08 1.03 |
+| the same, late | 1.89 | 1.31 | 2.05 1.98 1.65 | 1.23 1.30 1.40 |
+| the same, nobody fighting | 0.67 | 0.66 | 0.66 0.64 0.71 | 0.65 0.66 0.67 |
+| the whole frame, early | 21.00 | 20.70 | 20.72 21.27 21.02 | 20.39 20.57 21.15 |
+| the whole frame, late | 17.52 | 17.72 | 18.04 16.56 17.97 | 18.01 17.62 17.53 |
+
+So the function is 0.6 ms a fight's frame shorter; **the whole frame does not show it**, the fights differ by more than that from run to run.
+Runs: fightCp/20261228-182142, -182825, -183040 (on), -182357, -182611, -183254 (off), DLL f7d9133449ea. None with a crash.
+
+**A dead end before it:** taking back the mark after a face update that changed nothing (0x0055D1B0 resets each part to its base and sets
+bit 0). It saves no pack, because volatile data is packed whatever the mark says.

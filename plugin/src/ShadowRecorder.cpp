@@ -38,6 +38,7 @@
 #include "CodePatchProbe.h"
 #include "ContactDedup.h"
 #include "SweepCache.h"
+#include "GeometryPackSkip.h"
 #include "FaceGenCacheBudget.h"
 #include "FaceGenLoad.h"
 #include "SoundFileCache.h"
@@ -272,6 +273,7 @@ void SummaryIfDue(UInt32 tick, const shadow::PlannerSample* planner, bool resetP
 	LogCodePatchSummary();
 	LogContactDedupSummary();
 	LogSweepCacheSummary();
+	LogGeometryPackSkipSummary();
 	LogFileFindCacheSummary();
 	LogPoolPageReleaseSummary();
 	LogAssetSummaries();

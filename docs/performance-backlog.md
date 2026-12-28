@@ -3425,3 +3425,33 @@ At Tamriel -27 -3, everybody calm, OBNG was slower than the game alone in one di
 - **The support check of standing actors**: 0.58 ms. Asking less often is class C, it changes when an actor notices the ground is gone.
 - **Fewer physics steps** (`fMaxTime` in Oblivion.ini): would halve the world step above 16.7 ms a frame, but changes how bodies fall. The
   player's setting, not touched.
+
+## 2026-12-28, evening: the drawing in large fights on the Steam Deck
+
+Chorrol with Better Cities and Unique Landscapes, 25 against 25, flat screen, 1280x800, alone in the harness. The main thread is busy all
+the time and the graphics unit a third of it: the processor's side of the drawing is the limit.
+
+### What the drawing consists of (**measured**, stopwatches, fightC/20261228-161127)
+
+DrawWorld takes 10.0 of 21.5 ms in the fight and 7.1 of 11.8 ms in the calm city. More than 80 % of it is the drawing itself, spread over many
+functions, none above 2 ms: PrepareGeometryForRendering 2.0 (1.1 of it PackGeometryBuffer), the faces' update 0.95 (morphs 0.33), the bones'
+matrices 0.34, the shader's constants 0.39 and 0.33, the object lights 0.28 and 0.25. The scene's update before it: about 1.0, the poses 2.4.
+
+### Built: the parts of a face are packed only when they moved (`[Route] GeometryPackSkip`, class A, on for players)
+
+The engine packs eyes, mouth, teeth, tongue and ears at every draw, about 110 packs a frame in this fight, nine in ten times with the same
+bytes. **Measured**, three runs a side: PrepareGeometryForRendering 1.71 -> 1.10 ms a frame early in the fight, 1.89 -> 1.31 late. The whole
+frame does not show it (21.00 / 20.70 early, 17.52 / 17.72 late): the fights differ by more from run to run. Nothing to gain without people
+in view. 0 differences in the check, faces looked at side by side: knowledge/skinned-vertex-streams.md.
+
+### Looked at, not built or left off
+
+- **A stream copy of OBNG's own** (OBVR has one, `FastStreamCopy`; the Deck's game runs without OBVR): worth nothing here. **Measured**, OBVR's copy
+  off (two runs) / on (three): fight early 20.23 / 20.40, late 16.93 / 17.00, calm 12.38 / 12.45 ms. Runs fightCp/20261228-165101, -170217
+  (off), fightC/20261228-165316, -162946, -163834 (on).
+- **`HeadTurnBounds`, `NodeByName` and `DetectionCache` together**: within the noise. **Measured**, two runs a side with the sampler on, off / on:
+  calm 14.05 / 13.84, early 22.79 / 22.97, late 19.97 / 18.97 ms (off: fightCp/20261228-171116, -171332; on: -170902, -171602). They stay off.
+- **The occlusion culler on the flat screen** with these mods: slower in the fight by 0.6 to 1.0 ms (docs/subsystems/occlusion-cull.md).
+- **Open, each small** (**measured** shares of a fight's frame, nothing tried): the reference counts' interlocked instructions 0.7 to 0.8 ms,
+  the shader constants that are not the target's 0.36 to 0.39, the property lookups 0.29, the faces' morphs 0.4, the decision whether a draw
+  can be instanced (OBNG's own) 0.47.

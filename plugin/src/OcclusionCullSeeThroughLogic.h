@@ -112,16 +112,23 @@ constexpr bool Overlap(const oc::ScreenRect& a, const oc::ScreenRect& b) {
 	return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 }
 
+// Whether one kept surface alone would drop the test (the trace: which surfaces cost the tests).
+inline bool ReadsThroughOne(const EyeRects& test, const EyeRects& surface) {
+	for (int eye = 0; eye < 2; ++eye) {
+		if (test.has[eye] && surface.has[eye] && Overlap(test.rect[eye], surface.rect[eye]) && surface.rect[eye].depth <= test.rect[eye].depth) {
+			return true;
+		}
+	}
+	return false;
+}
+
 // Whether a test would read the depth through a kept surface: in an eye where both have a rectangle, the rectangles
 // share pixels and the surface's nearest point is not behind the tested bound's nearest point (the test's quad sits
 // at that depth; a surface wholly behind it cannot hide it).
 inline bool ReadsThrough(const EyeRects& test, const Surfaces& s) {
 	for (std::uint32_t i = 0; i < s.count; ++i) {
-		for (int eye = 0; eye < 2; ++eye) {
-			if (test.has[eye] && s.rects[i].has[eye] && Overlap(test.rect[eye], s.rects[i].rect[eye]) &&
-			    s.rects[i].rect[eye].depth <= test.rect[eye].depth) {
-				return true;
-			}
+		if (ReadsThroughOne(test, s.rects[i])) {
+			return true;
 		}
 	}
 	return false;
