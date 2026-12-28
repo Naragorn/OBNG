@@ -2,6 +2,9 @@
 // [Route] CellListAhead=1: the walks of [Route] CellAnimList and CellScriptList ask for a block of 16 references' data from memory
 // before they visit the block (CellListAheadLogic.h). Class A: the visits stay as they are. Needs one of the two routes.
 // CellListAheadAlternate=1 switches it by summary window for a measurement.
+// CellAnimPrefetch=2 instead warms the original full-rate animation loop.
+// 0 keeps the game, 1 also compares live item and link reads at block heads.
+// CellAnimPrefetchAlternate=1 switches mode 2 on and off at each summary.
 #include "ShadowTimeInfo.h"
 #include "engine/scene/CellListAheadLogic.h"
 

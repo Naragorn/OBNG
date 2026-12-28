@@ -19,6 +19,8 @@ struct Memory {
 	std::map<std::uint32_t, std::uint32_t> words;
 	std::set<std::uint32_t> asked;
 	int unknown = 0;
+	std::uint32_t custom = 0;
+	bool Plain(std::uint32_t r) const { return r != custom; }
 	std::uint32_t Read32(std::uint32_t a) {
 		const auto w = words.find(a);
 		unknown += w == words.end() ? 1 : 0;
@@ -45,6 +47,9 @@ struct Memory {
 }  // namespace
 
 int main() {
+	Check(ahead::FullRateAllowed(2, 1) && ahead::FullRateAllowed(1, 0), "the game's own loop allows warming and inspecting");
+	Check(!ahead::FullRateAllowed(1, 2) && !ahead::FullRateAllowed(2, 4), "the reduced-rate routes retain their walk");
+	Check(!ahead::FullRateAllowed(0, 1) && !ahead::FullRateAllowed(3, 1), "off and unsupported modes leave the loop alone");
 	{
 		Memory m;
 		const std::uint32_t full = m.Reference(0, false, 0, true, 2, true);
@@ -65,7 +70,8 @@ int main() {
 		Memory m;
 		for (std::uint32_t i = 0; i < 40; ++i) { m.Reference(i, i == 39, 0, true, 1, true); }
 		m.words[0x100 + 3 * 8] = 0;  // a place without a reference counts as a place
-		ahead::Warm(m, 0x100, ahead::For::Animation);
+		const auto end = ahead::Warm(m, 0x100, ahead::For::Animation);
+		Check(end == 0x100 + 16 * 8, "one block ahead is predicted including holes");
 		Check(m.asked.count(0x10000 + 15 * 0x1000 + 0x70C) && !m.asked.count(0x10000 + 16 * 0x1000), "one block, not further");
 		Check(!m.asked.count(0) && m.unknown == 0, "a place without a reference is passed over");
 	}
@@ -77,6 +83,17 @@ int main() {
 		Memory none;
 		ahead::Warm(none, 0, ahead::For::Script);
 		Check(none.asked.empty() && none.unknown == 0, "the end of the list: nothing");
+	}
+	{
+		Memory m;
+		m.custom = m.Reference(0, false, 0, true, 1, true);
+		m.words.erase(m.custom + ahead::kRef3D);
+		const auto broken = m.Reference(1, false, 0, true, 1, true);
+		m.words[broken + 0x400 + ahead::kNodeChildren] = 0;
+		const auto normal = m.Reference(2, true, 0, true, 1, true);
+		Check(!ahead::Warm(m, 0x100, ahead::For::Animation), "a partial final block has no successor");
+		Check(!m.unknown && !m.asked.count(m.custom + 0x4B0), "an override can store its 3D elsewhere");
+		Check(!m.asked.count(0) && m.asked.count(normal + 0x70C), "pass a missing child array and warm the next item");
 	}
 	std::printf("%d failures\n", g_failures);
 	return g_failures;

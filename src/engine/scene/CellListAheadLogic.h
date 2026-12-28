@@ -30,9 +30,16 @@ constexpr std::uint32_t kObjectController = 0x0C;
 
 enum class For : std::uint8_t { Animation, Script };
 
-// Asks for the next kBlock places from `place` on.
+// Only the full-rate game's own loop is eligible. A zero period is
+// treated as one in ReferenceAnimRate.cpp.
+constexpr bool FullRateAllowed(std::uint32_t mode, std::uint32_t period) {
+	return (mode == 1 || mode == 2) && period <= 1;
+}
+
+// The returned place is only a prediction of the next block boundary.
+// The game's walk always loads both words again at the time of the visit.
 template <class Port>
-void Warm(Port& port, std::uint32_t place, For what) {
+std::uint32_t Warm(Port& port, std::uint32_t place, For what) {
 	std::uint32_t next[kBlock];
 	std::uint32_t n = 0;
 	for (std::uint32_t i = 0; i < kBlock && place != 0; ++i) {
@@ -51,7 +58,7 @@ void Warm(Port& port, std::uint32_t place, For what) {
 			if (const std::uint32_t extra = port.Read32(reference + kRefExtraFirst)) { port.Prefetch(extra); }
 			continue;
 		}
-		if ((port.Read32(reference + kRefFlags) & kOutOfUse) != 0) { continue; }
+		if ((port.Read32(reference + kRefFlags) & kOutOfUse) != 0 || !port.Plain(reference)) { continue; }
 		const std::uint32_t node = port.Read32(reference + kRef3D);
 		if (node == 0) { continue; }
 		port.Prefetch(node + kNodeChildren);
@@ -61,12 +68,14 @@ void Warm(Port& port, std::uint32_t place, For what) {
 	for (std::uint32_t i = 0; i < n; ++i) {
 		if (port.Read16(next[i] + kNodeChildCount) == 0) { continue; }
 		const std::uint32_t children = port.Read32(next[i] + kNodeChildren);
+		if (!children) { continue; }
 		port.Prefetch(children);
 		next[kept++] = children;
 	}
 	for (std::uint32_t i = 0; i < kept; ++i) {
 		if (const std::uint32_t child = port.Read32(next[i])) { port.Prefetch(child + kObjectController); }
 	}
+	return place;
 }
 
 }  // namespace obng::engine::scene::cell_list_ahead
