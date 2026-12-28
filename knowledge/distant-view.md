@@ -260,3 +260,79 @@ and included JALOD – Oblivion Realm 1.0, Nexus 56951 file 1000047728.
   game scenarios used the harness overlays. **Unverified** for a real
   Steam launch through the wrapper, the 43-plugin order in game, native
   Windows, SteamVR, frame cost and GPU load. No deployment.
+
+## Tree billboards before launch (2026-12-28)
+
+Class C, implementation 4841c8e. [Build and launch](../docs/subsystems/tree-lod.md).
+The addresses below refer to the Steam 1.2.0416 game with the repository's
+expected MD5. Names use the corresponding TESObjectTREE, BSTreeManager,
+BSTreeModel and SpeedTreeRT entries in the local symbol source.
+
+- **Read** in TESObjectTREE::GetBillboardTextureFilename 0x004B9C40.
+  The virtual model name is appended up to its first dot, then DDS replaces
+  the extension (0x004B9C6A through 0x004B9CA0). For conventional paths
+  this agrees with LodListLogic.h, DistantFile for kTree.
+  **Read** at 0x004B9CB0, positive width up to 200 or positive height up
+  to 350 rejects distant placement (constants 0x00A37478 and 0x00A44F64).
+  **Read** at 0x004BA3C0, the square uses height and a nonpositive value
+  falls back to 1400 (0x00A451D0). **Read** at 0x0055EB19 to 0x0055EB3E
+  in 0x0055E850, alpha testing on, greater, reference 84, blending off.
+- **Read** at 0x0055F96C, 0x0055F985 and 0x0055F9DC, the original manager
+  allocates 0x58 bytes and calls 0x00560960 and 0x00560600. The former
+  installs the table 0x00A654D4 at 0x005609A1. Its deleting destructor
+  calls 0x00563560 at 0x00563963. The latter gets the model at form +0x24
+  via virtual +0x14 (0x00560650), stores the tree at model +0x0C, calls
+  ApplyBaseObject 0x00560AC0 via +0x0C, computes at 0x00560888 and calls
+  CreateGeometry 0x005636E0 via +0x14 at 0x005608C3 before cleanup.
+  **Derived** from those calls and the vtable, a private stack model can
+  supply its own geometry consumer. No shared vtable or code is written.
+  The form lookup 0x0046B250 is also used in EditorIdKeys.cpp.
+- **Read** at 0x00561730, 0x005617D2 and 0x00562289, with independent
+  calls at 0x005622EA, 0x00562744 and 0x00562DF3, scratch geometry uses
+  0x007879A0 and 0x00787B20 around GetGeometry 0x0078C6F0 for strips
+  (mask 1) and leaf cards (4). The leaf count is at +0x84 (0x00562749)
+  and centres at +0x90 (0x0056276E). Texture names use 0x00786FA0,
+  0x0078A890 and 0x00786FC0 at 0x0056071D, 0x00560735, 0x00560861
+  and again at 0x005622FF, 0x005623BD, 0x00562DDC.
+- **Measured** in quick/20261228-124743-slot1. English oak 00000B79
+  seed 1 yielded 1776 wood triangles and 1586 leaf triangles. 323 wood
+  vertex occurrences had nonfinite normals. Ambient lighting handles
+  those. Invalid positions or UVs still fail. The earlier probe
+  20261228-124642-slot1 ended before script start with no capture.
+  **Unverified** cause. The successful port uses ordinary binary output
+  in a new private directory and records per-form results.
+- **Measured** offline at 4841c8e. The 11-plugin profile supplied all
+  142 TREE winners (139 model paths), the 43-plugin profile including
+  OBNG-AutoPatch all 182 (144 paths). A temporary 12th plugin over
+  the first profile gave 13 existing trees distinct model names and
+  added two unplaced Unique Landscapes variants under fresh names.
+  It supplied the SPT, bark and leaf inputs and withheld all 15 DDS
+  billboards. No authored files were changed.
+- **Measured** in obng-tree-capture/20261228-125237-slot1 and
+  20261228-130008-slot1 (final DLL c07059151c983706). Two cold builds
+  gave byte-identical DDS for all 15. A recheck reused all 15.
+  **Measured** by check_billboards.py, all 135 levels of the 256-square
+  BC3 files met the class C coverage gate. Compare the number of texels
+  above 84 with the exact base coverage scaled by mip area, tolerance
+  0.5 texel per level. The independent square fixture covers exactly
+  4096 of 128 squared at the top level and passes the same gate.
+  This tests cutout coverage, not colour agreement with an artist.
+- **Measured** in obng-tree-lod/20261228-125643-slot1 without the
+  billboards and 20261228-125529-slot1 with them, both PASS. OBNG
+  1bacda2c6b8ff0b0, 12 plugins, headless exclusive slots, stand-in
+  Dream Air at 1536 by 1536 per eye and 72 Hz, normal settings for
+  eye dumps. Neither run loaded the capture DLL. LodLists reported
+  282 versus 297 distant bases and 117232 versus 143941 placements.
+  IN_ACCESS recorded all 15 generated DDS. The ridge images at Tamriel
+  (1,15) show added trees on the slope. Reads do not establish that each
+  species appeared. The longer attempt 20261228-125327-slot1 lost its
+  runner before collection and is excluded.
+- **Measured** at 4841c8e. Native and nine Python tests passed, including
+  ASan/UBSan on the native code. The instrumented baker produced the same
+  15 DDS. Landscape CTest also passed. Two mock blocking launches with
+  both sections enabled linked 22 NIFs, 44 terrain DDS and 15 tree DDS
+  each, then removed all links. The first integration attempt exposed
+  argparse consuming Proton's separator. The regression test passes it
+  through unchanged. **Unverified** in a live Steam wrapper launch, on
+  native Windows, with SteamVR, for frame cost or the complete 43-plugin
+  profile in game. No deployment.

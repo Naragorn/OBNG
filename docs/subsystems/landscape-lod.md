@@ -60,8 +60,9 @@ Worlds=60,255242
 DefaultMissing=0
 ```
 
-With the section absent or `Enabled=0`, the wrapper passes the command
-through. The wrapper alone reads this section. It expects Steam app 22330,
+With this section absent or `Enabled=0`, the wrapper skips terrain.
+[Tree LOD](tree-lod.md) has its own independent switch. With both off,
+the wrapper passes the command through. Only the wrapper reads these sections. It expects Steam app 22330,
 a populated Proton prefix and its Plugins.txt. Put it after any tool that
 activates a temporary patch, so it sees the final list. For a blocking custom
 launcher, `generate.py --plugins ... --launch COMMAND ...` exposes the same
