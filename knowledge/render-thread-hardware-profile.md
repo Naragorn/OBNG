@@ -203,3 +203,49 @@ Derived:
   13 000 a frame besides the draws. One draw for both eyes (lever b) takes most of them; the cheap part without it:
   GetViewport answered from OBNG's own copy, SetStreamSourceFreq only when it changes, SetTransform only where a
   fixed-function draw reads it - about 5 000 calls, at 35 ns about 0.2 ms (a pea).
+
+## Dream Air stand-in at 90 Hz on Steam Deck (2026-12-29)
+
+**Measured.** AMD Custom APU 0932. Exclusive headless slots, no SteamVR,
+OBVR 16f19d0903a2b857, OBVR.ini 93178bc12b9f1cde, OBVRHarness,
+4036x3376 **per eye**, IPD 63 mm. All three passed. A has no OBNG.
+B and C use 4ee22ba b1e9f0df4362a550 with the checked full-rate
+profile 9c49edddf44c41ad, with the original loading animation.
+[The script](../tools/hand-scripts/obng-woods-native.txt) cb0cf43a1b55fa17
+sets a noon exterior view, dual every frame, late wait. C differs
+only in SinglePassStereo=1 (c8f2939cb416db0a). No lowered scene options
+between runs. These are **requested** high-detail settings, not proof
+of every slider or of the pixels. Grass end/fade/size in the log were
+8000/7000/80. The other game INI overrides for reproduction
+
+- LOD fLODFadeOutMultActors/Items/Objects 15, fLODMultTrees 2.
+- Display shadows, actor and self shadows, shadows on grass, equipped
+  torches and canopy pass on, 10 actor shadows inside and out,
+  shadow filter 2 and map resolution 1024, iTexMipMapSkip 0,
+  fSpecularLOD1/2 1000/1300, iMultiSample 0. BlurShaderHDR HDR on.
+- Water hi-res and reflections on including actors, misc, statics and trees.
+
+**Measured.** [Stereo reader](../tools/bench/frames/stereo.py) 264e4c0
+`forest:finish --duration 28`, all whole beats in seconds 3–31.
+Profiler starts before the script and the first capture ended before
+finish. No extrapolation. Each beat includes two ready eye copies.
+Table times are ms. Work excludes the next simulated pose wait.
+Intervals include it. All beats exceeded 11.111 ms, with or without wait.
+
+| Run (slot 1) | Passes | Beats | Work mean / p95 / p99 / worst | Interval mean / worst | Scene CPU mean / worst | Scene GPU mean / worst | Copies GPU mean / worst |
+|---|---:|---:|---|---|---|---|---|
+| A 20261228-235627 | 2 | 443 | 57.945 / 66.151 / 70.606 / 219.923 | 63.030 / 222.217 | 31.347 / 115.220 | 58.076 / 70.929 | 2.108 / 2.429 |
+| B 20261228-235904 | 2 | 424 | 60.393 / 69.926 / 74.301 / 80.481 | 65.933 / 88.892 | 31.379 / 48.915 | 61.255 / 72.160 | 2.060 / 2.383 |
+| C 20261229-000130 | 1 | 430 | 59.457 / 67.955 / 69.937 / 70.662 | 64.987 / 77.786 | 21.553 / 36.227 | 59.591 / 70.898 | 1.944 / 2.110 |
+
+**Measured.** Grass node patches 76 / 77 / 77 at the view marks.
+Outside the selected window GPU queries still pending at capture end
+16 / 16 / 12. B's final instancing summary reported 1,274.1 records
+and 0.690 ms per frame with zero groups drawn. These counters cover
+their own summary window. **Derived.** The one-pass path cut the CPU
+span for the scene against B, but device time still exceeded the budget
+by a factor of five. Neither mean beat improved on A. GPU timestamps
+measure elapsed time and can include queue gaps. CPU and GPU overlap.
+**Unverified.** Cause of the one-patch difference, temperature drift,
+pixel equivalence, compositor performance and generality beyond this
+device. Do not select a default on these three single runs.
