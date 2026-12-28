@@ -1,0 +1,88 @@
+# A mounted pass across the meadow east of the priory. Use full settings in an exclusive slot.
+# The setup follows OBVR's horse-ride-compass. AI resumes before mounting.
+ini Hands Enabled=1
+ini Hands Reins=0
+ini Hands ReachOpens=0
+ini Render GrassAllAround=0
+ini Render LatePoseWait=1
+ini Debug FrameClockTrace=1
+ini Performance Enabled=1
+ini Performance Ring=0
+ini Performance GpuTiming=0
+ini Performance Sampler=0
+ini Performance StartAfterSeconds=53
+ini Performance CaptureSeconds=52
+ini Performance MaxRecords=262144
+console-at ready player.moveto 0002008C
+console-at ready SetNumericINISetting "fAutoVanityModeDelay:Camera" 100000
+console-at priory tai
+console-at priory player.setpos x -54701
+console-at priory set gamehour to 12
+console-at priory set timescale to 0
+console-at priory fw 00038EEE
+console-at stall-y player.setpos y 89109
+console-at horse 0002008C.moveto player 0 100 0
+console-at aim 0002008C.setangle z 315
+console-at aim player.setangle z 0
+console-at mount tai
+console-at mounted 0002008C.setpos x -53026
+console-at mounted 0002008C.setpos y 86066
+console-at mounted 0002008C.setangle z 93
+console-at mounted player.setangle z 93
+console-at settled 0002008C.setpos x -53026
+console-at settled 0002008C.setpos y 86066
+console-at settled 0002008C.setangle z 93
+console-at settled player.setangle z 93
+expect HandScript: finished
+expect the player has mounted
+expect Camera: riding at the mark
+expect Performance: export
+reject Performance: export partial
+reject HandScript: WARNING
+reject Dialogue focus
+reject the player has dismounted
+still idle gallop 20
+moved gallop halfway 4500
+moved halfway finish 4500
+wait 12
+mark ready
+wait 8
+mark priory
+wait 1.5
+mark stall-y
+wait 1.5
+mark horse
+wait 1.5
+mark aim
+wait 3
+head yaw 0
+head pitch -20
+right pos 0.15 -0.35 -0.35
+right rot 30 0 0
+wait 2
+mark mount
+right a 1
+wait 0.3
+right a 0
+wait 3
+mark pressed
+head pitch 0
+wait 12
+mark mounted
+wait 4
+mark settled
+wait 5
+mark idle
+wait 8
+mark gallop
+left click 1
+left stick 0 1
+wait 15
+mark halfway
+wait 15
+mark finish
+left stick 0 0
+left click 0
+wait 16
+mark rest
+wait 5

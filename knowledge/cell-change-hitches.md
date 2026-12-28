@@ -907,3 +907,90 @@ pairs. These results do not establish a general reduction in stutters.
 **Unverified** on a real headset, a mounted horse and third-party grass
 builders. The supplied INI turns on only the class A empty shortcut of
 the three grass routes. Existing INIs without the key keep it off.
+
+## 2026-12-28 — mounted ride east from Weynon Priory
+
+**Measured** on Deck, OBNG code e232250 (branch at 926c83e, DLL 8e50029a65f1d18d), OBVR
+16f19d0903a2b857. Each run of `tools/hand-scripts/obng-priory-gallop.txt` used an exclusive
+slot, Proton, headless, no SteamVR, Dream Air stand-in at 72 Hz, 1536 x 1536 per eye. Stock ESM and ten
+official plugins. Deck test OBVR.ini 93178bc12b9f1cde, OBNG.ini 64a827a98bae8ad6 before overrides.
+GrassEmpty=2, GrassChunkIndex=0, GrassCache=0, GrassAllAround in OBNG only, iMinGrassSize=80.
+GridMovePauseAhead=2, HitchWatch=0, ten-second summary timer, update check off. No deploy. Durations are in ms unless
+otherwise marked.
+
+**Measured** The pilot 155754-slot2 passed a single distance check but stalled at a fallen trunk on the
+way to Chorrol. Excluded. The east route checks a stationary start and at least 4,500 units in each
+half. Horse 0002008C, riding camera, collision on, running forward for 30 s. 162434-slot1 covered 6,376
+and 6,109 units.
+
+**Derived** from consecutive pose wait ends in the 10 MHz CPU trace. An interval over 1.5 periods (20.83
+ms) counts once even if it missed more than one refresh. Work is render through present plus update to
+the next pose wait, excluding the wait. Omit menus and intervals touching the first three seconds after
+each mark to avoid screenshot costs. Use
+`python3 tools/re/ride-frame-split.py RUN --hz 72 --skip-after 3 --from gallop --to finish --lines 0`
+or `--from idle --to gallop` for the seated control.
+
+**Measured** in the clean captures on 2026-12-28. End / fade are the grass distances. Work and interval
+show mean / worst.
+
+| Run | End / fade | Phase | Late / total | Work | Work p99 | Interval |
+|---|---|---|---:|---:|---:|---:|
+| 162434-slot1 | 8000 / 7000 | idle | 26 / 333 (7.81%) | 11.62 / 18.81 | 15.22 | 14.97 / 27.85 |
+| 162434-slot1 | 8000 / 7000 | ride | 315 / 1405 (22.42%) | 12.71 / 44.37 | 19.66 | 17.04 / 55.56 |
+| 162718-slot2 | 4000 / 3000 | idle | 16 / 343 (4.66%) | 11.16 / 17.14 | 15.22 | 14.54 / 27.78 |
+| 162718-slot2 | 4000 / 3000 | ride | 302 / 1424 (21.21%) | 12.42 / 28.27 | 19.71 | 16.84 / 41.67 |
+
+**Measured** 162718-slot2 covered 6,404 and 6,148 units. Grass counters from gallop to finish, including
+the picture windows, were 478.5 ms in 182 builds at long range and 287.4 ms in 185 at short range. At
+long range the worst interval at 28.53 s had 9.74 ms render and 34.64 ms update. The median render alone
+was 9.23 ms of the 13.89 ms budget. The update at 23.46 s took 21.03 ms. At short range the longest
+interval was at 23.49 s with 19.40 ms update.
+
+**Derived** The grass total fell 39.9%. With a 1.21 percentage point difference in late intervals and
+virtually identical p99 work in one pair, there is no reliable improvement in overall smoothness here.
+
+**Measured** 164352-slot3, same long range with F1-F13 in `obng-priory-gallop-timed.ini`, 6,417 and
+6,138 units. Exclude from the speed comparison. 330 of 1,391 intervals ran late. Three exceeded 10 ms in
+UpdateGrassForCell 0x004EB3F0 and three included grid moves. The largest timed contributions are below.
+Their totals may include nested functions. Excluded 164132-slot3, a runner import failure before setup.
+
+| Seconds after gallop | Interval | Update | Observed inside the update |
+|---:|---:|---:|---|
+| 9.35 | 27.78 | 17.19 | 14.23 in nine grass calls |
+| 9.78 | 41.67 | 23.08 | 20.54 in sound creation 0x006AC610, ambient birds |
+| 18.72 | 41.67 | 19.62 | 12.43 in nine grass calls, 4.27 in IOManager 0x00433590 |
+| 23.42 | 41.67 | 20.77 | grid move, 3.07 in 25 cell attaches 0x004441A0 and 2.68 in distant update 0x00483D60 |
+| 29.06 | 41.67 | 28.63 | 19.72 in nine grass calls, 3.50 in IOManager |
+
+**Derived** Match each Timed spike by subtracting 10,000 times its duration in ms from its end tick.
+UpdateStep 0x0040D800 includes RenderFrame 0x0040D4D0 and the wait (see re/functions/0x0040D800.md). The
+five starts above fall within 0.10 ms of the preceding present end. The bird call on scene thread 372
+ended at 223163662757, inside the update from 223163454754 to 223163685553. Its duration places its
+start inside that update too. The other grid moves at 4.38 and 13.95 s had 13.64 and 12.42 ms updates.
+The listed cell timers only explain part of the 23.42 s spike.
+
+**Measured** No main thread loader pause of 4 ms or more during the gallop. The nine loader probe
+entries during the gallop are texture calls on loader thread 528. GridMovePauseAhead owns the pause
+hook, so PauseWaits supplied the pause lines. EquipModelKeep owns model file loading, so SlowCalls did
+not cover those calls.
+
+**Measured** 165111-slot3 at long range, F1-F22 (F3 was labelled Camera in both logs, corrected to
+TreeManager in the overlay). 6,426 and 6,094 units. At 23.37 s the interval was 41.67 ms and update
+20.92 ms. GridArrayLoad 0x00444340 took 13.57 ms. Inside it, five AttachModels calls at 0x004D5BD0
+took 6.89 ms, 25 LoadGridCell calls at 0x004441A0 took 2.84 ms and the distant update took 2.27 ms.
+Grass took 12.97, 15.35 and 14.11 ms at 9.43, 18.68 and 29.16 s. Another bird call took 20.23 ms
+at 6.79 s (thread 372, end tick 227665124390 in update 227664917958 to 227665144656). Again no
+loader pause of 4 ms or more during the gallop.
+
+**Read** Steam 1.2.0416, GridArrayLoad 0x00444340 calls the three functions above at 0x0044463F,
+0x004443EC and 0x00444396 respectively. UpdateGrass 0x004EBDA0 has nine call sites for
+UpdateGrassForCell 0x004EB3F0 between 0x004EBF87 and 0x004EC4E3. Names checked against tes4decomp.
+
+**Derived** The grid spike repeats around 23.4 s at both distances. The three grass spikes recur
+separately in both timed passes. Time model preparation within AttachModels next, keeping attachment
+synchronous (see the risk of grid holes and the AttachBoundBatch crashes above). Test preparing deterministic
+grass inputs ahead of the next cell, preserving random draws and submission order. Measure WAV
+selection, reading and buffer creation separately before changing sound caching.
+
+**Unverified** The source of the clean run's worst frame, any gain from those changes, the player's
+full mod list and real headset pacing. The probes do not locate the wait inside sound creation.

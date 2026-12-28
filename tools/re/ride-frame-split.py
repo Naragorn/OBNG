@@ -18,9 +18,11 @@ Usage: ride-frame-split.py <run folder>... [--from MARK] [--to MARK] [--skip-pic
              stretches as lists of the same length, counted together: --from s1,s2 --to s1-walk,s2-walk (the times
              printed are from the first --from mark)
   --lines    how many of the missed beats to list per run (default: all)
+  --hz N     use the configured headset rate instead of inferring it from the median interval
+  --skip-after N   exclude beats overlapping the first N seconds after each mark, including the mark itself
   --samples  name what the render sampler caught in each missed beat's render and update, Oblivion.exe by the
              export's function starts, other code by module"""
-import bisect, collections, csv, glob, os, re, statistics as st, sys
+import bisect, collections, csv, glob, math, os, re, statistics as st, sys
 
 
 def opt(name, default):
@@ -37,12 +39,46 @@ RIDE = FROMS == ['ride']
 SKIP = '--skip-pictures' in sys.argv
 
 
+def positive(name):
+    if name not in sys.argv:
+        return None
+    try:
+        value = float(opt(name, ''))
+    except (ValueError, IndexError):
+        sys.exit(f'{name} needs a positive number')
+    if not math.isfinite(value) or value <= 0:
+        sys.exit(f'{name} needs a positive number')
+    return value
+
+
+HZ = positive('--hz')
+AFTER = positive('--skip-after')
+if SKIP and AFTER:
+    sys.exit('choose either --skip-pictures or --skip-after')
+
+
+def capture(run):
+    legacy = os.path.join(run, 'OBVR-performance-1-5')
+    if os.path.isfile(os.path.join(legacy, 'cpu_events.csv')):
+        return legacy
+    files = glob.glob(os.path.join(glob.escape(run), 'OBVR-performance-*', 'cpu_events.csv'))
+    if len(files) != 1:
+        sys.exit(f'{run}: expected one performance capture, found {len(files)}')
+    return os.path.dirname(files[0])
+
+
+def picture(start, end, marks):
+    if AFTER:
+        return any(start < m + AFTER * 1e7 and end > m for m in marks)
+    return SKIP and any(0.8e7 <= start - m <= 2.6e7 for m in marks)
+
+
 def at_crossing(t):
     return RIDE and any(-0.2 <= t - at <= 0.8 for at in CROSSINGS)
 
 
 def read(run):
-    cap = os.path.join(run, 'OBVR-performance-1-5')
+    cap = capture(run)
     marks = {m: int(t) for m, t in re.findall(r'HandScript: mark (\S+) .*?tick (\d+)\)', open(os.path.join(run, 'OBVR.log'), errors='ignore').read())}
     events = collections.defaultdict(list)
     for row in csv.DictReader(open(os.path.join(cap, 'cpu_events.csv'))):
@@ -58,7 +94,7 @@ def read(run):
     for (_, end0), (start1, end1) in zip(waits, waits[1:]):
         if not any(a <= end0 <= b for a, b in stretches):
             continue
-        if SKIP and any(0.8e7 <= end0 - m <= 2.6e7 for m in marks.values()):
+        if picture(end0, end1, marks.values()):
             skipped += 1
             continue
         i = bisect.bisect_left(present_starts, end0)
@@ -95,12 +131,18 @@ def sampler(cap, export):
 export = opt('--samples', '')
 for run in [a for a in sys.argv[1:] if os.path.isdir(a) and a != export]:
     cap, beats, skipped, menu, length = read(run)
-    period = st.median(b['beat'] for b in beats)
+    if not beats:
+        sys.exit(f'{run}: no complete beats left in the selected window')
+    period = 1000 / HZ if HZ else st.median(b['beat'] for b in beats)
     work = sorted(b['render'] + b['update'] for b in beats)
     missed = [b for b in beats if b['beat'] > period * 1.5]
-    print(f"{os.path.basename(os.path.normpath(run))}: {len(beats)} beats of {period:.2f} ms in the capture{f' ({skipped} left out after the pictures)' if SKIP else ''}{f' ({menu} behind a menu left out)' if menu else ''}, "
+    print(f"{os.path.basename(os.path.normpath(run))}: {len(beats)} beats of {period:.2f} ms in the capture{f' ({skipped} left out after the pictures)' if SKIP or AFTER else ''}{f' ({menu} behind a menu left out)' if menu else ''}, "
           f"from {beats[0]['t']:.1f} to {beats[-1]['t']:.1f} s ({len(FROMS)} stretch{'es' if len(FROMS) > 1 else ''} of {length:.1f} s); between two waits a render and an "
           f"update of {st.median(work):.2f} ms (median), p99 {work[int(len(work) * 0.99)]:.2f}, the longest {work[-1]:.1f}")
+    if HZ:
+        intervals = [b['beat'] for b in beats]
+        print(f"  work mean / max {st.mean(work):.2f} / {work[-1]:.2f} ms, "
+              f"interval mean / max {st.mean(intervals):.2f} / {max(intervals):.2f} ms at {HZ:g} Hz")
     for part in ('render', 'update'):
         values = sorted(b[part] for b in beats)
         print(f"  the {part}: median {st.median(values):.2f} ms, p90 {values[int(len(values) * 0.9)]:.2f}, p99 {values[int(len(values) * 0.99)]:.2f}")
