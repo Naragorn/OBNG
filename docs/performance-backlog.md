@@ -3366,3 +3366,62 @@ work's notes, the folder the one under OBVR's `artifacts/hand-script/`.
   other step takes 5 to 15 % longer, those of the update too, while the graphics unit is busy 50 to 53 % instead of 27 to 38 %.
   That fits one power budget shared by the processor and the graphics unit (**unverified**: no run held the clock fixed). It
   is a graphics item, not a processor one: fewer or cheaper grass pixels would help both.
+
+## 2026-12-28: large fights and full cities with Better Cities and Unique Landscapes on the Steam Deck
+
+A copy of the Deck's game with both mods, flat screen, 1280x800, `--exclusive`, no pictures during a measurement. "Without" is the
+game with xOBSE and no OBNG, "with" is main 27376cd with the player's INI. Frame times from MangoHud between the script's marks.
+
+| place (runs a side) | without, ms | with, ms | |
+|---|---:|---:|---:|
+| Chorrol, 25 against 25, early (3) | 28.30 | 22.84 | -19 % |
+| the same, late | 25.40 | 19.70 | -22 % |
+| Tamriel -27 -3, 25 against 25, early (2) | 22.46 | 19.59 | -13 % |
+| the same, late | 19.67 | 16.67 | -15 % |
+| Chorrol, the city (2) | 16.99 | 12.41 | -27 % |
+| Skingrad, the city (2) | 11.39 | 9.49 | -17 % |
+| outskirts (2) | 13.67 | 11.67 | -15 % |
+| waterfront (2) | 12.67 | 11.65 | -8 % |
+
+No crash in any run (**measured**). Two runs of one side differ by up to 1 ms in a fight.
+
+### Where a fight's frame goes (**measured**, stopwatches, Chorrol, 21.5 ms)
+
+DrawWorld 8.8; the process lists 6.9, of it the high actors 6.45 (character controllers 1.12, detection 1.23 with the sight checks 0.71);
+the physics' world step 1.30 on average and up to 2.75 (1.7 steps a frame: the game runs one per 16.7 ms begun, `fMaxTime`); the support
+check of standing actors 0.58; the characters' integrate 0.37; the rays of the sight checks 0.27; their body caches 0.53.
+
+### Built: the sight checks' body cache (`[Route] SweepCache`, class B, on for players)
+
+A sight check collects the bodies between two actors and sorts them, 30 times a frame, 18 - 21 us each. The rebuild reads the order from the
+world's own sorted lists: 7 us. **Measured**, two fights a side with one DLL: sight checks 0.760 / 0.718 -> 0.365 / 0.364 ms a frame. The
+check, and why its first form would have condemned the rebuild wrongly: knowledge/broad-phase-cache.md.
+
+### Answered: "OBNG is slower in the woods looking north"
+
+At Tamriel -27 -3, everybody calm, OBNG was slower than the game alone in one direction. **Measured**, ms a frame (two runs each):
+
+| looking | without | with | with, `LodLists=0` |
+|---|---:|---:|---:|
+| north | 7.69 | 8.35 | 6.10 |
+| east | 7.99 | 6.86 | 6.27 |
+| south | 7.89 | 6.81 | 6.44 |
+| west | 8.72 | 7.78 | 6.91 |
+
+- **It is the distance, and it is more picture, not a loss.** The game alone takes its distant trees and buildings from the lists it was
+  shipped with, which know no mod. `LodLists=1` works them out from the active plugins. With `LodLists=0` the distant trees in the
+  picture are the game's again (seen side by side), and OBNG is faster in all four directions, north by 21 %.
+- **The price of that distance** is 2.2 ms looking north and 0.4 to 0.9 ms elsewhere, with `LodMerge=1` on (1 620 copies merged into 366 shapes).
+  The profile shows it as draws: DrawPass, the texture stages, the property lookups and D3D9.DLL.
+- **Not worth a lever for the fights and cities**: there the same distance costs nothing that shows (**measured**, one run a side right after
+  each other, with / `LodLists=0`): Chorrol 10.40 / 10.88, Skingrad 8.57 / 8.73, the fight early 21.05 / 21.33, late 17.53 / 17.30 ms. Open for
+  the woods alone: merging the far copies over several cells instead of one cell at a time (**derived**: fewer draws; not tried).
+- Not it: `Lighting30Kinds=0` changes nothing there (8.29 ms).
+- Every eighth frame is 1.5 to 2 ms longer looking north: the water reflection's turn (`WaterReflectionEvery=8`), 0.2 ms on average.
+
+### Looked at, not built
+
+- **The rays' walk over the bodies** (castRay): at most 0.27 ms, and only a part of it could go.
+- **The support check of standing actors**: 0.58 ms. Asking less often is class C, it changes when an actor notices the ground is gone.
+- **Fewer physics steps** (`fMaxTime` in Oblivion.ini): would halve the world step above 16.7 ms a frame, but changes how bodies fall. The
+  player's setting, not touched.
