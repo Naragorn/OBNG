@@ -171,3 +171,35 @@ miss count went up. The time split alone cannot attribute a stall
 to a driver or GPU. Keep this option for full-rate measurements.
 The player example's slower ReferenceAnimEvery remains incompatible.
 **Unverified.** Benefit while riding, in VR or with modded assets.
+
+### 2026-12-28 — script-list lookahead, private experiment only
+
+**Read.** In TESObjectCELL::RunScripts (0x004CB8C0), the linked
+reference and successor at 0x004CB8F3 are adjacent, as for the cell
+animation loop above. The loop can call arbitrary scripts. The test
+kept the original loads, references, dispatch and list lock, and only
+issued cache hints before the loads. It never reused a pointer across
+a callback. Class A candidate, incompatible with either list replacement.
+
+**Measured.** Local instrumentation on 4ee22ba, DLL 4af3807bdb85cb40.
+Same exclusive desktop forest and missing-headset-only harness failure
+as above. In 20261228-234417-slot1, 3,523,129 block heads checked,
+zero changed across a hint. This checks only the list inputs.
+The first timing attempt at 234844 stopped with status 143 and was
+discarded. The complete retry 235007 kept CellAnimPrefetch=2 and
+alternated script hints each second. With the same frame reader and
+guards as above, 30 adjacent pairs, one trailing period discarded,
+0–3 active, none targeting the player. Equal-weight pair means in ms
+
+| Scope | Off | On | SE of change | Lower pairs |
+|---|---:|---:|---:|---:|
+| Cell scripts 0x004CB8C0 | 0.2505 | 0.1757 | 0.0025 | 30 |
+| All scripts 0x004402F0 | 0.4124 | 0.3386 | 0.0029 | 30 |
+| Frame | 7.7381 | 7.6987 | 0.0363 | 18 |
+
+**Measured.** Off (3,661 intervals) and on (3,678) pooled mean,
+p95, p99 and worst respectively 7.732 / 8.732 / 11.076 / 14.831
+and 7.690 / 8.860 / 10.824 / 15.327 ms. Neither exceeded 16.667 ms.
+**Derived.** The 0.039 ms frame difference is close to its paired
+standard error and the worst went up. Keep the prototype out of
+the plugin. **Unverified.** Net gain without instrumentation.
