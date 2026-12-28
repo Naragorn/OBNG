@@ -440,6 +440,81 @@ interval still spanned three refreshes in both cases.
 by more than the change in mean work. Full player load orders,
 compositor behaviour and real headset timing remain open.
 
+## Reusing ordered grass bounds
+
+**Read** In Steam 1.2.0416, AddGrass (0x007C4F50) updates groups
+(0x007C511C to 0x008126D0), loads the parent at 0x007C512C and calls
+its virtual slot +0x78 at 0x007C5130 before the terrain operation
+at 0x007C5144. NiNode::UpdateWorldBound (0x0070A360) zeros only the
+radius, visits the +0xB0 array in +0xB6 slot order, ignores holes
+and either signed zero radius, copies the first live child bound
+(+0x20 through +0x2C) and calls 0x0072A6B0 at 0x0070A3BA for each
+remaining one. The tolerance comes from 0x00B27520 at 0x0072A764.
+Cross-checks are SkyShaderProperty.cpp, NiNode.cpp, NiBound.h and
+NiBound_Win32.cpp in the matching decompilation and the [existing
+scene walk](../../re/functions/0x0070A0D0.md).
+
+**Measured** a901ecf, 222933-slot1, same ride as above with
+GrassSweep=2, AttachBoundReuse=0 and nested timers (809e68572863a2ea).
+One 42.577 ms update ending at tick 429663429405 included 9 grass
+calls totalling 17.623 ms, 354 placements at 14.030 ms and additions
+at 7.562 ms. All 1,081 node bounds in the scene took 2.792 ms, the
+429 grass group bounds 0.519 ms. Times overlap. The earlier 222722
+driver stopped before completion with status 143. Exclude that run.
+
+**Derived** Class A. Use only the virtual call at 0x007C5130 and
+only when it still resolves to 0x0070A360. The [ordered fold](../../src/engine/scene/BoundPrefixLogic.h)
+keeps the previous inputs and results by value, no scene handles.
+A result is reusable only with identical input, previous result,
+arithmetic controls and tolerance. A changed input can rejoin
+the old sequence once the result matches bit for bit. Call the
+game's own merge, in order, and publish the result immediately.
+The all-empty case needs the old center. It goes to the game, as
+do unusual bounds, self-links, nested calls, sizes outside 8 to
+1,024 and unmasked x87 exceptions. Refuse changed instruction
+signatures at installation. Scratch size is 32,780 bytes.
+[Route] GrassBound=0 or absent retains the original, 1 compares
+and leaves its result, 2 uses the fold.
+
+**Measured** e01abe9, DLL 751e8a7e0e89fe96, 223215-slot1 missed
+the ride (316.1 / 0.0 units). Excluded. Repeat 223445-slot1 passed,
+2,524 comparisons, 33 fallbacks, zero mismatches, 485,020 slots,
+5,175 merges. Original / fold sums were 10.238 / 6.426 ms.
+737940a, DLL c6a6d980f39e8a4f, compares live values in place before
+copying them. 223910-slot1 passed, 6,430.9 / 6,220.9 units, 2,524
+comparisons, 33 fallbacks, zero mismatches, 483,435 slots and
+5,319 merges. Original / fold sums were 9.287 / 2.288 ms. The fold
+runs first and warms the inputs. These are diagnostic totals.
+Both revisions passed 139 engine and 81 plugin tests at 32 bits
+and the 64-bit BoundPrefixTest with ASan and UBSan.
+
+**Measured** Same four-run procedure, 737940a, 2026-12-28,
+c6a6d980f39e8a4f and 32ac86b1df7b19b8 with GrassSweep=2 held
+constant. Vary only GrassBound. All four passed. Distances covered
+12,430 to 12,701 units. Both mode 2 runs served 2,524 requests
+and fell back 33 times each.
+
+| Run | Mode | Builds | Grass total / mean ms | Work mean / p95 / p99 / worst ms | Over / late / total | Interval mean / worst ms |
+|---|---:|---:|---:|---:|---:|---:|
+| 225646-slot1 | 0 | 182 | 209.2 / 1.149 | 12.517 / 15.809 / 18.267 / 30.555 | 242 / 244 / 1480 | 16.197 / 41.667 |
+| 225908-slot1 | 2 | 184 | 200.1 / 1.087 | 12.560 / 15.537 / 19.171 / 36.979 | 269 / 269 / 1456 | 16.464 / 41.665 |
+| 230131-slot1 | 2 | 186 | 210.1 / 1.130 | 12.704 / 15.862 / 18.519 / 29.488 | 276 / 279 / 1445 | 16.580 / 41.669 |
+| 230353-slot1 | 0 | 184 | 208.6 / 1.134 | 12.633 / 16.105 / 18.476 / 31.333 | 269 / 269 / 1456 | 16.464 / 41.667 |
+
+**Derived** Grass builds pooled at 417.8 / 366 = 1.142 versus
+410.2 / 370 = 1.109 ms, down 2.9%. As above, the maximum grass
+call predates gallop. Update mean / worst was 3.301 / 21.885
+versus 3.322 / 27.571 ms. Combined work mean / p95 / p99 / worst
+was 12.574 / 15.955 / 18.267 / 31.333 versus
+12.632 / 15.771 / 18.710 / 36.979 ms. Late intervals went from
+513 of 2,936 to 548 of 2,901.
+
+**Unverified** A whole-frame improvement. The higher maximum in
+225908 did not repeat, but the active pair had more late intervals.
+Retain the verified implementation behind its INI switch pending
+stronger performance evidence. Leave GrassBound absent in the
+examples for now.
+
 ## Optional grass placement cache
 
 Use this after the final texture, mesh and plugin changes, including the
