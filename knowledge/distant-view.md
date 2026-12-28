@@ -182,3 +182,81 @@ A plugin may hold a record's fields compressed (flag 0x00040000). None of the pl
 ## What a modern engine does instead
 
 Builds the placement of distant objects from the loaded plugins at run time (no generated `.lod` files, no merged-mesh plugin), draws equal distant meshes instanced, and streams the distant view by need instead of holding one fixed square of 55 x 55 cells. Planned for OBNG in that order after the unload (Nadi, 2026-12-18): run-time placement lists, then instanced drawing. The low-poly meshes themselves stay art (JALOD).
+
+## Landscape LOD before launch (2026-12-28)
+
+**Read** in Oblivion.exe 1.2.0416 (Steam MD5 cdd2f0c5eff198d4f26b7b5b54ce4930,
+objdump, names from tes4decomp). TESTerrainLODQuad::BuildMesh 0x004ED320
+shifts both indices left five at 0x004ED3E8 and 0x004ED3EF before calling
+0x004ECC60. The LAND loader 0x004C4C80 compares VHGT at 0x004C4D41 and VCLR
+at 0x004C5042. The VHGT path requests 0x448 bytes at 0x004C515D and has
+a 33-count at 0x004C51C3. **Read** in the local mesh BSA, the root translation
+of 60.-32.00.32.nif is (-131072,0,0), of 60.00.00.32.nif (0,0,0).
+Both are NiTriStrips with a single strip. Unique Landscapes.bsa instead
+supplies a NiTriShape for 60.00.32.32.nif. **Derived** from those observations
+and the cell positions below, write local vertices and a root translation of
+4096 times the cell origin on each axis. A single cell is 32 height intervals.
+
+**Measured** on Steam Deck, [generator](../docs/subsystems/landscape-lod.md)
+5ce272e (native Release SHA-256 d4507aabfcbff5d5dbf896825a05c7ad33343de3a3d3892e6b5135ddebb4f99b).
+Class C. The grid retains every eighth LAND vertex. The tolerance is 0.01
+game units at retained samples, identical shared edge heights, and at most
+192 units absolute error at the centre of each 1024-unit square covered by
+LAND. A centre outside that limit gets its own vertex. The independent
+`tools/landscape/check.py` prefix sums compare the effective heights after
+overrides and deterministic north/east ownership at shared samples. The
+centre test uses the strip diagonal or its inserted vertex. A synthetic
+strip test checks winding and total projected area.
+
+| Offline input | Tiles | Samples at retained vertices | Shared edges equal | Square centres | Centre absolute error mean / p95 / max |
+|---|---:|---:|---:|---:|---:|
+| 11 official plugins, Tamriel 60 | 21 | 239417 | 32/32 | 234976 | 45.45 / 148 / 192 |
+| Same, OblivionRD001 255242 | 1 | 1369 | none | 1296 | 30.34 / 148 / 192 |
+| Deck AutoPatch profile, Tamriel | 21 | 239417 | 32/32 | 234976 | 45.41 / 148 / 192 |
+
+**Measured** with the 11 official plugins across 60, 255242, 259409,
+305567, 181732, 326381, 336426, 629781, 118972, 181496 and 346632.
+All 43 tiles passed, 329335 retained samples, 322352 centres and 48
+shared edges. The earlier uniform prototype on the same inputs had
+64.40 / 216 / 1932 centre error in Tamriel, 121.83 / 520 / 1052 in
+OblivionRD001. A first pass using each stock background independently
+had unequal edge samples at 11 Tamriel joins beyond LAND. Each side
+now takes the highest of the same touching stock projections before LAND.
+
+**Measured** offline with the other worktree's finished41/preflight order
+(42 entries including MOO, plus OBNG-AutoPatch.esp before MOO), base and
+available plugin BSAs, Better Cities and Unique Landscapes. With Unique
+Landscapes alone over Oblivion.esm, one layer in (-4,23) names
+textures/landscape/chrock01.dds, absent in the tested archives.
+The strict build refused the missing asset. The profile row used
+`--default-missing` and reported this path. Two opacities at (23,-2)
+read 1.003209 and 1.002084. Overshoots up to 1/255 clamp to 1 and
+larger ones fail. A LAND without its height bit in OblivionRD003 uses
+the existing distant background. **Unverified** elsewhere on those maps,
+between the sample locations, and for exact shader or texture fidelity.
+
+**Measured** with tools/hand-scripts/obng-landscape.txt, OBVR Deck runner,
+exclusive parallel slots, headless, no SteamVR, Dream Air stand-in at
+1536x1536 per eye and 72 Hz. Full LOD settings for eye inspection, no
+`--light`. OBNG.dll 1bacda2c6b8ff0b0, OBVR.dll 16f19d0903a2b857.
+Private Meshes and Textures overlays retained the Deck harness assets
+and included JALOD – Oblivion Realm 1.0, Nexus 56951 file 1000047728.
+
+- 20261228-120944-slot1 completed but the valley eye showed overlapping
+  mountains in the sky and absent land under trees. Stock terrain control
+  20261228-121148-slot3 had a clear valley. The first prototype had zero
+  translations on every tile. Corrected 20261228-121346-slot1 had a clear
+  valley. The realm destination changed from lava at (4,4) to land at (13,14).
+- Final 20261228-122036-slot2 passed. Tamriel (1,15), OblivionRD001
+  (13,14), Tamriel (-2,14). The left-eye valley, gate, realm and west
+  pictures show terrain without the earlier overlap. The realm sight line
+  was partly blocked by nearby rocks. Linux IN_ACCESS on the private
+  overlay recorded 13 generated NIFs, their 26 DDS maps, four JALOD
+  tower and bridge meshes and the JALOD diffuse atlas. File access alone
+  does not establish visibility of each model.
+- Release and ASan/UBSan CTest passed the native suite and 11 Python
+  tests. Two mock Steam launches with a blocking check command created
+  66 links each and left none, the second reusing 22 tiles. The real
+  game scenarios used the harness overlays. **Unverified** for a real
+  Steam launch through the wrapper, the 43-plugin order in game, native
+  Windows, SteamVR, frame cost and GPU load. No deployment.
