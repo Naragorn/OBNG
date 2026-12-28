@@ -357,6 +357,26 @@ left out as it is since 2026-11-13), `tools/cull-summary.py`:
   taken apart here.
 - Every gamescope picture at the marks 0.0 % pure blue.
 
+### On the Steam Deck's flat screen: no gain (2026-12-28)
+
+**Measured**, main 27376cd with its player preset, `OcclusionCullFlat=0` against `1`, three runs a side, alone in the harness, 1280x800, no frame
+limit, the game without mods, the actors' AI off, four views a place; mean frame time (MangoHud), the mean of the three runs and the runs:
+
+| place | off ms | on ms | off, the runs | on, the runs |
+|---|---:|---:|---|---|
+| woods (-27 -3) | 10.27 | 10.18 | 10.05 10.01 10.76 | 10.19 10.31 10.05 |
+| road (-33 -4) | 9.04 | 9.09 | 8.97 8.93 9.21 | 8.75 9.54 8.97 |
+| Market District | 8.88 | 9.37 | 8.86 8.64 9.13 | 9.44 9.80 8.87 |
+| Talos Plaza | 8.25 | 8.50 | 8.29 8.28 8.17 | 7.94 9.32 8.25 |
+| Imperial Dungeon | 8.41 | 8.64 | 8.88 8.21 8.13 | 8.05 9.45 8.43 |
+| Weynon Priory house | 8.07 | 7.86 | 8.92 7.47 7.82 | 7.90 8.01 7.68 |
+
+- The graphics unit was busy 40 to 60 % of the time: the main thread sets the frame time. The runs of one side differ by up to 1.5 ms, more
+  than the sides do. The second run with it was slower at five of the six places; another program compiled at about that time
+  (**unverified** as the cause). Without that run it gains 0.15 to 0.3 ms at five places and loses 0.3 at the market.
+- So it stays off on the flat screen. `OcclusionCullTreeNodes` and `PassListCull` have nothing to do there while it is off.
+- Runs: cullflat/20261228-105618, -111437, -111853 (off), -110035, -110451, -112629 (on), none with a crash.
+
 ### The trace ([Route] OcclusionCullTrace=N, OcclusionCullTraceDepth)
 
 For such a hunt: every 75th eye pass, N times, the log gets the camera and
