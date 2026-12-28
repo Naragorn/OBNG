@@ -110,7 +110,7 @@ struct Mapped {
 
 // The active plugins with what the load order and the fingerprint need of each. Plugins.txt lies with the user's
 // local settings, or beside the game when the game keeps its settings there.
-bool ActivePlugins(const std::string& data, std::vector<ll::PluginFile>& files) {
+bool ActivePlugins(const std::string& data, std::vector<ll::PluginFile>& files, bool strict = false) {
 	char local[MAX_PATH] = {};
 	std::vector<UInt8> text;
 	const bool found = (SUCCEEDED(SHGetFolderPathA(nullptr, CSIDL_LOCAL_APPDATA, nullptr, 0, local)) &&
@@ -123,6 +123,7 @@ bool ActivePlugins(const std::string& data, std::vector<ll::PluginFile>& files) 
 		WIN32_FILE_ATTRIBUTE_DATA info{};
 		std::vector<UInt8> head;
 		if (!GetFileAttributesExA((data + name).c_str(), GetFileExInfoStandard, &info) || !ReadWhole(data + name, head, 12) || head.size() < 12) {
+			if (strict) return false;
 			continue;  // listed and not there: the game leaves it out too
 		}
 		ll::PluginFile file;
@@ -412,6 +413,37 @@ bool PatchExistSite() {
 }
 
 }  // namespace
+
+bool ActivePluginFingerprint(UInt64& value) {
+	std::vector<ll::PluginFile> files;
+	if (!ActivePlugins("Data\\", files, true)) return false;
+	ll::Fingerprint hash;
+	bool haveMaster = false;
+	for (const auto& file : files) {
+		// Mod managers can restore a timestamp to retain the load order after replacing a file.
+		const HANDLE handle = CreateFileA(("Data\\" + file.name).c_str(), FILE_READ_ATTRIBUTES,
+		                                  FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+		                                  OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+		if (handle == INVALID_HANDLE_VALUE) return false;
+		FILE_BASIC_INFO basic{};
+		BY_HANDLE_FILE_INFORMATION id{};
+		const bool ok = GetFileInformationByHandleEx(handle, FileBasicInfo, &basic, sizeof(basic)) &&
+		                GetFileInformationByHandle(handle, &id);
+		CloseHandle(handle);
+		if (!ok) return false;
+		if (_stricmp(file.name.c_str(), "Oblivion.esm") == 0) haveMaster = true;
+		hash.Add(file.name);
+		hash.Add(file.esm);
+		hash.Add(file.written);
+		hash.Add(file.size);
+		hash.Add(basic.ChangeTime.QuadPart);
+		hash.Add(id.dwVolumeSerialNumber);
+		hash.Add(id.nFileIndexHigh);
+		hash.Add(id.nFileIndexLow);
+	}
+	value = hash.Value();
+	return haveMaster;
+}
 
 void InstallLodLists(const char* iniPath, LogFn log) {
 	static bool s_done = false;

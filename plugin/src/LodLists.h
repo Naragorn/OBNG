@@ -17,6 +17,7 @@
 
 namespace obng::plugin {
 
+bool ActivePluginFingerprint(UInt64& value);
 void InstallLodLists(const char* iniPath, LogFn log);
 
 }  // namespace obng::plugin

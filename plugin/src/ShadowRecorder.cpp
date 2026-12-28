@@ -97,6 +97,7 @@
 #include "HeadTurnBounds.h"
 #include "NodeByName.h"
 #include "GrassChunkIndex.h"
+#include "GrassCache.h"
 #include "GridMovePauseAhead.h"
 #include "ScriptRunProbe.h"
 #include "TreeLodKeyIndex.h"
@@ -182,6 +183,13 @@ static void LogAssetSummaries() {
 	LogAssetOptimizerSummary();
 	LogArchiveInflate();
 	LogNativeCaches();
+}
+
+static void LogCellAttachmentSummaries() {
+	LogLightAttachSpreadSummary();
+	LogGrassChunkIndexSummary();
+	LogGrassCacheSummary();
+	LogAttachBoundBatchSummary();
 }
 
 void SummaryIfDue(UInt32 tick, const shadow::PlannerSample* planner, bool resetPlanner) {
@@ -296,9 +304,7 @@ void SummaryIfDue(UInt32 tick, const shadow::PlannerSample* planner, bool resetP
 	LogUnloadRefSummary();
 	LogCellEvictSplitSummary();
 	LogPluginFlushSkipSummary();
-	LogLightAttachSpreadSummary();
-	LogGrassChunkIndexSummary();
-	LogAttachBoundBatchSummary();
+	LogCellAttachmentSummaries();
 	LogHeadTurnBoundsSummary();
 	LogNodeByNameSummary();
 	LogTaskEndSummary();

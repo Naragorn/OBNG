@@ -1,0 +1,45 @@
+# Same two cells and return. Use --parallel --exclusive --no-steamvr with full grass.
+ini Hands Enabled=1
+ini Hands ReachOpens=0
+ini Render GrassAllAround=0
+ini Debug FrameClockTrace=1
+ini Debug LoadTrace=1
+console-at ready tgm
+console-at ready tai
+console-at ready fw 38EEE
+console-at ready set gamehour to 12
+console-at ready set timescale to 0
+console-at ready cow Tamriel -13 21
+console-at away cow Tamriel -26 -2
+console-at return cow Tamriel -13 21
+console-at walk tcl
+console-at walk player.setav speed 200
+expect HandScript: finished
+expect Load trace: the load took
+reject HandScript: WARNING
+wait 8
+mark ready
+wait 9
+mark meadow
+head yaw 100
+wait 1
+head yaw 0
+wait 1
+mark away
+wait 9
+mark return
+wait 9
+mark again
+left stick 0 1
+wait 13
+left stick 0 0
+wait 2
+mark walk
+wait 1
+# Fast traversal like the Anvil ride benchmark. No mount, combat or collisions.
+mark fast
+left stick 0 1
+wait 15
+left stick 0 0
+mark stop
+wait 3
