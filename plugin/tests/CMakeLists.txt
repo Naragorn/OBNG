@@ -292,6 +292,12 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
 	add_test(NAME TrackingBonesOracleTest COMMAND TrackingBonesOracleTest)
 	set_tests_properties(TrackingBonesOracleTest PROPERTIES SKIP_RETURN_CODE 77)
 
+	add_executable(PaletteRowsOracleTest PaletteRowsOracleTest.cpp ../src/CodeWriter.cpp)
+	target_include_directories(PaletteRowsOracleTest PRIVATE ../src ../../src ../../tests)
+	target_compile_options(PaletteRowsOracleTest PRIVATE -Wall -Wextra -Werror -mstackrealign -msse2 -mfpmath=sse -ffp-contract=off)
+	add_test(NAME PaletteRowsOracleTest COMMAND PaletteRowsOracleTest)
+	set_tests_properties(PaletteRowsOracleTest PROPERTIES SKIP_RETURN_CODE 77)
+
 	add_executable(Lighting30ReflectionTest Lighting30ReflectionTest.cpp)
 	target_include_directories(Lighting30ReflectionTest PRIVATE ../src ../../tests)
 	target_compile_options(Lighting30ReflectionTest PRIVATE -Wall -Wextra -Werror)

@@ -27,6 +27,7 @@
 #include "CellListFar.h"
 #include "CullPrefetch.h"
 #include "SelectedPrefetch.h"
+#include "PaletteRows.h"
 #include "TreeNodeCull.h"
 #include "TreeUpdateTurns.h"
 #include "PassListKeep.h"
@@ -197,6 +198,7 @@ static void LogWavSummaries() {
 }
 
 static void LogSceneSummaries() {
+	LogPaletteRowsSummary();
 	LogTrackingBonesSummary();
 	LogDecalTriangleSummary();
 	LogCullPrefetchSummary();

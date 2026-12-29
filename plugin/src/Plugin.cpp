@@ -33,6 +33,7 @@
 #include "CellListFar.h"
 #include "CullPrefetch.h"
 #include "SelectedPrefetch.h"
+#include "PaletteRows.h"
 #include "TreeNodeCull.h"
 #include "TreeUpdateTurns.h"
 #include "PassListKeep.h"
@@ -533,6 +534,7 @@ void InstallLateProbes(const char* path) {
 	obng::plugin::InstallTreeNodeCull(path, &Log);      // a setting of the occlusion culler's walk
 	obng::plugin::InstallCullPrefetch(path, &Log);
 	obng::plugin::InstallDecalTriangle(path, &Log);
+	obng::plugin::InstallPaletteRows(path, &Log);
 	obng::plugin::InstallSelectedPrefetch(path, &Log);
 	obng::plugin::InstallCellListAhead(path, &Log);
 	obng::plugin::InstallCellListFar(path, &Log);
