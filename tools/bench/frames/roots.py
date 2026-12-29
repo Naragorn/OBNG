@@ -71,6 +71,17 @@ def state(row, at):
     return 'loaded' if 0 < row.created <= at else 'unknown'
 
 
+def release_delays(rows, rate):
+    """Only observed, nonnegative drops followed by a free of that generation."""
+    if rate <= 0:
+        raise ValueError('invalid clock frequency')
+    delays = {'zero': [], 'positive': []}
+    for v in rows.values():
+        if v.remaining >= 0 and 0 < v.drop <= v.freed:
+            delays['positive' if v.remaining else 'zero'].append((v.freed - v.drop) * 1e6 / rate)
+    return delays
+
+
 def report(history, marks, rate, actor):
     end, rows = history
     if 'done' not in marks or end < marks['done'] - 4*rate:
@@ -85,6 +96,10 @@ def report(history, marks, rate, actor):
     print('drops by (remaining, later free)', dict(sorted(counts.items())))
     print('unseen loads', sum(not v.created for v in rows.values()),
           'free before sampled drop', sum(0 < v.freed < v.drop for v in rows.values()))
+    for kind, us in release_delays(rows, rate).items():
+        if us:
+            print(f'{kind} drop to observed free, {len(us)} samples in us, '
+                  f'min {min(us):.2f} mean {sum(us)/len(us):.2f} max {max(us):.2f}')
     print('mark loaded freed dropped_with_count dropped_at_zero negative')
     for mark, tick in marks.items():
         if re.fullmatch(r'market|(?:woods|repeat)\d*', mark):

@@ -16,6 +16,15 @@ class LifeTest(unittest.TestCase):
         self.assertEqual([roots.state(rows[2], i) for i in [47, 48, 49]], ['unknown', 'zero', 'freed'])
         self.assertEqual(roots.state(roots.Root(1, 0, 10, -1, 0), 11), 'negative')
 
+    def test_release_times_only_for_observed_pairs(self):
+        _, rows = roots.parse(io.StringIO(FIRST + LAST))
+        rows.update({3: roots.Root(4, 1, 4, 2, 0), 4: roots.Root(3, 5, 0, 0, 8),
+                     5: roots.Root(2, 1, 5, 1, 4), 6: roots.Root(4, 4, 6, -1, 20),
+                     7: roots.Root(1, 2, 4, 0, 4)})
+        self.assertEqual(roots.release_delays(rows, 10_000_000), {'zero': [0.1, 0], 'positive': [1]})
+        with self.assertRaises(ValueError):
+            roots.release_delays(rows, 0)
+
     def test_refusals(self):
         for bad in ('', FIRST * 2, FIRST[:-3], FIRST.replace('30 0', '30 1'), FIRST.replace('0 0 0\n1', '0 1 0\n1'),
                     FIRST.replace('0 0 0\n1', '0 0 1\n1'),
