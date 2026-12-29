@@ -185,3 +185,90 @@ work at 0x004CF1A0 counted 18,860 entries and 2,620.031 ms,
 exceeding even the parent total. **Derived.** Do not use inclusive
 recursive sums as a speedup ceiling. **Unverified.** Savings from
 changes to the effect list, cloning or sound in this scene.
+
+## Projected triangle classification, 2026-12-29
+
+**Read.** Class A, 2b940e8. Steam 1.2.0416, MD5
+cdd2f0c5eff198d4f26b7b5b54ce4930. The independent calls
+at 0x0056E2D5 and 0x0056F36E both call 0x0056CB70 and test AL.
+The PC1.2.1 declarations identify the owner as
+BSTempEffectGeometryDecal and the two paths as InitializeUsingADG
+0x0056D9E0 and InitializeUsingData 0x0056ECD0. The latter can pass
+a vertex map. The original pops six dwords at 0x0056CCCF.
+0x0056CBB0 tests the low byte of the strip flag. A strip advances
+one index, a list three. The base addition at 0x0056CBC9 keeps
+the low 16 bits before the optional map at 0x0056CBD6.
+
+**Read.** The x87 comparisons in 0x0056CB70–0x0056CCD1 are
+strict. The threshold at 0x00A2FC80 equals the nearest single
+precision 0.1 widened to double. A front point (z above threshold)
+inside the open unit square suffices. Otherwise one axis must
+contain a value below zero and another above one, with any of
+the three points facing front. NaN never satisfies an ordered
+comparison. The two callers consume the decision, not the
+intermediate x87 values.
+
+**Derived.** Classifying signed float encodings by unsigned ranges
+keeps the endpoints, negative zero, subnormals, infinities and
+unordered cases independent of MXCSR. No clipping, new geometry,
+cache or change in traversal order. The route assumes masked FP
+exceptions and no caller reading sticky exception flags. Modes
+0 off, 1 compare and return the original, 2 replace the decision.
+Refuse on a change to the callers, threshold, prologue, stack
+cleanup or the 354-byte function fingerprint. This only checks
+at install time. Mutations after installation are unverified.
+
+**Measured.** DecalTriangleOracleTest, 32-bit clang with the same
+EXE mapped locally. 150,000 cases per x87 control word, with signed
+bases, remaps, both primitive layouts, boundary inputs and random
+float encodings. CW 007F accepted 57,752 and CW 0C7F accepted
+57,270 on different seeds, zero disagreements. A one-bit change
+in the middle of the body failed the guard. Portable logic also
+passed 64-bit ASan and UBSan.
+
+**Measured.** [Synthetic reader](../tools/bench/decal-bench.cpp)
+6ce193d, 32-bit clang -O3, 65,536 triangles per batch. Two warmups
+then 40 rounds alternating order, same accepted totals for each
+batch. Mean and slowest batch average in ns per triangle. No
+interception cost, no GPU and no FPS inference.
+
+| Inputs | Original mean / worst | Rebuild mean / worst |
+| --- | ---: | ---: |
+| Grid list | 25.134 / 26.321 | 16.525 / 17.052 |
+| Grid mapped strip | 26.272 / 27.277 | 17.305 / 18.976 |
+| Mixed facing list | 44.345 / 45.235 | 21.507 / 23.352 |
+| Mixed facing mapped strip | 34.882 / 38.454 | 22.296 / 23.379 |
+| Scattered list | 83.581 / 84.821 | 21.327 / 22.138 |
+| Scattered mapped strip | 62.977 / 67.837 | 23.594 / 24.638 |
+
+**Measured.** Both runs below used DLL 38e11fc82865e26e,
+obng-fifty-loop 5a4d326, OBVRHarnessTall, exclusive parallel
+desktop 1280x800. All marks and finish present. Only the missing
+VR strings failed as expected with Render disabled. 005235-slot1,
+full-rate checked INI 9c49edddf44c41ad plus DecalTriangle=1.
+13,076,152 comparisons, 146,321 accepted, zero differences.
+49–51 fighting. **Verified** under the class A gate.
+
+**Measured.** 005708-slot1, same profile plus one-second summaries,
+seven Timed hooks (INI 4025894022bdcb4f), DecalTriangle=2,
+DecalTriangleAlternate=1. pairs.py with anim 0x00440400, four
+late views, 3 s guard, no delayed pairs, 27 pairs and four trailing
+periods excluded from pairing. 50 fighting and 50 targeting on
+both sides. Off / on equal-period means in ms per step
+
+| Span | Off | On | Change | Paired SE | Faster pairs |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| InitializeUsingData 0x0056ECD0 | 0.5088 | 0.4571 | −0.0516 | 0.0153 | 20 |
+| Hit 0x005EE760 | 1.1585 | 1.1089 | −0.0496 | 0.0359 | 17 |
+| Attack 0x005FEBF0 | 1.8424 | 1.8856 | +0.0432 | 0.0731 | 15 |
+| Whole frame | 33.3169 | 33.5239 | +0.2070 | 0.2720 | 15 |
+
+**Measured.** Across those 811 / 809 timed steps, InitializeUsingData
+0x0056ECD0 ran 3,657 / 3,747 times, 112.454 / 98.627 µs per call,
+worst one-second mean 119.739 / 105.680. No time in InitializeUsingADG
+0x0056D9E0. Guarded frame samples 746 / 740, p95 38.203 / 38.698 ms,
+p99 40.651 / 41.894, worst 45.133 / 48.016. All missed 60 Hz.
+
+**Derived.** The local savings survived a higher number of
+initializations. No whole-frame gain is established. Keep opt-in.
+**Unverified.** Benefit with a different mesh set or in stereo.
