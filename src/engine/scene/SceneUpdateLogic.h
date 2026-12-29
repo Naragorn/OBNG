@@ -34,6 +34,7 @@
 // pointer size.
 #include <xmmintrin.h>
 
+#include <bit>
 #include <cmath>
 #include <concepts>
 #include <cstddef>
@@ -190,19 +191,16 @@ inline float SqrtAsCrt(float x) {
 		return r;
 	}
 	const bool below = rounding != 2;  // down and toward zero leave r <= the exact root
-	const float other = std::nextafter(r, below ? INFINITY : -INFINITY);
+	// Every strictly positive finite binary32 root is normal (at least
+	// 2^-75 and below 2^65). Its adjacent floats are one encoding away.
+	const auto bits = std::bit_cast<std::uint32_t>(r);
+	const float other = std::bit_cast<float>(below ? bits + 1u : bits - 1u);
 	const double midpoint = (static_cast<double>(r) + static_cast<double>(other)) * 0.5;
 	const double square = midpoint * midpoint;
 	const double exact = static_cast<double>(x);
-	if (square == exact) {  // a tie: the even significand
-		std::uint32_t bits;
-		std::memcpy(&bits, &r, 4);
-		return (bits & 1u) == 0u ? r : other;
-	}
-	if (below) {
-		return square < exact ? other : r;
-	}
-	return square > exact ? other : r;
+	if (square == exact) return (bits & 1u) == 0 ? r : other;  // ties to even
+	const bool closer = below ? square < exact : square > exact;
+	return closer ? other : r;
 }
 
 // 0x0072A6B0 NiBound::Merge(const NiBound& other), on `self` (read, with the

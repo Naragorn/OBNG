@@ -68,14 +68,12 @@ int main() {
 	const auto skinBound = reinterpret_cast<SkinBoundFn>(0x0072BB30);
 	const std::uint16_t entryWord = GetControlWord();
 
-	for (const std::uint16_t word : {std::uint16_t{0x007F}, std::uint16_t{0x0C7F}}) {
+	constexpr std::uint16_t words[]{0x007F, 0x0C7F, 0x047F, 0x087F};
+	for (const auto word : words) {
 		char title[96];
 		std::snprintf(title, sizeof(title), "Under the control word %04X: merge, transform, inverse, skin bound against the original's bytes", word);
 		Section(title);
-		unsigned mergeDiffers = 0;
-		unsigned transformDiffers = 0;
-		unsigned inverseDiffers = 0;
-		unsigned skinDiffers = 0;
+		unsigned mergeDiffers = 0, transformDiffers = 0, inverseDiffers = 0, skinDiffers = 0;
 		const unsigned n = 20000;
 		for (unsigned i = 0; i < n; ++i) {
 			Bound a = RandomBound(true);
