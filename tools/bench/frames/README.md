@@ -279,3 +279,14 @@ private anonymous copies in file mappings as described in the
 The low range may include runtime allocations. These samples do not
 identify owners or infer a leak. An observer can race with mapping
 changes while reading a live process.
+
+### Check forest positions
+
+Give `pose.py` one or more run directories to compare both forest and
+finish. By default the maximum spread on each position axis is 0.2
+game units. VR must also match the logged look vector exactly. Desktop
+logs provide feet and relative eye height only. The reported patch
+counts describe the render load. The reader does not treat counts as a
+position or a visibility test. Check the script, quality settings,
+completed run and patch counts separately. A common cell and heading
+can leave the camera tens of units away after collisions settle.

@@ -253,7 +253,7 @@ device. Do not select a default on these three single runs.
 ### Which passes consumed device time in the native forest
 
 **Measured.** Four more exclusive slot 1 runs, 2026-12-29 local,
-same native views and quality as above. All passed. To reproduce,
+same native script and quality as above (see the position check below). All passed. To reproduce,
 change GpuTiming to 0 and CaptureSeconds to 63 in obng-woods-native,
 SinglePassStereo 0 / 1 (scripts ece3ba123e0c69c3 / c2734d3cfe0988f9).
 Checked profile 9c49edddf44c41ad plus Route DrawReject=1,
@@ -329,3 +329,31 @@ from 3/27 to 28/28. Between forest + 3 s and finish, from 0/7 to
 routed calls per summary. **Derived.** The recovered output answers
 the coverage question for this view. It does not show whether an eye
 was shaded correctly.
+
+### The forest cell does not fix a camera pose
+
+**Measured.** The marks of native runs 20261228-235627, 235904 and
+20261229-000130 (above) have the same heading and different settled
+positions. `cow Tamriel -27 -3` alone also landed at different positions
+in the eye dumps. The table shows RoomFollow coordinates from the
+forest and finish marks, identical within each run. All slot 1.
+
+| Capture | Original | Dual with OBNG | Single pass with OBNG |
+|---|---|---|---|
+| Time | -108036.5 -8508.0 7158.5 | -108016.8 -8483.3 7107.9 | -108021.6 -8489.5 7112.5 |
+| Eye pictures | -108037.0 -8513.2 7159.5 | -107966.7 -8423.2 7159.6 | -108016.4 -8481.9 7107.8 |
+
+**Measured.** Picture runs 20261229-013829 / 014045 / 014302, same
+settings and DLL as the timing trio, scripts 642a0c946dc130f7
+and ed5436af9c285043, no profiler, EyeDump=1 and EyeDumpDivisor=2.
+All PASS. Inspected both 2018×1688 forest eye images in each pair.
+The road, central tree, distant hillside and near flowers appear in
+both eyes. The foreground log moved substantially. The three end
+counts were 76 / 80 / 80 grass patches. GPU samples 004044 / 004310
+ended at -108014.6 -8495.1 7115.4 and -108016.8 -8483.0 7108.5.
+
+**Derived.** Treat the earlier native costs as workload sizes. The
+different views preclude attributing their differences to OBNG or to
+single pass. [Check both marks](../tools/bench/frames/pose.py) before
+comparing runs. **Unverified.** Exact pixel or depth equivalence.
+Neither a headset inspection nor a compositing test ran.

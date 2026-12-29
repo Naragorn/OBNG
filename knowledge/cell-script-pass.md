@@ -203,3 +203,16 @@ and 7.690 / 8.860 / 10.824 / 15.327 ms. Neither exceeded 16.667 ms.
 **Derived.** The 0.039 ms frame difference is close to its paired
 standard error and the worst went up. Keep the prototype out of
 the plugin. **Unverified.** Net gain without instrumentation.
+
+### Forest position check, 2026-12-29
+
+**Measured.** The separate desktop animation runs above all stayed
+in place during their measurements. The original, A1, B1, B2, A2
+positions from RoomFollow and respective grass patch counts were
+-108034.8 -8505.6 7158.1 (62), -108034.9 -8509.9 7158.9 (62),
+-108034.9 -8509.9 7158.9 (59), -108035.2 -8510.6 7158.7 (59) and
+-108036.4 -8512.5 7158.5 (60). **Derived.** Same cell and script,
+different subviews and vegetation counts. The paired in-run windows
+are stronger evidence for the list traversal itself. The whole-frame
+difference in the separate runs may include changes in scene cost.
+See the [VR check](render-thread-hardware-profile.md#the-forest-cell-does-not-fix-a-camera-pose).

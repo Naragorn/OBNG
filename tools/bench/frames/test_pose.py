@@ -1,0 +1,39 @@
+import unittest
+
+import pose
+
+BLOCK = """HandScript: mark %s (t=5)
+Grass: at the mark - 5 builds, 62 patches under the Grass node
+RoomFollow: at the mark - not following, the feet at 10.1 3.2 1.0, text
+Camera: at the mark the view's eye stands 111.5 units over the feet
+"""
+VR = "Camera: at the mark - the eyes at 9.0 0.1 121 look along 0 1 0 (pitch 0)\n"
+
+
+def make(extra=''):
+    return ('Config: Render.Enabled=%d GameFrame=1\n' % bool(extra)
+            + BLOCK % 'forest' + extra + BLOCK % 'finish' + extra)
+
+
+class PoseTest(unittest.TestCase):
+    def test_comparison(self):
+        for log in (make(), make(VR)):
+            a = pose.captures(log)
+            self.assertEqual(a[0].patches, 62)
+            pose.compare(a + pose.captures(log.replace('10.1', '10.3')))
+            with self.assertRaises(ValueError):
+                pose.compare(a + pose.captures(log.replace('10.1', '10.4')))
+        with self.assertRaises(ValueError):
+            pose.compare(pose.captures(make()) + pose.captures(make(VR)))
+        with self.assertRaises(ValueError):
+            pose.compare(pose.captures(make(VR).replace('0 1 0', '0 1 0.001', 1)))
+
+    def test_missing(self):
+        log = make(VR)
+        for bad in [log.replace('10.1', 'nan'), log.replace('62 patches', '0 patches'),
+                    log.replace('finish', 'forest'), log.replace('finish', 'end'),
+                    log.replace(VR, '', 1), log.replace('not following', 'following'), log + VR]:
+            with self.assertRaises(ValueError):
+                pose.captures(bad)
+        with self.assertRaises(ValueError):
+            pose.compare(pose.captures(log), float('nan'))
