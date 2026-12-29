@@ -80,7 +80,28 @@ def loads(log, marks):
     return values
 
 
-def observations(file, marks):
+def check_spacing(rows, marks, outside_gaps):
+    for a, b in zip(rows, rows[1:]):
+        lo, hi = a['tick'], b['tick']
+        if hi <= lo:
+            raise ValueError(f'host clock did not advance at {lo}..{hi}')
+        if b['io_read_bytes'] < a['io_read_bytes'] or b['cpu_ticks'] < a['cpu_ticks']:
+            raise ValueError(f'host counter reset at {lo}..{hi}')
+        if hi - lo < 2 * RATE:
+            continue
+        gap = f'host gap {(hi-lo)/RATE:.7f} s at {lo}..{hi}'
+        if hi <= marks['ready']:
+            gap += f" ending {(marks['ready']-hi)/RATE:.3f} s before first mark"
+        elif lo >= marks['done']:
+            gap += f" starting {(lo-marks['done'])/RATE:.3f} s after last mark"
+        else:
+            raise ValueError(gap + ' overlapping the scenario')
+        if outside_gaps is None:
+            raise ValueError(gap)
+        outside_gaps.append(gap)
+
+
+def observations(file, marks, *, outside_gaps=None):
     rows = list(csv.DictReader(file))
     # A terminating process can lose its memory fields while /proc still
     # lists it. Ignore only such a final row after the last requested mark.
@@ -95,9 +116,7 @@ def observations(file, marks):
                 raise ValueError('negative counter')
     if rows[0]['tick'] > marks['ready'] or rows[-1]['tick'] < marks['done']:
         raise ValueError('host clock or incomplete trace')
-    for a, b in zip(rows, rows[1:]):
-        if not 0 < b['tick'] - a['tick'] < 2 * RATE or b['io_read_bytes'] < a['io_read_bytes']:
-            raise ValueError('gap or counter reset')
+    check_spacing(rows, marks, outside_gaps)
     return rows
 
 

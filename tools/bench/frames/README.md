@@ -660,6 +660,12 @@ set. The compared DLLs share the same OBNG.ini, plugin overrides and
 load position. Hosts must report AC and one common power cap, with
 coverage through all marks as in returns.py. A gap of two seconds or
 more fails the host check even when the frame trace is intact.
+If every gap is strictly outside the scenario, controls.py also checks
+the comparison between the first and last marks, including host spacing
+on the intervals that bracket those marks. It prints the bounds of
+each external gap and **still exits with an error**. A gap crossing a
+mark, a counter reset or a non-increasing tick fails immediately.
+Do not infer continuous power, memory or CPU coverage across a gap.
 
 It uses the recorded hashes and the save name. Check the underlying
 game, load order of data files, save contents, mod versions and any

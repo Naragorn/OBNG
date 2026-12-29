@@ -75,9 +75,9 @@ def arena(data, marks, actors):
     return values['tick']
 
 
-def supply(file, marks):
+def supply(file, marks, *, outside_gaps=None):
     limits = {'ready': min(marks.values()), 'done': max(marks.values())}
-    rows = returns.observations(file, limits)
+    rows = returns.observations(file, limits, outside_gaps=outside_gaps)
     samples = [r for r in rows if limits['ready'] <= r['tick'] <= limits['done']]
     if {r['ac'] for r in samples} != {'1'}:
         raise ValueError('missing AC power inside scenario')
@@ -94,7 +94,7 @@ def unique(text, pattern):
     return hits[0]
 
 
-def read(run, allow_missing_eyes, actors):
+def read(run, allow_missing_eyes, actors, *, outside_gaps=None):
     summary = (run / 'summary.md').read_text()
     script = (run / 'script.txt').read_bytes()
     log = (run / 'OBVR.log').read_text(errors='replace')
@@ -126,7 +126,7 @@ def read(run, allow_missing_eyes, actors):
             raise ValueError('no loaded arena fixture')
         arena((logs / 'OBNGArena.log').read_text(), marks, actors)
     with (run.parent.parent / 'host.csv').open() as f:
-        cap = supply(f, marks)
+        cap = supply(f, marks, outside_gaps=outside_gaps)
     settings = game, overrides, tuple(marks)
     return dll, ini, Controls(hashlib.sha256(script).hexdigest(), save, settings, headset, mode, common, order, cap)
 
@@ -159,15 +159,20 @@ def main():
     try:
         if len({p.resolve() for p in args.runs}) != len(args.runs):
             raise ValueError('reused a run')
-        rows = []
+        rows, failures = [], []
         for path in args.runs:
             try:
-                row = read(path, args.allow_missing_eyes, args.actors)
+                gaps = []
+                row = read(path, args.allow_missing_eyes, args.actors, outside_gaps=gaps)
+                failures.extend(f'{path.name} {gap}' for gap in gaps)
             except (OSError, KeyError, ValueError) as err:
                 raise ValueError(f'{path.name} {err}') from err
             print(path.name, row[0] or 'original', row[1] or '-')
             rows.append(row)
         validate(rows)
+        if failures:
+            raise ValueError('controls agree only between marks, full host trace failed\n' +
+                             '\n'.join(failures))
     except (OSError, KeyError, ValueError) as err:
         parser.error(str(err))
     c = rows[0][2]
