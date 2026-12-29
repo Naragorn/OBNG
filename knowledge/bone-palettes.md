@@ -224,3 +224,102 @@ Source: Oblivion.exe 1.2.0.416 bytes (Steam copy), decoded by hand; the decompil
 - The Windows (native D3D9) cost of the same scene: Nadi's Pimax run of 2026-10-26 had 2753 to
   6645 bone rows a frame with eighteen Walkers in sight and 22 to 23 ms frames at 90 Hz; the
   sampler was not on in that stretch.
+
+## Four lanes for three-register bone palettes, 2026-12-29
+
+**Read.** The 1.2.416 implementation at 0x007655F0 agrees with
+NiDX9Renderer::CalculateBoneMatrices in the PC1.2.1 source. The draw
+at 0x007C9288 passes three registers with a separate skin transform.
+Its first compose at 0x00765820 calls NiTransform::operator* at
+0x0053D7A0. The matrix and point routines at 0x007100A0 and 0x007101F0
+sum the first two products before adding the third. The scale test at
+0x00765828 would need one scale below 0.99 and above 1.01 to write the
+normalize flag. Unordered input does not set the flag.
+Skin data +0x08, bones +0x14, count +0x40, records +0x44 and their 0x4C
+stride agree with 0x0072BB30. The palette uses the current world
+transforms at node+0x64. Origin reads at 0x0076592B..45 agree with
+OBVR's mirror work at 0x00762640.
+
+**Measured.** The [tracking run](actor-head-tracking.md#missing-tracking-bones-2026-12-29)
+on ba14607 included ten timers. In ten full one-second summaries with
+50 active (284 steps, 48–49 targeting the player), 0x007655F0 averaged
+766.76 calls and 0.8319 ms per step, largest one-second mean 0.9366.
+Geometry preparation at 0x0077A310 averaged 3.6986 ms, program setup
+at 0x0077A1F0 1.4125 ms. The timer includes palette stamp hits and
+misses. Some of these costs are nested. This branch excludes
+1422bd5 on the other branch. That face pack is a separate change.
+
+**Derived.** Class A 2d2c25d. Keep the stamp, allocation, root transform
+and final state call. At 0x007657FA each of three rows multiplies
+three rotation components and one translation lane. Multiply rotation
+by the composed scale and translation by world scale, add world position
+and subtract the current origin. Preserve rotation zero signs when
+adding and subtracting the translation. No transform survives this
+call. Keep the original loop for other modes, modified helpers, overlap,
+unexpected counts or FP modes other than 24-bit round-to-nearest.
+Restore MXCSR and repeat on exceptional inputs before the first
+consumer at 0x0076596A. Use integer exponent tests since a floating
+comparison on a NaN could itself set an exception after restoration.
+
+**Measured.** The native 32-bit test executes the whole preallocated
+0x007655F0 with a synthetic renderer virtual. 1,800 cases per mode
+compared all destination words and guards, root scratch, stamp and
+normalize calls. Both the after-loop shadow and the route matched,
+1,790 eligible palettes / 117,629 bones, with three exceptional replays.
+Tests also covered a stamp hit, zero count, the four-register path,
+per-bone root composition, FP modes, input aliasing and changed code.
+200,000 transforms matched the scalar reference. The 64-bit sanitizer
+build caught the NaN exception flag before its fix and passed afterward.
+
+**Measured.** Deck, isolated 32-bit process, 30,000 calls per size
+with changed manager stamp and hot inputs. Mean ns per call / largest
+1,500-call block mean from PaletteRowsOracleTest with
+`OBNG_PALETTE_BENCH=1`. No timing of individual maxima here.
+
+| Bones | EXE | Route |
+|---:|---:|---:|
+| 8 | 418.6 / 425.5 | 238.9 / 246.9 |
+| 40 | 1620.9 / 1755.9 | 590.5 / 593.0 |
+| 128 | 5068.8 / 5474.0 | 1576.3 / 1611.3 |
+
+**Measured.** Exclusive 1280x800 desktop pal_gate
+20261229-025409-slot1 (DLL 23c71941ed33d5ea built at 2d2c25d,
+full-rate INI 73d83567723b3444, PaletteRows=1, SoundFileCache=2,
+BirdPreload=1). Across 3,009,511 eligible palettes, 28,956,557
+bones, zero mismatches, unsupported calls or exceptional replays
+in completed summaries. The ten marks and script finish were present.
+Only the stand-in headset assertion failed with VR disabled.
+[Route] PaletteRows=0 keeps the game, 1 compares after the original
+loop and 2 replaces the loop for supported inputs.
+
+**Measured.** pal_switch 20261229-030820-slot1, same exclusive script
+and DLL, INI 6297c62338514a15 plus PaletteRows=2 and
+PaletteRowsAlternate=1. The desktop script completed with only the
+headset assertion missing. The on periods routed 1,444,378 palettes /
+13,950,946 bones. No unsupported or exceptional calls. Three timers,
+step 0x0040D800, palette 0x007655F0, draw 0x0070C0B0.
+`pairs.py RUN return50:reverse50 PaletteRows step --also reverse50:front
+--also front:rear --also rear:check50 --skip-after 3 --allow-missing-eyes
+--exclude-delays`. No delayed pairs, four unpaired periods left out,
+27 complete on/off pairs. 49–50 active, 47–48 targeting the player.
+
+| Metric | Game loop | SIMD loop | Paired SE | Faster pairs |
+| --- | ---: | ---: | ---: | ---: |
+| Palette ms/step, mean | 0.7966 | 0.5983 | 0.0102 | 27 |
+| Largest one-second palette mean | 0.9947 | 0.7341 | — | — |
+| Palette calls/step, pooled | 706.64 | 707.63 | — | — |
+| Draw ms/step | 15.5563 | 15.5331 | 0.1350 | 16 |
+| Step ms | 34.6756 | 34.8283 | 0.3126 | 13 |
+| Mean interval ms across windows | 34.7065 | 34.9056 | 0.3234 | 13 |
+
+**Measured.** Pooled intervals, mean / p95 / p99 / max in ms,
+717 of 717 over 60 Hz with the game loop, 34.5592 / 40.7580 / 43.5660 /
+44.4074, and 715 of 715 with SIMD, 34.7528 / 41.3334 / 44.5449 /
+76.7978. The latter peak was 5.094 s after reverse50, 38.1321 in
+Swap and 38.6657 outside. The one-second summary including the peak
+reported 15.164 ms in all 16,376 palette calls across 28 steps.
+
+**Derived.** The palette timer fell 24.9% with similar call counts.
+The paired interval difference (+0.1992 ms) was smaller than its
+standard error. There is no demonstrated gain in frame rate.
+**Unverified.** Cause of the 76.8 ms interval.
