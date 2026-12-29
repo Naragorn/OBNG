@@ -522,3 +522,60 @@ effects. The WAV reader accounts for 24.3% of the same total.
 Do not add those percentages or apply them to all packages.
 **Unverified.** Benefit of any scheduling change. No combat or
 animation work was delayed.
+
+## A full player-targeted interior fight on Deck, 2026-12-29
+
+**Read** in the isolated stock Oblivion.esm. ICArena is CELL 00037867,
+the placed NPC is BanditMeleeMale4B 00069AD1. **Read** in Steam 1.2.416
+and PC1.2.1, the cell reference list and lock at 0x004CB8C8..0x004CB964,
+type and parent at 0x004D71AF / 0x004D7222, ID at 0x0046B2CD, base at
+0x004D9B40, lookup 0x0046B250, StartCombat 0x00514660 and the debug
+counter pair at 0x0061EBF8 / 0x0061EBFE. The counter observer is
+independent of the xOBSE task that issues commands.
+
+**Measured** on Steam Deck, exclusive desktop, OBVR 16f19d0903a2b857,
+OBVRHarnessTall, 1280×800, VSync off, no SteamVR, stock game plus the
+same ten official plugins. Noon. Player invulnerable, allowed combat
+targets set to 200 in the test session. No lowered actor, script,
+animation, audio or shadow frequency. Every script completed. The
+desktop harness verdict failed only for three absent eye/display lines.
+Control means no OBNG engine plugin, retaining identical test observers.
+
+**Measured** without an extra stimulus, arena50 a91a32bfd4dfb0ad.
+At the same starting feet and spawn, the original 033553-slot1 had
+37–41 active and the full-rate build 033902-slot1 (aa06a5a, DLL
+118ed0cf38f3f754, INI 71e5cabd9321a055) 37–46. Over the same 48 s,
+mean / p95 / p99 / worst intervals were 36.378 / 45.726 / 50.780 /
+110.477 and 27.801 / 33.131 / 36.068 / 43.843 ms. Zero matched seconds
+at 50. **Derived** the number of placements alone cannot specify active load.
+
+**Measured** with [one test event](../tools/bench/frames/README.md#one-combat-stimulus-in-the-arena)
+from 2acbc6b, script 606185d3e086c3fc, OBNGArena 9763a484cf6d0480 and
+OBNGFrames fda64c146b060421 on both sides. A 20261229-041056-slot1.
+B 20261229-041403-slot1, 1e33ee5, DLL 2c2a49dad7f08aeb, same full-rate
+INI plus PathPoll=2. The task observed 284 list entries, identified
+exactly 50 dynamic references, sorted IDs and invoked the game's
+`StartCombat player` once per actor outside the cell lock. No commands
+to hold them there. The xOBSE callback returned false for all 50 on
+each side, even as the counters changed from 22 and 24 to 50.
+`matched.py --allow-missing-eyes --actors 50 --all-targeting --by-view`
+(99cfdeb) found 48 complete common seconds after guarding both sides
+of each turn. Both counters stayed at exactly 50 throughout these
+seconds, including the bracketing observations.
+
+| Mark / seconds | A / B intervals | A mean / p95 / p99 / worst ms | B mean / p95 / p99 / worst ms |
+| --- | ---: | ---: | ---: |
+| return50 / 11 | 298 / 381 | 36.901 / 45.099 / 48.598 / 53.222 | 28.859 / 35.644 / 39.967 / 56.495 |
+| reverse50 / 12 | 351 / 408 | 34.126 / 41.495 / 46.406 / 104.837 | 29.438 / 34.773 / 37.343 / 39.627 |
+| front / 13 | 283 / 394 | 45.982 / 56.157 / 60.799 / 67.275 | 32.960 / 39.803 / 41.872 / 43.930 |
+| rear / 12 | 303 / 396 | 39.615 / 47.702 / 57.663 / 62.910 | 30.279 / 35.375 / 38.207 / 41.084 |
+| pooled / 48 | 1235 / 1579 | 38.859 / 50.933 / 57.663 / 104.837 | 30.388 / 37.567 / 40.742 / 56.495 |
+
+**Measured** 25.73 to 32.91 FPS. All 2814 intervals missed 60 Hz. The
+first view's worst frame was higher on B. Feet matched at the spawn,
+then differed by 15.05, 15.01, 14.70, 11.29 and 17.85 game units at
+the four turns and final check. **Derived** this comparison controls
+the number and target of combatants, elapsed seconds, settings and
+turn sequence, with different evolving fights. It measures the entire
+plugin stack. **Unverified** individual attribution, the same result
+outdoors, with a large mod list or with a headset.
