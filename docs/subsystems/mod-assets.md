@@ -161,3 +161,43 @@ bookkeeping or memory pressure. A signature is for measurement only.
 Reuse would require validating the actual bytes. Keep this cache out
 of the 32-bit process. **Unverified.** Net load gain, behavior with
 loose texture overrides and costs in other cells or on Windows.
+
+### Validate the archive buffers before decode, 2026-12-29
+
+**Read.** In the existing ArchiveInflate guard, adding the four-byte
+size prefix to a 32-bit length could wrap. BigOf checked bytes held
+against the full member length but not against buffer capacity.
+CompressedArchiveFile::ReadF 0x0042C6F0 reads the capacity at +0x0C
+and data pointer at +0x18 at 0x0042C7D7..DA and stores the byte count at
++0x10 at 0x0042C7E8. The fields agree with the constructor 0x0042D6D0
+and the PC1.2.1 file layout. The other affected caller is TESFile
+0x00450550 through 0x0045068B.
+
+**Derived.** Class A maintenance 457a0a8. Check the room before
+subtracting the prefix and validate nonzero disjoint ranges including
+the one-past cursor and x86 signed pointer distances. Decline a missing
+source for the unbuffered remainder, allow a fully buffered file
+without a further read. Reuse the game's existing inflate path on
+refusal. A null z_stream goes to zlib directly. Make the main thread ID
+shared with reader threads an atomic diagnostic, with no change to file
+ordering. The ArchiveInflate switch stays at 0 off, 1 compare, 2 route.
+
+**Measured.** Replaying the new numeric boundary cases against the
+previous 2d2c25d decision functions exposed 14 incorrect admissions.
+No invalid range was dereferenced. InflateTest passed in 32 bits and
+under 64-bit ASan and UBSan after the correction. GCC required
+explicit grouping of two table expressions under warnings as errors.
+An independent 32-bit count of the four local archives consumed all
+2,055,316,571 compressed bytes in 41,419 members and produced
+3,730,126,851 bytes with valid stream checksums. This count differs
+by one from the December 22 inventory and is not an output comparison.
+
+**Measured.** Live differential on aa06a5a, arena_probe
+20261229-033250-slot1, DLL 118ed0cf38f3f754, ArchiveInflate=1. The
+last summary recorded 1,696 whole small archive members, 2,912
+records and 400 large members checked with the game's own zlib,
+zero differences, zero refusals. The 1,934 partial calls use the game
+and are outside this comparison. The script finished with only
+the desktop headset assertion missing. **Unverified.** No malformed
+archive issue observed in play. These checks do not prove that the
+game handles a broken file safely after fallback.
