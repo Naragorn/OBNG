@@ -617,3 +617,48 @@ The worst interval fell in both orders. All 5608 intervals exceeded
 16.667 ms. The B mean alone still needs 13.29 ms removed for 60 Hz.
 **Unverified** individual route contributions, equal choices by the AI,
 exact visibility, and how much of the result carries to other mods.
+
+### Regression against the starting branch in two orders, 2026-12-29
+
+**Measured** same exclusive 1280×800 desktop setup and view cuts as
+[above](#both-orders-with-50-active-and-targeting-2026-12-29), script
+606185d3e086c3fc, observer fda64c146b060421 and the updated count
+guard in OBNGArena dcb7b098fd14fe93 (b6f5df9). A is OBNG 866c552
+2371a47939016370, B is 1e33ee5 2c2a49dad7f08aeb. Both got the
+same `full_rate.py --checked --quiet` INI 71e5cabd9321a055, no
+PathPoll override. The older DLL ignores the added switches.
+All four completed with only the missing headset lines in the verdict.
+The observer found 50 of 284 each time. The counters went from
+24, 25, 23 and 25 to 50. Again zero affirmative script responses.
+Same spawn, player positions differed by 3.42 to 14.84 units on
+the five later marks in the first pair and 14.99 to 16.34 in the second.
+
+**Measured** all 46 common seconds qualified at both counts, 10 /
+12 / 12 / 12 by view. The four-run intersection trims one more
+second than either two-run intersection. All 5951 intervals missed
+16.667 ms. The two middle lines do not use the same fight replay.
+
+| Slot 1 | Intervals | FPS | Mean / p95 / p99 / worst interval ms | Swap mean / worst ms |
+| --- | ---: | ---: | ---: | ---: |
+| A1 050703 | 1526 | 33.18 | 30.143 / 36.453 / 39.717 / 43.074 | 13.387 / 20.713 |
+| B1 051008 | 1463 | 31.84 | 31.404 / 37.131 / 40.365 / 47.035 | 14.550 / 22.160 |
+| B2 051313 | 1441 | 31.34 | 31.904 / 39.325 / 42.085 / 47.394 | 14.986 / 24.428 |
+| A2 051620 | 1521 | 33.05 | 30.258 / 36.001 / 38.401 / 41.562 | 13.191 / 22.032 |
+| A combined | 3047 | 33.11 | 30.200 / 36.216 / 39.292 / 43.074 | 13.289 / 22.032 |
+| B combined | 2904 | 31.59 | 31.652 / 38.386 / 41.488 / 47.394 | 14.766 / 24.428 |
+
+**Measured** 46 host samples per run at AC, 15 W, at most 59 °C,
+no swap space used. In order, CPU 1.63 / 1.64 / 1.66 / 1.63 cores,
+mean process RSS 584.55 / 585.83 / 587.50 / 586.31 MiB. At the nearest
+sample to `ready`, anonymous RSS rounded down to 275 MiB all four
+times. In the previous comparison the corresponding values were
+248 / 275 / 276 / 250 MiB. Some of the footprint predates combat.
+
+**Derived** intervals regressed by 4.8% in aggregate. The change
+inside Main::Swap 0x0040D4D0 was +1.477 ms and outside it about
+−0.025 ms. The largest differences moved from return50 and reverse50
+in the first pair (+3.51 and +3.45 ms) to front in the second
+(+5.22 ms). **Unverified** cause. Swap includes rendering and waiting.
+Neither the speedup against the original nor shorter individual loops
+proves an improvement over the existing plugin. Check work submitted
+per view and alternate the new code within a single fight.
