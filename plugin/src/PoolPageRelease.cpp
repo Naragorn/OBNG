@@ -1,4 +1,5 @@
 #include "PoolPageRelease.h"
+#include "PoolOrder.h"
 
 #include <windows.h>
 
@@ -61,16 +62,27 @@ void __fastcall Purge(void* self, void*, char all) {
 	ReleaseSRWLockExclusive(&g_lock);
 }
 
+ppr::PoolTotals ReadPools();
+
+struct Peak {
+	UInt64 tick{}, before{}, after{};
+};
+Peak g_peak;
+
 void __cdecl Release() {
 	const ppr::Act act = ppr::Decide(g_mode, g_crossingThread.load(std::memory_order_relaxed), GetCurrentThreadId());
 	double ms = 0.0;
+	const bool measure = act == ppr::Act::Original && TimingPoolOrder();
+	const auto before = measure ? ReadPools().committedBytes : 0;
+	LARGE_INTEGER start{};
 	if (act == ppr::Act::Original) {
-		LARGE_INTEGER start{};
 		QueryPerformanceCounter(&start);
 		reinterpret_cast<ReleaseFn>(g_releaseOriginal)();
 		ms = Since(start);
 	}
+	const auto after = measure ? ReadPools().committedBytes : 0;
 	AcquireSRWLockExclusive(&g_lock);
+	if (measure && ms > g_counts.longestReleaseMs) g_peak = {static_cast<UInt64>(start.QuadPart), before, after};
 	g_counts.NoteRelease(act, ms);
 	ReleaseSRWLockExclusive(&g_lock);
 }
@@ -96,6 +108,7 @@ ppr::PoolTotals ReadPools() {
 }  // namespace
 
 void InstallPoolPageRelease(const char* iniPath, LogFn log) {
+	InstallPoolOrder(iniPath, log);
 	static bool s_done = false;
 	if (s_done || iniPath == nullptr) {
 		return;
@@ -128,13 +141,20 @@ void InstallPoolPageRelease(const char* iniPath, LogFn log) {
 }
 
 void LogPoolPageReleaseSummary() {
+	LogPoolOrderSummary();
 	if (g_mode == ppr::Mode::Off) {
 		return;
 	}
 	AcquireSRWLockExclusive(&g_lock);
 	const ppr::Counts c = g_counts;
+	const auto peak = g_peak;
+	g_peak = {};
 	g_counts = ppr::Counts{};
 	ReleaseSRWLockExclusive(&g_lock);
+	if (peak.tick) {
+		g_log("PoolOrder: longest release %.3f ms at %llu committed bytes %llu to %llu",
+		      c.longestReleaseMs, peak.tick, peak.before, peak.after);
+	}
 	const ppr::PoolTotals pools = ReadPools();
 	constexpr double kMb = 1024.0 * 1024.0;
 	g_log("Route: pool page release (%s) - purges at a cell crossing %llu (%.3f ms, longest %.3f ms), elsewhere %llu (%.3f ms, longest %.3f ms); "
