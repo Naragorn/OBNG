@@ -485,3 +485,72 @@ without a pending wait and time before a summary boundary. They do not measure
 the duration of an individual path search. No evidence here of a background
 path bottleneck during the settled melee. **Unverified** outside this save
 and map, including navigation changes supplied by mods.
+
+## A second opportunity for completed paths (2026-12-29)
+
+**Read** at 0x00678516, 0x0067852A and 0x00678677 and independently
+in PC1.2.1 ProcessLists, PathBuilder and BackgroundLoader. The normal
+path turn runs before actor processing. After `UpdateHighList` 0x00677EC0
+the main thread still owns the handoff. At 0x00683420 a running builder
+requests a deferred millisecond through 0x00498EE0, polls 0x0042FC20,
+completes via 0x00682950 and can start the next job at 0x006829C0.
+0x0042FC57 tests the worker semaphore count at +2C. The subsequent
+0x0042FBF0 may still acquire the OS semaphore. A positive count is a
+readiness hint, never a bounded wait guarantee.
+
+**Derived** from this and the menu burst above. Class B PathPoll in 1e33ee5
+keeps the normal turn. At the high-list call site it passes through the
+original arguments once, then rereads the same global manager 0x00B3BF80
+(initialized at 0x0068307B). Skip a sleeping or replaced manager, high
+priority work, fewer than two ordinary entries, no current path, a loader
+outside the loading state, a missing worker or a nonpositive count. Mode 1
+only counts opportunities. Mode 2 calls the original 0x00683420 at most
+once more. Require an installed fixed DeferredSleep=2 to avoid adding
+an actual delayed sleep, and ten matching signatures. No actor list walk,
+path reuse or new thread. The actor list race and EngineCrashFixes sites
+above are untouched.
+
+**Measured** on the mapped Steam EXE, PathPollOracleTest compared
+512 full calls and 5632 guarded controls, byte-exact per simulated turn.
+It runs the original update, poll, semaphore path and deferred request
+with deterministic OS, lock, actor and queue endpoints. All signature
+refusals passed, as did 64-bit ASan and UBSan on the decision logic.
+**Unverified** arbitrary interleavings and other mods altering the loader.
+
+**Measured** on four exclusive runs of obng-queue-arena.txt 9661509e0a4ecb73,
+OBVRHarnessTall, 1280×800 desktop, stand-in without SteamVR. DLL
+2c2a49dad7f08aeb, INI 73d83567723b3444, PaletteRows=2, PathQueue=1,
+OBNGFrames fda64c146b060421 throughout. A observes the stock schedule
+(PathPoll=1), B permits the extra handoff (=2). Each script finished
+without a crash. Each runner verdict failed only for three absent headset
+lines. Path statistics use complete `ready:settled` windows. Frame
+intervals use `there:settled`, zero skip, no active combat. Times in ms.
+
+| Run on 20261229 | Mode | Peak / worker builds | Pending / success / cancelled | First to success mean / max | Ready / longest extra | Frames mean / worst |
+| --- | --- | --- | --- | --- | --- | --- |
+| 040600-slot1 | A | 481 / 510 | 121534 / 7376 / 907 | 153.001 / 4718.386 | 493 / — | 8.550 / 26.923 |
+| 040712-slot1 | B | 482 / 491 | 59887 / 7010 / 485 | 85.585 / 2512.736 | 241 / 0.0332 | 9.032 / 21.304 |
+| 040824-slot1 | B | 482 / 492 | 59225 / 7226 / 469 | 77.355 / 2335.331 | 243 / 0.0439 | 8.752 / 26.921 |
+| 040936-slot1 | A | 480 / 503 | 119984 / 7207 / 923 | 156.091 / 4830.780 | 483 / — | 8.759 / 21.019 |
+
+**Measured** on 22 complete windows per run, no lost, unmatched, failed or
+off-main request events and no sampled high-priority queue. The two sets
+of handoffs cost 2.9119 and 2.7149 ms total. First request to successful
+check across all such pairs was 154.5283 to 81.4077 ms (−47.3%), maximum
+4830.780 to 2512.736 ms (−48.0%). This includes immediate completions
+and consumer delay. Work counts differ. Last windows reporting any backlog
+ended within 5.720 s on A and 2.725 s on B after `there`.
+
+**Measured** pooled mean / p95 / p99 / worst frame interval and misses
+at 60 Hz. A 8.6533 / 10.8857 / 14.0035 / 26.9230, 3 of 2309.
+B 8.8899 / 11.2237 / 13.8026 / 26.9212, 5 of 2248. Outside Swap averaged
+4.1953 and 4.1965 ms. Restricting to intervals wholly within seconds
+0–3 gave mean / worst 9.7304 / 26.9230 to 9.5378 / 26.9212. Seconds
+6–10, after both queues emptied, gave 8.0381 / 14.3198 to 8.5026 /
+14.4558. **Derived** a repeatable response improvement at this burst,
+with no demonstrated gain in frame rate. Keep this experiment opt-in,
+including after its class B gate. The source of the higher late mean
+with no handoffs then is **unverified**. Do not extrapolate to busy
+combat. In 310 complete three-second windows from market to done in
+20261229-034837-slot1 (aa06a5a), none of 127844 samples had ordinary
+work queued.
