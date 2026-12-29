@@ -1,5 +1,7 @@
 # The render thread under a hardware profiler
 
+**Measured** [Grass compaction and raster coverage, 2026-12-29](../docs/subsystems/grass-compact-2026-12-29.md). Fewer samples before alpha, higher host cost and no demonstrated FPS gain.
+
 What `perf` says about the render thread in a heavy indoor scene: how the cycles split between waiting for
 instructions, waiting for data and real work, which module holds them inside the scene pass, and which single
 instructions are slow. The instrument, what it found, and what was changed on it.
