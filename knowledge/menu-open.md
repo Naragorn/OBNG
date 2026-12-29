@@ -478,3 +478,42 @@ advance, short file, discard or changed slot occurred. **Unverified.**
 The fault cases were not seen in play. This is a crash-free scenario
 and an injected failure test. It does not measure sound quality or
 prove an improvement in frame time.
+
+## WAV cache ownership when an allocation fails, 2026-12-29
+
+**Read.** The previous open route allocated its reader in Serve,
+potentially after closing the file that the original MMIO procedure
+0x006AAAA0 would have kept. A failed unordered map allocation in Keep
+or Prepare could leave the critical section held and the capacity
+charged before insertion succeeded. In check mode a read allocated a
+temporary copy as large as the request even at EOF.
+
+**Derived.** Class A maintenance of SoundFileCache (aff06a3). Allocate
+the reader and optional payload before opening the game file. A refused
+fill releases the temporary storage and reopens from the beginning.
+Leave a successful check's original alongside its reader. Charge only
+a successful insertion. Release locks by scope and give the game's
+folder list back on a failed name copy. A fallback to 0x006A9CD0
+happens before the random draw. Check bytes directly in the immutable
+payload using the same bounded cursor advance as the served read.
+
+**Measured.** SoundOpenLogicTest, 32-bit and 64-bit ASan/UBSan,
+injected failures in the reader, payload, table keys, nodes and bucket
+storage. It covered a missing initial file, failed reopen, refused
+insert, retry, preserved counters and a UINT32_MAX read with four bytes
+left. No new INI switch. SoundFileCache=0 keeps the game procedure,
+1 serves the bytes and 2 compares.
+
+
+**Measured.** In the last summary of pal_gate 20261229-025409-slot1
+(2d2c25d, DLL 23c71941ed33d5ea, full-rate checked INI 73d83567723b3444,
+PaletteRows=1, SoundFileCache=2, BirdPreload=1) 11,345 opens included
+144 whole reads into the cache and 11,201 opens from memory. No byte
+or operation differences in 122,050 comparisons, no listing differences
+in 11,303 picks, 15 prepared opens. The 147 retained files charged
+25,147,066 bytes with zero excess capacity. No read failures returned
+to the game. The exclusive desktop script finished after 219 s at
+1280x800. The harness failed only its headset check with VR disabled.
+
+**Unverified.** No game allocation fault was observed. The controlled
+faults above are unit tests. No frame rate claim.
