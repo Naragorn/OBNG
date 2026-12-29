@@ -326,3 +326,28 @@ for checking adjacency only. The parser rejects a refused request,
 retry, failed call, missing report or mixed mode. Inspect the game
 log for individual counts on a rejection. A missing PoolBatch line
 with the switch deliberately off is normal.
+
+### Matched combat seconds
+
+Run the same obng-fifty-loop script on both sides. Use the same game
+profile and save, and choose the pair before inspecting participation.
+
+```sh
+python3 -B tools/bench/frames/matched.py CONTROL TRIAL --allow-missing-eyes
+```
+
+This requires two exclusive desktop runs at 1280 × 800. The ordinary
+desktop health checks still apply. The program reports feet separation
+at the marks, then takes complete one-second bins in the same view at
+the same time after its command, three seconds away from either turn.
+Each interval is counted once, in the bin in which it ends. The preceding
+and following Swap must also have the required counts. `whole` includes
+all common bins. `active50` requires 50 at every observation on both
+sides. `sameTargets` also requires the same stable count of enemies
+targeting the player. Output gives mean / p95 / p99 / maximum and the
+number over 16.67 ms. Exit 2 means no strict match. Keep the results
+for the entire run from frames.py alongside this conditional sample.
+
+**Unverified.** Matching counts cannot equate the NPC identities, actions,
+player positions, draws or audio in two simulations. The camera can move
+through collisions even with the same heading commands.
