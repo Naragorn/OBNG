@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Sample the game process in one new, exclusive Linux harness slot once a second."""
 
+from contextlib import nullcontext
 import csv
 from pathlib import Path, PureWindowsPath
 import re
@@ -74,7 +75,7 @@ def sample(p, gpu=GPU, ac=Path('/sys/class/power_supply/ACAD/online'), monitor=N
             *(metric(monitor / k) if monitor else '' for k in HWMON))
 
 
-def observe(proc, root, output):
+def observe(proc, root, output, snapshots=None):
     table = csv.writer(output)
     table.writerow(HEADER)
     monitor = sensors()
@@ -91,6 +92,8 @@ def observe(proc, root, output):
                 break
             if row is None:
                 break
+            if snapshots:
+                snapshots.capture(slot, process, row[0])
             table.writerow(row)
             output.flush()
         try:
@@ -111,11 +114,16 @@ def destination(command):
 
 
 def main(command):
+    maps = command[:1] == ['--memory-map']
+    if maps:
+        from segments import Snapshots
+        command = command[1:]
     root = destination(command)
     root.mkdir(exist_ok=True, parents=True)
-    with (root / 'host.csv').open('x') as out, subprocess.Popen(command) as proc:
+    extra = (root / 'segments.csv').open('x') if maps else nullcontext()
+    with extra as trace, (root / 'host.csv').open('x') as out, subprocess.Popen(command) as proc:
         try:
-            observe(proc, root, out)
+            observe(proc, root, out, Snapshots(trace) if maps else None)
         finally:
             code = proc.wait()  # A failed observer must not orphan the game's driver.
     return code

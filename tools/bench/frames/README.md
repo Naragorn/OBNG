@@ -255,3 +255,27 @@ for each destination, followed by the frame mean, p95, p99 and maximum.
 The first market load stands alone. Frame statistics pool complete
 intervals inside each settled window, so a gap between visits contributes
 no extra frame and faster visits contribute more frames.
+
+### Where anonymous pages reside on Linux
+
+Give `host.py` the optional first argument `--memory-map`, before
+the harness command, only in a diagnostic run. In the same slot and
+process used by host.csv this reads /proc/PID/smaps once about eight
+seconds into a market, woods, repeat, forest, return50 or rear visit.
+One snapshot can take milliseconds. Keep these runs out of time
+comparisons. The QPC rate and Linux clock assumption are the same as
+for returns.py. Match the reported marks to those expected in the run.
+
+```sh
+python3 tools/bench/frames/segments.py < "$run/segments.csv"
+```
+
+The CSV keeps address ranges, protection, mapping kind, PID, clock and
+memory counters, without file paths or page contents. Sum all resident
+pages, then split the Anonymous counter into addresses below 4 GiB,
+addresses at or above 4 GiB and mappings spanning the boundary. Include
+private anonymous copies in file mappings as described in the
+[Linux proc documentation](https://docs.kernel.org/filesystems/proc.html).
+The low range may include runtime allocations. These samples do not
+identify owners or infer a leak. An observer can race with mapping
+changes while reading a live process.
