@@ -517,3 +517,44 @@ to the game. The exclusive desktop script finished after 219 s at
 
 **Unverified.** No game allocation fault was observed. The controlled
 faults above are unit tests. No frame rate claim.
+
+## Load timer and return to world rendering over twelve trips, 2026-12-29
+
+**Measured** [the same three 962-second runs as the memory study](deletion-queue.md#twelve-returns-with-the-same-observer-2026-12-29).
+The local labels here refer to those builds. A is original 060431,
+B is aa06a5a 064434, Q is that build with only the external queue fix,
+062111. Actual order A Q B. The two instrumented builds have
+three-second summaries. Do not mix with the quiet c735047 comparison.
+
+**Read** [returns.py](../tools/bench/frames/returns.py) 31d54fd
+`--run RUN --allow-missing-eyes --all-transitions` takes the two
+startup loads out before pairing by mark. Require one move, one load,
+one transition into menu and one out in the same segment. The first
+menu gap is the interval ending in the first menu Swap, the tail goes
+from that Swap through the next non-menu Swap. Mark to resume starts
+at the command mark. The difference is mark to resume minus the
+internal OBVR load timer. It can span work on either side of that
+timer. These clocks overlap. Maxima may come from different trips.
+
+**Measured** all 75 segments met the menu test. First market, single
+observations A / B / Q. Internal 2523.6 / 2255.7 / 2229.0 ms.
+Mark to resume 3396.21 / 3055.57 / 3025.09 ms.
+Each row below measures twelve trips, mean / maximum in ms.
+
+| Leg | Arm | Internal load | First menu gap | Menu tail | Mark to resume | Difference |
+| --- | --- | --- | --- | --- | --- | --- |
+| Out | A | 2654.28 / 2731.20 | 2974.15 / 3121.44 | 240.55 / 298.93 | 3234.70 / 3321.12 | 580.41 / 629.12 |
+| Out | B | 2503.11 / 2560.60 | 2574.71 / 2649.47 | 333.29 / 368.51 | 2930.71 / 3020.82 | 427.60 / 473.12 |
+| Out | Q | 2488.12 / 2530.20 | 2554.15 / 2608.02 | 326.17 / 361.72 | 2900.13 / 2951.94 | 412.02 / 445.19 |
+| Back | A | 2365.67 / 2467.50 | 2743.32 / 2833.42 | 231.98 / 288.91 | 2997.85 / 3072.86 | 632.18 / 700.35 |
+| Back | B | 2165.96 / 2245.90 | 2334.88 / 2421.82 | 345.04 / 371.55 | 2701.26 / 2746.42 | 535.30 / 566.56 |
+| Back | Q | 2116.22 / 2293.80 | 2297.48 / 2486.56 | 327.00 / 365.90 | 2645.13 / 2700.43 | 528.92 / 561.96 |
+
+**Derived** compared with A, B took 304.0 ms less from mark to
+resume on the way out and 296.6 ms less on return on average.
+The shorter first gap more than covered the longer mean menu tail
+(+92.74 and +113.06 ms). Q's worst internal return load was longer
+than B's despite its shorter worst mark-to-resume measurement.
+**Unverified** a queue-specific speedup, when a fade actually cleared,
+input responsiveness, or cold-cache behavior. Repeated visits share
+one process per build.

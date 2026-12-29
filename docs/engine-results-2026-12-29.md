@@ -203,6 +203,13 @@ outside the range was 3.14 / 7.93 / 1.76 MiB, respectively.
 remains visible in the absolute memory numbers. No exact ownership
 of all resident pages or forecast for a large mod list follows.
 
+**Measured** [the same long runs with the menu boundaries checked](../knowledge/menu-open.md#load-timer-and-return-to-world-rendering-over-twelve-trips-2026-12-29).
+Mean / maximum command mark to first non-menu Swap, twelve trips
+each. From the market to the woods, original 3234.70 / 3321.12 ms
+and aa06a5a 2930.71 / 3020.82 ms. Returning, 2997.85 / 3072.86
+and 2701.26 / 2746.42 ms. The menu tail itself was longer with
+OBNG. **Unverified** time until input or a clear view.
+
 **Measured** [the separate 64-target battle](../knowledge/combat-fifty.md#a-larger-battle-with-64-player-targets-2026-12-29).
 The original and OBNG 1e33ee5 ran at 24.85 and 29.65 FPS over 47
 common seconds. Mean / worst intervals were 40.249 / 63.102 and
