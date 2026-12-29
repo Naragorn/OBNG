@@ -28,6 +28,17 @@ class PoseTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             pose.compare(pose.captures(make(VR).replace('0 1 0', '0 1 0.001', 1)))
 
+    def test_desktop_view_angles(self):
+        angles = 'Free aim: at the mark - off; the view turned 102.0 tilted 0.0, text\n'
+        log = make().replace('over the feet\n', 'over the feet\n' + angles)
+        rows = pose.captures(log, require_desktop_angles=True)
+        self.assertEqual(rows[1].direction, (102.0, 0.0))
+        for bad in (log.replace(angles, '', 1), log.replace('102.0', 'nan'), log + angles,
+                    log.replace('tilted 0.0', 'tilted 0.1', 1), log.replace('102.0', '102.1', 1)):
+            with self.assertRaises(ValueError):
+                pose.compare(pose.captures(bad, require_desktop_angles=True))
+        self.assertEqual(pose.captures(make(VR), require_desktop_angles=True), pose.captures(make(VR)))
+
     def test_patch_count_at_every_mark(self):
         for log in (make(), make(VR)):
             a = pose.captures(log)

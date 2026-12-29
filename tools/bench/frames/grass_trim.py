@@ -57,7 +57,8 @@ def preset(base, mode):
     return digest(base.replace(b'[Route]\n', f'[Route]\nGrassTrim={mode}\n'.encode()))
 
 
-def check(runs, proof, base, allow_variation, *, fingerprint=preset, evidence=counts):
+def check(runs, proof, base, allow_variation, *, fingerprint=preset, evidence=counts,
+          require_desktop_angles=False):
     if len(runs) not in (3, 6) or len({p.name for p in [proof, *runs]}) != len(runs) + 1:
         raise ValueError('expected distinct proof and A B C or A B C C B A slots')
     result, views, inventory, stats, proof_views = [], [], [], [], []
@@ -76,7 +77,7 @@ def check(runs, proof, base, allow_variation, *, fingerprint=preset, evidence=co
                 text = (path / 'plugin-logs/OBNG.log').read_text(errors='replace')
                 stats.append((path.name, evidence(text, arm == 'P')))
         result.append((dll, ini, settings))
-        endpoints = pose.captures(log)
+        endpoints = pose.captures(log, require_desktop_angles=require_desktop_angles)
         pose.compare(endpoints, same_patches=True)
         (proof_views if arm == 'P' else views).extend(endpoints)
     if inventory[0]['shaderpackage017.sdp'] != STOCK or any(x != inventory[0] for x in inventory):

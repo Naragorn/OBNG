@@ -101,6 +101,6 @@ if __name__ == '__main__':
     args = parser.parse_args()
     try:
         grass_trim.check(args.runs, args.proof, args.base_ini.read_bytes(), args.allow_patch_variation,
-                         fingerprint=preset, evidence=counts)
+                         fingerprint=preset, evidence=counts, require_desktop_angles=True)
     except (OSError, KeyError, ValueError) as err:
         parser.error(str(err))

@@ -12,6 +12,7 @@ FEET = re.compile(r'^RoomFollow: at the mark - not following, the feet at ([^,]+
 EYE = re.compile(r'^Camera: at the mark - the eyes at (.+?) look along (.+?) \(')
 GRASS = re.compile(r'^Grass: at the mark - .*?(\d+) patches under the Grass node')
 STANDING = re.compile(r"^Camera: at the mark the view's eye stands (\S+) units over the feet")
+ANGLES = re.compile(r'^Free aim: at the mark - off; the view turned (\S+) tilted ([^,]+),')
 FLAGS = re.compile(r'^Config: Render\.Enabled=([01]) ')
 
 
@@ -30,10 +31,13 @@ class Pose:
     direction: tuple
 
 
-def captures(log):
+def captures(log, *, require_desktop_angles=False):
     states = {}
     current = None
     vr = None
+    readings = [('feet', FEET), ('vr', EYE), ('grass', GRASS), ('standing', STANDING)]
+    if require_desktop_angles:
+        readings.append(('angles', ANGLES))
     for line in log.splitlines():
         if mode := FLAGS.match(line):
             if vr is not None and vr != (mode[1] == '1'):
@@ -48,7 +52,7 @@ def captures(log):
                 current = states[name] = {}
         if current is None:
             continue
-        for key, pattern in [('feet', FEET), ('vr', EYE), ('grass', GRASS), ('standing', STANDING)]:
+        for key, pattern in readings:
             if part := pattern.match(line):
                 if key in current:
                     raise ValueError(f'duplicate {key} reading')
@@ -65,7 +69,7 @@ def captures(log):
                 eye, direction = map(coords, state['vr'])
             else:
                 eye = coords(state['standing'][0], 1)
-                direction = ()
+                direction = coords(' '.join(state['angles']), 2) if require_desktop_angles else ()
             result.append(Pose(feet, patches, eye, direction))
         except KeyError as e:
             raise ValueError(f'missing reading at {name}: {e}') from e
