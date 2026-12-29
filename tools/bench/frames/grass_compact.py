@@ -38,6 +38,28 @@ def validate(row, proof):
         raise ValueError('missed submission or probe work in timed run')
 
 
+CACHE = re.compile(r'GrassCompactCache: lookups ([0-9]+) hits ([0-9]+) checked ([0-9]+)')
+
+
+def cache_counts(log, proof):
+    prev = None
+    for line in log.splitlines():
+        if not line.startswith('GrassCompactCache:'):
+            continue
+        result = CACHE.fullmatch(line)
+        if not result:
+            raise ValueError('bad grass cache summary')
+        calls, hits, checks = row = tuple(map(int, result.groups()))
+        if hits > calls or checks != (hits if proof else 0):
+            raise ValueError('unverified hits or comparison in timed run')
+        if prev is not None and any(x < y for x, y in zip(row, prev)):
+            raise ValueError('decreasing cache counters')
+        prev = row
+    if not prev or not prev[1]:
+        raise ValueError('no recorded cache hit')
+    return prev
+
+
 def counts(log, proof):
     trim = grass_trim.counts(log, False)
     lines = [s.removeprefix('GrassCompact: ') for s in log.splitlines() if s.startswith('GrassCompact: ')]
@@ -62,6 +84,11 @@ def counts(log, proof):
     if proof and (not all(prev[k] for k in ('complete', 'checked', 'alpha', 'native', 'painted')) or
                   prev['before'] == prev['after']):
         raise ValueError('missing positive control for coverage or HDR')
+    if 'GrassCompactCache:' in log:
+        calls, hits, checks = cache_counts(log, proof)
+        if calls < prev['draws'] or calls > trim['accepted']:
+            raise ValueError('inconsistent grass cache lookups')
+        prev.update(lookups=calls, hits=hits, checks=checks)
     return prev
 
 

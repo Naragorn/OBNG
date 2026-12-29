@@ -1,6 +1,9 @@
 #include "GrassCompact.h"
 #include "GrassReplay.h"
 
+#include <memory>
+#include <new>
+
 namespace obng::plugin::grass_compact {
 bool enabled{};
 namespace {
@@ -13,6 +16,8 @@ struct Totals : grass_replay::Pixels {
     UInt64 draws{}, triangles{}, changed{}, removed{}, skipped{}, writes{}, issued{}, complete{}, errors{};
     UInt64 before{}, after{}, alpha{}, differentCoverage{}, checked{}, live{};
 } counts;
+std::unique_ptr<gc::Cache> cache;
+UInt64 calls{}, hits{}, checks{};
 LogFn logLine{};
 bool compare{};
 
@@ -133,6 +138,8 @@ bool Coverage(const Batch& b) {
 void Install(const char* iniPath, LogFn log) {
     const auto mode = GetPrivateProfileIntA("Route", "GrassCompact", 0, iniPath);
     if ((mode != 1 && mode != 2) || GetPrivateProfileIntA("Route", "GrassEarlyAlpha", 0, iniPath)) return;
+    cache.reset(new (std::nothrow) gc::Cache);
+    if (!cache) { log("GrassCompact: cache allocation failed, retaining GrassTrim"); return; }
     enabled = true;
     compare = mode == 1;
     logLine = log;
@@ -142,6 +149,7 @@ void Install(const char* iniPath, LogFn log) {
 void Summary() {
     if (!enabled) return;
     if (compare) Drain();
+    logLine("GrassCompactCache: lookups %llu hits %llu checked %llu", calls, hits, checks);
     const auto& t = counts;
     logLine("GrassCompact: draws %llu triangles %llu changed %llu removed %llu skipped %llu writes %llu live %llu "
             "issued %llu complete %llu checked %llu before %llu after %llu alpha %llu mismatch %llu "
@@ -151,14 +159,31 @@ void Summary() {
             t.pairs, t.native, t.pixels, t.different, t.painted, t.errors);
 }
 
-bool Submit(Device* d, const Draw& draw, gt::Shape shape, const gt::Register* constants) {
+const Decision* Prepare(Word triangles, gt::Shape mesh, const gt::Register* constants) {
+    if (counts.errors || !cache) return nullptr;
+    ++calls;
+    bool reused;
+    const auto* decision = cache->FindOrBuild(triangles, mesh, constants, reused);
+    if (reused) {
+        ++hits;
+        if (compare) {
+            Decision fresh;
+            fresh.Calculate(triangles, mesh, constants);
+            ++checks;
+            if (!decision->Same(fresh)) { ++counts.errors; return nullptr; }
+        }
+    }
+    return decision;
+}
+
+bool Submit(Device* d, const Draw& draw, gt::Shape shape, const gt::Register* constants,
+            const Decision& decision) {
     if (!draw.primitiveCount || counts.errors) return false;
     ++counts.draws;
     counts.triangles += draw.primitiveCount;
-    gt::Register packed[gt::kCapacity];
-    const auto plan = gc::Plan({draw.startIndex, draw.primitiveCount}, shape, constants, packed);
+    const auto& plan = decision.plan;
     const auto removed = plan.removed * shape.triangles;
-    const Batch b{d, draw, constants, packed, plan, draw.primitiveCount - removed};
+    const Batch b{d, draw, constants, decision.packed, plan, draw.primitiveCount - removed};
     if (removed) {
         ++counts.changed;
         counts.removed += removed;

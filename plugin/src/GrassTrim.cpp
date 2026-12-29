@@ -295,7 +295,8 @@ void Adjust(Draw& draw, UInt32 data) {
     const auto n = draw.primitiveCount / shape.triangles;
     if (FAILED(d->GetVertexShaderConstantF(0, c[0], 20 + n))) return;
     ++totals.accepted;
-    const auto keep = gt::Plan({0, draw.primitiveCount}, shape, c);
+    const auto* decision = repeated ? grass_compact::Prepare(draw.primitiveCount, shape, c) : nullptr;
+    const auto keep = decision ? decision->keep : gt::Plan({0, draw.primitiveCount}, shape, c);
     if (keep.count != draw.primitiveCount) {
         ++totals.cut;
         if (!keep.count) ++totals.empty;
@@ -308,8 +309,8 @@ void Adjust(Draw& draw, UInt32 data) {
         draw.startIndex = keep.start;
         draw.primitiveCount = keep.count;
     }
-    if (repeated) {
-        if (grass_compact::Submit(d, draw, shape, c)) draw.primitiveCount = 0;
+    if (decision) {
+        if (grass_compact::Submit(d, draw, shape, c, *decision)) draw.primitiveCount = 0;
     } else if (!compare && grass_alpha::Submit(d, vb.p, draw)) {
         draw.primitiveCount = 0;
     }

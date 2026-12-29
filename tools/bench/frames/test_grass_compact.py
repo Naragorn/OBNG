@@ -44,3 +44,14 @@ class GrassCompactTest(unittest.TestCase):
                      base + b'GrassEarlyAlpha=1\n'):
             with self.assertRaises(ValueError):
                 gc.preset(data, 2)
+
+    def test_comparisons_cover_cache_hits(self):
+        cache = '\nGrassCompactCache: lookups 7 hits 4 checked '
+        self.assertEqual(gc.counts(fixture() + cache + '4', True)['checks'], 4)
+        self.assertEqual(gc.counts(fixture(False) + cache + '0', False)['hits'], 4)
+        for log in (cache + '0', cache + '3', cache + '4' + cache.replace('7', '6') + '4',
+                    cache.replace('7', '9') + '4', cache.replace('7', '3') + '4', cache + 'bad'):
+            with self.subTest(log=log), self.assertRaises(ValueError):
+                gc.counts(fixture() + log, True)
+        with self.assertRaises(ValueError):
+            gc.counts(fixture(False) + cache + '4', False)
