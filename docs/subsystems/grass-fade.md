@@ -579,3 +579,54 @@ builder when first seen. The output reports the actual sampled cell
 count. Review the run log for skipped destinations. Test the file via
 `--plugin build-grass/meadow/OBNG-Grass.bin` with GrassCache=2 and
 GrassCacheDisk=1 in a fresh slot. The tool never installs its output.
+
+## A mounted dual-pass comparison on Deck, 2026-12-29
+
+**Measured** [release controls](../engine-results-2026-12-29.md#reproduce-the-final-comparisons)
+A B C, script 22a06214338e5ceb, slot 1, all three passed.
+1536×1536 per eye, Dream Air stand-in at 72 Hz. Same 8000 end
+and 7000 fade start. The used cone was 0.701 at every mark, with
+GrassAllAround off on both sides. The previous sweep experiment
+used 1.600 and different settings. Keep the two series separate.
+B logs GrassTerrain and GrassEmpty. C also logs GrassSweep serving.
+
+**Measured** checked against [two independent readers](../../tools/bench/frames/README.md)
+at 5901065. `stereo.py RUN gallop:halfway --also halfway:finish --cpu-only`
+checks complete CPU profiler captures, pose coverage, frame IDs,
+two scene passes and two eye copies. Omit the first three seconds
+of each half. The counts, work means and maxima also agree with
+`ride-frame-split.py --hz 72 --skip-after 3 --from gallop --to finish`.
+Work spans pose wait end through the start of the next wait including
+driver stalls. Intervals use both wait ends. Over and late mean
+work above one period and interval above 1.5 periods respectively.
+
+| Run CET | Beats | Work mean / p95 / p99 / worst ms | Through Present / after mean ms | Over / late | Interval mean / worst ms |
+| --- | ---: | --- | --- | ---: | --- |
+| A original 072350 | 898 | 18.438 / 24.784 / 35.984 / 51.343 | 13.769 / 4.669 | 803 / 803 | 26.680 / 55.556 |
+| B 866c552 072618 | 903 | 17.752 / 22.218 / 26.369 / 38.674 | 13.609 / 4.143 | 813 / 813 | 26.501 / 41.668 |
+| C c735047 072843 | 893 | 17.643 / 22.476 / 26.378 / 36.876 | 13.713 / 3.930 | 825 / 825 | 26.813 / 41.669 |
+
+**Measured** from gallop through finish, including the two guards,
+179 grass builds on each. All cumulative maxima predate gallop.
+No maximum for just the 179 calls. Counts are patches under the
+Grass node. Host samples over the same span reported no VmSwap.
+
+| Arm | Distance by half, units | Grass total / mean ms | Patches gallop / halfway / finish | Device busy mean | Peak sampled RSS / VRAM MiB |
+| --- | --- | --- | --- | ---: | ---: |
+| A | 6460.9 / 6062.2 | 612.9 / 3.424 | 139 / 154 / 166 | 66.23% | 483.3 / 630.3 |
+| B | 6443.4 / 6035.4 | 403.5 / 2.254 | 139 / 153 / 165 | 69.40% | 520.4 / 632.9 |
+| C | 6468.4 / 6114.3 | 414.4 / 2.315 | 149 / 164 / 178 | 67.47% | 514.2 / 633.5 |
+
+**Measured** at mount all three had 63 patches. At pressed, before
+the scripted repositioning, there were 63 / 63 / 67 and the logged
+feet were up to 64.08 units apart. At gallop feet differed by at
+most 0.1 unit and cumulative builds were 14 / 15 / 16. At halfway
+and finish the widest separations were 25.71 and 107.05 units.
+
+**Derived** C recorded lower mean and worst work than A but had
+more late intervals and a slightly longer mean interval. The B to C
+change did not repeat the isolated saving per grass build here.
+The extra patches in C were present before the timed ride.
+**Unverified** their cause, visual equivalence, an FPS gain or
+GPU pass times. One ride per build with different traversal and
+mount history cannot distinguish these effects.

@@ -167,7 +167,7 @@ sed '/^ini Render GrassAllAround=0$/a ini Render Stereo=dual\nini Render SingleP
   077f4a50416a0941 instead, with OBNGArena dcb7b098fd14fe93
   and `OBNG_ARENA_WAKE=1`.
 - **Read** simulated VR uses OBVR's profiler with Dream Air, IPD 63 mm,
-  dual stereo and late pose wait. The ride (22a06214338e5cebe)
+  dual stereo and late pose wait. The ride (22a06214338e5ceb)
   requests 1536×1536 at 72 Hz. Native forest (c64b79384b0024dc)
   requests 4036×3376 **per eye** at 90 Hz with [these high-detail
   settings](../knowledge/render-thread-hardware-profile.md#dream-air-stand-in-at-90-hz-on-steam-deck-2026-12-29).
@@ -248,3 +248,14 @@ all six met the additional 5% scene criterion. Even C versus itself
 matched it for just four seconds out of 47. No incremental FPS claim.
 The time outside Swap alone exceeded the entire 60 Hz interval in
 44.30% of C's frames. A faster draw path alone cannot close this gap.
+
+### Mounted travel with dual stereo
+
+**Measured** [three 72 Hz stand-in rides](subsystems/grass-fade.md#a-mounted-dual-pass-comparison-on-deck-2026-12-29).
+A / B / C did 179 grass builds each. Mean cost per build 3.424 /
+2.254 / 2.315 ms. Mean / worst work between pose waits 18.438 /
+51.343, 17.752 / 38.674 and 17.643 / 36.876 ms. Mean / worst pose
+interval 26.680 / 55.556, 26.501 / 41.668 and 26.813 / 41.669 ms.
+Over 1.5 periods on 803/898, 813/903 and 825/893 intervals.
+**Derived** no FPS gain. The number of patches already differed at
+mounting. This test kept the original cone across all three builds.
