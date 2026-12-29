@@ -619,3 +619,21 @@ a common clock frequency. They have twice the time exposure,
 with no interval across a run boundary. Each role comes from
 its position in the argument list. Verify the plugin hashes
 and settings in each summary before assigning roles.
+
+## Virtual address gaps at the same visits
+
+Use the existing metadata only. From the repository root run
+
+```sh
+python3 -B tools/address-space.py --segments <build-run/segments.csv
+```
+
+**Derived** each row gives the total unmapped bytes (in MiB), length of
+the largest hole and its start in three address bands. Low covers
+[64 KiB, 2 GiB), high [2 GiB, 4 GiB) and all combines the bands
+without splitting a contiguous hole at 2 GiB. If lengths tie, the
+higher address wins. A fully mapped band gives 0, 0 and a dash.
+Reserved mappings count as occupied even if they have no resident
+pages. This offline view complements `regions.py`. It cannot say
+which addresses a Windows allocation would obtain. See the [earlier
+Wine observations](../../../knowledge/memory-and-address-space.md#under-wine-virtualquerys-free-count-misses-the-room-above-2-gb-2026-12-18).
