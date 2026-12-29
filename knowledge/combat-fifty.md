@@ -876,3 +876,93 @@ of 1,167 original intervals (93.06%) and 952 of 1,394 with OBNG
 The two similar seconds included 47/47 and 58/59 outside misses.
 A fight needs attention on both sides of that boundary. These are
 bounds on the observed intervals, not a model of parallel execution.
+
+## Checking the original, branch start and release candidate together, 2026-12-29
+
+**Measured** [final matrix, configuration and build identities](../docs/engine-results-2026-12-29.md#reproduce-the-final-comparisons).
+Six exclusive desktop runs in A B C C B A order. A is the game
+without OBNG. B is 866c552, C is c735047. No PathPoll override,
+no periodic OBNG summary. One arena stimulus, OBVRHarnessTall,
+OBNGArena dcb7b098fd14fe93, OBNGFrames 077f4a50416a0941 and
+script 606185d3e086c3fc. Same four turns as the earlier series.
+Use [controls.py](../tools/bench/frames/controls.py) with
+`--allow-missing-eyes --actors 50` then [geometry.py](../tools/bench/frames/geometry.py)
+with the same options and `--paired --within 5`. Require both
+counts to equal 50 across all six runs for the same whole second,
+including both adjacent observations. Leave three seconds clear of
+each turn. The tighter subset also requires the largest per-Swap mean
+of each of four accumulator counts to be at most 1.05 times the
+smallest across all runs. All four must be positive.
+
+**Measured** all six scripts finished with only the three desktop
+headset messages missing. The comparison check ba2cc3f exits 2.
+In B2 the host sampler went 4.1759349 seconds without a reading,
+ticks 745675653091 to 745717412440. That gap ends 0.689 s before
+ready, 64.691 s before return50. The recorded inputs agree between
+the first and last marks, with AC and 15 W in every sample there.
+The longest spacing including both bracketing samples was 1.0222 s.
+No claim of continuous startup coverage. The interrupted C run
+071250 had no report and was replaced by 071427 with the same inputs.
+
+**Measured** 46/46 common whole seconds at 50 active and 50 targeting
+in all six runs. Assign intervals by the ending Swap in each open-left,
+closed-right second, retaining the preceding Swap. Pool intervals
+by build across the two orders. The last two columns before FPS
+are averages over the time inside and outside the ending Swap.
+
+| Run CET 20261229 slot 1 | Intervals | Mean / p95 / p99 / worst ms | Swap ms | Outside ms | FPS |
+| --- | ---: | --- | ---: | ---: | ---: |
+| A1 070333 | 1197 | 38.408 / 48.810 / 55.065 / 103.722 | 16.215 | 22.193 | 26.04 |
+| B1 070640 | 1483 | 31.038 / 37.075 / 39.760 / 42.638 | 13.995 | 17.043 | 32.22 |
+| C1 070945 | 1557 | 29.559 / 36.738 / 39.664 / 43.774 | 12.670 | 16.889 | 33.83 |
+| C2 071427 | 1549 | 29.710 / 35.956 / 38.452 / 42.049 | 13.313 | 16.397 | 33.66 |
+| B2 071733 | 1545 | 29.771 / 36.509 / 40.185 / 42.388 | 13.596 | 16.175 | 33.59 |
+| A2 072043 | 1110 | 41.429 / 52.870 / 58.785 / 108.990 | 17.769 | 23.659 | 24.14 |
+| A | 2307 | 39.861 / 51.098 / 57.425 / 108.990 | 16.963 | 22.899 | 25.09 |
+| B | 3028 | 30.392 / 36.862 / 39.993 / 42.638 | 13.792 | 16.600 | 32.90 |
+| C | 3106 | 29.634 / 36.409 / 39.227 / 43.774 | 12.991 | 16.643 | 33.74 |
+
+**Measured** restricting the entire comparison to A1 C1 C2 A2
+passes the full host check. Recompute the intersection, 47/47
+seconds. A 2361 intervals, 39.806 / 50.967 / 57.425 / 108.990 ms
+and 25.12 FPS. C 3175 intervals, 29.617 / 36.403 / 39.227 /
+43.774 ms and 33.76 FPS. No 60 Hz hits.
+
+**Measured** zero seconds pass the additional four-field 5% cut
+in either comparison. Both return 2 from geometry.py. Even the
+two runs of C alone matched just four of 47 seconds. The widest
+separation between logged feet positions in the six runs rose
+from zero units at wave50 to 10.82 at return50, 22.29 at front
+and 26.67 at rear. The front screenshots in A1 and C1 also show
+different actor positions and blood effects. Per-Swap averages
+in the six-run intersection appear beside disjoint 60 Hz misses
+from `--budget` below.
+
+| Arm | Objects | Triangles | Batches | Pass triangles | Sum only | Swap only | Outside only | Both |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| A | 750.70 | 640160 | 1388.46 | 1347708 | 97 | 172 | 990 | 1048 |
+| B | 789.30 | 657647 | 1421.29 | 1368298 | 1521 | 165 | 1179 | 163 |
+| C | 726.55 | 618362 | 1331.57 | 1292607 | 1665 | 65 | 1279 | 97 |
+
+**Measured** all 8441 intervals missed. The worst A1 and A2 intervals
+were in reverse50 with 89.290 and 92.766 ms outside Swap. Across
+the same combat seconds host samples numbered 92 / 92 / 91.
+Mean process CPU usage in cores 1.587 / 1.643 / 1.638 and mean
+RSS 551.81 / 589.56 / 586.36 MiB. Peak RSS 569.85 / 597.70 /
+597.44 MiB. Mean device busy 15.92 / 24.12 / 25.23%. Zero VmSwap.
+
+**Measured** entry.py separately recorded first full counts 2.084
+to 2.169 seconds after wave50. Counts then held through the opening.
+Worst intervals in the first three seconds in order were 87.384 /
+31.972 / 31.719 / 28.783 / 32.611 / 91.023 ms. Across seconds 3–9,
+worst by arm 36.926 / 29.529 / 27.550 ms. Keep these out of the
+turns above.
+
+**Derived** C was faster on average than A in both orders. Relative
+to B it had 6.3% fewer batches, 6.0% fewer triangles per Swap,
+a 0.758 ms shorter mean and a 1.136 ms longer worst frame. The B/C
+difference is not attributable to the new code on this evidence.
+Retain the earlier 1e33ee5 regression as a separate observation.
+C exceeded 16.67 ms outside Swap alone on 1376/3106 intervals
+(44.30%). Optimizing only Swap cannot bring this workload to 60 FPS.
+**Unverified** the cause of the two long A stalls in this series.

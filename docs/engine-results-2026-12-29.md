@@ -220,3 +220,31 @@ check](../knowledge/threading.md#step-timing-for-the-hang-and-hitch-observers-20
 matched 644 sample lines to 14 steps and verified the duration of
 six consecutive step pairs. This run had diagnostic readbacks and
 sampling. Do not mix it with the dual-pass timing results.
+
+## Final comparisons
+
+### Desktop battle with exactly 50 attackers
+
+**Measured** [six runs in both orders](../knowledge/combat-fifty.md#checking-the-original-branch-start-and-release-candidate-together-2026-12-29).
+The table uses all 46 seconds with both counts at 50 throughout all
+six recordings, pooled by build. Every interval missed 60 Hz.
+
+| Build | Intervals | FPS | Mean / p95 / p99 / worst interval ms | Swap / rest mean ms | Mean RSS MiB |
+| --- | ---: | ---: | --- | --- | ---: |
+| A, original | 2,307 | 25.09 | 39.861 / 51.098 / 57.425 / 108.990 | 16.963 / 22.899 | 551.81 |
+| B, 866c552 | 3,028 | 32.90 | 30.392 / 36.862 / 39.993 / 42.638 | 13.792 / 16.600 | 589.56 |
+| C, c735047 | 3,106 | 33.74 | 29.634 / 36.409 / 39.227 / 43.774 | 12.991 / 16.643 | 586.36 |
+
+**Measured** the full host check fails. A 4.176 s gap in the Linux
+sampler in B2 ended 0.689 s before the first script mark. No gaps
+during the scenario. Comparing only the four runs with A and C
+passes the host check. On their 47 common seconds the mean / worst
+was 39.806 / 108.990 vs 29.617 / 43.774 ms, 25.12 vs 33.76 FPS.
+
+**Derived** A to C includes all gains already on the starting branch.
+The mean with C was 0.758 ms shorter than B, the worst 1.136 ms
+longer. C submitted fewer batches and triangles. No second across
+all six met the additional 5% scene criterion. Even C versus itself
+matched it for just four seconds out of 47. No incremental FPS claim.
+The time outside Swap alone exceeded the entire 60 Hz interval in
+44.30% of C's frames. A faster draw path alone cannot close this gap.
