@@ -105,3 +105,59 @@ Open points in the code:
 
 Records identical to their master (at least 424 on this list) come after these; TES4Edit
 removes them, and they can undo another mod's change.
+
+## Large archive reads at full update rates on Deck, 2026-12-29
+
+**Measured.** read_maps 20261229-031229-slot1. Exclusive desktop,
+1280x800, 506 s [six returns](../../knowledge/memory-and-address-space.md#six-market-returns-with-full-update-rates-on-deck-2026-12-29)
+3e50d96396b5ca35, full-rate checked INI 73d83567723b3444, PaletteRows=2,
+summaries every five seconds. Private timing build 23683ea5615e2ca8
+from 2d2c25d, run from 7c01e3f. The script finished, only the usual
+headset assertion failed with VR off. Diagnostic run, no frame rate
+comparison. No cache or archive substitution added.
+
+**Read.** The instrumented ReadBig in ArchiveInflate.cpp records QPC
+at entry, after Gather (allocate packed input, copy prefix, read rest),
+before the whole decode and on return from Unpack. The middle cost
+includes destination selection. A bounded array records successful
+main thread calls. The summary emits lengths, stream checksum and
+FNV-1a of up to 32 leading packed bytes. Match each interval to the
+first desktop frame end at or after entry, rejecting a different end
+interval for the return. Class a pair as menu if either endpoint has
+the flag. This also covers boundaries.
+
+**Measured.** 3,534 large files, 1,275.3 MB, 4,641.4 ms summed across
+threads, zero refusals. All 485 main thread records matched the last
+summary and the frame clock. All used a direct destination. Thus
+there is no game allocation for the expanded bytes in this sample.
+Times in ms, total / mean / maximum.
+
+| Phase | Files | Gather | Select destination, total | Decode and check | Whole call |
+| --- | ---: | --- | ---: | --- | --- |
+| Before ready | 23 | 1.17 / 0.05 / 0.28 | <0.01 | 15.46 / 0.67 / 2.06 | 16.62 / 0.72 / 2.24 |
+| Menu or its boundary | 462 | 34.97 / 0.08 / 2.27 | 0.06 | 441.21 / 0.96 / 9.79 | 476.24 / 1.03 / 12.05 |
+
+**Measured.** The latter occupy 13 frame intervals. None of these
+large reads on the main thread fell wholly in active play. 95 distinct
+signatures matched the four packed archive indices, ten signatures
+with multiple candidate names. The 12.05 ms event matched just
+`textures/menus/map/world/cyrodiil_resized.dds`. Two other unambiguous
+matches in `textures/menus/loading`, `loading_background.dds` and
+`load_in_game_default.dds`, accounted for 12 and 14 decodes, 41.44
+and 19.65 ms respectively. The 390 later occurrences of signatures
+took 385.27 ms including input preparation.
+
+**Read.** MenuTextureKeepLogic.h explicitly excludes loading pictures
+and the learning gate observes play. These two recurring images
+contradict the earlier one-use assumption for this particular trip.
+The route still avoids retaining every large loading screen.
+
+**Derived.** Simulate least-recently-used eviction on this main thread
+trace, insert on the second occurrence, charge both packed and expanded
+bytes and sum only avoided decode time. A budget of 8 / 16 / 24 / 32
+MiB would give 14 / 87 / 301 / 333 hits worth 11.46 / 88.81 /
+282.73 / 309.57 ms for the whole run before copying, comparison,
+bookkeeping or memory pressure. A signature is for measurement only.
+Reuse would require validating the actual bytes. Keep this cache out
+of the 32-bit process. **Unverified.** Net load gain, behavior with
+loose texture overrides and costs in other cells or on Windows.
