@@ -7,6 +7,27 @@ including negative results, addresses, switches, test inputs and run
 IDs, live in the links below and the [function ledger](../re/ledger.md).
 Times are milliseconds unless a row says otherwise. Maxima are observations. Future frames may be longer.
 
+## Distance to the targets
+
+**Measured** the [50-attacker battle](#desktop-battle-with-exactly-50-attackers)
+on Deck, 1280×800 desktop. Across six runs with a common 46 seconds,
+the original averaged 25.09 FPS, the starting branch 32.90 and the
+candidate 33.74. The candidate missed the 60 Hz budget on all 3,106
+intervals. The camera and geometry counts differed. The comparison
+without the one host gap gave 25.12 and 33.76 FPS for original and
+candidate. In the [90 Hz stand-in forest](#native-resolution-with-dual-stereo)
+the candidate averaged 16.13 pose intervals per second. Every
+interval missed 90 Hz.
+
+**Derived** the candidate's desktop combat mean would need to fall by
+12.97 ms and the worst observed interval by 27.11 ms to meet 16.67 ms.
+The two GPU scene passes alone averaged 46.23 ms over the 11.11 ms
+VR budget. These are measured workloads on Deck.
+**Unverified** both goals on the target PC and an actual headset,
+the performance of a complete 64-bit engine and parity across user
+mod lists. See [settings](#reproduce-the-final-comparisons),
+[verification](#verification-and-coverage) and the [run index](#run-index).
+
 ## What changed
 
 **Measured** in separate, focused comparisons. Read each line within
@@ -176,7 +197,8 @@ sed '/^ini Render GrassAllAround=0$/a ini Render Stereo=dual\nini Render SingleP
   the hold between forest and finish, from 70 to 24 seconds on all
   three arms. After repeating an interrupted market run, this leaves
   about 21 seconds per desktop sample after the guard and preserves
-  both stereo orders. Do not pool the two modes.
+  both stereo orders for the original and the candidate. Keep the
+  desktop and stereo results separate.
 - **Measured** all eight prior 4036×3376 scripts using profiler
   start 38 and duration 52 exported before the finish mark.
   For both stereo orders the only edit to cba8baf0b91366e6 is
@@ -257,6 +279,17 @@ matched it for just four seconds out of 47. No incremental FPS claim.
 The time outside Swap alone exceeded the entire 60 Hz interval in
 44.30% of C's frames. A faster draw path alone cannot close this gap.
 
+**Measured** [an earlier comparison against the same starting branch](../knowledge/combat-fifty.md#regression-against-the-starting-branch-in-two-orders-2026-12-29)
+gave the opposite sign. On 46 common seconds at 50 targets, 866c552
+and 1e33ee5 took 30.200 / 43.074 and 31.652 / 47.394 ms mean /
+worst. The 4.8% mean regression was largely in Swap. Both had the
+older observer without the four scene counters. In [a separate
+original comparison](../knowledge/combat-fifty.md#both-orders-with-50-active-and-targeting-2026-12-29)
+with a different fixture version and path setting, 26.29 to 33.39
+FPS included existing OBNG effects. **Derived** retain both records.
+The later measurements do not identify a fix for the earlier
+regression.
+
 ### Mounted travel with dual stereo
 
 **Measured** [three 72 Hz stand-in rides](subsystems/grass-fade.md#a-mounted-dual-pass-comparison-on-deck-2026-12-29).
@@ -286,3 +319,24 @@ intervals on that visit averaged 1.176 ms longer than B. Almost
 all of the difference was inside Swap. The pictures show different
 NPCs in the foreground. In the older twelve-trip run even the
 original varied by 1.939 ms in the per-visit mean. No causal claim.
+
+### Native resolution with dual stereo
+
+**Measured** [five exclusive high-detail forest runs](../knowledge/render-thread-hardware-profile.md#native-dual-stereo-on-three-builds-2026-12-29).
+4036×3376 pixels per eye. The table uses the same 28-second window per run. A and C each
+pool two orders, B is a single run. The rate uses the mean
+interval between completed pose waits on the 90 Hz stand-in.
+
+| Arm | Beats | Beats/s | Work mean / worst ms | Interval mean / worst ms | Two GPU scene passes mean / worst ms |
+| --- | ---: | ---: | --- | --- | --- |
+| A | 894 | 15.98 | 57.295 / 211.262 | 62.578 / 222.220 | 57.891 / 71.177 |
+| B | 434 | 15.52 | 58.598 / 72.101 | 64.439 / 77.860 | 59.877 / 66.619 |
+| C | 901 | 16.13 | 56.470 / 101.123 | 62.005 / 111.110 | 57.344 / 65.049 |
+
+**Derived** every individual scene pass for one eye exceeded the
+90 Hz budget for both eyes. The five-way pose check fails, with
+0.8 units of separation between the first original and starting
+plugin along one axis alone. The B and C positions pass, though
+the second C run reported one fewer grass patch. The C peaks
+of 100.939 and 101.123 ms occurred in different phases. This does
+not establish an FPS improvement. No SteamVR compositor ran.

@@ -569,3 +569,129 @@ its messages by class and pass. Twelve lines do not account for
 every draw. **Unverified** equivalence of final pixels, custom
 shaders, physical headset performance or a frame-time change
 caused by this guard.
+
+## Native dual stereo on three builds, 2026-12-29
+
+**Measured** [release matrix and exact settings](../docs/engine-results-2026-12-29.md#reproduce-the-final-comparisons)
+on Steam Deck, slot 1, high-detail overrides, 4036×3376 per eye,
+90 Hz and 63 mm IPD. Dream Air stand-in, no SteamVR. One game at
+a time, with sound. Dual pass, late pose wait. The script sets the
+player position, angle, weather and in-game hour after the cell load.
+Keep these results separate from the single-pass device breakdown.
+
+**Read** [stereo.py](../tools/bench/frames/stereo.py) 5901065
+`RUN forest:finish --duration 28` starts three seconds after forest.
+Require both ends of a pose interval inside the window, consecutive
+IDs, two scene passes with a copy per eye, world submission and
+valid paired device queries. CPU work goes from pose wait end until
+the next wait starts. It includes driver stalls. The pose interval
+extends through the next wait. GPU scene time sums the two passes.
+The CPU and GPU clocks overlap. Do not add them together.
+
+**Measured** A1 B1 C1 C2 A2. A is the game without OBNG, B is
+866c552, C is c735047. After losing the driver of the first A run
+at 074058, excluded that attempt and retained reverse order for A
+and C. B is a single observation. All five passed. The recorded controls agree
+for A1 B1 C1 and for the reversed series A1 C1 C2 A2. Export completed before
+finish in every run. Each capture had 16 GPU samples pending at
+stop, all outside the selected beats. All 2229 work samples and all
+2229 intervals exceeded 11.11 ms. Every interval exceeded 1.5 periods.
+Pool complete intervals within each build. Rates use the reciprocal
+mean pose interval and describe only the stand-in.
+
+| Arm and CET | Beats | Work mean / p95 / p99 / max ms | Interval mean / p95 / p99 / max ms | Beats/s |
+| --- | ---: | --- | --- | ---: |
+| A1 074215 | 443 | 57.684 / 67.099 / 70.600 / 75.471 | 63.105 / 77.777 / 77.781 / 77.803 | 15.85 |
+| B1 074438 | 434 | 58.598 / 67.275 / 70.439 / 72.101 | 64.439 / 77.779 / 77.784 / 77.860 | 15.52 |
+| C1 074659 | 448 | 56.663 / 65.290 / 68.012 / 100.939 | 62.326 / 66.674 / 77.778 / 109.347 | 16.05 |
+| C2 074920 | 453 | 56.279 / 64.800 / 67.542 / 101.123 | 61.688 / 66.672 / 77.781 / 111.110 | 16.21 |
+| A2 075141 | 451 | 56.912 / 65.301 / 70.291 / 211.262 | 62.060 / 66.674 / 77.780 / 222.220 | 16.11 |
+| A pooled | 894 | 57.295 / 66.569 / 70.600 / 211.262 | 62.578 / 66.754 / 77.781 / 222.220 | 15.98 |
+| C pooled | 901 | 56.470 / 65.009 / 67.854 / 101.123 | 62.005 / 66.674 / 77.780 / 111.110 | 16.13 |
+
+**Measured** each scene pass on its own exceeded an entire 90 Hz
+budget even before the two copies. Minimum individual pass 25.765 ms.
+The first scene pass is followed by the eye 0 copy, the next by
+eye 1. The logged device interval can include queue gaps.
+
+| Arm and CET | Both scene passes GPU mean / p95 / p99 / max ms | Left / right GPU means | Copies GPU mean / max | Both scenes CPU mean |
+| --- | --- | --- | --- | ---: |
+| A1 074215 | 58.477 / 63.805 / 65.243 / 66.562 | 29.393 / 29.084 | 2.038 / 2.292 | 32.666 |
+| B1 074438 | 59.877 / 65.196 / 66.348 / 66.619 | 30.146 / 29.730 | 1.963 / 2.316 | 29.468 |
+| C1 074659 | 57.671 / 62.591 / 64.146 / 65.049 | 29.003 / 28.668 | 2.011 / 2.432 | 30.536 |
+| C2 074920 | 57.020 / 61.441 / 62.798 / 64.583 | 28.728 / 28.292 | 2.030 / 2.341 | 30.284 |
+| A2 075141 | 57.316 / 63.004 / 64.833 / 71.177 | 28.794 / 28.522 | 2.001 / 2.178 | 32.583 |
+| A pooled | 57.891 / 63.323 / 65.243 / 71.177 | 29.091 / 28.801 | 2.019 / 2.292 | 32.624 |
+| C pooled | 57.344 / 62.049 / 63.884 / 65.049 | 28.865 / 28.479 | 2.020 / 2.432 | 30.409 |
+
+**Measured** eye positions at both bounding marks, number of patches
+below the Grass node and host data from the same 28-second window.
+VRAM is the sampled device total. The five-run pose check
+fails its 0.2 unit limit. The largest spread along the first axis
+at the feet is 2.2 units, from −108139.0 to −108136.8. Neither
+original run passes the position check against C. B1 and C1 agree to the recorded tolerance and
+both show 78 patches at the marks. C2 passes the position check
+against B1 and C1 but shows 77 patches. Matching the pose alone
+does not establish identical draw lists.
+
+| Arm | Eye at forest | Eye at finish | Patches | Host samples | Busy mean % | Peak RSS / VRAM MiB |
+| --- | --- | --- | --- | ---: | ---: | ---: |
+| A1 | -108133.9 -8618.3 7221.4 | -108133.9 -8618.3 7221.4 | 78 / 78 | 28 | 99.39 | 472.79 / 1013.86 |
+| B1 | -108133.2 -8618.6 7221.5 | -108133.1 -8618.6 7221.6 | 78 / 78 | 28 | 99.43 | 484.94 / 1013.87 |
+| C1 | -108133.2 -8618.6 7221.5 | -108133.1 -8618.6 7221.5 | 78 / 78 | 28 | 99.46 | 488.91 / 1015.50 |
+| C2 | -108133.2 -8618.6 7221.5 | -108133.1 -8618.6 7221.5 | 77 / 77 | 28 | 99.50 | 502.91 / 1015.49 |
+| A2 | -108135.4 -8617.2 7221.2 | -108135.3 -8617.2 7221.2 | 78 / 78 | 28 | 99.61 | 466.08 / 1013.66 |
+
+**Derived** the stand-in was device limited in this view. The C
+scene mean alone was 57.344 ms, 5.16 times the 90 Hz period,
+with 46.23 ms above budget before eye copies. Across the two C
+runs the time after Present averaged 8.125 ms and exceeded 11.11
+ms by itself on 67/901 beats. The two 101 ms work peaks occurred
+in different phases. B1 to C1 improved mean work by 1.935 ms
+while the worst increased by 28.838 ms. Only one B observation
+and no identical five-way pose. Keep this as a workload profile.
+**Unverified** an OBNG FPS gain, the cause of the two peaks and
+performance on an actual headset or with reprojection.
+
+**Measured** [profiler span check](../tools/bench/frames/stereo.py).
+In C1 the longest work was at forest +26.9689 s, ending Present
+ID 652. QPC 763925740653 through 763926750040. The two scene
+CPU spans were 40.664 and 30.997 ms. Present took 4.375 ms.
+Time through its end was 78.801 ms, with 22.138 ms more until
+the next pose wait. The device reported 63.476 ms for both scenes
+and 2.252 ms for the copies. All selected GPU queries were ready.
+Adjacent work samples were 81.800 and 58.166 ms. The two enclosing
+one-second host samples had the same process read counter, 671744
+bytes. The longest work samples of A1 and B1 had
+23.928 and 25.592 ms in the two CPU scene spans and 33.883 and
+35.082 ms in Present (IDs 504 and 430). These are different
+distributions of time on the calling thread.
+
+**Measured** C2's longest work interval was at forest +5.4227 s,
+ID 311, QPC 765119604350 through 765120615579. Of 101.123 ms,
+47.740 were through Present and 53.383 followed it. Scene CPU
+spans summed to 27.194 ms. Present took 19.695 ms. Scene queries
+totaled 58.674 ms on device, copies 2.079 ms. Adjacent work
+samples were 69.614 and 34.876 ms. The two surrounding host
+samples again had the same process read counter, 753664 bytes.
+
+**Derived** a long CPU scene span can include waiting for the
+device. The extra C1 time cannot be assigned to scene traversal,
+a shader or disk access from these measurements. The per-second
+host observations cannot resolve a single 101 ms frame.
+
+**Measured** A2's longest work interval was at forest +27.2335 s,
+ID 706, QPC 766772216539 through 766774329158. Of 211.262 ms,
+94.059 were through Present and 117.203 followed it. Scene CPU
+spans summed to 90.861 ms, the two GPU passes to 55.366 ms. The
+next device sum was 71.177 ms. Host read bytes changed by 24576
+across the two sample intervals touching this beat. The capture
+ended 7.497 s after this work. The separate original pilot
+20261228-235627 with script cb0cf43a1b55fa17 had its longest work
+at forest +26.2759 s, ID 672, 219.923 ms, with 96.182 ms after
+Present. That capture ended 8.454 s after this work. Its position
+differs and it contributes no beats to the tables.
+
+**Derived** the recorder's final export occurred too late to explain
+these two stalls. Check the update and scene calls around the same
+time in a new run with stacks. **Unverified** a common cause.
