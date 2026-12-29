@@ -447,3 +447,52 @@ The initially stable carved end hid a change in occupancy. **Unverified**
 whether the retained allocations are useful cache entries, leaked objects
 or a mix. Neither attributing this to the plugin nor reclaiming memory by
 age alone follows from these counters.
+
+## Outstanding allocation requests in the unmodified engine, 2026-12-29
+
+**Read** at 0x00401F00 and independently in PC1.2.1 MemoryHeap.
+A wrapper caller puts its return address three words above the
+one at 0x00401F11 on entry to 0x00401AA0. At 0x00889650 the Havok
+allocator adds 16 bytes, calls the jump at 0x00401E20 and returns from
+that call at 0x00889664. At 0x0070B9A5 the node clone asks for 220
+bytes. At 0x007295D9, 0x007296F0 and 0x00729919 the geometry loader
+0x00729450 stores returned arrays at +1C, +20 and +28. The base morph
+constructor 0x0055C6E0 stores the buffer at +0C at 0x0055C7AF.
+Its destructor 0x0055AFC0 calls the release wrapper at 0x0055AFD1.
+Each return address below follows an observed allocation call. Names
+use PC1.2.1 as the independent index.
+
+**Measured** on c2ee08e, [OBNGHeap](../tools/bench/frames/README.md#attribute-live-heap-requests)
+02e795603cf47a81 plus OBNGFrames fda64c146b060421 and OBVR
+16f19d0903a2b857, **without** the OBNG runtime. 20261229-041709-slot1,
+exclusive desktop 1280×800, no SteamVR, stock plugins, OBVRHarness,
+six trips 3e50d96396b5ca35. Completed, only the three absent headset
+checks failed. 177 asynchronous scans (3.193 ms mean / 3.991 max)
+with zero lost, overflow or unmatched events. No frame comparison.
+These are live requests inside the game heap at the point of observation,
+excluding external and pool allocations, allocator padding and headers.
+
+| Return address | Allocation | Change in live blocks, market 1 to 6 | Change in requested bytes |
+| --- | --- | ---: | ---: |
+| 0x00889664 | bhkMemory::allocateChunk | 9669 | 2109120 |
+| 0x0070B9AF | NiNode::CreateClone | 5665 | 1246300 |
+| 0x00716AF5 | NiStringExtraData::CopyMembers | 3107 | 908916 |
+| 0x007295D6 / 0x007296ED / 0x00729916 | NiGeometryData::LoadBinary | 723 | 5886592 |
+| 0x0055C7A7 | BSFaceGenBaseMorphExtraData constructor | 160 | 1433484 |
+| 0x007B7A44 / 0x007B7A62 | CreateTangentSpaceSimple | 320 | 1931448 |
+| 0x00725FAE | NiAdditionalGeometryData buffer | 64 | 1177296 |
+| 0x0072DA2E | NiSkinPartition::Partition::LoadBinary | 110 | 1194928 |
+| 0x0071FF70 | triangle data | 60 | 1013700 |
+| These twelve sites | | 19878 | 16901784 |
+| All sites, net | | 21786 | 22196884 |
+
+**Measured** nine seconds into successive returns, requested MiB
+102.177, 105.389, 110.356, 115.133, 118.856, 123.346. The total
+matched the separate block count less free at every market mark
+and differed by one block at one of six woods marks. At the woods
+the same twelve sites account for 18366495 of 23575623 additional
+bytes. **Derived** a reproducible retention problem without the OBNG
+runtime, with 76.1% of the net market growth at those sites. This
+does not identify the last holder of any object. **Unverified**
+how much is eventually released, and whether it happens without
+the test environment or in another load order.
