@@ -2,6 +2,7 @@
 
 #include <windows.h>
 #include <d3d9.h>
+#include "GrassAlpha.h"
 #include <cstring>
 
 #include "engine/render/GrassTrimLogic.h"
@@ -233,6 +234,7 @@ void Install(const char* iniPath, LogFn log) {
     if (mode != 1 && mode != 2) return;
     report = log;
     compare = mode == 1;
+    if (!compare) grass_alpha::Install(iniPath, log);
     enabled = true;
     log("GrassTrim: %s, stock GRASS2030/2004 only", compare ? "compare" : "trim");
 }
@@ -240,6 +242,7 @@ void Install(const char* iniPath, LogFn log) {
 void Summary() {
     if (!enabled) return;
     if (compare) Drain();
+    grass_alpha::Summary();
     const auto& t = totals;
     report("GrassTrim: draws %u programs %u streams %u accepted %u changed %u empty %u triangles %llu saved %llu "
            "queries %llu complete %llu tested %llu samples %llu raw %llu errors %u",
@@ -268,16 +271,18 @@ void Adjust(Draw& draw, UInt32 data) {
     if (FAILED(d->GetVertexShaderConstantF(0, c[0], 20 + n))) return;
     ++totals.accepted;
     const auto keep = gt::Plan({0, draw.primitiveCount}, shape, c);
-    if (keep.count == draw.primitiveCount) return;
-    ++totals.cut;
-    if (!keep.count) ++totals.empty;
-    totals.saved += draw.primitiveCount - keep.count;
-    if (compare) {
-        Drain();
-        if (!totals.errors && !Probe(d, draw, keep)) ++totals.errors;
-        return;
+    if (keep.count != draw.primitiveCount) {
+        ++totals.cut;
+        if (!keep.count) ++totals.empty;
+        totals.saved += draw.primitiveCount - keep.count;
+        if (compare) {
+            Drain();
+            if (!totals.errors && !Probe(d, draw, keep)) ++totals.errors;
+            return;
+        }
+        draw.startIndex = keep.start;
+        draw.primitiveCount = keep.count;
     }
-    draw.startIndex = keep.start;
-    draw.primitiveCount = keep.count;
+    if (!compare && grass_alpha::Submit(d, vb.p, draw)) draw.primitiveCount = 0;
 }
 }  // namespace obng::plugin::grass_trim
