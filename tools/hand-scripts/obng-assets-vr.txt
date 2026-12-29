@@ -33,6 +33,8 @@ expect HandScript: finished
 reject HandScript: WARNING
 reject Dialogue focus
 console-at finish player.placeatme 00025E6E 50 420 0
+# Return to the same save after both windows, before a local NPC starts dialogue.
+console-at fought load OBVRHarness
 wait 14
 mark ready
 wait 15

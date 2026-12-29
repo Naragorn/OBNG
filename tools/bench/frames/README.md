@@ -767,8 +767,9 @@ python3 -B tools/bench/frames/controls.py "$A1" "$B1" "$C1" "$C2" "$B2" "$A2" \
 python3 -B tools/bench/frames/pose.py "$A1" "$B1" "$C1" "$C2" "$B2" "$A2"
 ```
 
-For VR omit --allow-missing-eyes. Check both marks and the grass
-patch counts. For each run use frames.py on desktop or stereo.py in
+For VR omit --allow-missing-eyes. Add --same-patches to pose.py
+to reject different grass patch counts even at the same camera
+position. An identical count cannot establish identical grass geometry. For each run use frames.py on desktop or stereo.py in
 VR for forest:finish and battle:fought separately. The default 3 s
 guard skips screenshot work. The latter window exercises the body
 loader after one command requests 50 zombies. AI remains on. Do not

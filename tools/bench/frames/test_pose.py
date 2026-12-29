@@ -28,6 +28,16 @@ class PoseTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             pose.compare(pose.captures(make(VR).replace('0 1 0', '0 1 0.001', 1)))
 
+    def test_patch_count_at_every_mark(self):
+        for log in (make(), make(VR)):
+            a = pose.captures(log)
+            pose.compare(a, same_patches=True)
+            for changed in (log.replace('62 patches', '63 patches', 1), log.replace('62 patches', '63 patches')):
+                rows = a + pose.captures(changed)
+                pose.compare(rows)
+                with self.assertRaisesRegex(ValueError, 'grass patch counts differ'):
+                    pose.compare(rows, same_patches=True)
+
     def test_missing(self):
         log = make(VR)
         for bad in [log.replace('10.1', 'nan'), log.replace('62 patches', '0 patches'),

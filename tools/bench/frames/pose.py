@@ -72,9 +72,13 @@ def captures(log):
     return result
 
 
-def compare(poses, tolerance=0.2):
+def compare(poses, tolerance=0.2, *, same_patches=False):
     if not poses or not math.isfinite(tolerance) or tolerance < 0:
         raise ValueError('no observations or invalid tolerance')
+    if same_patches:
+        patches = sorted({row.patches for row in poses})
+        if len(patches) != 1:
+            raise ValueError(f'grass patch counts differ: {patches}')
     for key in ('feet', 'eye', 'direction'):
         values = [getattr(row, key) for row in poses]
         limit = 0 if key == 'direction' else tolerance
@@ -87,10 +91,12 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('runs', type=Path, nargs='+')
     parser.add_argument('--tolerance', type=float, default=0.2)
+    parser.add_argument('--same-patches', action='store_true',
+                        help='require one grass patch count across every forest and finish mark')
     args = parser.parse_args()
     readings = []
     for run in args.runs:
         samples = captures((run / 'OBVR.log').read_text(errors='replace'))
         print(run.name, *samples)
         readings.extend(samples)
-    compare(readings, args.tolerance)
+    compare(readings, args.tolerance, same_patches=args.same_patches)
