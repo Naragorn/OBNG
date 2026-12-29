@@ -120,13 +120,16 @@ def observations(file, marks, *, outside_gaps=None):
     return rows
 
 
-def changes(rows, marks, rate):
+def changes(rows, marks, rate, *, include_first=False):
     """From the scripted move mark to the first Swap back out of menu mode."""
     visits(marks)
     ends = [r.end for r in rows]
+    if rate <= 0:
+        raise ValueError('invalid timer frequency')
     moves = []
+    legs = ('ready', 'out', 'back') if include_first else ('out', 'back')
     for (name, start), (_, end) in zip(marks.items(), list(marks.items())[1:]):
-        if name.rstrip('0123456789') not in ('out', 'back'):
+        if name.rstrip('0123456789') not in legs:
             continue
         lo, hi = bisect.bisect_right(ends, start), bisect.bisect_right(ends, end)
         if not lo or hi == len(ends) or rows[lo-1].menu:
@@ -140,9 +143,16 @@ def changes(rows, marks, rate):
     return moves
 
 
-def print_changes(rows, marks, rate):
-    for name, gap, tail, elapsed in changes(rows, marks, rate):
-        print(f'{name} first menu gap {gap:.1f} ms, menu tail {tail:.1f} ms, mark to resume {elapsed:.1f} ms')
+def print_changes(rows, marks, rate, costs=None):
+    spans = changes(rows, marks, rate, include_first=costs is not None)
+    if costs is not None and len(costs) != len(spans):
+        raise ValueError('expected one load per move')
+    for index, (name, gap, tail, elapsed) in enumerate(spans):
+        extra = ''
+        if costs is not None:
+            load = costs[index][0]
+            extra = f', load {load:.1f} ms, difference {elapsed-load:.1f} ms'
+        print(f'{name} first menu gap {gap:.1f} ms, menu tail {tail:.1f} ms, mark to resume {elapsed:.1f} ms{extra}')
 
 
 def repeated(trips, rate):
@@ -162,7 +172,7 @@ def repeated(trips, rate):
             for key, (times, pairs) in groups.items() if len(times) > 1}
 
 
-def show(run, csv_path, accept_flat_failure, transitions=False):
+def show(run, csv_path, accept_flat_failure, transitions=False, *, all_transitions=False):
     rate, rows, marks, size = frames.read_run(run, accept_flat_failure, '1280x800')
     windows = visits(marks)
     costs = loads((run / 'OBVR.log').read_text(errors='replace'), marks)
@@ -178,8 +188,8 @@ def show(run, csv_path, accept_flat_failure, transitions=False):
                            for k in ('VmHWM', 'RssAnon', 'VmSwap')})
         print('physical reads MiB', round(samples[-1]['io_read_bytes']/2**20, 1),
               'AC', sorted({r['ac'] for r in samples}))
-    if transitions:
-        print_changes(rows, marks, rate)
+    if transitions or all_transitions:
+        print_changes(rows, marks, rate, costs[2:] if all_transitions else None)
     trips = []
     for (a, b), cost in zip(windows, costs[2:], strict=True):
         _, kept = frames.select(rows, marks, a, b, 3 * rate, None)
@@ -208,9 +218,14 @@ if __name__ == '__main__':
     action.add_argument('--run', type=Path)
     parser.add_argument('--host', type=Path)
     parser.add_argument('--allow-missing-eyes', action='store_true')
-    parser.add_argument('--transitions', action='store_true')
+    times = parser.add_mutually_exclusive_group()
+    times.add_argument('--transitions', action='store_true')
+    times.add_argument('--all-transitions', action='store_true', help='include the initial market move and load timers')
     args = parser.parse_args()
     if args.cycles is not None:
+        if args.all_transitions:
+            parser.error('--all-transitions requires --run')
         print(scenario(BASE.read_text(), args.cycles), end='')
     else:
-        show(args.run, args.host, args.allow_missing_eyes, args.transitions)
+        show(args.run, args.host, args.allow_missing_eyes, args.transitions,
+             all_transitions=args.all_transitions)

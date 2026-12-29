@@ -40,6 +40,24 @@ class TripTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 returns.changes(bad, marks, 1000)
 
+    def test_first_move_requires_complete_menu_edges_and_matching_loads(self):
+        names = ['ready', 'first', 'market', *returns.MOVES, 'done']
+        marks = {name: 10+i*100 for i, name in enumerate(names)}
+        def sample(t, menu=0):
+            return returns.frames.Frame(t-1, t, 0, 0, menu)
+        rows = [sample(5), sample(63, 1), sample(70), sample(300), sample(340, 1), sample(360),
+                sample(600), sample(630, 1), sample(670), sample(740)]
+        spans = returns.changes(rows, marks, 1000, include_first=True)
+        self.assertEqual(spans, [('ready', 58., 7., 60.), ('out', 40., 20., 50.), ('back', 30., 40., 60.)])
+        self.assertEqual(returns.changes(rows, marks, 1000), spans[1:])
+        for bad in (rows[1:], [sample(5, 1)]+rows[1:], rows[:1]+rows[2:], rows[:2]+rows[3:]):
+            with self.assertRaises(ValueError):
+                returns.changes(bad, marks, 1000, include_first=True)
+        with self.assertRaisesRegex(ValueError, 'one load'):
+            returns.print_changes(rows, marks, 1000, [(50, 0, 0)]*2)
+        with self.assertRaisesRegex(ValueError, 'frequency'):
+            returns.changes(rows, marks, 0)
+
     def test_round_trips(self):
         for count in (1, 2, 6, 12):
             text = returns.scenario(returns.BASE.read_text(), count)

@@ -329,6 +329,13 @@ The menu flag is sampled at Swap exit (0x00578F60). The script mark
 can precede command execution. This does not measure when a fade
 clears, the first visible frame or when input takes effect.
 
+Use `--all-transitions` instead to include the first move from
+ready to the market and print each internal load timer alongside
+the corresponding mark-to-resume measurement. The difference is
+arithmetic. It can include command dispatch, menu handling and
+unobserved work on both sides of the load timer. It cannot be
+assigned to any one of these phases without a separate trace.
+
 ### Adjacent decommits
 
 Hold PoolOrder fixed when comparing PoolBatch. With the setup above,
