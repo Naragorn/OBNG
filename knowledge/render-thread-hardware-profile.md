@@ -357,3 +357,39 @@ different views preclude attributing their differences to OBNG or to
 single pass. [Check both marks](../tools/bench/frames/pose.py) before
 comparing runs. **Unverified.** Exact pixel or depth equivalence.
 Neither a headset inspection nor a compositing test ran.
+
+### Foliage programs and blend order at native resolution
+
+**Measured.** 20261229-014616-slot1, 05bc28c with a private variant
+of UnroutedDrawProbe, DLL 41e16a820945bd98, INI 9c49edddf44c41ad,
+UnroutedDraws=1 and a five-second summary. Same native quality and
+stand-in, GPU timing off. Script a425b924e515efc8 added setpos
+-108037 -8513 7180 and setangle x 0 at placed. PASS. The feet
+settled at -108065.8 -8504.5 7109.2, 79 patches at both marks.
+
+**Read.** Package 017 in the isolated game. Count texld instructions
+in the pixel programs. Identify live shader objects by FNV-1a of
+exactly GetFunction's byte count. Ask for the length first. Two
+earlier private captures with a fixed capacity did not establish the
+byte count and cannot identify the programs.
+
+**Measured.** Two image-space intervals after each summary request,
+27 reports including startup, no overflow or failed render-state
+read. The intervals can split a pair of views. The final window
+contained 4,671 inspected draws. These are counts, without timings.
+
+| Program | Pixel / vertex hash | Texture reads | Last window draws / primitives | Alpha, blend and depth |
+|---|---|---:|---|---|
+| GRASS2004 | F0AA0186 / 63FE1FDC | 3 | 146 / 428,440 | greater than 10, source alpha and inverse source alpha, write, less or equal |
+| GRASS2002 | A52CA0FD / 81F99A35 | 1 | 102 / 28,668 | greater than 10, blend off, write, less or equal |
+| STLEAF2001 | 065ECAFC / A5CFC642 | 1 | 566 / 176,336 | greater than varying reference, blend off, write, less or equal |
+| GRASS2006/7/8 | DC4EE346 / 32B29F33 | 10 | absent | greater than 10, destination colour and zero, no write, less or equal |
+
+**Measured.** The ten-read program occurred in windows 23 and 24
+only, 47 and 46 draws. All 22 state rows for GRASS2004 showed
+blending and depth writes. **Derived.** Reordering blended draws
+can change the result. A depth prepass can also suppress a colour
+already contributing behind the front fragment. Preserve both the
+draw order and the shadow draws. **Unverified.** Exact attribution
+of pass time to any one program. The program and GPU query probes
+did not run together.
