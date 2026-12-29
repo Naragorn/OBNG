@@ -2,6 +2,9 @@
 
 29 December 2026 · FNV Steam 1.4.0.525 · OBNG 1a758c4 · Desktop
 
+> **With Stewie and Psycho Engine Fixes 2.1.7 installed**, defer the port.
+> [Four candidates are worth profiling if a specific problem appears.](fnv-psycho.md)
+
 **Unverified recommendation.** Keep Stewie enabled. Measure the cost left in streaming, animation setup
 and crowded fights. Drop plugin record decompression from the first build. Treat the
 scene traversal as occupied until proven otherwise. The [port assessment](fnv-portability.md)

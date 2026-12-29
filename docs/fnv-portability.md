@@ -2,6 +2,9 @@
 
 28 December 2026 · Desktop performance only · No executable changes
 
+> **With Stewie and Psycho Engine Fixes 2.1.7 installed**, defer the port.
+> [Four candidates are worth profiling if a specific problem appears.](fnv-psycho.md)
+
 > **29 December update.** For an installation with Stewie's Engine Optimizations,
 > [check the overlap first](fnv-stewie.md). Defer record inflation and cull prefetch.
 > Test the completion budget, animation setup and combat sight checks first.
