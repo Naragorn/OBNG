@@ -441,7 +441,7 @@ copies of file pages and memory used by the runtime.
 | 9 | 169.91 | 172.35 | 208900 | 19561 | 173.56 | 227.53 |
 | 12 | 186.20 | 187.79 | 226596 | 24015 | 189.56 | 231.37 |
 
-**Derived** from returns 1 and 12, 44.00 of 53.09 MiB growth lay inside
+**Derived** from returns 1 and 12, 44.00 of 53.10 MiB growth lay inside
 the game heap. The count less free rose from 150905 to 202581 (+51676).
 The initially stable carved end hid a change in occupancy. **Unverified**
 whether the retained allocations are useful cache entries, leaked objects
@@ -573,3 +573,48 @@ between these two paths. The old model still had a positive count
 at the branch in 61 cases. **Unverified** whether each reference is
 legitimate, whether it will be released later and which objects keep
 it alive. Never turn a positive result into zero.
+
+## Virtual space and resident pages after twelve trips, 2026-12-29
+
+**Measured** same 962-second market and woods experiment as the
+[range probe](#which-address-range-grows-across-revisits-2026-12-29),
+script e4c357e8b2158080, original game files and official DLC,
+OBVRHarness, 1280×800 desktop, 8000/7000 grass, unthrottled AI and
+sound. No SteamVR. Exclusive Deck slots, AC, power cap 15 W.
+OBVR 16f19d0903a2b857,
+returns.py, segments.py and address-space.py --segments at
+f5a616e. Initial entry, twelve departures and twelve returns,
+plus the startup and save loads. Both reached all 25 sampling
+points. Harness failures limited to the three missing headset
+lines when rendering without VR. No process swap observed.
+The extra process mapping reads preclude a frame timing claim.
+
+- A, 060431-slot1, used OBNGFrames fda64c146b060421 without
+  OBNG. The same 256 MiB mapping was present at 18070000..28070000
+  on every return. At initial entry it extended to 28270000. **Unverified** ownership
+  of that mapping in A without an internal probe.
+- B, 034837-slot1, used OBNGFrames ea3a743c68de1b75 and aa06a5a, DLL 118ed0cf38f3f754, INI 73d83567723b3444
+  with PaletteRows=2, Memory=1, PathQueue=1 and three-second
+  summaries. The range probe confirmed that mapping as the
+  game heap. The anonymous delta below uses source KiB before
+  rounding the endpoints to two decimals.
+
+**Measured** 20261229. Per-process MiB from the Linux maps. R1 and
+R12 are the first and last returns. The low and high columns give
+the range of the largest unmapped interval across all 25 samples
+below and above 2 GiB respectively, excluding the first 64 KiB and
+addresses beyond 4 GiB. See [the calculation](../tools/bench/frames/README.md#virtual-address-gaps-at-the-same-visits).
+
+| Run | R1 → R12 anonymous | Delta | R1 → R12 anonymous in 18070000..28070000 | Peak VmHWM | Largest low | Largest high |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| A | 326.13 → 371.27 | +45.14 | 139.56 → 181.56 | 510.25 | 243.81 | 1459.50–1478.00 |
+| B | 367.84 → 420.93 | +53.10 | 145.56 → 189.56 | 563.34 | 234.00 | 1459.63–1477.50 |
+
+**Derived** the original already exhibits the growth. A steady
+largest low mapping gap coexisted with 42 and 44 MiB of additional
+resident pages inside an existing address range. The per-visit
+read cost was 22.04–28.85 ms in A and 22.85–28.77 in B.
+**Unverified** how much Windows would let the process reserve.
+The observer DLL hashes differ, even though both are FR01 and
+the FrameTrace.cpp code at a148a14 was unchanged between builds.
+Do not attribute the difference between A and B to OBNG.
