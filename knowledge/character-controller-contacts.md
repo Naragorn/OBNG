@@ -73,3 +73,68 @@ stays a defect of the mod's data.
   The fix carries the planted feet with the body's root while the state is 1 or 2, and on the landing frame.
 - A rebuilt engine: foot planting (IK) gated by the controller's grounded state, the plant carried with the body
   in the air and set down on the landing [derived; how a given modern engine does it was not looked up].
+
+## Contact matching at full actor rates, 2026-12-29
+
+**Read.** Actor control at 0x00896000 includes integration at 0x008AD7D0.
+The manifold update 0x008AD150 calls the same contact score 0x008ABF70
+as the surface search at 0x008AC640. The old-contact match at 0x008AD2DB
+walks start contacts forwards while consuming prior contacts backwards
+and starts at 1.1. The duplicate scan at 0x008AD5D8 runs backwards.
+It and 0x008AC66C use 0.1. The comparisons are strict. Equal and unordered
+scores do not replace the first best hit. The proxy uses +0x74 for the
+hit array and +0x78 for the count, with stride 0x30.
+
+**Read.** The score at 0x008ABF70 uses the normal dot product at hit+0x10,
+plane separation at +0x1C and point velocities from the collidables at
++0x28. Its x87 angle term multiplies by proxy+0x60 twice. Do not square
+that value first. The SSE point velocity at 0x008ABCE0 includes angular
+motion around the centre of mass as well as linear velocity. Both the
+radius rounding and the comparison order matter to a rewrite.
+
+**Measured.** Deck, [four views](combat-fifty.md#four-alternating-views-on-deck-2026-12-28),
+1280 × 800 flat, original update rates and the same scene switches.
+The first two used 05bc28c, DLL 207b3c788f92d0af, INIs
+f6a3296e8040a81d and 5f490db80e3e32bc. All runs were exclusive without SteamVR. All completed the script. The
+runner failed only the three missing headset messages. Times below are
+inclusive milliseconds per 0x0040D800 step. Use whole one-second summaries
+between return50 and check50, skip three seconds around view changes,
+require the Swap trace to cover the summary and trim 50 ms at its edges
+for actor counts. The last column is the largest one-second mean.
+
+| Run | Fighters | Steps | Function | Calls / step | Mean | Largest mean |
+|---|---:|---:|---|---:|---:|---:|
+| 021543 | 50 | 776 | Controller 0x00896000 | 52.55 | 1.9073 | 2.1591 |
+| 021543 | 50 | 776 | Integrate 0x008AD7D0 | 34.04 | 0.7344 | 0.9250 |
+| 021543 | 50 | 776 | Manifold 0x008AD150 | 86.81 | 0.1099 | 0.1206 |
+| 021543 | 50 | 776 | Tracking 0x00603500 | 52.55 | 0.3007 | 0.3195 |
+| 021543 | 50 | 776 | Draw 0x0070C0B0 | 2.16 | 14.6373 | 15.4712 |
+| 021952 | 48–49 | 1,432 | Manifold 0x008AD150 | 89.05 | 0.3430 | 0.4067 |
+| 021952 | 48–49 | 1,432 | Score 0x008ABF70 | 1,943.29 | 0.2098 | 0.2502 |
+| 021952 | 48–49 | 1,432 | Find 0x008AC640 | 3.07 | 0.0019 | 0.0057 |
+
+**Measured.** The first profile used 12 entry timers, including the
+listener 0x00893B90. The second added three more at 0x008AC640,
+0x008ABF70 and 0x008ABCE0. Each had one two-second summary excluded.
+The first profile's full 47 summaries (48–50 fighting, 1,496 steps)
+averaged 0.1086 ms in the manifold. The second had no stable 50.
+**Derived.** The finer timers are useful for counts. Their own cost
+inside the enclosing call prevents taking their total as a saving.
+
+**Measured.** A separate private count at the three call sites
+(022400-slot1, 05bc28c plus probe 9dac2420eab59c66, first INI) covered 49
+summaries, 1,485 steps and 44–51 fighting. Of 2,564,041 comparisons,
+2,080,633 were the old match, 465,555 the duplicate scan and 17,853 the
+surface search. The proxy had at least four contacts on 1,488,308 of
+them. For every comparison both resolved motions were absent or had
+zero linear and angular velocity. Control was x87 0x007F with SSE
+round-to-nearest and no flush-to-zero. This describes the two operands
+of each score, not the movement of the fighters.
+
+**Derived.** Put the [contact job](../docs/subsystems/engine-jobs.md#p1-contact-matching)
+behind rendering and actor work on this machine. Its parent in the
+lighter profile costs far less than the earlier 0.5–0.8 ms estimate for
+a different horde. Leave the score, callback order and active
+`ContactDedup` at 0x008CE770 alone. **Unverified.** Moving platforms,
+dynamic bodies and nonfinite inputs could change the fractions and the
+effect of a zero-velocity shortcut.
