@@ -1,5 +1,7 @@
 #include "PoolPageRelease.h"
 #include "PoolOrder.h"
+#include "PoolBatch.h"
+#include "engine/memory/PoolBatch.h"
 
 #include <windows.h>
 
@@ -108,12 +110,16 @@ ppr::PoolTotals ReadPools() {
 }  // namespace
 
 void InstallPoolPageRelease(const char* iniPath, LogFn log) {
-	InstallPoolOrder(iniPath, log);
 	static bool s_done = false;
 	if (s_done || iniPath == nullptr) {
 		return;
 	}
 	s_done = true;
+	// Check the common release path before either route can change it.
+	const bool batch = GetPrivateProfileIntA("Route", "PoolBatch", 0, iniPath) != 0;
+	const bool original = batch && engine::memory::pool_batch::engine::Original();
+	InstallPoolOrder(iniPath, log);
+	if (batch) InstallPoolBatch(iniPath, log, original);
 	g_mode = ppr::ModeFrom(GetPrivateProfileIntA("Route", "PoolPageRelease", 0, iniPath));
 	if (g_mode == ppr::Mode::Off) {
 		return;
@@ -142,6 +148,7 @@ void InstallPoolPageRelease(const char* iniPath, LogFn log) {
 
 void LogPoolPageReleaseSummary() {
 	LogPoolOrderSummary();
+	LogPoolBatchSummary();
 	if (g_mode == ppr::Mode::Off) {
 		return;
 	}
