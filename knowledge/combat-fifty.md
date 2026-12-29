@@ -779,3 +779,21 @@ main-thread spike here. It delays actual playback. No gain in mean
 frame time and no credit to a new route. **Unverified** perceptual
 timing, the exact source of the other long intervals, or how often
 a change of track explains them on Windows.
+
+### Rechecking the comparison inputs, 2026-12-29
+
+**Measured** on the saved controls of the original and 1e33ee5
+using the [comparison check](../tools/bench/frames/README.md#check-a-comparison-against-the-original).
+The original and OBNG pair 041056 / 041403 passed without the
+optional arena check. This fixture predates b6f5df9 and lacks
+the later dispatch tick and expected count fields. Their absence
+prevents an independent dispatch check with the new reader.
+
+**Measured** the four runs including 045233 / 045538 failed the
+new host continuity test. In 045538 there was a 2.309328 s gap
+from tick 660692328475 to 660715421755 in the one-second Linux
+host samples, starting 1.633 s after there and ending 49.143 s
+before return50. The longest gap touching return50 through check50
+was 1.004 s. **Derived** continuous power and memory telemetry
+over the full script is unavailable. The gap is outside the 47
+seconds used above and does not change the separate frame trace.

@@ -637,3 +637,31 @@ Reserved mappings count as occupied even if they have no resident
 pages. This offline view complements `regions.py`. It cannot say
 which addresses a Windows allocation would obtain. See the [earlier
 Wine observations](../../../knowledge/memory-and-address-space.md#under-wine-virtualquerys-free-count-misses-the-room-above-2-gb-2026-12-18).
+
+## Check a comparison against the original
+
+Before interpreting the frame data, check the records of a controlled
+Deck series in test order. Use the actual slot directories. A has no
+OBNG, B has the older DLL, C the new DLL. The tool also accepts A B,
+A B C and A B B A. For the 50 or 64 actor fixture with b6f5df9 or later
+supply `--actors`. This checks dispatch between the marks. Still check
+the two counts throughout each interval using geometry.py or matched.py.
+
+```sh
+python3 -B tools/bench/frames/controls.py "$A1" "$B1" "$C1" "$C2" "$B2" "$A2" \
+    --allow-missing-eyes --actors 50
+```
+
+Omit both switches for stand-in VR. Keep host.csv two levels up,
+beside the scenario directory. The tool requires the same script,
+save name, headset, Render mode, marks, game overrides, common plugin
+files and xOBSE load order. All loaded DLLs have to match the declared
+set. The compared DLLs share the same OBNG.ini, plugin overrides and
+load position. Hosts must report AC and one common power cap, with
+coverage through all marks as in returns.py. A gap of two seconds or
+more fails the host check even when the frame trace is intact.
+
+It uses the recorded hashes and the save name. Check the underlying
+game, load order of data files, save contents, mod versions and any
+other environment flags separately. Pose, AI state, clock speed and
+sampled GPU load can differ on the same inputs.
