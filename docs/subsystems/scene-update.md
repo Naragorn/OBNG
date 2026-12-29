@@ -308,3 +308,53 @@ worst 29.306 / 34.234 / 36.610 / 64.238 and
 29.343 / 33.915 / 36.449 / 40.712 ms. Every interval exceeded
 16.667 ms. **Derived.** No reliable frame saving in either test.
 Keep SelectedPrefetch off.
+
+## Directed rounding in the bound root, 2026-12-29
+
+**Read.** NiBound::Merge at 0x0072A6B0 calls the CRT at 0x00982C30
+from 0x0072A74F and 0x0072A7F7. The disassembly and the PC1.2.1
+NiBound layout agree. The [CRT path](../../re/functions/0x00982C30.md)
+selects nearest rounding while preserving precision. See also
+[the frame clock](../../knowledge/frame-clock.md). Before decc270 the
+Windows FastSceneUpdate object called _nextafterf to obtain a neighbour
+when the active MXCSR rounding was directed.
+
+**Derived.** Class A, decc270, under the existing ActorUpdate switch.
+Only a positive finite binary32 input reaches this branch. Its square
+root is normal even for the least subnormal input. Adjacent positive
+roots differ by one in their unsigned representation. Use that step
+instead of the library call, retaining the exact double midpoint
+square and tie decision. No rounding-mode changes inside the operation.
+
+**Measured.** The 32-bit SceneBoundsOracleTest on the mapped Steam EXE
+exercised 20,000 each of merges, transforms and inverses, and 1,000
+skin bounds per control word 007F, 047F, 087F and 0C7F. Zero differing
+results. SceneBoundRootTest compared all 16,777,216 inputs in [1,4)
+under all three directed modes to nearest SSE roots and checked
+exponent boundaries, zeros, subnormals and infinity. It also passed
+under 64-bit ASan and UBSan.
+
+**Measured.** Deck component experiment on Linux, 32-bit clang++ -O3
+-msse2 -mfpmath=sse -ffp-contract=off, pinned to CPU 3. Compare 2de9c3a
+and decc270 in one executable, one non-inlined wrapper per root.
+2,048 blocks of 8,192 inputs in [1,4) per mode. Seed 0x9E3779B9,
+x = 1664525 x + 1013904223 modulo 2^32, bit pattern 0x3F800000 plus
+the upper 24 bits. Same input block twice with alternating order.
+Checksums agreed. Elapsed time includes the wrapper and checksum.
+
+| Rounding | Old mean ns/root | New mean | Old max µs/block | New max |
+|---|---:|---:|---:|---:|
+| nearest | 10.634 | 10.713 | 130.0 | 119.3 |
+| down | 34.864 | 26.524 | 342.1 | 257.0 |
+| up | 35.161 | 26.517 | 398.7 | 253.1 |
+| toward zero | 34.866 | 26.520 | 368.9 | 249.6 |
+
+**Measured.** Game shadow 20261229-014843-slot1 at 05bc28c, DLL
+207b3c788f92d0af, INI 9c49edddf44c41ad plus ActorUpdate=0 in Route,
+ActorUpdate=1 in Shadow, WavGuard=2, PoolOrder=1 and PoolOrderTiming=1.
+The exclusive desktop fifty-fighter script reached all marks and ended
+at 219.01 s, 1280×800. Harness FAIL solely for three absent headset
+lines. Last ApplyAnimData summary 364,894 comparisons at 0x00707370,
+zero mismatches. **Unverified.** How many took the directed root
+branch or the effect on frame time. The Linux timing measures the
+helper under a synthetic load, without a Windows CRT or game frame.
