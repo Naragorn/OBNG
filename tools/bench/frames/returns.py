@@ -50,22 +50,33 @@ def visits(marks):
 
 
 def loads(log, marks):
-    current = 'startup'
-    values = {}
-    starts = 0
+    # OBVR CameraHook.cpp limits g_loadTraceDumps to the first six
+    # pre-load dumps. The completion record is emitted on every load.
+    expected = ['startup', 'startup'] + [
+        n for n in marks if n.rstrip('0123456789') in ('ready', 'out', 'back')]
+    current, pending = 'startup', None
+    finished, values, starts = [], [], []
     for line in log.splitlines():
         if line.startswith('HandScript: mark '):
             current = line.split()[2]
         if line.startswith('Load trace: a load starts'):
-            starts += 1
+            if pending is not None:
+                raise ValueError('overlapping load starts')
+            pending = current
         m = re.match(r'Load trace: the load took ([.\d]+) ms - (\d+) passes .*?, (\d+) presents', line)
         if m:
-            values.setdefault(current, []).append((float(m[1]), int(m[2]), int(m[3])))
-    expected = [n for n in marks if n.rstrip('0123456789') in ('ready', 'out', 'back')]
-    if (set(values) != {'startup', *expected} or len(values['startup']) != 2 or
-            any(len(values[n]) != 1 for n in expected) or starts != 2 + len(expected)):
-        raise ValueError('extra or missing load events')
-    return values['startup'] + [values[n][0] for n in expected]
+            if pending is not None and pending != current:
+                raise ValueError('load crossed a mark')
+            starts.append(pending is not None)
+            finished.append(current)
+            values.append((float(m[1]), int(m[2]), int(m[3])))
+            pending = None
+    if pending is not None or finished != expected:
+        raise ValueError(f'expected loads at {expected}, found {finished}, pending {pending}')
+    capped = [i < 6 for i in range(len(expected))]
+    if starts != capped and not all(starts):
+        raise ValueError('missing or misplaced load start')
+    return values
 
 
 def observations(file, marks):

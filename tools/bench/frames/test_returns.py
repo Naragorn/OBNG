@@ -42,6 +42,25 @@ class TripTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 returns.loads(bad, marks)
 
+    def test_long_load_trace(self):
+        names = ['ready', 'out1', 'back1', 'out2', 'back2', 'out3', 'back3']
+        marks = {name: n for n, name in enumerate(names)}
+        start = 'Load trace: a load starts at frame 7\n'
+        end = 'Load trace: the load took 24.5 ms - 10 passes of the main loop, 2 presents, 0 world renders\n'
+        def trace(count):
+            events = (start + end)*2
+            for i, name in enumerate(names, 2):
+                events += f'HandScript: mark {name} (t=5)\n' + start*(i < count) + end
+            return events
+        good = trace(6)
+        for log in (good, trace(9)):
+            self.assertEqual(returns.loads(log, marks), [(24.5, 10, 2)]*9)
+        for bad in [trace(5), trace(7), good + start, good + end, good[:-len(end)],
+                    good.replace(start, '', 1), good.replace(start, start + start, 1),
+                    good.replace('mark out3', 'mark out2'), good.replace(end, 'HandScript: mark ready (t=5)\n' + end, 1)]:
+            with self.assertRaises(ValueError):
+                returns.loads(bad, marks)
+
     def test_missing_fields_at_exit_and_invalid_samples(self):
         def read(rows):
             target = io.StringIO()

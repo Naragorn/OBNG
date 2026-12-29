@@ -164,6 +164,9 @@ startup loads. Its columns give duration in ms, main-loop passes and
 presents for the load, then mean, p95, p99 and worst for gameplay in
 ms and the count above 1/60 s. It excludes the first three seconds
 of each stop, intervals touching menus and all transition frames.
+OBVR limits pre-load frame dumps to six. After six, require the
+same ordered completion records even when the start lines stop.
+Traces with every start and end paired are also accepted.
 Keep the load events themselves separate. As for frames.py, inspect
 the desktop failure before allowing --allow-missing-eyes.
 
