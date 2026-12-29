@@ -113,3 +113,52 @@ Multi-Aim "Aim Axis"), so no engine constant and no animated pose stands in for 
 - **A modern engine** keeps one blended pose per face and lets a caller set a layer's weight
   explicitly (speech, animation, override), the blend done once per frame before skinning - no
   setter that silently writes a different layer than its getter reads.
+
+## Missing tracking bones, 2026-12-29
+
+**Read.** Actor::ProcessTracking at 0x00603500 already returns if the
+root is missing (0x00603550 to 0x00603C95). The lookups at 0x00603560,
+0x00603572 and 0x00603584 ask for Bip01 NonAccum, Bip01 Spine2 and
+Bip01 Head. The first two results are used immediately as receivers.
+A missing head alone can be harmless. For instance the visibility
+reset at 0x00603597 still clears actor+0xE0 and face+0x1D5.
+
+**Read.** The world updates at 0x00603BFC and 0x00603C09 follow
+NonAccum's parent and grandparent, then look up its parent again
+after the virtual update. The spine rotation at 0x00603C90 needs
+Spine2's parent as the initial receiver of 0x0047CAF0. Its first
+load at 0x0047CB18 precedes the loop's null check. Parent offset
++0x1C agrees with 0x0054B585. The FaceGen call at 0x00603C40 reaches
+0x0054B010, also identified by OBVR's PlayerHeadTrack.h. The fallback
+pose at 0x0054B170 reads six parents from the head and uses the last
+one as a matrix source. The direct look-vector path skips that walk.
+
+**Derived.** Class A crash fix ba14607 guards each lookup or parent
+at use. It repeats the live loads, including the second parent read,
+and keeps every original virtual update on valid inputs. Missing
+receivers return through the existing actor epilogue or the equivalent
+of a dead face returning false at 0x0054B022. For the spine the pending
+x87 value and the stack argument must both be consumed. No global
+skeleton cache, change of tracking policy or tree ownership. Refuse
+a changed actor or face body before any write. `[Fix] TrackingBones`
+is off at 0 or absent, guards with counts at 1 and guards only at 2.
+
+**Measured.** TrackingBonesOracleTest mapped 1.2.416 and reproduced
+nine faults in isolated child processes, both failed receiver lookups
+and all seven head/parent positions. Guards returned in all nine.
+With complete chains 64 trials matched the return and every byte
+of a 512-byte face record after the original matrix calculations.
+Other checks used deterministic virtual calls, a detached parent,
+a missing spine receiver repeated 16 times, an unused missing head,
+foreign patches and failure at each write. No game installation changed.
+
+**Measured.** Exclusive 20261229-022840-slot1, obng-fifty-loop,
+flat 1280 × 800 without SteamVR, DLL 1b7dc54121f46c79, INI
+389c12f2dad1894b, TrackingBones=1. The game completed all views.
+The runner failed only the three VR display strings. Last summary
+counted 353,832 checks each for NonAccum and Spine2, 309,508 each for
+the two parent sites and rotation, and 205,010 head chains. Zero
+missing nodes. **Unverified.** No broken skeleton in this live run,
+no test of dangling non-null pointers or other animation entry points.
+The player example uses 2 under the crash-fix rule. OBVR retains its
+own tracking control at +0x1DA.
