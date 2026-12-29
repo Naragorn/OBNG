@@ -109,9 +109,10 @@ public:
 	bool Prepare(const std::string& key, std::shared_ptr<const Bytes> bytes) {
 		if (!bytes || !Fits(bytes->size()) || !CanPrepare(key) || bytes->size() > totalMax_ - total_) return false;
 		const auto size = bytes->size();
-		reserved_ += bytes->capacity();
-		files_.emplace(key, File{std::move(bytes), 0, true});
+		const auto capacity = bytes->capacity();
+		if (!files_.emplace(key, File{std::move(bytes), 0, true}).second) return false;
 		total_ += size;
+		reserved_ += capacity;
 		return true;
 	}
 
@@ -122,16 +123,21 @@ public:
 		if (files_.find(key) != files_.end()) {
 			return Kept::Already;
 		}
+		if (!bytes || !filesMax_) return Kept::TooLarge;
 		if (!Fits(bytes->size())) {
 			RefuseLarge(key);
 			return Kept::TooLarge;
 		}
-		while (!files_.empty() && (total_ + bytes->size() > totalMax_ || files_.size() >= filesMax_)) {
+		while (!files_.empty() && (bytes->size() > totalMax_ - total_ || files_.size() >= filesMax_)) {
 			DropOldest();
 		}
-		reserved_ += bytes->capacity();
-		total_ += bytes->size();
-		files_.emplace(key, File{std::move(bytes), ++clock_});
+		// Insertion may allocate for the key, node or bucket array.
+		// Account only for an entry that actually joined the table.
+		const auto size = bytes->size(), capacity = bytes->capacity();
+		if (!files_.emplace(key, File{std::move(bytes), clock_+1}).second) return Kept::Already;
+		++clock_;
+		reserved_ += capacity;
+		total_ += size;
 		return Kept::New;
 	}
 	std::size_t Files() const { return files_.size(); }
@@ -198,15 +204,18 @@ struct Answer {
 };
 
 // MMIOM_READ as the game's procedure answers it (0x006AAB1E): the bytes read are returned and added to lDiskOffset.
-inline Answer Read(const Bytes& file, Cursor* cursor, std::uint8_t* out, std::uint32_t wanted, std::uint32_t diskOffset) {
-	const std::size_t size = file.size();
-	const std::size_t left = cursor->position < size ? size - cursor->position : 0;
-	const std::uint32_t taken = static_cast<std::uint32_t>(wanted < left ? wanted : left);
-	if (taken != 0) {
-		std::memcpy(out, file.data() + cursor->position, taken);
-		cursor->position += taken;
-	}
+inline Answer Advance(const Bytes& file, Cursor* cursor, std::uint32_t wanted, std::uint32_t diskOffset) {
+	const std::size_t left = cursor->position < file.size() ? file.size() - cursor->position : 0;
+	const auto taken = static_cast<std::uint32_t>(wanted < left ? wanted : left);
+	cursor->position += taken;
 	return {taken, diskOffset + taken};
+}
+
+inline Answer Read(const Bytes& file, Cursor* cursor, std::uint8_t* out, std::uint32_t wanted, std::uint32_t diskOffset) {
+	const auto start = cursor->position;
+	const auto answer = Advance(file, cursor, wanted, diskOffset);
+	if (answer.result) std::memcpy(out, file.data() + start, answer.result);
+	return answer;
 }
 
 // MMIOM_SEEK as the game's procedure answers it (0x006AAB48): origin 0 from the start, 2 from the end, anything else

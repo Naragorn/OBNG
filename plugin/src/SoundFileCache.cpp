@@ -14,7 +14,7 @@
 #include "BirdSoundProbe.h"
 #include "Memory.h"
 #include "engine/sound/BirdPreloadLogic.h"
-#include "engine/sound/SoundReadLogic.h"
+#include "engine/sound/SoundOpenLogic.h"
 
 namespace obng::plugin {
 
@@ -52,17 +52,13 @@ struct Node {
 };
 
 // One file of ours open in mmio, at adwInfo[1]. In the check the game's file is open beside it (adwInfo[0]).
-struct Open {
-	std::shared_ptr<const sfc::Bytes> bytes;
-	sfc::Cursor cursor;
-	bool beside = false;
-};
+using Open = sfc::Reader;
 
 birds::Mode g_birds = birds::Mode::Off;
 unsigned g_preparedOpens = 0;
 sfc::Mode g_mode = sfc::Mode::Off;
 bool g_reserve{};
-unsigned g_readErrors{};
+unsigned g_readErrors{}, g_memoryErrors{};
 LogFn g_log = nullptr;
 void* g_originalPick = nullptr;
 CRITICAL_SECTION g_lock;  // the tables and the counts
@@ -110,95 +106,91 @@ sfc::ReadResult ReadWhole(LPSTR info, sfc::Bytes& bytes) {
 	});
 }
 
-// The game's file closed and opened again: its state as after a first open.
-LRESULT Reopen(LPSTR info, LPARAM first, LPARAM second) {
-	Game(info, MMIOM_CLOSE, 0, 0);
-	Record(info)->adwInfo[0] = 0;
-	return Game(info, MMIOM_OPEN, first, second);
+// Release before fallback even if an unordered_map allocates under the lock.
+struct Locked {
+	Locked() { EnterCriticalSection(&g_lock); }
+	~Locked() { LeaveCriticalSection(&g_lock); }
+	Locked(const Locked&) = delete;
+	Locked& operator=(const Locked&) = delete;
+};
+
+void AllocationFailure() {
+	Locked lock;
+	++g_memoryErrors;
 }
 
-// The record handed over to kept bytes; with `beside` the game's open file stays at adwInfo[0].
-LRESULT Serve(LPSTR info, std::shared_ptr<const sfc::Bytes> bytes, bool beside) {
-	Open* open = new Open{std::move(bytes), {}, beside};
-	MMIOINFO* record = Record(info);
-	if (!beside) {
-		record->adwInfo[0] = 0;
+struct OpenPort {
+	LPSTR info;
+	LPARAM first, second;
+	const std::string& key;
+	bool prepared;
+	unsigned __int64 start;
+
+	UInt32 Open() { return static_cast<UInt32>(Game(info, MMIOM_OPEN, first, second)); }
+	void Close() {
+		Game(info, MMIOM_CLOSE, 0, 0);
+		Record(info)->adwInfo[0] = 0;
 	}
-	record->adwInfo[1] = reinterpret_cast<DWORD>(open);
-	record->lDiskOffset = 0;
-	return sfc::kAnswerOk;
-}
-
-LRESULT OnOpenKept(LPSTR info, LPARAM first, LPARAM second, std::shared_ptr<const sfc::Bytes> kept, bool prepared) {
-	bool beside = false;
-	if (g_mode == sfc::Mode::Check || (prepared && g_birds == birds::Mode::Compare)) {
-		const LRESULT games = Game(info, MMIOM_OPEN, first, second);
-		if (games != sfc::kAnswerOk) {
-			Mismatch("an open", reinterpret_cast<const char*>(first), sfc::kAnswerOk, static_cast<unsigned long long>(games));
-			return games;
+	void NoMemory() {
+		Locked lock;
+		++g_memoryErrors;
+		++g_counts.original;
+	}
+	void OpenFailed(bool hit, UInt32 result) {
+		if (hit) {
+			Mismatch("an open", reinterpret_cast<const char*>(first), sfc::kAnswerOk, result);
+		} else {
+			Locked lock;
+			++g_counts.notFound;
 		}
-		beside = true;
 	}
-	EnterCriticalSection(&g_lock);
-	++g_counts.served;
-	if (prepared) ++g_preparedOpens;
-	LeaveCriticalSection(&g_lock);
-	return Serve(info, std::move(kept), beside);
-}
-
-LRESULT OnOpenFill(LPSTR info, LPARAM first, LPARAM second, const std::string& key) {
-	const unsigned __int64 t0 = __rdtsc();
-	const LRESULT opened = Game(info, MMIOM_OPEN, first, second);
-	if (opened != sfc::kAnswerOk) {
-		EnterCriticalSection(&g_lock);
-		++g_counts.notFound;
-		LeaveCriticalSection(&g_lock);
-		return opened;
+	void Hit() {
+		Locked lock;
+		++g_counts.served;
+		if (prepared) ++g_preparedOpens;
 	}
-	auto bytes = std::make_shared<sfc::Bytes>();
-	const auto read = ReadWhole(info, *bytes);
-	EnterCriticalSection(&g_lock);
-	const bool serve = sfc::KeepRead(*g_store, key, bytes, read);
-	if (read == sfc::ReadResult::Invalid || read == sfc::ReadResult::NoMemory) ++g_readErrors;
-	else ++(serve ? g_counts.filled : g_counts.tooLarge);
-	g_fillTicks += __rdtsc() - t0;
-	LeaveCriticalSection(&g_lock);
-	if (!serve || g_mode == sfc::Mode::Check) {
-		// The game's file again from its start: for a file not kept, and beside the kept bytes in the check.
-		const LRESULT again = Reopen(info, first, second);
-		if (again != sfc::kAnswerOk || !serve) {
-			Record(info)->adwInfo[1] = 0;
-			return again;
-		}
-		return Serve(info, std::move(bytes), true);
+	sfc::ReadResult Read(sfc::Bytes& bytes) { return ReadWhole(info, bytes); }
+	bool Store(const std::shared_ptr<const sfc::Bytes>& bytes, sfc::ReadResult read) {
+		Locked lock;
+		const bool serve = sfc::KeepRead(*g_store, key, bytes, read);
+		if (read == sfc::ReadResult::Invalid || read == sfc::ReadResult::NoMemory) ++g_readErrors;
+		else ++(serve ? g_counts.filled : g_counts.tooLarge);
+		g_fillTicks += __rdtsc() - start;
+		return serve;
 	}
-	Game(info, MMIOM_CLOSE, 0, 0);
-	return Serve(info, std::move(bytes), false);
-}
+	void Publish(std::unique_ptr<sfc::Reader> reader) {
+		MMIOINFO* record = Record(info);
+		if (!reader->beside) record->adwInfo[0] = 0;
+		record->adwInfo[1] = reinterpret_cast<DWORD>(reader.release());
+		record->lDiskOffset = 0;
+	}
+};
 
 LRESULT OnOpen(LPSTR info, LPARAM first, LPARAM second) {
 	bird_probe::Timer timer(&bird_probe::Times::open);
 	bool prepared = false;
 	Record(info)->adwInfo[1] = 0;
 	std::string key;
-	const bool keyOk = sfc::KeyOf(reinterpret_cast<const char*>(first), &key);
-	EnterCriticalSection(&g_lock);
-	++g_counts.opens;
-	std::shared_ptr<const sfc::Bytes> kept = keyOk ? g_store->Find(key, &prepared) : nullptr;
-	const sfc::Plan plan = sfc::PlanOf(g_mode, keyOk, kept != nullptr, keyOk && g_store->Refused(key));
-	g_counts.original += plan == sfc::Plan::Original ? 1u : 0u;
-	LeaveCriticalSection(&g_lock);
-	switch (plan) {
-		case sfc::Plan::Serve:
-			if (bird_probe::current) bird_probe::current->source = prepared ? "prepared" : "memory";
-			return OnOpenKept(info, first, second, std::move(kept), prepared);
-		case sfc::Plan::Fill:
-			if (bird_probe::current) bird_probe::current->source = "first";
-			return OnOpenFill(info, first, second, key);
-		case sfc::Plan::Original:
-			break;
+	bool keyOk = false;
+	try {
+		keyOk = sfc::KeyOf(reinterpret_cast<const char*>(first), &key);
+	} catch (const std::bad_alloc&) {
+		AllocationFailure();
 	}
-	return Game(info, MMIOM_OPEN, first, second);
+	std::shared_ptr<const sfc::Bytes> kept;
+	sfc::Plan plan;
+	{
+		Locked lock;
+		++g_counts.opens;
+		if (keyOk) kept = g_store->Find(key, &prepared);
+		plan = sfc::PlanOf(g_mode, keyOk, kept != nullptr, keyOk && !kept && g_store->Refused(key));
+		if (plan == sfc::Plan::Original) ++g_counts.original;
+	}
+	if (plan == sfc::Plan::Original) return Game(info, MMIOM_OPEN, first, second);
+	if (bird_probe::current) bird_probe::current->source = kept ? (prepared ? "prepared" : "memory") : "first";
+	OpenPort port{info,first,second,key,prepared,kept ? 0 : __rdtsc()};
+	const bool compare = g_mode == sfc::Mode::Check || (prepared && g_birds == birds::Mode::Compare);
+	return static_cast<LRESULT>(sfc::OpenCached(port, std::move(kept), compare));
 }
 
 LRESULT OnRead(LPSTR info, Open* open, LPARAM first, LPARAM second) {
@@ -211,15 +203,15 @@ LRESULT OnRead(LPSTR info, Open* open, LPARAM first, LPARAM second) {
 		return static_cast<LRESULT>(answer.result);
 	}
 	const LRESULT games = Game(info, MMIOM_READ, first, second);
-	std::vector<std::uint8_t> ours(wanted != 0 ? wanted : 1);
-	const sfc::Answer answer = sfc::Read(*open->bytes, &open->cursor, ours.data(), wanted, before);
+	const auto start = open->cursor.position;
+	const sfc::Answer answer = sfc::Advance(*open->bytes, &open->cursor, wanted, before);
 	const sfc::Answer theirs{static_cast<std::uint32_t>(games), static_cast<std::uint32_t>(record->lDiskOffset)};
 	EnterCriticalSection(&g_lock);
 	++g_counts.compared;
 	LeaveCriticalSection(&g_lock);
 	if (!(answer == theirs)) {
 		Mismatch("a read's answer", nullptr, answer.result, theirs.result);
-	} else if (answer.result != 0 && std::memcmp(ours.data(), reinterpret_cast<const void*>(first), answer.result) != 0) {
+	} else if (answer.result != 0 && std::memcmp(open->bytes->data()+start, reinterpret_cast<const void*>(first), answer.result) != 0) {
 		Mismatch("a read's bytes at", nullptr, before, before);
 	}
 	return games;
@@ -283,25 +275,26 @@ LRESULT __stdcall Procedure(LPSTR info, UINT message, LPARAM first, LPARAM secon
 	return result;
 }
 
-// The folder's files through the game's lister, copied, and the list freed as 0x006A9CD0 frees it (0x006A9D80 -
-// 0x006A9DDE): with a named node every name, the nodes after the head and the head; without one the head alone.
-std::shared_ptr<const sfc::Names> Listing(const char* pattern, const char* folder) {
-	auto names = std::make_shared<sfc::Names>();
-	Node* head = static_cast<Node*>(reinterpret_cast<ListerFn>(kLister)(pattern, folder, 8, 0));
-	if (head == nullptr) {
-		return names;
-	}
-	for (const Node* node = head; node != nullptr; node = node->next) {
-		names->push_back(node->name != nullptr ? sfc::Name{node->name, true} : sfc::Name{std::string(), false});
-	}
+// The list belongs to the game even if copying a name fails. 0x006A9D80
+// through 0x006A9DDE frees the head alone for an unnamed list.
+void ReleaseList(Node* head) {
+	if (!head) return;
 	const FreeFn release = reinterpret_cast<FreeFn>(kFree);
-	if (sfc::CountOf(*names) != 0) {
-		for (Node* node = head; node != nullptr; node = node->next) {
-			release(node->name);
-		}
+	const Node* named = head;
+	while (named && !named->name) named = named->next;
+	if (named) {
+		for (Node* node = head; node; node = node->next) release(node->name);
 		reinterpret_cast<ListClearFn>(kListClear)(head);
 	}
 	release(head);
+}
+
+std::shared_ptr<const sfc::Names> Listing(const char* pattern, const char* folder) {
+	auto names = std::make_shared<sfc::Names>();
+	const auto list = reinterpret_cast<ListerFn>(kLister);
+	std::unique_ptr<Node,decltype(&ReleaseList)> head(static_cast<Node*>(list(pattern,folder,8,0)), &ReleaseList);
+	for (const Node* node = head.get(); node; node = node->next)
+		names->push_back(node->name ? sfc::Name{node->name,true} : sfc::Name{std::string(),false});
 	return names;
 }
 
@@ -339,43 +332,50 @@ void PrepareBird(const char* path, const char* folder, BirdPass& pass) {
 		}
 	}
 	bytes->shrink_to_fit();
-	EnterCriticalSection(&g_lock);
+	Locked lock;
 	if (g_store->Prepare(key, bytes)) pass.budget.Added(bytes->size());
-	LeaveCriticalSection(&g_lock);
 }
 
-// 0x006A9CD0's replacement: the listing kept by its pattern, the pick by the game's random number.
+std::shared_ptr<const sfc::Names> CachedNames(const char* pattern, const char* path) {
+	std::string key;
+	if (!sfc::KeyOf(pattern, &key)) return nullptr;
+	std::shared_ptr<const sfc::Names> names;
+	{
+		Locked lock;
+		++g_counts.picks;
+		names = g_folders->Find(key);
+		if (names) ++g_counts.picksKept;
+	}
+	if (names && g_mode != sfc::Mode::Check) return names;
+	const auto listed = Listing(pattern, path);
+	const bool differs = names && !sfc::SameNames(*names, *listed);
+	{
+		Locked lock;
+		++g_counts.listings;
+		if (differs) ++g_counts.listMismatches;
+		if (!names) g_folders->Keep(key, listed);
+	}
+	if (differs) Mismatch("a folder's listing", pattern, names->size(), listed->size());
+	return names ? names : listed;
+}
+
+// No RNG consumed before a fallback to 0x006A9CD0.
 bool __stdcall Pick(char* path) {
 	bird_probe::Timer timer(&bird_probe::Times::pick);
+	const auto original = reinterpret_cast<PickFn>(g_originalPick);
 	char pattern[sfc::kPathMax + sizeof(kPattern)];
-	std::string key;
-	const std::size_t length = path != nullptr ? std::strlen(path) : 0;
-	if (*reinterpret_cast<const UInt8*>(kInvalidateOlderFiles) == 0 || length == 0 || length + sizeof(kPattern) > sfc::kPathMax) {
-		return reinterpret_cast<PickFn>(g_originalPick)(path);
-	}
+	const std::size_t length = path ? std::strlen(path) : 0;
+	if (!*reinterpret_cast<const UInt8*>(kInvalidateOlderFiles) || !length || length + sizeof(kPattern) > sfc::kPathMax)
+		return original(path);
 	std::memcpy(pattern, path, length);
 	std::memcpy(pattern + length, kPattern, sizeof(kPattern));
-	sfc::KeyOf(pattern, &key);
-	EnterCriticalSection(&g_lock);
-	++g_counts.picks;
-	std::shared_ptr<const sfc::Names> names = g_folders->Find(key);
-	g_counts.picksKept += names != nullptr ? 1u : 0u;
-	LeaveCriticalSection(&g_lock);
-	if (names == nullptr || g_mode == sfc::Mode::Check) {
-		std::shared_ptr<const sfc::Names> listed = Listing(pattern, path);
-		EnterCriticalSection(&g_lock);
-		++g_counts.listings;
-		const bool differs = names != nullptr && !sfc::SameNames(*names, *listed);
-		g_counts.listMismatches += differs ? 1u : 0u;
-		if (names == nullptr) {
-			g_folders->Keep(key, listed);
-			names = listed;
-		}
-		LeaveCriticalSection(&g_lock);
-		if (differs) {
-			Mismatch("a folder's listing", pattern, names->size(), listed->size());
-		}
+	std::shared_ptr<const sfc::Names> names;
+	try {
+		names = CachedNames(pattern,path);
+	} catch (const std::bad_alloc&) {
+		AllocationFailure();
 	}
+	if (!names) return original(path);
 	if (sfc::CountOf(*names) == 0) {
 		return false;
 	}
@@ -421,15 +421,19 @@ void PreloadBirdSounds() {
 	QueryPerformanceCounter(&start);
 	BirdPass pass;
 	auto& budget = pass.budget;
-	for (const char* folder : birds::kFolders) {
-		if (budget.Full()) break;
-		const std::string pattern = std::string(folder) + kPattern;
-		const auto names = Listing(pattern.c_str(), folder);
-		for (const auto& name : *names) {
+	try {
+		for (const char* folder : birds::kFolders) {
 			if (budget.Full()) break;
-			++budget.attempts;
-			if (name.named) PrepareBird(name.text.c_str(), folder, pass);
+			const std::string pattern = std::string(folder) + kPattern;
+			const auto names = Listing(pattern.c_str(), folder);
+			for (const auto& name : *names) {
+				if (budget.Full()) break;
+				++budget.attempts;
+				if (name.named) PrepareBird(name.text.c_str(), folder, pass);
+			}
 		}
+	} catch (const std::bad_alloc&) {
+		AllocationFailure();
 	}
 	QueryPerformanceCounter(&end);
 	g_log("BirdPreload: %s attempts %zu kept %zu bytes %zu compared %u mismatches %u load %.3f ms",
@@ -448,9 +452,16 @@ void InstallSoundFileCache(const char* iniPath, LogFn log) {
 		return;
 	}
 	g_log = log;
+	try {
+		g_store = std::make_unique<sfc::Store>();
+		g_folders = std::make_unique<sfc::Folders>();
+	} catch (const std::bad_alloc&) {
+		g_store.reset();
+		g_mode = sfc::Mode::Off;
+		log("Route: sound cache unavailable, allocation failed");
+		return;
+	}
 	InitializeCriticalSection(&g_lock);
-	g_store = std::make_unique<sfc::Store>();
-	g_folders = std::make_unique<sfc::Folders>();
 	if (!PutProcedure(log)) {
 		g_mode = sfc::Mode::Off;
 		return;
@@ -479,12 +490,13 @@ void LogSoundFileCacheSummary() {
 	const std::size_t files = g_store->Files();
 	const std::size_t total = g_store->Total();
 	const std::size_t reserved = g_store->Reserved();
-	const unsigned errors = g_readErrors;
+	const unsigned errors = g_readErrors, memoryErrors = g_memoryErrors;
 	const std::uint64_t dropped = g_store->Dropped();
 	const std::size_t folders = g_folders->Size();
 	LeaveCriticalSection(&g_lock);
 	g_log("SoundReserve: %s, %zu files, %zu bytes, %zu reserved, %u read failures returned to the game",
 	      g_reserve ? "on" : "off", files, total, reserved, errors);
+	if (memoryErrors) g_log("SoundFileCache: %u allocation failures, optional cache work skipped", memoryErrors);
 	if (prepared) g_log("BirdPreload: %u prepared opens since start", prepared);
 	const unsigned __int64 tsc = __rdtsc();
 	LARGE_INTEGER qpc{};
