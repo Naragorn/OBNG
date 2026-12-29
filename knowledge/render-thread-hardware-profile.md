@@ -729,3 +729,74 @@ For a result on identical simulation inputs, check this variable
 along with the view. A single pass per build gives no estimate of
 run-to-run variation here. **Unverified** an isolated gain from the
 new code or identical visible geometry.
+
+### A per-draw depth prepass for opaque foliage, 2026-12-29
+
+**Read.** The state capture above identifies STLEAF2001
+(296 bytes, 065ECAFC), GRASS2002 (452 bytes, A52CA0FD) and
+GRASS2004 (652 bytes, F0AA0186). The last one blends, including
+the render which has the two shadow lookups. Its draw stays
+unchanged. This experiment targets the first two programs.
+
+**Derived.** Class A hypothesis. On an indexed draw with the original
+program, require alpha test GREATER, no blending, no stencil, normal
+depth with writes and LESS_EQUAL, zero constant and slope depth bias
+and RGB writes. Render once with colour writes disabled. Restore the
+RGB mask and issue the original draw, keeping every alpha test.
+The first pass finds the least passing depth for each sample.
+The surviving tied samples still arrive in their original order.
+No change to the vertex path, diffuse lookup, alpha reference,
+texture filtering, shadows, wind, submission order or draw distance.
+This can only help if avoided colour work exceeds the added draw,
+state changes, transforms and alpha test.
+
+**Derived.** For two overlapping fragments, opaque white at the back
+followed by half-transparent black in front over black, the ordinary
+blend produces half white. Prewriting the front depth would suppress
+the white and produce black. Strict LESS can reject a fragment against
+its own depth in the second pass. Reject both states. The offline
+single-channel model exercised 37,050 combinations, all equal for
+unblended LESS_EQUAL. Three starting depths, two background colours
+and zero through three fragments, each with three depths, two colours
+and three alpha values, zero failing. Both counterexamples reproduced.
+
+**Measured.** Private diagnostic linked to the c735047 objects using
+the unrouted draw probe, no installation. Verify build 7159b13f3c3539a5
+in 20261229-114757-slot1 passed with dual 4036×3376 eyes, stand-in at
+90 Hz and the combined asset profile. Compare one ordinary render and
+one prepass plus ordinary render into an isolated 880×736 HDR target
+with a cleared private depth surface. Read back 8 bytes per colour
+pixel, format 113. Across 64 leaf and 64 grass draws there were zero
+differences in 82,903,040 pixel pairs. 40 leaf and 60 grass draws had
+pixels different from the first pixel, 178,138 and 121,978 such pixels.
+No error reported. Audit draws were sampled from startup onwards.
+**Unverified.** Depth-buffer bytes, complete eye equivalence, other
+shaders, other drivers and all alpha-state combinations.
+
+**Measured.** The [offline raster model](../tools/bench/test_foliage_depth.py)
+passes its three tests. The performance pair used the same private
+probe and state checks, INI 5ea380b3815ddfd2, program substitution
+off in both, same quality settings as the [asset comparison](../docs/subsystems/mod-assets.md#combined-asset-work-at-full-simulation-rates-on-deck-2026-12-29).
+The timed script 4c8f7ea585d96a2a included the second placement, no
+spawn, 24 s forest to finish with the first 3 s excluded. Exclusive
+slots, AC 15 W, two scene passes, no SteamVR or light mode. Same
+logged feet (-108139, -8618, 7109.9), eyes (-108135.4, -8617.2, 7221.2)
+and direction (-0.978, -0.208, 0), 79 grass patches at both marks.
+Both harness runs passed. Values in ms, mean / p99 / worst.
+
+| Slot 1 and DLL | Frames | GPU scene | CPU scene | Pose interval |
+|---|---:|---|---|---|
+| 115012 f387dc100da92b20 observe | 330 | 58.787 / 65.774 / 67.441 | 25.018 / 46.260 / 54.058 | 63.535 / 77.778 / 77.937 |
+| 115230 65cfff1ed96bd922 prepass | 297 | 65.711 / 75.015 / 77.343 | 26.237 / 45.710 / 55.345 | 70.408 / 77.786 / 88.892 |
+
+**Measured.** Cumulative counters in the last summary of the second
+run showed 768,773 leaf and 152,428 grass prepasses. All 182,718
+observed GRASS2004 draws stayed unchanged. No reported API errors.
+These counters include time outside the marked window.
+
+**Derived.** Reject this per-draw prepass. GPU scene time increased
+by 6.924 ms and the worst interval by 10.955 ms. The two measurements
+do not isolate the cost of each program. The diagnostic held shader
+references for the run and checked the device on each indexed draw.
+It remains outside the player build. This test gives no support for
+reducing foliage density or disabling the two shadow samples.
