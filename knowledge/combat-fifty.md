@@ -662,3 +662,38 @@ in the first pair (+3.51 and +3.45 ms) to front in the second
 Neither the speedup against the original nor shorter individual loops
 proves an improvement over the existing plugin. Check work submitted
 per view and alternate the new code within a single fight.
+
+### Which operation occupied the long frame, 2026-12-29
+
+**Measured** same 1280×800 desktop script 606185d3e086c3fc, exclusive
+slot, 50-target fixture dcb7b098fd14fe93, timer DLL 1e33ee5
+2c2a49dad7f08aeb. In 053133-slot1 all routes and fixes were off.
+INI faf308f3cd3b17e0 with the 48 entry timers from
+obng-measure-crossing-step.ini, F2 replaced by
+`00677EC0 83EC24558BE9 high` to leave Main::Swap 0x0040D4D0
+available to the frame observer. All 48 installed. Watched
+frame:UpdateStep at 0x0040D800 above 45 ms. This instrumented run
+counts no speedup. It reached all marks and failed only on the absent
+headset lines.
+
+**Measured** in the two earlier originals 041056 and 045538 the
+worst intervals at 50 came 75.635 and 69.650 seconds after wave50,
+104.837 and 102.583 ms respectively. The enclosing host samples
+recorded no physical reads by the process. In 053133 the longest
+interval between return50 and check50 was 108.577 ms at 75.670 s
+after wave50, 14.661 s into reverse50. The timed step ended at tick
+683045505853 within 0.002 ms after its Swap. Both counters were 50.
+
+| Elapsed time in that step | ms |
+| --- | ---: |
+| Main::OnIdle 0x0040D800 | 108.561 |
+| AudioManager::UpdateAudio 0x006AE860 | 65.444 |
+| ProcessLists update 0x00678510 | 18.014 |
+| Of which UpdateHighList 0x00677EC0 | 17.614 |
+| Swap 0x0040D4D0 from the frame observer | 16.303 |
+
+**Measured** an earlier 87.820 ms interval at wave50 +0.198 s spent
+75.681 ms in the audio update. At that moment only seven actors
+were counted. **Derived** a long individual audio update can dominate
+a fight even if audio is small on average. **Unverified** the exact
+work in the long intervals from the two runs without timing hooks.
