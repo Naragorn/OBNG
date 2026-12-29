@@ -59,7 +59,10 @@ def plugins(summary, obse):
 
 
 def arena(data, marks, actors):
-    tokens = re.findall(r'(\w+)=(\d+)', data)
+    line = data.strip()
+    if not re.fullmatch(r'\w+=[0-9]+(?:[ \t]+\w+=[0-9]+)*', line):
+        raise ValueError('malformed arena dispatch')
+    tokens = [field.split('=') for field in line.split()]
     values = {k: int(v) for k, v in tokens}
     if len(values) != len(tokens) or values.get('status') != 6:
         raise ValueError('need a single successful arena dispatch')
@@ -69,6 +72,7 @@ def arena(data, marks, actors):
         raise ValueError('arena count differs from the requested fight')
     if not marks['wave50'] < values['tick'] < marks['opening50']:
         raise ValueError('arena task ran outside the opening')
+    return values['tick']
 
 
 def supply(file, marks):

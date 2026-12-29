@@ -665,3 +665,33 @@ It uses the recorded hashes and the save name. Check the underlying
 game, load order of data files, save contents, mod versions and any
 other environment flags separately. Pose, AI state, clock speed and
 sampled GPU load can differ on the same inputs.
+
+## Account for the arena entrance separately
+
+Use the b6f5df9 or later fixture and first check the recorded
+comparison [controls](#check-a-comparison-against-the-original).
+For example, to inspect both 64-target runs,
+
+```sh
+python3 -B tools/bench/frames/entry.py --actors 64 --allow-missing-eyes "$A" "$B"
+```
+
+**Read** Arena.cpp records the dispatch tick after sending the
+commands, before writing the log. FrameTrace.cpp reads the active
+and targeting counts just after each Swap. The dispatch row is the
+first Swap ending at or after that tick. Its elapsed time includes
+other work. First full is the first sample with both counters at
+the requested value. This can occur before dispatch. All event
+times are milliseconds relative to wave50.
+
+**Derived** the spawn diagnostic covers every interval overlapping
+the first three seconds, including any interval crossing the split.
+That time includes the harness picture, placement and combat commands.
+Keep it separate from ordinary frames. Settled covers only complete
+intervals in seconds 3–9, leaving a gap before opening50. Require both
+counts at both boundaries, including the observations bracketing them.
+A menu, ongoing combat at the start, an extra mark, missing coverage,
+an out-of-window dispatch or a count change in the settled window
+fails the check. Neither the placement commands nor the one-time
+event replay the same fight. The later four turns still need their
+own combat and scene comparisons.

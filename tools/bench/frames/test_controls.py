@@ -51,8 +51,9 @@ class ControlsTest(unittest.TestCase):
     def test_arena(self):
         data = 'status=6 found=64 sent=64 after=64 acknowledged=0 expected=64 tick=32'
         marks = {'wave50': 31, 'opening50': 33}
-        check.arena(data, marks, 64)
-        for wrong in ('', data + ' sent=64', data.removesuffix(' tick=32'), data.replace('6 ', '5 '),
+        self.assertEqual(check.arena(data, marks, 64), 32)
+        for wrong in ('', data + '.1', data + 's', data + '\nextra=1', data + ' sent=64',
+                      data.removesuffix(' tick=32'), data.replace('6 ', '5 '),
                       data.replace('32', '31'), data.replace('32', '33'),
                       *(data.replace(k+'=64', k+'=50') for k in ('found', 'sent', 'after', 'expected'))):
             with self.assertRaises((ValueError, KeyError)):
