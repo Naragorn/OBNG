@@ -13,6 +13,21 @@ def fight(step=100, rate=1000):
 
 
 class GeometryTest(unittest.TestCase):
+    def test_entire_budget_in_each_part(self):
+        def span(outside, swap):
+            return frames.Frame(0, 100, 0, 0, 0), frames.Frame(100+outside, 100+outside+swap, 0, 0, 0)
+        data = [span(0, 10), span(6, 4), span(4, 7), span(10, 10),
+                span(1, 11), span(11, 1), span(11, 12)]
+        counts = geometry.budget_counts(data, 600)
+        self.assertEqual(counts, dict(met=2, sum=2, swap=1, outside=1, both=1))
+        self.assertEqual(sum(counts.values()), len(data))
+        self.assertEqual(len(data)-counts['met'], frames.summarize(data, 600, 60)['over'])
+        # A non-integral number of ticks per budget must not round up.
+        self.assertEqual(geometry.budget_counts([span(0, 11)], 659), {'swap': 1})
+        for rows, hz in (([], 600), (data, 0), ([span(-1, 5)], 600), ([span(3, 0)], 600)):
+            with self.assertRaises(ValueError):
+                geometry.budget_counts(rows, hz)
+
     def test_format_and_stride(self):
         rows = [r._replace(triangles=0xffffffff) for r in fight()[1][2:7]]
         payload = b''.join(frames.SCENE_ROW.pack(*r) for r in rows)

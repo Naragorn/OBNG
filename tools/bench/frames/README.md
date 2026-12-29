@@ -695,3 +695,22 @@ an out-of-window dispatch or a count change in the settled window
 fails the check. Neither the placement commands nor the one-time
 event replay the same fight. The later four turns still need their
 own combat and scene comparisons.
+
+## Which part already exceeds 16.67 ms
+
+Pass `--budget` to geometry.py to print an additional row for each
+reported group. The five counts partition the same intervals.
+The check uses QPC ticks against the exact 60 Hz boundary.
+
+- `met` fits the full interval from one Swap end to the next.
+- `sum_only` exceeds the budget only when adding both parts.
+- `Swap_only` has the ending Swap alone over budget.
+- `outside_only` has the time up to that Swap alone over budget.
+- `both` exceeds the full budget in each part independently.
+
+**Derived** these are elapsed times. The part inside Swap includes
+presentation and possible blocking. The part outside includes waits
+and scheduling delays too. Holding one part fixed and reducing the
+other to zero gives a bound for that recorded interval only. Changing
+one may affect the other. The counts neither attribute GPU time nor
+predict an attainable frame rate.

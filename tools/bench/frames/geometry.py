@@ -71,15 +71,39 @@ def reverse_pairs(runs):
     return [(i, len(runs) - 1 - i) for i in range(len(runs) // 2)]
 
 
-def report(label, group, seconds, pairs, rate):
+def budget_counts(pairs, rate):
+    """Exclusive categories using the actual ending Swap and a 60 Hz frame budget."""
+    if not pairs or rate <= 0:
+        raise ValueError('need intervals and a positive clock rate')
+    counts = Counter()
+    for a, b in pairs:
+        if not a.end <= b.begin < b.end:
+            raise ValueError('overlap or invalid Swap')
+        if (b.end - a.end) * 60 <= rate:
+            key = 'met'
+        else:
+            swap = (b.end - b.begin) * 60 > rate
+            outside = (b.begin - a.end) * 60 > rate
+            if swap:
+                key = 'both' if outside else 'swap'
+            else:
+                key = 'outside' if outside else 'sum'
+        counts[key] += 1
+    return counts
+
+
+def report(label, group, seconds, pairs, rate, budget=False):
     metrics = frames.summarize(pairs, rate, 60)
     print(label, group, seconds, len(pairs),
           *(f'{x:.2f}' for x in means(pairs)),
           ('{mean:.3f} {p95:.3f} {p99:.3f} {worst:.3f} {over} '
            '{swap:.3f} {outside:.3f} {fps:.2f}').format(**metrics))
+    if budget:
+        counts = budget_counts(pairs, rate)
+        print('budget60', label, group, *(counts[k] for k in ('met', 'sum', 'swap', 'outside', 'both')))
 
 
-def compare(paths, desktop, actors, percent, paired=False):
+def compare(paths, desktop, actors, percent, paired=False, budget=False):
     if len({path.resolve() for path in paths}) != len(paths):
         raise ValueError('expected distinct runs')
     if not paired and len(paths) != 2:
@@ -93,13 +117,15 @@ def compare(paths, desktop, actors, percent, paired=False):
           f'{len(common)} also within {percent:g}% on all four per-Swap means')
     print('run window seconds intervals objects triangles batches pass_triangles '
           'ms_mean p95 p99 worst late60 Swap outside FPS')
+    if budget:
+        print('budget60 run window met sum_only Swap_only outside_only both')
     for group, traces in groups.items():
         if not counts[group]:
             continue
         for path, run, pairs in zip(paths, runs, traces, strict=True):
-            report(path.name, group, counts[group], pairs, run[0])
+            report(path.name, group, counts[group], pairs, run[0], budget)
         for i, j in indices:
-            report(f'pooled-{"ABC"[i]}', group, counts[group] * 2, traces[i] + traces[j], runs[i][0])
+            report(f'pooled-{"ABC"[i]}', group, counts[group] * 2, traces[i] + traces[j], runs[i][0], budget)
     print('Similar load by view and second', common)
     return bool(common)
 
@@ -111,9 +137,10 @@ def main():
     parser.add_argument('--actors', type=int, default=50)
     parser.add_argument('--allow-missing-eyes', action='store_true')
     parser.add_argument('--within', type=float, default=5, help='maximum percentage above the smaller mean')
+    parser.add_argument('--budget', action='store_true', help='split 60 Hz misses by Swap and outside time')
     args = parser.parse_args()
     try:
-        if not compare(args.paths, args.allow_missing_eyes, args.actors, args.within, args.paired):
+        if not compare(args.paths, args.allow_missing_eyes, args.actors, args.within, args.paired, args.budget):
             raise SystemExit(2)
     except (OSError, ValueError) as err:
         parser.error(str(err))
