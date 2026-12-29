@@ -215,3 +215,28 @@ anonymous growth between returns 1 and 6 was 6.1 / 20.9 / 23.8 MiB.
 **Unverified.** Its ownership and whether it eventually levels off.
 Process RSS, committed pool pages and device-wide GPU counters have
 different scopes. None measures free contiguous 32-bit address space.
+
+### Timing the menu boundary
+
+**Read.** [FrameTrace](../tools/bench/frames/FrameTrace.cpp) records a
+Swap start and end and the menu result from 0x00578F60 at that exit.
+[returns.py](../tools/bench/frames/returns.py) with --transitions
+starts at the out or back script mark. Require exactly one observed
+entry into menu mode and one return to play before the next mark.
+The initial gap runs between the last non-menu and first menu Swap
+ends. The tail runs from that menu end to the first non-menu end.
+The full duration also includes the time from the mark before the gap.
+
+**Measured.** Reanalysis of the same three runs above. All 12 moves
+in each run had the required edges. Means and maxima in milliseconds.
+
+| Profile | Initial gap | Menu tail | Mark to non-menu | OBVR load trace |
+|---|---:|---:|---:|---:|
+| Original | 2918.14 / 3190.13 | 284.04 / 288.55 | 3224.30 / 3500.02 | 2550.18 / 2805.80 |
+| OBNG, reserve off | 2556.82 / 2753.33 | 342.57 / 359.57 | 2921.80 / 3116.08 | 2327.32 / 2573.60 |
+| OBNG, reserve on | 2565.46 / 2768.41 | 302.29 / 365.26 | 2889.50 / 3112.35 | 2340.93 / 2561.80 |
+
+**Derived.** The load-trace duration alone misses part of the interval
+containing these loads. **Unverified.** Time from actual command
+dispatch, the end of the fade, input responsiveness and the cause of
+the change in the menu tail. A scripted mark precedes its command.

@@ -305,3 +305,12 @@ the main-loop interval containing its start. The snapshots before and
 after are unlocked totals for all game pools. A menu transition can
 contain a whole load. Sort times nest inside release times. Mode 1 also
 executes the original and checks links, so exclude it from speed claims.
+
+Add `--transitions` to `returns.py --run` to check every out and back
+leg. Each must start in play and have exactly one 0 to 1 to 0 menu
+sequence before the next mark. The gap ends at the first recorded
+menu Swap, the tail at the first subsequent non-menu Swap. The last
+metric starts at the command mark and includes time before that gap.
+The menu flag is sampled at Swap exit (0x00578F60). The script mark
+can precede command execution. This does not measure when a fade
+clears, the first visible frame or when input takes effect.

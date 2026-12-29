@@ -27,6 +27,19 @@ class TripTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             returns.repeated(data + [('woods3', 10, [])], 1000)
 
+    def test_move_clock(self):
+        names = ['ready', 'first', 'market', *returns.MOVES, 'done']
+        marks = {name: i*100 for i, name in enumerate(names)}
+        def sample(t, menu=0):
+            return returns.frames.Frame(t-1, t, 0, 0, menu)
+        rows = [sample(280), sample(304), sample(357, 1), sample(360, 1), sample(377),
+                sample(599), sample(630, 1), sample(656), sample(800)]
+        self.assertEqual(returns.changes(rows, marks, 1000), [('out', 53., 20., 77.), ('back', 31., 26., 56.)])
+        for bad in (rows[1:], rows[:-1], rows[:2] + rows[4:], rows[:5] + [sample(380, 1)] + rows[5:],
+                    [sample(299, 1)] + rows[1:]):
+            with self.assertRaises(ValueError):
+                returns.changes(bad, marks, 1000)
+
     def test_round_trips(self):
         for count in (1, 2, 6, 12):
             text = returns.scenario(returns.BASE.read_text(), count)

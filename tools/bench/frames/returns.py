@@ -2,6 +2,7 @@
 """Repeat the market to woods round trip or report its desktop visits."""
 
 import argparse
+import bisect
 import csv
 from pathlib import Path
 import re
@@ -100,6 +101,31 @@ def observations(file, marks):
     return rows
 
 
+def changes(rows, marks, rate):
+    """From the scripted move mark to the first Swap back out of menu mode."""
+    visits(marks)
+    ends = [r.end for r in rows]
+    moves = []
+    for (name, start), (_, end) in zip(marks.items(), list(marks.items())[1:]):
+        if name.rstrip('0123456789') not in ('out', 'back'):
+            continue
+        lo, hi = bisect.bisect_right(ends, start), bisect.bisect_right(ends, end)
+        if not lo or hi == len(ends) or rows[lo-1].menu:
+            raise ValueError(f'no complete transition coverage at {name}')
+        edges = [i for i in range(lo, hi) if rows[i-1].menu != rows[i].menu]
+        if len(edges) != 2 or not rows[edges[0]].menu or rows[edges[1]].menu:
+            raise ValueError(f'expected one menu interval at {name}')
+        a, b = edges
+        scale = 1000 / rate
+        moves.append((name, (ends[a]-ends[a-1])*scale, (ends[b]-ends[a])*scale, (ends[b]-start)*scale))
+    return moves
+
+
+def print_changes(rows, marks, rate):
+    for name, gap, tail, elapsed in changes(rows, marks, rate):
+        print(f'{name} first menu gap {gap:.1f} ms, menu tail {tail:.1f} ms, mark to resume {elapsed:.1f} ms')
+
+
 def repeated(trips, rate):
     """Pool complete pairs within each destination. Never bridge two visits."""
     groups = {key: ([], []) for key in ('woods', 'repeat')}
@@ -117,7 +143,7 @@ def repeated(trips, rate):
             for key, (times, pairs) in groups.items() if len(times) > 1}
 
 
-def show(run, csv_path, accept_flat_failure):
+def show(run, csv_path, accept_flat_failure, transitions=False):
     rate, rows, marks, size = frames.read_run(run, accept_flat_failure, '1280x800')
     windows = visits(marks)
     costs = loads((run / 'OBVR.log').read_text(errors='replace'), marks)
@@ -133,6 +159,8 @@ def show(run, csv_path, accept_flat_failure):
                            for k in ('VmHWM', 'RssAnon', 'VmSwap')})
         print('physical reads MiB', round(samples[-1]['io_read_bytes']/2**20, 1),
               'AC', sorted({r['ac'] for r in samples}))
+    if transitions:
+        print_changes(rows, marks, rate)
     trips = []
     for (a, b), cost in zip(windows, costs[2:], strict=True):
         _, kept = frames.select(rows, marks, a, b, 3 * rate, None)
@@ -161,8 +189,9 @@ if __name__ == '__main__':
     action.add_argument('--run', type=Path)
     parser.add_argument('--host', type=Path)
     parser.add_argument('--allow-missing-eyes', action='store_true')
+    parser.add_argument('--transitions', action='store_true')
     args = parser.parse_args()
     if args.cycles is not None:
         print(scenario(BASE.read_text(), args.cycles), end='')
     else:
-        show(args.run, args.host, args.allow_missing_eyes)
+        show(args.run, args.host, args.allow_missing_eyes, args.transitions)
