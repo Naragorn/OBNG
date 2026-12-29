@@ -858,3 +858,21 @@ each arm overall. These are elapsed times on the game thread.
 **Unverified** CPU execution time inside each interval, equal
 AI decisions, pixel cost, run-to-run variance and attribution
 to any individual route. This larger fight has one order only.
+
+### Where the 60 Hz budget went, 2026-12-29
+
+**Measured** [geometry.py --budget](../tools/bench/frames/README.md#which-part-already-exceeds-1667-ms)
+at b3c00e1, same 47 seconds and 64 opponents as above.
+The unextended command reproduced the original report byte for byte.
+
+| Run | Met | Sum only | Swap only | Outside only | Each part over |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 063744 original | 0 | 31 | 50 | 531 | 555 |
+| 064051 OBNG 1e33ee5 | 0 | 227 | 215 | 566 | 386 |
+
+**Derived** even holding just the time outside Swap fixed, 1,086
+of 1,167 original intervals (93.06%) and 952 of 1,394 with OBNG
+(68.29%) exceed a full 60 Hz budget. Inside alone, 605 and 601 do.
+The two similar seconds included 47/47 and 58/59 outside misses.
+A fight needs attention on both sides of that boundary. These are
+bounds on the observed intervals, not a model of parallel execution.
