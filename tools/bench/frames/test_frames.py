@@ -8,7 +8,7 @@ from frames import HEADER, ROW, Frame, check_run, decode, screen, select, summar
 def packed(rows, *, count=None, invalid=0, magic=b'OBNGFR01', rate=1000, stride=ROW.size):
     n = len(rows)
     return (HEADER.pack(magic, stride, n, rate, count if count is not None else n, invalid) +
-            b''.join(ROW.pack(*r) for r in rows))
+            b''.join(ROW.pack(*r[:6]) for r in rows))
 
 
 def frames():

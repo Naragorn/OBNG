@@ -555,3 +555,48 @@ Reservation order can differ from evaluation order across threads.
 The initial count is inferred from the first observed change. Direct
 writes and calls in other modules may escape this observation. A net
 increment at a site is not by itself proof of a missed release.
+
+## Compare submitted scene load during a desktop fight
+
+Build the optional observer in its own folder. The same
+`OBNG_FRAME_TRACE=1` and harness guards apply. Use the same binary on
+both sides. There is no render hook and no graphics API call.
+
+```sh
+cmake -S tools/bench/frames -B build-scene -G Ninja -DCMAKE_BUILD_TYPE=Release \
+  -DOBNG_FRAME_SCENE=ON --toolchain "$PWD/plugin/cmake/toolchain-linux-clang-cl.cmake"
+cmake --build build-scene --target OBNGFrames
+python3 -B tools/bench/frames/geometry.py "$A" "$B" --actors 50 --within 5 --allow-missing-eyes
+```
+
+**Read** in Steam 1.2.0416, independently in PC1.2.1 Main.cpp,
+BSShaderAccumulator.cpp and XINISetting.cpp. Main::Swap 0x0040D4D0
+calls ResetAccumulatorStats 0x007A99A0 at 0x0040D4F3. Four of its
+unconditional stores address the counters below. GetAccumulatorStats
+0x004048B0 reads them as outputs 1, 3, 4 and 5. SceneCountsOracleTest
+checks those four outputs against the original getter and both
+branches of the mapped reset.
+
+| Field in row order | Address | Example update |
+| --- | --- | --- |
+| Registered objects | 0x00B42CD0 | RegisterObject 0x007AD270 at 0x007AD4EB |
+| Registered triangles | 0x00B42CC4 | RegisterObject 0x007AD270 at 0x007AD517 |
+| Batches | 0x00B42CBC | RenderPassList 0x007AC9A0 at 0x007ACDE9 |
+| Triangles across passes | 0x00B42CB4 | RenderPassList 0x007AC9A0 at 0x007ACE05 |
+
+**Derived** `OBNGFR02` adds four u32 counters to each original row
+after Swap, 48 bytes in all. This costs 4 MiB more per process.
+The earlier observer remains the default. The readers distinguish
+the formats and matched comparisons reject mixed layouts.
+The reported frame uses the row at its end. These counts describe the
+engine accumulator. They cannot establish final D3D calls, visible
+pixels, matching poses or a common amount of GPU work.
+
+**Derived** use the combat criteria of matched.py, including the
+bracketing observations, equal player-target and active counts and
+the three seconds excluded at both ends of each view. First report
+every qualifying second, then show the subset with four positive
+per-Swap means each within the requested percent of the smaller mean
+in that second. A zero mean disqualifies the second from that subset.
+Exit 2 if none overlap. This extra cut is a diagnostic. Removing
+differences in the very work a route aims to reduce can bias results.

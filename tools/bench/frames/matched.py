@@ -70,6 +70,8 @@ def periods(data, limits):
 def select(left, right, actors=50, all_targeting=False, by_view=False):
     if actors <= 0:
         raise ValueError('expected a positive actor count')
+    if (left[1][0].objects is None) != (right[1][0].objects is None):
+        raise ValueError('different frame observer layouts')
     if left[3] != right[3]:
         raise ValueError('render dimensions differ')
     limits = list(view_limits(left, right))
@@ -100,6 +102,8 @@ def four_runs(runs, actors):
     # Intersect complete seconds across A, B, B, A at one clock frequency.
     if len(runs) != 4 or actors <= 0:
         raise ValueError('expected four runs and a positive actor count')
+    if len({run[1][0].objects is None for run in runs}) != 1:
+        raise ValueError('different frame observer layouts')
     if len({(run[0], run[3]) for run in runs}) != 1:
         raise ValueError('render dimensions or clock frequencies differ')
     left = list(view_limits(*runs[:2]))

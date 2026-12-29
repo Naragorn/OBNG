@@ -8,6 +8,7 @@
 #include "CodeWriter.h"
 #include "Memory.h"
 #include "PluginEntry.h"
+#include "SceneCounts.h"
 
 namespace {
 using namespace obng::plugin;
@@ -24,6 +25,9 @@ struct Frame {
     UInt64 begin, end;
     SInt32 targeting, combatants;
     UInt32 menu, reserved;
+#ifdef OBNG_FRAME_SCENE
+    obng::bench::scene::Counts scene;
+#endif
 };
 
 struct Trace {
@@ -33,7 +37,14 @@ struct Trace {
     volatile LONG count, invalid;
     Frame frames[kFrames];
 };
-static_assert(sizeof(Frame) == 32 && offsetof(Frame, menu) == 24);
+static_assert(offsetof(Frame, menu) == 24);
+#ifdef OBNG_FRAME_SCENE
+constexpr auto kMagic = "OBNGFR02";
+static_assert(sizeof(Frame) == 48 && offsetof(Frame, scene) == 32);
+#else
+constexpr auto kMagic = "OBNGFR01";
+static_assert(sizeof(Frame) == 32);
+#endif
 static_assert(offsetof(Trace, frames) == 32 && offsetof(Trace, count) == 24);
 Trace* trace{};
 std::atomic<DWORD> owner{};
@@ -66,7 +77,14 @@ void __fastcall Observe(UInt32 main, UInt32) {
     const auto pc = *reinterpret_cast<const volatile SInt32*>(kTargeting);
     const auto all = *reinterpret_cast<const volatile SInt32*>(kCombatants);
     const bool menu = reinterpret_cast<bool(__cdecl*)()>(kMenu)();
+#ifdef OBNG_FRAME_SCENE
+    const auto counts = obng::bench::scene::Snapshot([](std::uint32_t address) {
+        return *reinterpret_cast<const volatile std::uint32_t*>(address);
+    });
+    trace->frames[i] = {begin, end, pc, all, menu, 0, counts};
+#else
     trace->frames[i] = {begin, end, pc, all, menu, 0};
+#endif
     InterlockedExchange(&trace->count, i + 1);
 }
 
@@ -85,7 +103,7 @@ Trace* Open() {
     CloseHandle(mapping);
     if (!out) return nullptr;
     std::memset(out, 0, sizeof(Trace));
-    std::memcpy(out->magic, "OBNGFR01", 8);
+    std::memcpy(out->magic, kMagic, sizeof(out->magic));
     out->frequency = frequency.QuadPart;
     out->stride = sizeof(Frame);
     out->capacity = kFrames;
@@ -102,6 +120,9 @@ bool Supported(const ExtenderInterfaceHead* api) {
            GetEnvironmentVariableA("OBNG_FRAME_TRACE", enabled, sizeof(enabled)) == 1 && enabled[0] == '1' &&
            reinterpret_cast<UInt32>(GetModuleHandleA(nullptr)) == 0x00400000 &&
            Verify(kCall - 2, call, sizeof(call)) && Verify(kSwap, swap, sizeof(swap)) &&
+#ifdef OBNG_FRAME_SCENE
+           obng::bench::scene::Supported(Verify) &&
+#endif
            Verify(kMenu, menu, sizeof(menu));
 }
 }  // namespace

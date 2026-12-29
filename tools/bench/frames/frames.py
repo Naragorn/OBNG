@@ -12,6 +12,7 @@ from typing import NamedTuple
 
 HEADER = struct.Struct('<8sIIQII')
 ROW = struct.Struct('<QQiiII')
+SCENE_ROW = struct.Struct('<QQiiIIIIII')
 
 
 class Frame(NamedTuple):
@@ -21,20 +22,25 @@ class Frame(NamedTuple):
     active: int
     menu: int
     reserved: int = 0
+    objects: int | None = None
+    triangles: int | None = None
+    batches: int | None = None
+    pass_triangles: int | None = None
 
 
 def decode(data):
     if len(data) < HEADER.size:
         raise ValueError('incomplete trace header')
     magic, stride, capacity, rate, count, invalid = HEADER.unpack_from(data)
-    if magic != b'OBNGFR01' or stride != ROW.size or rate <= 0:
+    row = {b'OBNGFR01': ROW, b'OBNGFR02': SCENE_ROW}.get(magic)
+    if row is None or stride != row.size or rate <= 0:
         raise ValueError('unsupported trace header')
     if invalid or not 2 <= count <= capacity or len(data) != HEADER.size + capacity * stride:
         raise ValueError('incomplete, overflowing or invalid trace')
     frames = []
     end = 0
     payload = memoryview(data)[HEADER.size:HEADER.size + count * stride]
-    for fields in ROW.iter_unpack(payload):
+    for fields in row.iter_unpack(payload):
         f = Frame(*fields)
         if f.begin < end or f.end <= f.begin or f.menu > 1 or f.reserved:
             raise ValueError(f'bad clock or flags at frame {len(frames)}')
