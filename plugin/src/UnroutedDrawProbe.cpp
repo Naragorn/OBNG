@@ -210,6 +210,8 @@ void FlushSummaryIfRequested() {
 }
 
 void Note(IDirect3DDevice9* device, un::Method method, void** returnSlot, UINT primitives) {
+	// A whole scene may have no draws outside the route.
+	FlushSummaryIfRequested();
 	auto site = static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(*returnSlot));
 	if (g_tracing) {
 		TraceDraw(device, method, site, primitives);
@@ -238,7 +240,6 @@ void Note(IDirect3DDevice9* device, un::Method method, void** returnSlot, UINT p
 	const un::Rect current{port.X, port.Y, port.Width, port.Height};
 	const un::Rect zero{eyeZero.x, eyeZero.y, eyeZero.width, eyeZero.height};
 	g_stats.Add(un::Classify(false, eyesSet, current, zero), method, site, current, primitives, via);
-	FlushSummaryIfRequested();
 }
 
 // One hook's frame: counts at level 0 only, and names the original to call.
