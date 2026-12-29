@@ -533,3 +533,43 @@ dynamic references alone account for 14595 of 21544 additional requests.
 **Unverified** whether each group belongs to the actor, its skeleton,
 physics, shared data or an asynchronous job. Allocation context cannot
 identify a last owner. Do not free by reference ID or visit count.
+
+## Which models reached the heap release, 2026-12-29
+
+**Read** 0x004E135E..0x004E138A in TESObjectREFR::Set3D 0x004E0F80,
+also named in PC1.2.1. ESI holds the old model from reference +3C.
+0x004E1368 takes its +4 field and 0x004E136C calls the decrement
+through 0x00A2807C (PE imports and LockProbe agree). A nonzero
+return skips the virtual call at 0x004E1382. The reference clears
++3C either way. The harness observer 47ff5b6 returns that same result
+from the same import. It registers a new generation for a reused
+address after an observed free. A free means entry to the original
+MemoryHeap::Free 0x00401D40 for that address.
+
+**Measured** on 47ff5b6, 20261229-044838-slot1, same exclusive desktop
+settings, unchanged engine, two trips b77a32f3608c18dc. OBNGHeap
+f2aacc713c76bddb with OBNG_HEAP_ACTORS=1 and OBNG_HEAP_ROOTS=1.
+Completed all 202 s. Only the absent headset check failed. The earlier
+044728-slot1 lost its runner to SIGTERM. The token-checked orphan was
+stopped and its partial trace excluded.
+
+| At last scan | Static IDs | Dynamic IDs | Total |
+| --- | ---: | ---: | ---: |
+| No observed drop | 13 | 0 | 13 |
+| Dropped to zero and free seen | 25 | 9 | 34 |
+| Dropped with 1 to 51 remaining, no free seen | 21 | 40 | 61 |
+
+**Measured** 108 generations across 49 references. Zero missed associations,
+duplicate drops or frees preceding the sampled drop. All 34 zero returns
+reached the free within 170.6 µs. Night guard 0001C32D left 13, 50 and
+36. Its first generation had still not reached the free 167.8 s later.
+Day guard 0001C322 reached zero twice and retained one attributed
+allocation at both woods marks. FF000BD2 left 12 and 13, with 204 and
+408 outstanding requests after return. That dynamic ID showed 212 per
+trip in 042655. Do not equate dynamic IDs across processes.
+
+**Derived** a heap decommit policy cannot account for the difference
+between these two paths. The old model still had a positive count
+at the branch in 61 cases. **Unverified** whether each reference is
+legitimate, whether it will be released later and which objects keep
+it alive. Never turn a positive result into zero.
