@@ -7,6 +7,7 @@
 #include <intrin.h>
 
 #include <cstring>
+#include <optional>
 
 #include "DrawInstancingLearnLogic.h"
 #include "DrawInstancingLogic.h"
@@ -169,7 +170,7 @@ UInt32 PropertyAt(UInt32 state, UInt32 slot) {
 struct RecordRead {
 	di::Facts facts;
 	bool reject = false;
-	di::Key key;
+	std::optional<di::Key> key;  // built only for a record that can actually wait
 	di::PredictKey predict;
 	UInt32 state = 0;  // the property state
 };
@@ -185,12 +186,8 @@ void ReadFactsUnguarded(UInt32 geometry, UInt32 pass, RecordRead* out) {
 	out->state = state;
 	const UInt32 shaderProperty = PropertyAt(state, 4);
 	out->predict = ReadProgram(geometry, pass, shaderProperty);
-	const di::Prediction* known = g_predictions.Find(out->predict);
-	f.predicted = di::Supported(known);
-	out->reject = (g_reject.use || g_reject.check) && di::CanReject(known, g_pending.Empty());
-	if (out->reject && g_reject.use) {
-		return;
-	}
+	out->reject = g_reject.Excluded(out->predict, g_predictions, g_pending.Empty(), &f.predicted);
+	if (out->reject && g_reject.use) return;
 	f.skinned = Dword(geometry + kGeometrySkin) != 0;
 	const UInt32 alpha = PropertyAt(state, 0);
 	const UInt32 material = PropertyAt(state, 2);
@@ -210,7 +207,7 @@ void ReadFactsUnguarded(UInt32 geometry, UInt32 pass, RecordRead* out) {
 }
 
 void ReadKeyUnguarded(UInt32 record, UInt32 geometry, UInt32 pass, RecordRead* out) {
-	di::Key& k = out->key;
+	di::Key& k = out->key.emplace();
 	const UInt32 state = out->state;
 	k.w[di::kWordPass] = pass;
 	k.w[di::kWordData] = Dword(geometry + kGeometryData);
@@ -516,17 +513,17 @@ UInt32 __stdcall DecideRecord(UInt32 record) {
 		r.facts.readable = false;
 	}
 	if (r.reject && g_reject.check) {
-		const bool learnable = r.facts.readable && r.facts.geometry && !r.facts.skinned;
-		g_reject.Compare(why, g_pending.Empty(), learnable && !di::LearningDone(g_predictions.Find(r.predict)));
+		const bool excluded = r.facts.readable && di::CanReject(g_predictions.Find(r.predict), g_pending.Empty());
+		g_reject.Compare(why, g_pending.Empty(), !excluded);
 	}
 	++g_counts.why[static_cast<int>(why)];
 	if (why == di::Why::kWaits) {
-		di::LeaveOut(&r.key, g_ignored);
-		const bool full = g_pending.Add(r.key, record, geometry) == di::Pending::Added::kFull;
+		di::LeaveOut(&*r.key, g_ignored);
+		const bool full = g_pending.Add(*r.key, record, geometry) == di::Pending::Added::kFull;
 		NoteSiteTicks(t0);
 		if (full) {
 			Flush(di::Flush::kFull);
-			g_pending.Add(r.key, record, geometry);
+			g_pending.Add(*r.key, record, geometry);
 		}
 		return 1;
 	}
@@ -758,7 +755,7 @@ void WriteSummaryIfRequested() {
 		g_reject.use = !g_reject.use;
 	}
 	if (g_reject.check) {
-		g_log("DrawReject: checked %llu, mismatches %llu", g_reject.checked, g_reject.mismatches);
+		g_log("DrawReject: checked %llu, mismatches %llu, repeated %llu", g_reject.checked, g_reject.mismatches, g_reject.hits);
 	}
 	di::Format(g_counts, g_mode, g_onNow, ticksPerMs, line, sizeof(line));
 	g_log("%s", line);

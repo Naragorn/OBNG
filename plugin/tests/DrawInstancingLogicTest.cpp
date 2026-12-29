@@ -178,6 +178,21 @@ void TestEarlyReject() {
 			}
 		}
 	}
+	EarlyReject repeat;
+	bool predicted = true;
+	repeat.Configure(1);
+	Check(repeat.Excluded(key, table, true, &predicted) && !predicted && !repeat.hits, "cache a terminal negative");
+	Check(repeat.Excluded(key, table, true, &predicted) && repeat.hits == 1, "same negative program");
+	Check(!repeat.Excluded(key, table, false, &predicted) && repeat.hits == 1, "queue must still be empty");
+	for (PredictKey other : {PredictKey{1,2,4}, PredictKey{1,3,3}, PredictKey{4,2,3}})
+		Check(!repeat.Excluded(other, table, true, &predicted), "all parts of the key matter");
+	const PredictKey different{9, 132, 0};
+	for (unsigned i = 0; i < 8; ++i) table.Note(different, 123, 1);
+	Check(!repeat.Excluded(different, table, true, &predicted) && predicted, "supported draw still waits");
+	table.Forget(different);
+	Check(repeat.Excluded(different, table, true, &predicted) && !predicted, "unstable is terminal");
+	repeat.Configure(0);
+	Check(!repeat.Excluded(different, table, true, &predicted), "off bypasses cached refusal");
 	route.Compare(Why::kNotPredicted, true, false);
 	route.Compare(Why::kWaits, true, false);
 	route.Compare(Why::kFirstOfList, false, false);

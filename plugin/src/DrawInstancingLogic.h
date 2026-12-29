@@ -401,12 +401,39 @@ constexpr bool CanReject(const Prediction* known, bool empty) {
 	return empty && LearningDone(known) && (known->unstable || known->kind == 0);
 }
 
+constexpr bool Supported(const Prediction* known) {
+	return known != nullptr && known->kind != 0 && !known->unstable;
+}
+
 struct EarlyReject {
 	bool check = false;
 	bool use = false;
 	bool alternate = false;
 	std::uint64_t checked = 0;
 	std::uint64_t mismatches = 0;
+
+	// Predictions never recycle a slot. Unsupported finishes and unstable
+	// entries cannot become supported again. Cache one such key, never
+	// assume that the following record shares its shader or flags.
+	PredictKey last{};
+	bool haveLast = false;
+	std::uint64_t hits = 0;
+
+	template<class Table>
+	bool Excluded(const PredictKey& key, const Table& table, bool empty, bool* predicted) {
+		const bool eligible = (use || check) && empty;
+		if (eligible && haveLast && last.shader == key.shader && last.pass == key.pass && last.flags == key.flags) {
+			if (check) ++hits;
+			*predicted = false;
+			return true;
+		}
+		const Prediction* known = table.Find(key);
+		*predicted = Supported(known);
+		if (!eligible || !CanReject(known, empty)) return false;
+		last = key;
+		haveLast = true;
+		return true;
+	}
 
 	void Configure(std::uint32_t mode, bool flip = false) {
 		check = mode == 1;
@@ -421,10 +448,6 @@ struct EarlyReject {
 		mismatches += why == Why::kWaits || !empty || wouldLearn;
 	}
 };
-
-constexpr bool Supported(const Prediction* known) {
-	return known != nullptr && known->kind != 0 && !known->unstable;
-}
 
 class Predictions {
 public:
