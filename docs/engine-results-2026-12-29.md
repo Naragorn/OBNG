@@ -267,3 +267,22 @@ interval 26.680 / 55.556, 26.501 / 41.668 and 26.813 / 41.669 ms.
 Over 1.5 periods on 803/898, 813/903 and 825/893 intervals.
 **Derived** no FPS gain. The number of patches already differed at
 mounting. This test kept the original cone across all three builds.
+
+### Market, woods and return on desktop
+
+**Measured** [one trip per build](../knowledge/menu-open.md#three-desktop-visits-with-the-release-builds-2026-12-29).
+Time in ms from the command mark to the first non-menu Swap.
+The internal load timer, first menu gap and tail are listed separately
+in the linked results.
+
+| Arm | First market | Woods | Market return | Frame mean / worst ms on return |
+| --- | ---: | ---: | ---: | --- |
+| A | 3497.1 | 3311.8 | 2996.1 | 6.409 / 14.897 |
+| B | 3190.7 | 3113.1 | 2851.4 | 6.147 / 14.141 |
+| C | 3045.8 | 2766.4 | 2630.7 | 7.323 / 15.503 |
+
+**Derived** C returned to a non-menu frame earlier but subsequent
+intervals on that visit averaged 1.176 ms longer than B. Almost
+all of the difference was inside Swap. The pictures show different
+NPCs in the foreground. In the older twelve-trip run even the
+original varied by 1.939 ms in the per-visit mean. No causal claim.

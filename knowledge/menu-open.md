@@ -558,3 +558,68 @@ than B's despite its shorter worst mark-to-resume measurement.
 **Unverified** a queue-specific speedup, when a fade actually cleared,
 input responsiveness, or cold-cache behavior. Repeated visits share
 one process per build.
+
+## Three desktop visits with the release builds, 2026-12-29
+
+**Measured** [final matrix](../docs/engine-results-2026-12-29.md#reproduce-the-final-comparisons)
+A original 073108, B 866c552 073346, C c735047 073823. Slot 1,
+one round trip each in that order. Same observer and script
+c2e02ebd45fe2fc2. All three scripts completed with only the
+desktop headset messages missing. The full host, power and load-order
+checks passed. The interrupted trial 073622 had no report and
+contributed no measurements.
+
+**Measured** use the same `--all-transitions` check as above.
+The next table gives internal load / first menu gap / menu tail /
+mark to first non-menu Swap in ms. Single observations.
+
+| Arm | First market | Woods | Market return |
+| --- | --- | --- | --- |
+| A | 2631.4 / 3308.9 / 175.7 / 3497.1 | 2765.8 / 3145.6 / 142.6 / 3311.8 | 2455.5 / 2839.0 / 135.3 / 2996.1 |
+| B | 2254.9 / 2860.5 / 315.5 / 3190.7 | 2452.7 / 2744.5 / 339.8 / 3113.1 | 2236.2 / 2481.1 / 349.2 / 2851.4 |
+| C | 2245.1 / 2859.7 / 172.7 / 3045.8 | 2460.2 / 2534.2 / 203.6 / 2766.4 | 2230.7 / 2418.0 / 192.7 / 2630.7 |
+
+**Measured** each visit from its mark +3 s to the next mark, retaining
+complete desktop frame intervals outside menus. Timer and frame
+clocks are separate. RSS is the process mean inside each window.
+
+| Visit | Arm | Frames | Mean / p95 / p99 / worst ms | FPS | Over 60 Hz budget | Swap / rest mean ms | RSS MiB |
+| --- | --- | ---: | --- | ---: | ---: | --- | ---: |
+| market | A | 2187 | 7.767 / 9.071 / 13.163 / 47.954 | 128.76 | 7 | 4.561 / 3.205 | 444.79 |
+| market | B | 1726 | 9.840 / 10.964 / 13.428 / 17.925 | 101.62 | 1 | 6.362 / 3.478 | 466.78 |
+| market | C | 1872 | 9.071 / 10.288 / 12.709 / 19.311 | 110.24 | 3 | 5.915 / 3.156 | 467.09 |
+| woods | A | 2334 | 7.278 / 8.422 / 11.748 / 22.238 | 137.39 | 1 | 3.607 / 3.672 | 432.68 |
+| woods | B | 2382 | 7.131 / 7.842 / 10.596 / 14.409 | 140.23 | 0 | 3.526 / 3.605 | 458.33 |
+| woods | C | 2457 | 6.915 / 7.832 / 10.128 / 15.061 | 144.61 | 0 | 3.653 / 3.262 | 469.87 |
+| repeat | A | 2652 | 6.409 / 7.515 / 9.945 / 14.897 | 156.03 | 0 | 3.618 / 2.791 | 473.77 |
+| repeat | B | 2765 | 6.147 / 7.030 / 9.038 / 14.141 | 162.69 | 0 | 3.573 / 2.573 | 507.61 |
+| repeat | C | 2320 | 7.323 / 8.316 / 11.169 / 15.503 | 136.56 | 0 | 4.740 / 2.583 | 498.69 |
+
+**Measured** the first market screenshots (04-market-game.png)
+show two NPCs in the near foreground in B and neither in A.
+The logged positions at market were 32296.6 69784.9 3511.9 in A
+and 32300.0 69785.0 3511.3 in B. The two foreground NPCs were
+absent on both return shots. In C the first shot also has two close NPCs,
+in different positions. For repeat, all three first shots show
+open foreground. At done in C a face covers much of the lower
+right corner. The three logged positions differ by at most 0.1
+unit at repeat and done. No player targets in these windows. The
+woods had 0–2 active combatants in A and C, zero in B. Peak VmHWM
+was 475.23 / 509.63 / 509.89 MiB. No VmSwap.
+
+**Measured** comparing five-second slices at 3–8 and 13–18 seconds
+after repeat, B had Swap means of 3.681 and 3.414 ms, C 4.692 and
+4.737. The difference is already present in the first slice.
+A separate check of the twelve visits above, same three-second
+guard, showed the original's mean interval ranging 5.939–7.878 ms
+across visits (worst individual interval 25.986 ms), aa06a5a
+5.746–7.916 ms (35.058 ms). These are different runs and builds.
+
+**Derived** the mark-to-resume measurements favor C, though the
+internal woods load was 7.5 ms longer than B. C's second market
+visit was 1.176 ms slower per frame than B, with 1.167 ms more in
+Swap. Retain that observation. Changes in view and the variation
+between visits prevent attributing it to a route. Neither the
+first nor second market view establishes an FPS improvement.
+**Unverified** a cold load, a specific cause for the extra Swap
+time or sustained effects over other saves.
