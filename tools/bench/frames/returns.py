@@ -120,26 +120,31 @@ def observations(file, marks, *, outside_gaps=None):
     return rows
 
 
+def transition(rows, ends, name, start, end, rate):
+    """Measure one load using the ordered frame ends from frames.decode."""
+    if rate <= 0 or start >= end or len(ends) != len(rows):
+        raise ValueError('invalid timer frequency or transition window')
+    lo, hi = bisect.bisect_right(ends, start), bisect.bisect_right(ends, end)
+    if not lo or hi == len(ends) or rows[lo-1].menu:
+        raise ValueError(f'no complete transition coverage at {name}')
+    edges = [i for i in range(lo, hi) if rows[i-1].menu != rows[i].menu]
+    if len(edges) != 2 or not rows[edges[0]].menu or rows[edges[1]].menu:
+        raise ValueError(f'expected one menu interval at {name}')
+    a, b = edges
+    scale = 1000 / rate
+    return (name, (ends[a]-ends[a-1])*scale, (ends[b]-ends[a])*scale, (ends[b]-start)*scale)
+
+
 def changes(rows, marks, rate, *, include_first=False):
     """From the scripted move mark to the first Swap back out of menu mode."""
     visits(marks)
     ends = [r.end for r in rows]
-    if rate <= 0:
-        raise ValueError('invalid timer frequency')
     moves = []
     legs = ('ready', 'out', 'back') if include_first else ('out', 'back')
     for (name, start), (_, end) in zip(marks.items(), list(marks.items())[1:]):
         if name.rstrip('0123456789') not in legs:
             continue
-        lo, hi = bisect.bisect_right(ends, start), bisect.bisect_right(ends, end)
-        if not lo or hi == len(ends) or rows[lo-1].menu:
-            raise ValueError(f'no complete transition coverage at {name}')
-        edges = [i for i in range(lo, hi) if rows[i-1].menu != rows[i].menu]
-        if len(edges) != 2 or not rows[edges[0]].menu or rows[edges[1]].menu:
-            raise ValueError(f'expected one menu interval at {name}')
-        a, b = edges
-        scale = 1000 / rate
-        moves.append((name, (ends[a]-ends[a-1])*scale, (ends[b]-ends[a])*scale, (ends[b]-start)*scale))
+        moves.append(transition(rows, ends, name, start, end, rate))
     return moves
 
 

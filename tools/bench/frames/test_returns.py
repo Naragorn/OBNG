@@ -9,6 +9,17 @@ import returns
 
 
 class TripTest(unittest.TestCase):
+    def test_one_outdoor_move(self):
+        ends = [1, 21, 22, 24, 26]
+        rows = [returns.frames.Frame(t, t, 0, 0, int(i in (1, 2))) for i, t in enumerate(ends)]
+        self.assertEqual(returns.transition(rows, ends, 'ready', 2, 25, 1000), ('ready', 20, 3, 22))
+        for start, stop, hz in ((2, 25, 0), (0, 25, 1000), (21, 25, 1000), (2, 22, 1000),
+                                (2, 26, 1000), (25, 2, 1000)):
+            with self.assertRaises(ValueError):
+                returns.transition(rows, ends, 'ready', start, stop, hz)
+        with self.assertRaises(ValueError):
+            returns.transition(rows, ends[:-1], 'ready', 2, 25, 1000)
+
     def test_pool_complete_intervals(self):
         def pair(start, duration):
             return (returns.frames.Frame(start, start, 0, 0, 0),

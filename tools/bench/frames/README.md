@@ -741,3 +741,37 @@ and scheduling delays too. Holding one part fixed and reducing the
 other to zero gives a bound for that recorded interval only. Changing
 one may affect the other. The counts neither attribute GPU time nor
 predict an attainable frame rate.
+
+## Compare asset settings on one build
+
+Use an empty output path in the worktree. The paired generator reads
+the player INI, holds update rates at one, disables the generated LOD
+lists, update checks and grass extensions, and keeps summary counters
+in both arms. Check the exact route list in asset_profiles.py.
+
+```sh
+python3 -B tools/bench/asset_profiles.py build-engine/asset-pair
+```
+
+Use the OBVR harness with the same save, game overrides, OBVR, verified
+OBNG-texconv.exe and stand-in on every run. Use an exclusive headless
+parallel slot, without SteamVR or light mode. Run obng-assets-flat.txt
+or obng-assets-vr.txt in tools/hand-scripts. A omits OBNG.dll and
+OBNG.ini. Give B and C the same DLL and the generated off and on INIs
+respectively. On desktop keep the same OBNGFrames observer in all three.
+Use no INI overrides. For one mode in test order, supply the slot paths.
+
+```sh
+python3 -B tools/bench/frames/controls.py "$A1" "$B1" "$C1" "$C2" "$B2" "$A2" \
+    --presets build-engine/asset-pair/{off,on}/OBNG.ini --allow-missing-eyes
+python3 -B tools/bench/frames/pose.py "$A1" "$B1" "$C1" "$C2" "$B2" "$A2"
+```
+
+For VR omit --allow-missing-eyes. Check both marks and the grass
+patch counts. For each run use frames.py on desktop or stereo.py in
+VR for forest:finish and battle:fought separately. The default 3 s
+guard skips screenshot work. The latter window exercises the body
+loader after one command requests 50 zombies. AI remains on. Do not
+infer a fixed combat population from the spawn command. Check route
+installation and actual use in plugin-logs/OBNG.log. Check the cache
+state at startup as the reusable slot can already have DDS entries.

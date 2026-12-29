@@ -36,6 +36,25 @@ class ControlsTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 check.plugins(files, report)
 
+    def test_explicit_presets(self):
+        common = check.Controls('script', 'save', (), 'device', 'mode', (), (), 15000000)
+        a = (None, None, common)
+        off, on = check.Preset('off', (), 0), check.Preset('on', (), 0)
+        b, c = ('same', off, common), ('same', on, common)
+        presets = ['off', 'on']
+        for order in [[a, b, c], [a, b, c, c, b, a]]:
+            check.validate(order, presets)
+            with self.assertRaises(ValueError):
+                check.validate(order)
+        for wrong in [[a, c, b], [a, b], [a, b, b], [a, b, c, b, c, a], [b, b, c],
+                      [a, b, ('other', on, common)], [a, b, ('same', replace(on, index=1), common)],
+                      [a, ('same', replace(off, overrides=('x',)), common), c],
+                      [a, b, ('same', on, replace(common, power=12000000))]]:
+            with self.assertRaises(ValueError):
+                check.validate(wrong, presets)
+        with self.assertRaises(ValueError):
+            check.validate([a, b, b], ['off', 'off'])
+
     def test_paired_runs(self):
         common = check.Controls('script', 'save', ('settings',), 'device', 'mode', (), (), 15000000)
         ini = check.Preset('same', (), 0)

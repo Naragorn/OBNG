@@ -1,0 +1,48 @@
+ini Render Enabled=1
+ini Render GrassAllAround=0
+ini Render Stereo=dual
+ini Render SinglePassStereo=0
+ini Render GameResolutionWidth=4036
+ini Render GameResolutionHeight=3376
+ini Render LatePoseWait=1
+ini SelfCheck ShowPanel=0
+ini Hands Enabled=0
+ini Debug FrameClockTrace=1
+ini Debug LoadTrace=1
+ini Performance Enabled=1
+ini Performance Ring=0
+ini Performance GpuTiming=1
+ini Performance Sampler=0
+ini Performance StartAfterSeconds=38
+ini Performance CaptureSeconds=68
+ini Performance MaxRecords=262144
+expect Performance: export
+console-at ready tgm
+console-at ready SetNumericINISetting "fAutoVanityModeDelay:Camera" 100000
+console-at ready cow Tamriel -27 -3
+console-at placed CloseAllMenus
+console-at placed set gamehour to 12
+console-at placed set timescale to 0
+console-at placed fw 00038EEE
+console-at placed player.setpos x -108139
+console-at placed player.setpos y -8618
+console-at placed player.setpos z 7110
+console-at placed player.setangle x 0
+console-at placed player.setangle z 258
+expect HandScript: finished
+reject HandScript: WARNING
+reject Dialogue focus
+console-at finish player.placeatme 00025E6E 50 420 0
+wait 14
+mark ready
+wait 15
+mark placed
+wait 14
+mark forest
+wait 24
+mark finish
+wait 5
+mark battle
+wait 16
+mark fought
+wait 16

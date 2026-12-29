@@ -131,7 +131,7 @@ def read(run, allow_missing_eyes, actors, *, outside_gaps=None):
     return dll, ini, Controls(hashlib.sha256(script).hexdigest(), save, settings, headset, mode, common, order, cap)
 
 
-def validate(rows):
+def validate(rows, presets=None):
     if len(rows) not in (2, 3, 4, 6):
         raise ValueError('use A B, A B C or one of these followed by its reverse')
     if any(c != rows[0][2] for _, _, c in rows):
@@ -144,6 +144,17 @@ def validate(rows):
         rows = rows[:len(rows)//2]
     if rows[0][:2] != (None, None):
         raise ValueError('first run must be the game without OBNG')
+    if presets is not None:
+        if len(rows) != 3 or len(presets) != 2 or presets[0] == presets[1]:
+            raise ValueError('need the original and two distinct presets')
+        (b, off, _), (c, on, _) = rows[1:]
+        if not b or b != c or not off or not on:
+            raise ValueError('need the same OBNG build for both presets')
+        if off.overrides or on.overrides or off.index != on.index:
+            raise ValueError('unexpected preset overrides or different load order')
+        if [off.digest, on.digest] != list(presets):
+            raise ValueError('preset digest or order differs')
+        return
     if len({dll for dll, _, _ in rows}) != len(rows):
         raise ValueError('need distinct builds')
     if len({ini for _, ini, _ in rows[1:]}) != 1:
@@ -155,6 +166,8 @@ def main():
     parser.add_argument('runs', type=Path, nargs='+')
     parser.add_argument('--actors', type=int, help='also validate the one-time arena dispatch')
     parser.add_argument('--allow-missing-eyes', action='store_true')
+    parser.add_argument('--presets', nargs=2, type=Path, metavar=('B', 'C'),
+                        help='compare two explicit INIs on the same OBNG build, without overrides')
     args = parser.parse_args()
     try:
         if len({p.resolve() for p in args.runs}) != len(args.runs):
@@ -169,7 +182,10 @@ def main():
                 raise ValueError(f'{path.name} {err}') from err
             print(path.name, row[0] or 'original', row[1] or '-')
             rows.append(row)
-        validate(rows)
+        presets = None
+        if args.presets:
+            presets = [hashlib.sha256(path.read_bytes()).hexdigest()[:16] for path in args.presets]
+        validate(rows, presets)
         if failures:
             raise ValueError('controls agree only between marks, full host trace failed\n' +
                              '\n'.join(failures))
