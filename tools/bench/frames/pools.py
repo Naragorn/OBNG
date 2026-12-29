@@ -68,10 +68,49 @@ def totals(lines):
     return mode, stats, peaks
 
 
+BATCH_INIT = re.compile(r'PoolBatch: (count|group) adjacent decommits at 0x004026F2 under the 0x00402770 pool lock')
+BATCH = re.compile(
+    r'PoolBatch: (plan|issue) (\d+) pages, (\d+) single (\d+) grouped (\d+) calls '
+    r'(\d+) refused (\d+) retries (\d+) failed')
+
+
+def batching(lines):
+    """Distinguish predicted call counts from actual batched decommits."""
+    target = ''
+    pages = single = groups = calls = 0
+    for line in lines:
+        if not line.startswith('PoolBatch:'):
+            continue
+        if start := BATCH_INIT.fullmatch(line):
+            if target:
+                raise ValueError('repeated PoolBatch installation')
+            target = 'plan' if start[1] == 'count' else 'issue'
+            continue
+        event = BATCH.fullmatch(line)
+        if not event or event[1] != target:
+            raise ValueError(f'unknown or inconsistent PoolBatch line {line}')
+        count, singles, ranges, sent, refused, retries, failed = map(int, event.groups()[1:])
+        if refused or retries or failed:
+            raise ValueError(f'not a clean batch measurement {line}')
+        if (not sent or sent != singles + ranges or count < singles + 2 * ranges or
+                (not ranges and count != singles)):
+            raise ValueError(f'page and call counters disagree {line}')
+        pages += count
+        single += singles
+        groups += ranges
+        calls += sent
+    if target and not calls:
+        raise ValueError('no measured PoolBatch calls')
+    if target:
+        return dict(mode=target, pages=pages, single=single, groups=groups, calls=calls)
+
+
 def show(run, desktop):
     rate, rows, marks, _ = frames.read_run(run, desktop, '1280x800')
     log = (run / 'plugin-logs/OBNG.log').read_text(errors='replace')
     mode, s, peaks = totals(log.splitlines())
+    if batch := batching(log.splitlines()):
+        print(run.name, 'PoolBatch', batch)
     print(run.name, 'mode', mode, {k: round(v, 3) for k, v in s.items()})
     print('sort mean %.3f ms, release mean %.3f ms, peak per reporting window' %
           (s['sort_ms']/s['sorts'], s['release_ms']/s['runs']))

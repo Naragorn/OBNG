@@ -31,3 +31,20 @@ class PoolTest(unittest.TestCase):
         for word in ('mismatches', 'busy', 'shape', 'capacity', 'chain'):
             with self.assertRaises(ValueError):
                 pools.totals([INIT, SORT.replace(word + ' 0', word + ' 1'), PEAK, WINDOW])
+
+    def test_batch_modes(self):
+        start = 'PoolBatch: count adjacent decommits at 0x004026F2 under the 0x00402770 pool lock'
+        plan = 'PoolBatch: plan 12 pages, 2 single 3 grouped 5 calls 0 refused 0 retries 0 failed'
+        self.assertIsNone(pools.batching([INIT]))
+        self.assertEqual(pools.batching([start, plan, SORT, plan]),
+                         dict(mode='plan', pages=24, single=4, groups=6, calls=10))
+        issue = plan.replace('plan', 'issue')
+        self.assertEqual(pools.batching([start.replace('count', 'group'), issue])['mode'], 'issue')
+        for bad in ([start], [issue], [start, issue], [start, plan, start], ['PoolBatch: failed rollback'],
+                    [start, plan.replace('12 pages', '7 pages')], [start, plan.replace('5 calls', '6 calls')],
+                    [start, plan.replace('3 grouped 5 calls', '0 grouped 2 calls')]):
+            with self.assertRaises(ValueError):
+                pools.batching(bad)
+        for word in ('refused', 'retries', 'failed'):
+            with self.assertRaises(ValueError):
+                pools.batching([start, plan.replace('0 '+word, '1 '+word)])

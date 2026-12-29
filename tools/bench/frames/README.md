@@ -314,3 +314,15 @@ metric starts at the command mark and includes time before that gap.
 The menu flag is sampled at Swap exit (0x00578F60). The script mark
 can precede command execution. This does not measure when a fade
 clears, the first visible frame or when input takes effect.
+
+### Adjacent decommits
+
+Hold PoolOrder fixed when comparing PoolBatch. With the setup above,
+PoolBatch=0 calls VirtualFree for each eligible page. Mode 1 keeps
+those calls but reports the hypothetical plan. Mode 2 issues ranges
+before releasing the pool lock. In a clean report, single plus groups
+equals calls. Pages counts the original eligible requests. Mode 1 is
+for checking adjacency only. The parser rejects a refused request,
+retry, failed call, missing report or mixed mode. Inspect the game
+log for individual counts on a rejection. A missing PoolBatch line
+with the switch deliberately off is normal.
