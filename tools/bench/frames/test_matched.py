@@ -70,6 +70,25 @@ class MatchedTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             matched.select(a, b, 0)
 
+    def test_four_runs(self):
+        runs = [trace(step) for step in (100, 50, 25, 20)]
+        for _, rows, _, _ in runs:
+            rows[:] = [f._replace(targeting=50) for f in rows]
+        total, accepted, kept = matched.four_runs(runs, 50)
+        self.assertEqual((total, len(accepted)), (8, 8))
+        self.assertEqual(list(map(len, kept)), [80, 160, 320, 400])
+        runs[2][1][161] = runs[2][1][161]._replace(targeting=49)
+        total, accepted, kept = matched.four_runs(runs, 50)
+        self.assertEqual((total, len(accepted)), (8, 6))
+        self.assertEqual(list(map(len, kept)), [60, 120, 240, 300])
+        self.assertFalse(any(view == 'return50' for view, _ in accepted))
+        runs[3][2]['check50'] -= 1000
+        self.assertEqual(matched.four_runs(runs, 50)[0], 7)
+        self.assertFalse(matched.four_runs(runs, 64)[1])
+        for bad in (runs[:3], [*runs[:3], trace(rate=800)], [*runs[:3], (*runs[3][:3], 'other')]):
+            with self.assertRaises(ValueError):
+                matched.four_runs(bad, 50)
+
     def test_positions(self):
         text = ''.join(f'HandScript: mark {m} (t=0)\nRoomFollow: at the mark - not following, '
                        f'the feet at 1 -2 0.3, standing\n' for m in ('wave50', *matched.VIEWS))
