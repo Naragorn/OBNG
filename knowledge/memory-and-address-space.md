@@ -326,3 +326,73 @@ saving summed over a run is 318.9 ms. **Unverified.** Attribution of
 the full 157.3 ms per transition difference to sorting. Menu tails and
 load traces varied. No frame-rate gain and no measured effect in a
 modded heap or in SteamVR.
+
+## Batching adjacent pool pages, 2026-12-29
+
+**Read.** MemoryPool::FreeUnusedPagesForAllPools at 0x00402740 calls
+0x00402640 at 0x00402770 with the outer pool lock held from 0x00402765
+through 0x0040277A. The constructor at 0x00402324 reserves one contiguous
+region per pool. At 0x004026F2 the free list no longer needs the page.
+The indirect call through 0x00A28084 agrees with the VirtualFree import
+and the destructor at 0x00402412. The next instruction at 0x004026F8
+discards the result. The page state at +0x108 and count at +0x118
+are updated by the original. Microsoft documents [decommitting a
+range](https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-virtualfree)
+including pages already decommitted.
+
+**Derived.** Class B, e361922. Delay the decommit until the next gap or
+the return from that pool, before the outer lock releases. Combine only
+adjacent aligned pages from that reservation. Keep the order and call
+the original import directly for an unexpected shape or outside that
+call. Retry a failed range one page at a time. Refuse a changed import,
+constructor or either release body. The route checks both sites before
+installation and reverts a partial write. Each thread has its own
+current context. No new thread or background release.
+
+**Measured.** The 32-bit test executed 0x00402740 on 1,016 synthetic
+pools. It checked the pool, live payload, ordered addresses after
+expanding ranges and lock depth, protecting decommitted pages against
+later access. The original issued 11,176 single decommits and the
+replacement 4,318 calls. Pure tests included every subset of 14 pages,
+range boundaries, failure, retry and reentry, also on 64-bit ASan/UBSan.
+
+**Measured.** Same two-trip setup as [the sort](#ordering-free-blocks-before-decommit-2026-12-29),
+PoolOrder=2 on both sides, DLL 25ae1ce20eb3c677. All slot 1,
+exclusive flat, no SteamVR, 1280 × 800. Each script finished at 202 s,
+runner FAIL only for three absent headset lines. Mode 1 at 023248 kept
+the individual calls and predicted 641 for 15,511 pages. Use
+[pools.py](../tools/bench/frames/pools.py) with the checks in e731702.
+Mode 0 issues individual requests. Mode 2 issued 1,401 calls for 32,991
+pages with zero refusals, retries or reported failures. Counts are for
+complete summaries only. Each timing run included 24 release calls.
+All times in ms. Peak sums are the sum of pool commit decreases during
+the large releases, from unlocked counters.
+
+| Slot 1 on 20261229 | Mode | Pages / calls | Release total / max | Peak sums MiB | Peak RSS MiB |
+|---|---:|---|---|---:|---:|
+| 023642 | 0 | uninstrumented | 171.520 / 64.380 | 60.7 | 512.2 |
+| 024034 | 2 | 17,426 / 692 | 53.621 / 14.941 | 67.8 | 515.0 |
+| 024426 | 2 | 15,565 / 709 | 47.256 / 14.774 | 60.6 | 512.2 |
+| 024818 | 0 | uninstrumented | 178.547 / 67.193 | 62.4 | 516.5 |
+
+**Measured.** The 48 calls per side averaged 7.293 / 2.102 ms, maximum
+67.193 / 14.941. Across four moves per run and startup the release
+total decreased by 124.6 ms per run. Eight moves per mode, mean / max
+in ms from returns.py --transitions. The first menu Swap can include
+an entire load.
+
+| PoolBatch | OBVR load | Menu entry interval | Menu tail | Mark to resumed non-menu Swap |
+|---|---|---|---|---|
+| 0 | 2331.47 / 2482.70 | 2489.87 / 2613.42 | 270.35 / 355.71 | 2781.23 / 2967.92 |
+| 2 | 2360.21 / 2561.10 | 2497.66 / 2644.73 | 265.19 / 356.02 | 2784.50 / 3000.38 |
+
+**Measured.** Settled woods and repeat market intervals pooled, after
+three seconds, mean / p95 / p99 / worst in ms. A 6.555 / 7.477 /
+9.944 / 39.988 (2 of 20,737 over 16.67 ms), B 6.869 / 8.165 /
+10.339 / 15.860 (0 of 19,786). A had zero active fighters and B
+had 0–2 in the woods. **Derived.** The two B release peaks are each
+below either A peak. The same shortening does not appear end to end.
+The actor mix, amounts decommitted and variation outside the release
+preclude a frame-time or loading win. The player example uses 2 for
+the shorter allocator pause. **Unverified.** Real allocation failure,
+another OS, player mod packs and SteamVR.
