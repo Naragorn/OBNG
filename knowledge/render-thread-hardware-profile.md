@@ -306,3 +306,26 @@ stamped span. Paired GTT differences +395.6 / +394.8 MiB agree with
 **Unverified.** Attribution of memory to particular surfaces, which
 eye the cadence favors, and the reason for the different grass counts.
 No pixel equivalence, FPS improvement or leak follows from these means.
+
+### Missing device summaries with all draws routed
+
+**Read.** The UnroutedDraws diagnostic classifies device calls at
+D3D9 slots 81–84. Before 9ba9e6d, Note returned on any routed call
+before servicing pending summary requests. The timer only sets one
+request bit. A second request before the first was consumed therefore
+lost a window. Now the next top-level device call services it before
+counting the new draw. No callback is installed for this probe when off.
+
+**Measured.** 2026-12-29, forest script ece3ba123e0c69c3 and checked
+profile from above, UnroutedDraws=1, SummaryEverySeconds=5,
+GpuPasses off. Two exclusive native dual runs, no SteamVR, both
+passed. Private diagnostics 4a60bb84668a5c45 (010117-slot1) and
+50e12e115e65dcfd (011355-slot1) sampled shader state for two
+image-space intervals at a summary. Both identified zero known
+foliage programs, so shader identity was **unverified**. No timings
+from these diagnostic DLLs. Device summaries per timer tick changed
+from 3/27 to 28/28. Between forest + 3 s and finish, from 0/7 to
+7/7. All seven had zero draws outside the route and 322,976–364,533
+routed calls per summary. **Derived.** The recovered output answers
+the coverage question for this view. It does not show whether an eye
+was shaded correctly.
