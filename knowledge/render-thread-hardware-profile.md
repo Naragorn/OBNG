@@ -498,3 +498,74 @@ at 0x004EABD4 and 0x007C5000 confound an across-process pixel check.
 **Unverified** pixel equivalence, stereo comfort, other weather, custom
 shaders and other mods. These pictures rule out a missing eye or an
 entirely absent foreground here. They cannot certify the renderer.
+
+## Keep disabled eye tracing out of the draw, 2026-12-29
+
+**Read** 1.2.0416, independently NiDX9Renderer.h at PC1.2.1.
+DrawPrimitive 0x007672F0 reads the shader candidate at geometry
++0xBC at 0x007672FF. DrawSkinnedPrimitive 0x00767520 does so at
+0x0076755A. The direct entries Do_OnlyRenderShape 0x007694F0 and
+Do_OnlyRenderTristrips 0x00769700 read it at 0x00769542 and
+0x00769766. The direct names correspond to the earlier OBNG
+DrawShapeDirect and DrawTriStripsDirect labels.
+
+**Read** OBNG before c735047. In the 32-bit release object for
+RouteStereoDraw, RouteDrawPrimitive +0x1F26 and RouteDrawSkinned
++0xA54 read geometry +0xBC again when geometry was non-null.
+These post-draw reads preceded the call to FinishTrace, even for
+a disabled or incomplete register trace. Only inside that call
+did the trace test its four flags. Both direct entries already
+had the candidate and also entered FinishTrace.
+
+**Measured** desktop actor statistics experiment 20261228-233916-slot1
+(255cefe, 47ed6febfd13ba28, b0c4a9f95b29ebcc). StereoTraceConstants=0.
+Sum of the 232 intervals between stereo draw counter resets,
+6,130,503 whole draws, 3,980,530 skinned draws, 3,154,608 direct
+shapes, 2,692,140 direct strips and no eye switch. **Derived**
+15,957,781 calls to the finishing helper with no possible trace,
+10,111,033 cases with the conditional candidate read. This is a
+count of opportunities. It does not show the cost of each load
+or a stale geometry pointer in play.
+
+**Derived** c735047, class A observer change. The draw's settings,
+eye data and camera-follower check now guard the frame query. Wait
+for all three register snapshots before accessing the shader or
+calling the finishing helper. No draw or switch is skipped.
+
+**Read** c735047 Release object. A single comparison with 0x01010101
+checks the four flags. For a disabled or incomplete trace, whole
++0x1F46 jumps past both the load at +0x1F4F and the helper.
+Skinned +0xA85 skips +0xA8E and its call. Direct shape +0xAEE and
+direct strips +0xB2E skip their respective calls.
+
+**Measured** EyeConstantsTraceLogicTest, Clang -m32 and x64 GCC
+ASan/UBSan, covered all 128 combinations of configuration, eye
+data, follower, scheduled frame and snapshot flags. The insertion
+tests for render_probe.py found both measurement scopes and all
+nine slot sites after the change.
+
+**Measured** on c735047, 20261229-070108-slot1 PASS, exclusive
+Deck run, no SteamVR. [Final C inputs](../docs/engine-results-2026-12-29.md#reproduce-the-final-comparisons)
+with `fixed_view.py --single` (1a1523351ffadce2). Dream Air
+stand-in, 4036×3376 per eye, 90 Hz, IPD 63 mm. DLL
+1cbd16157c8cd585, INI fe84cb481590d2aa, StereoTraceConstants=1,
+HitchWatch=95, HitchWatchFrom=75, SummaryTimer=1 and
+SummaryEverySeconds=10. A functional run only.
+
+**Measured** OBVR reported a side-by-side 8072×3376 frame, plan
+2 and a successful handoff of the eyes. Thirteen summary windows
+counted 3,325,255 eye switches. There were twelve distinct
+shader-class/pass records, five whole, five direct and two skinned.
+This includes the zero class field on areaEffectFlat02:0.
+Each record showed at least one changed register in c0..c47,
+then no difference after switching back. Direct terrain
+0x00A90634 pass 0, Block (3, 0), changed c0. Skinned arms
+0x00A941AC pass 1 changed c1. No unchanged-register warning.
+
+**Derived** these observations exercise the enabled path, including
+the [earlier terrain issue](../docs/subsystems/single-pass-stereo.md#the-second-headset-look-and-the-carried-registers-2026-11-06).
+The trace samples every sixteenth single-pass frame and limits
+its messages by class and pass. Twelve lines do not account for
+every draw. **Unverified** equivalence of final pixels, custom
+shaders, physical headset performance or a frame-time change
+caused by this guard.
