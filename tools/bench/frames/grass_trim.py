@@ -57,7 +57,7 @@ def preset(base, mode):
     return digest(base.replace(b'[Route]\n', f'[Route]\nGrassTrim={mode}\n'.encode()))
 
 
-def check(runs, proof, base, allow_variation):
+def check(runs, proof, base, allow_variation, *, fingerprint=preset, evidence=counts):
     if len(runs) not in (3, 6) or len({p.name for p in [proof, *runs]}) != len(runs) + 1:
         raise ValueError('expected distinct proof and A B C or A B C C B A slots')
     result, views, inventory, stats, proof_views = [], [], [], [], []
@@ -68,13 +68,13 @@ def check(runs, proof, base, allow_variation):
         dll, ini, settings = controls.read(path, True, None)
         if arm != 'A':
             mode = {'B': 0, 'C': 2, 'P': 1}[arm]
-            expected = preset(base, mode) if mode else digest(base)
+            expected = fingerprint(base, mode) if mode else digest(base)
             if not ini or ini.overrides or ini.digest != expected:
                 raise ValueError('wrong OBNG settings')
             ini = replace(ini, digest=digest(base))
             if mode:
                 text = (path / 'plugin-logs/OBNG.log').read_text(errors='replace')
-                stats.append((path.name, counts(text, arm == 'P')))
+                stats.append((path.name, evidence(text, arm == 'P')))
         result.append((dll, ini, settings))
         endpoints = pose.captures(log)
         pose.compare(endpoints, same_patches=True)
