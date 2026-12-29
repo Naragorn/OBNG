@@ -163,3 +163,78 @@ the frame pump. No eligible cell task and no end held. **Derived**
 the original caller remains recognizable while the other plugin's
 returning wrapper is treated conservatively. **Unverified** a
 deferred cell completing through this optional path in this test.
+
+## Twelve returns with the same observer, 2026-12-29
+
+**Measured** [the twelve-trip market test](memory-and-address-space.md#virtual-space-and-resident-pages-after-twelve-trips-2026-12-29)
+on the Deck. Same 962-second script (`returns.py --cycles 12`,
+e4c357e8b2158080), 1280×800 desktop, sound on, AC, 15 W,
+OBVRHarness, exclusive, no SteamVR. All three use OBNGFrames
+fda64c146b060421, OBVR 16f19d0903a2b857 and its INI 93178bc12b9f1cde.
+Slot 1 on 20261229. A repeats the earlier table's original data.
+
+- A, 060431, original without OBNG.
+- B, 064434, aa06a5a, OBNG 118ed0cf38f3f754, INI 73d83567723b3444
+  with PaletteRows=2, Memory=1, PathQueue=1 and three-second
+  summaries. This repeats the earlier B with the same observer as A.
+- Q, 062111, same as B plus Engine Crash Fixes 45e23d8,
+  DLL 3c462f681e1d16dc and INI 3aecc6fe107517a8. Only
+  `[Fixes] DeletionQueue=1` enabled. Run order A, Q, B.
+
+**Measured** [controls.py](../tools/bench/frames/controls.py)
+checked the script, game, mock and host settings and loaded
+plugin list. Compare A and B directly. For Q, additionally check the
+two ECF hashes above and that ECF precedes OBNG. Remove just these
+two files from the declared list and ECF from the loaded order when
+comparing common inputs. OBNG's position shifts by one. Its base
+INI and four overrides match B exactly.
+
+All three finished 27 loads and reached all 25 observation points.
+Only the three absent headset lines failed the desktop verdict.
+No process swap observed. Nearest Swap samples were within 4.44
+ms of the map midpoints and showed no menu. At woods1 in B, two combatants
+were active and neither targeted the player. All other samples,
+including every market return, had both counts at zero.
+[regions.py](../tools/bench/frames/regions.py) joined each B and Q
+snapshot to the nearest internal heap report, within 1.46 seconds.
+No mapping crossed a reported heap boundary. Map reads cost 21.98–34.02 ms each.
+No frame timing comparison from these slots.
+
+**Measured** first to twelfth market returns. MiB, from the original
+KiB before rounding. Inside means anonymous pages at 0x18070000
+through 0x28070000 exclusive, mapped throughout all returns.
+B and Q identify that region as the game heap. Ownership in A
+remains **unverified**. Live is the heap block count less free,
+not requested bytes.
+
+| Run | Anonymous | Change | Inside | Peak VmHWM | Live blocks |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| A | 326.13 → 371.27 | +45.14 | 139.56 → 181.56 | 510.25 | no probe |
+| B | 374.55 → 424.49 | +49.93 | 149.56 → 191.56 | 563.38 | 153403 → 204672 |
+| Q | 358.82 → 360.58 | +1.76 | 137.56 → 137.56 | 507.26 | 144818 → 143834 |
+
+**Measured** the largest unmapped interval below 2 GiB stayed
+at 243.81 / 234.00 / 233.75 MiB in A / B / Q. B grew by
+42.00 MiB within the heap and 7.93 outside. Its carved end rose
+from 146.06 to 187.40 MiB. Live blocks increased on every return,
+up 51,269 by the last. Q kept the same 137.56 MiB of anonymous
+pages inside the heap across all twelve returns. The carved end
+fell from 135.76 to 131.16 MiB. Returns 2–12 had 143812–143940
+live blocks. The last ECF summary reported 3,253 releases,
+23 deletions by those releases, at most 15 entries and at most
+0.38 ms in its queue operation during one frame.
+
+**Derived** anonymous growth in Q was 48.18 MiB below B. B had
+60,838 more non-free blocks than Q at the last return, a difference
+of 52,253 in their changes from the first return. The [reference
+counts](#count-the-references-from-sound-registration-to-the-old-model-2026-12-29)
+and [release tracking](#two-visits-with-and-without-queue-service-2026-12-29)
+support the mechanism behind this comparison. Give credit for queue
+service to Engine Crash Fixes. The original shows the same 42.00
+MiB growth in the corresponding address range even without OBNG.
+The higher absolute memory footprint in B remains relevant.
+
+**Unverified** a fixed cost per registration, precise attribution
+of all bytes, behavior across another order or save, and long-term
+stability under Windows. A queue operation's maximum cannot replace
+a full frame measurement. No production installation changed.

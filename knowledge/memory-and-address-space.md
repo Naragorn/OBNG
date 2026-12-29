@@ -618,3 +618,9 @@ read cost was 22.04–28.85 ms in A and 22.85–28.77 in B.
 The observer DLL hashes differ, even though both are FR01 and
 the FrameTrace.cpp code at a148a14 was unchanged between builds.
 Do not attribute the difference between A and B to OBNG.
+
+**Measured** [repeat with one observer DLL](deletion-queue.md#twelve-returns-with-the-same-observer-2026-12-29).
+The 064434-slot1 control grew 49.93 MiB in anonymous memory,
+42.00 MiB inside the game heap. With the same OBNG build and
+only Engine Crash Fixes' queue service added, 062111-slot1 grew
+1.76 MiB, zero inside the heap across all twelve market returns.
