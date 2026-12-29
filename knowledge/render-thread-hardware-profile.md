@@ -695,3 +695,37 @@ differs and it contributes no beats to the tables.
 **Derived** the recorder's final export occurred too late to explain
 these two stalls. Check the update and scene calls around the same
 time in a new run with stacks. **Unverified** a common cause.
+
+## Desktop forest with three builds, 2026-12-29
+
+**Measured** [release controls](../docs/engine-results-2026-12-29.md#reproduce-the-final-comparisons)
+A original, B 866c552 and C c735047. One 1280×800 desktop run
+each in that order. Script 9fcfa68dcd23481b, observer fda64c146b060421,
+24-second hold. Keep complete non-menu intervals from three seconds
+after forest up to finish. Use `frames.py RUN forest:finish --size
+1280x800 --allow-missing-eyes`. This is a desktop workload with its
+own INI and resolution. Do not mix with the stereo measurements.
+
+**Measured** Recorded input and host controls agree. All three scripts
+completed with only the three missing desktop headset messages.
+Each row reports one location and one run.
+
+| Arm and CET | Frames | Mean / p95 / p99 / worst ms | FPS | Over 60 Hz | Swap / rest mean ms | Active / targeting | RSS mean MiB |
+| --- | ---: | --- | ---: | ---: | --- | --- | ---: |
+| A 075405 | 2612 | 8.034 / 9.113 / 11.382 / 15.017 | 124.47 | 0 | 4.329 / 3.705 | 0..0 / 0..0 | 414.95 |
+| B 075536 | 2669 | 7.862 / 8.866 / 11.198 / 15.522 | 127.19 | 0 | 4.255 / 3.608 | 0..2 / 0..0 | 440.64 |
+| C 075705 | 2790 | 7.522 / 8.292 / 10.132 / 13.663 | 132.95 | 0 | 4.264 / 3.257 | 0..0 / 0..0 | 471.62 |
+
+**Measured** At forest and finish all three arms reported feet at
+−108139.0 −8618.0 7109.9, standing eye height 111.5 units
+and 62 patches. No player targets. A and C recorded zero active
+combatants, B recorded zero to two. The three mean device busy
+samples were 70.57%, 60.86% and 55.38%. No process swap observed.
+
+**Derived** All 8071 retained intervals met the 60 Hz budget. C had
+a 0.512 ms lower mean and 1.354 ms lower maximum than A, with
+56.67 MiB higher mean RSS. The active combatant counts in A and B already differ.
+For a result on identical simulation inputs, check this variable
+along with the view. A single pass per build gives no estimate of
+run-to-run variation here. **Unverified** an isolated gain from the
+new code or identical visible geometry.

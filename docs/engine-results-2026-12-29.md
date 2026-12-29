@@ -340,3 +340,12 @@ plugin along one axis alone. The B and C positions pass, though
 the second C run reported one fewer grass patch. The C peaks
 of 100.939 and 101.123 ms occurred in different phases. This does
 not establish an FPS improvement. No SteamVR compositor ran.
+
+### Desktop forest
+
+**Measured** [three desktop holds](../knowledge/render-thread-hardware-profile.md#desktop-forest-with-three-builds-2026-12-29) at 1280×800.
+A / B / C mean and worst intervals were 8.034 / 15.017, 7.862 / 15.522, 7.522 / 13.663 ms.
+0/2612, 0/2669, 0/2790 intervals exceeded the 60 Hz budget.
+**Derived** The pose check passed. A and C had zero active combatants,
+B had up to two. One observation per build cannot isolate a route effect
+or establish performance in an outdoor battle.
