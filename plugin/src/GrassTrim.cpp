@@ -3,6 +3,7 @@
 #include <windows.h>
 #include <d3d9.h>
 #include "GrassAlpha.h"
+#include "GrassCompact.h"
 #include <cstring>
 
 #include "engine/render/GrassTrimLogic.h"
@@ -11,6 +12,7 @@ namespace obng::plugin::grass_trim {
 bool enabled{};
 namespace {
 namespace gt = engine::render::grass_trim;
+namespace gc = engine::render::grass_compact;
 using Draw = engine::render::draw_shape_direct::DrawIndexedCall;
 using Device = IDirect3DDevice9;
 using gt::Word;
@@ -100,9 +102,9 @@ T Field(Word base, Word offset) {
 }
 
 struct Source {
-    Word data, vertices, xyz, rgba, ids;
+    Word data, vertices, xyz, rgba, ids, normals, uv;
 };
-static_assert(sizeof(Source) == 20);
+static_assert(sizeof(Source) == 28);
 
 Source Streams(Word data, Word vertices) {
     if (!data || Field<UInt16>(data, 8) != vertices || Field<UInt16>(data, 0x2c) != 1) return {};
@@ -115,7 +117,11 @@ Source Streams(Word data, Word vertices) {
         Field<Word>(desc, 16) != 4 || Field<Word>(desc, 20) || Field<Word>(desc, 24)) return {};
     const auto block = Field<Word>(blocks, 0);
     if (!block || Field<Word>(block, 4) != vertices * 4) return {};
-    return {data, vertices, Field<Word>(data, 0x1c), Field<Word>(data, 0x24), Field<Word>(block, 8)};
+    // Same NiGeometryData layout as LodMerge.cpp (NiTriShapeData
+    // 0x0071FB40) and the attribute sources of PackEntry 0x0076F590.
+    return {data, vertices, Field<Word>(data, 0x1c), Field<Word>(data, 0x24), Field<Word>(block, 8),
+            grass_compact::enabled ? Field<Word>(data, 0x20) : 0,
+            grass_compact::enabled ? Field<Word>(data, 0x28) : 0};
 }
 
 // Resource-local validation belongs to the static managed buffer, not
@@ -124,39 +130,53 @@ constexpr GUID tag{0x9ca4304b, 0x78ed, 0x4bdd, {0xa8,0x53,0x84,0x9b,0x61,0xce,0x
 struct Bound {
     Source key;
     float extent;
+    bool repeated;
 };
 
-float VertexBound(IDirect3DVertexBuffer9* vb, const Source& source) {
+float VertexBound(IDirect3DVertexBuffer9* vb, const Source& source, bool& repeated) {
     if (!source.ids || !source.xyz || !source.rgba) return 0;
     Bound b{};
     DWORD bytes = sizeof(b);
     if (SUCCEEDED(vb->GetPrivateData(tag, &b, &bytes))) {
         if (bytes != sizeof(b) || std::memcmp(&b.key, &source, sizeof(Source))) return 0;
+        repeated = b.repeated;
         return b.extent;
     }
     D3DVERTEXBUFFER_DESC desc{};
     if (FAILED(vb->GetDesc(&desc)) || desc.Pool != D3DPOOL_MANAGED ||
         desc.Usage != D3DUSAGE_WRITEONLY || desc.Size != source.vertices * 52) return 0;
     auto floats = [](Word address) { return reinterpret_cast<const float*>(std::uintptr_t(address)); };
-    b = {source, gt::Extent(source.vertices, floats(source.xyz), floats(source.rgba), floats(source.ids))};
+    b.key = source;
+    b.extent = gt::Extent(source.vertices, floats(source.xyz), floats(source.rgba), floats(source.ids));
+    const auto stride = gt::Layout(source.vertices).vertices;
+    b.repeated = grass_compact::enabled && b.extent && gc::Repeated(floats(source.xyz), stride, 12) &&
+                 gc::Repeated(floats(source.normals), stride, 12) && gc::Repeated(floats(source.rgba), stride, 16) &&
+                 gc::Repeated(floats(source.uv), stride, 8);
+    repeated = b.repeated;
     return SUCCEEDED(vb->SetPrivateData(tag, &b, sizeof(b), 0)) ? b.extent : 0;
 }
 
-bool Indices(Device* d, gt::Shape shape) {
+bool Indices(Device* d, gt::Shape shape, bool& repeated) {
     Ref<IDirect3DIndexBuffer9> ib;
     if (FAILED(d->GetIndices(&ib.p)) || !ib.p) return false;
-    Word step{};
-    DWORD bytes = sizeof(step);
-    if (SUCCEEDED(ib.p->GetPrivateData(tag, &step, &bytes))) return bytes == sizeof(step) && step == shape.triangles;
+    struct Check { Word step; bool repeated; } check{};
+    DWORD bytes = sizeof(check);
+    if (SUCCEEDED(ib.p->GetPrivateData(tag, &check, &bytes))) {
+        repeated = repeated && check.repeated;
+        return bytes == sizeof(check) && check.step == shape.triangles;
+    }
     D3DINDEXBUFFER_DESC desc{};
     if (FAILED(ib.p->GetDesc(&desc)) || desc.Format != D3DFMT_INDEX16 || desc.Pool != D3DPOOL_MANAGED ||
         desc.Usage || desc.Size != 6 * shape.triangles * gt::kCapacity) return false;
     void* memory{};
     if (FAILED(ib.p->Lock(0, 0, &memory, D3DLOCK_READONLY))) return false;
-    const bool ok = gt::IndependentIndices(static_cast<const UInt16*>(memory), shape);
+    const auto* indices = static_cast<const UInt16*>(memory);
+    const bool ok = gt::IndependentIndices(indices, shape);
+    check.repeated = grass_compact::enabled && ok && gc::SameIndices(indices, shape);
+    repeated = repeated && check.repeated;
     if (FAILED(ib.p->Unlock())) return false;
-    step = ok ? shape.triangles : 0;
-    return SUCCEEDED(ib.p->SetPrivateData(tag, &step, sizeof(step), 0)) && ok;
+    check.step = ok ? shape.triangles : 0;
+    return SUCCEEDED(ib.p->SetPrivateData(tag, &check, sizeof(check), 0)) && ok;
 }
 
 // Compare mode alone replays the discarded ends without depth rejection.
@@ -234,7 +254,10 @@ void Install(const char* iniPath, LogFn log) {
     if (mode != 1 && mode != 2) return;
     report = log;
     compare = mode == 1;
-    if (!compare) grass_alpha::Install(iniPath, log);
+    if (!compare) {
+        grass_alpha::Install(iniPath, log);
+        grass_compact::Install(iniPath, log);
+    }
     enabled = true;
     log("GrassTrim: %s, stock GRASS2030/2004 only", compare ? "compare" : "trim");
 }
@@ -243,6 +266,7 @@ void Summary() {
     if (!enabled) return;
     if (compare) Drain();
     grass_alpha::Summary();
+    grass_compact::Summary();
     const auto& t = totals;
     report("GrassTrim: draws %u programs %u streams %u accepted %u changed %u empty %u triangles %llu saved %llu "
            "queries %llu complete %llu tested %llu samples %llu raw %llu errors %u",
@@ -263,8 +287,9 @@ void Adjust(Draw& draw, UInt32 data) {
     if (!d || FAILED(d->GetStreamSource(0, &vb.p, &offset, &stride)) || !vb.p || offset || stride != 52 ||
         !Supported(d, vb.p)) return;
     ++totals.programs;
-    shape.extent = VertexBound(vb.p, Streams(data, draw.numVertices));
-    if (!shape.extent || !Indices(d, shape)) return;
+    bool repeated = false;
+    shape.extent = VertexBound(vb.p, Streams(data, draw.numVertices), repeated);
+    if (!shape.extent || !Indices(d, shape, repeated)) return;
     ++totals.streams;
     gt::Register c[20 + gt::kCapacity];
     const auto n = draw.primitiveCount / shape.triangles;
@@ -283,6 +308,10 @@ void Adjust(Draw& draw, UInt32 data) {
         draw.startIndex = keep.start;
         draw.primitiveCount = keep.count;
     }
-    if (!compare && grass_alpha::Submit(d, vb.p, draw)) draw.primitiveCount = 0;
+    if (repeated) {
+        if (grass_compact::Submit(d, draw, shape, c)) draw.primitiveCount = 0;
+    } else if (!compare && grass_alpha::Submit(d, vb.p, draw)) {
+        draw.primitiveCount = 0;
+    }
 }
 }  // namespace obng::plugin::grass_trim
