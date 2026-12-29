@@ -496,3 +496,40 @@ runtime, with 76.1% of the net market growth at those sites. This
 does not identify the last holder of any object. **Unverified**
 how much is eventually released, and whether it happens without
 the test environment or in another load order.
+
+## Which loads leave requests behind, 2026-12-29
+
+**Read** at 0x00441EF6 and 0x00442406 in TES::AttachModel 0x00441EF0,
+at 0x004E4104 and 0x004E4679 in TESObjectREFR::Load3D 0x004E4080
+and at 0x00521B21 in TESNPC::Clone3D 0x00521A40, independently
+identified in PC1.2.1. The diagnostic uses the reference, not its base
+form. A thread-local scope credits nested requests to the innermost
+actor call. Other allocations have a separate bucket.
+
+**Measured** on 575a179, 20261229-042655-slot1, same exclusive desktop
+settings, script, save and frame trace as 041709, still without OBNG.
+OBNGHeap f5a96a82ab94206c with OBNG_HEAP_ACTORS=1. Completed 506 s
+at 1280×800. The three absent headset lines were the only failed check.
+177 scans. All thirteen visit samples agreed with heap blocks less free.
+No timing claim. The table excludes the initial load and compares returns 1 and 6.
+
+| Attribution | Live requests, first to last | Requested bytes, first to last |
+| --- | ---: | ---: |
+| 35 references | 17447 to 35193 | 14220237 to 21743199 |
+| All calls | 151647 to 173191 | 107443270 to 132748747 |
+
+**Measured** fourteen dynamic IDs in FF000BD0..FF000BDF each added
+exactly 204, 206, 209 or 212 requests per subsequent return. FF000BD2
+left 212, 424, 636, 848, 1060 and 1272 at the market. Its woods counts
+were each 66 higher. Two guards matched by ACHR and NPC_ in Oblivion.esm
+behaved differently. At the six woods stops, 0001C32D (night patrol)
+left 172, 342, 342, 342, 342, 342. At the last four market returns
+it also held steady at 342. The day patrol 0001C322 left 1, 1, 172,
+343, 513, 683 at those woods stops.
+
+**Derived** actor scopes explain 82.4% of net request growth but only
+29.7% of net requested bytes over these five increments. Fourteen
+dynamic references alone account for 14595 of 21544 additional requests.
+**Unverified** whether each group belongs to the actor, its skeleton,
+physics, shared data or an asynchronous job. Allocation context cannot
+identify a last owner. Do not free by reference ID or visit count.
