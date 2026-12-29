@@ -38,6 +38,25 @@ constexpr std::uint32_t kCreature = 0x33;
 constexpr std::uint32_t kMaxHeld = 16;
 constexpr std::uint32_t kMaxFrames = 40;          // a hold longer than this ends at once
 
+// The IO pump also runs inside waits. A wrapper that calls the pump
+// and returns elsewhere is a wait for safety. A tail call preserves
+// the frame's continuation. Keep nested calls inside their outer frame.
+class PumpScope {
+	bool& active;
+	const bool before;
+
+public:
+	const bool frame;
+	PumpScope(bool& state, std::uint32_t caller, std::uint32_t continuation)
+	    : active(state), before(state), frame(caller == continuation) {
+		if (frame) active = true;
+	}
+	PumpScope(const PumpScope&) = delete;
+	PumpScope& operator=(const PumpScope&) = delete;
+	bool Outside() const { return !active; }
+	~PumpScope() { if (frame) active = before; }
+};
+
 // What a task's end found when the pump called it.
 struct EndFacts {
 	bool enabled = false;

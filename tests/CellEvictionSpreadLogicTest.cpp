@@ -1,5 +1,7 @@
 // Every flow of the cell eviction's spread over frames (src/engine/world/CellEvictionSpreadLogic.h).
 
+#include <initializer_list>
+
 #include "Check.h"
 #include "engine/world/CellEvictionSpreadLogic.h"
 
@@ -21,9 +23,31 @@ EndFacts Evicting() {
 	return f;
 }
 
+void CallerScopes() {
+	bool state = false;
+	for (std::uint32_t caller : {0u, 199u, 201u, 0xffffffffu}) {
+		const PumpScope other(state, caller, 200);
+		Check(other.Outside() && !other.frame && !state, "a wait or wrapper call flushes");
+	}
+	{
+		const PumpScope outer(state, 200, 200);
+		Check(state && !outer.Outside() && outer.frame, "main loop or tail call");
+		{
+			const PumpScope nested(state, 100, 200);
+			Check(state && !nested.Outside() && !nested.frame, "preserve inherited frame inside the pump");
+			const PumpScope again(state, 200, 200);
+			Check(again.frame && state, "repeated frame entry");
+		}
+		Check(state, "nested exit restores active frame");
+	}
+	Check(!state, "outer exit restores wait behavior");
+}
+
 }  // namespace
 
 int main() {
+	Section("Frame, wait and nested caller scopes");
+	CallerScopes();
 	Section("The INI's value");
 	Check(ModeOf(0) == Mode::Off && ModeOf(1) == Mode::On && ModeOf(2) == Mode::Off, "0 off, 1 on, anything else off");
 

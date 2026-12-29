@@ -1,10 +1,12 @@
 #include "CellEvictionSpread.h"
 
 #include <windows.h>
+#include <intrin.h>
 
 #include <cstdint>
 #include <cstring>
 
+#include "CellFramePump.h"
 #include "Memory.h"
 #include "StepHooks.h"
 #include "engine/world/CellEvictionSpreadLogic.h"
@@ -18,10 +20,8 @@ namespace ces = obng::engine::world::cell_eviction_spread;
 // All read 2026-11-20 in the disassembly (knowledge/background-loading.md).
 constexpr UInt32 kEndSite = 0x00433632;  // the pump's call of a task's end: mov edx,[ecx]; mov eax,[edx+14h]; call eax
 constexpr UInt8 kEndBytes[] = {0x8B, 0x11, 0x8B, 0x42, 0x14, 0xFF, 0xD0};
-constexpr UInt32 kFramePumpSite = 0x0040D8D8;  // the update step's call of the pump 0x00433590
-constexpr UInt8 kFramePumpBytes[] = {0xE8, 0xB3, 0x5C, 0x02, 0x00};
-constexpr UInt32 kPump = 0x00433590;  // __thiscall(io), no stack arguments
-constexpr UInt8 kPumpBytes[] = {0x6A, 0xFF, 0x68, 0x90, 0xBF, 0x9A, 0x00};
+using cell_pump::kPump;
+using cell_pump::kPumpBytes;
 constexpr UInt32 kCellRequest = 0x004BE090;  // __thiscall(manager, worldspace, x, y)
 constexpr UInt8 kCellRequestBytes[] = {0x6A, 0xFF, 0x68, 0x08, 0xC7, 0x9A, 0x00};
 constexpr UInt32 kMoveEnds = 0x004BE4E0;  // __thiscall(manager): the grid move ends the tasks done
@@ -66,7 +66,7 @@ void* g_gridAttach = nullptr;
 // that installs the plugin's hooks); until the first step says which, nothing is held, and a hook reached on another
 // thread passes through.
 DWORD g_mainThread = 0;
-bool g_framePump = false;
+thread_local bool g_framePump = false;
 bool g_flushing = false;
 void* g_held[ces::kMaxHeld] = {};
 UInt32 g_heldCount = 0;
@@ -277,18 +277,15 @@ void __fastcall End(void* task) {
 	++g_stats.holds;
 }
 
-// In place of the update step's call of the pump: the frame's own pump call, the only one that holds.
-void __fastcall FramePump(void* io, void*) {
-	g_framePump = true;
-	++g_stats.framePumps;
-	reinterpret_cast<ThisFn>(kPump)(io);  // the entry detour below sees the flag
-	g_framePump = false;
-}
-
-void __fastcall Pump(void* io, void*) {
-	if (!g_framePump) {
+// The entry detour is a jump. A call to the original pump through
+// another plugin may return into that plugin. In that case flush first.
+__declspec(noinline) void __fastcall Pump(void* io, void*) {
+	const ces::PumpScope scope(g_framePump, reinterpret_cast<UInt32>(_ReturnAddress()), cell_pump::kReturn);
+	if (scope.frame) {
+		++g_stats.framePumps;
+	} else if (scope.Outside()) {
 		++g_stats.otherPumps;
-		Flush(kByOtherPump);  // a wait for the queue must find every end run
+		Flush(kByOtherPump);
 	}
 	reinterpret_cast<ThisFn>(g_pump)(io);
 }
@@ -338,7 +335,7 @@ void InstallCellEvictionSpread(const char* iniPath, LogFn log) {
 	LARGE_INTEGER frequency;
 	QueryPerformanceFrequency(&frequency);
 	g_ticksPerUs = static_cast<double>(frequency.QuadPart) / 1000000.0;
-	if (!Verify(kEndSite, kEndBytes, sizeof(kEndBytes)) || !Verify(kFramePumpSite, kFramePumpBytes, sizeof(kFramePumpBytes))) {
+	if (!Verify(kEndSite, kEndBytes, sizeof(kEndBytes)) || !cell_pump::Compatible(Verify)) {
 		log("Route: cell eviction spread - the pump's sites are not the game's own; not routed");
 		return;
 	}
@@ -355,9 +352,8 @@ void InstallCellEvictionSpread(const char* iniPath, LogFn log) {
 		log("Route: cell eviction spread - a flush point could not be installed; nothing is held");
 		return;
 	}
-	if (!AddStepHook(&BeforeStep, "the cell eviction's slices", log) ||
-	    !PatchSite(kFramePumpSite, kFramePumpBytes, sizeof(kFramePumpBytes), reinterpret_cast<const void*>(&FramePump), log)) {
-		log("Route: cell eviction spread - the step or the frame's pump call could not be hooked; nothing is held");
+	if (!AddStepHook(&BeforeStep, "the cell eviction's slices", log)) {
+		log("Route: cell eviction spread - the step could not be hooked; nothing is held");
 		return;
 	}
 	if (!PatchSite(kEndSite, kEndBytes, sizeof(kEndBytes), reinterpret_cast<const void*>(&End), log)) {

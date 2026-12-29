@@ -298,6 +298,12 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
 	add_test(NAME PaletteRowsOracleTest COMMAND PaletteRowsOracleTest)
 	set_tests_properties(PaletteRowsOracleTest PROPERTIES SKIP_RETURN_CODE 77)
 
+	add_executable(CellPumpCallerOracleTest CellPumpCallerOracleTest.cpp ../src/CodeWriter.cpp ../src/EntryDetour.cpp)
+	target_include_directories(CellPumpCallerOracleTest PRIVATE ../src ../../src ../../tests)
+	target_compile_options(CellPumpCallerOracleTest PRIVATE -Wall -Wextra -Werror -mstackrealign)
+	add_test(NAME CellPumpCallerOracleTest COMMAND CellPumpCallerOracleTest)
+	set_tests_properties(CellPumpCallerOracleTest PROPERTIES SKIP_RETURN_CODE 77)
+
 	add_executable(PathPollOracleTest PathPollOracleTest.cpp)
 	target_include_directories(PathPollOracleTest PRIVATE ../src ../../src ../../tests)
 	target_compile_options(PathPollOracleTest PRIVATE -Wall -Wextra -Werror -mstackrealign -msse2 -mfpmath=sse -ffp-contract=off)
