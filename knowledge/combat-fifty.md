@@ -728,3 +728,54 @@ reproduce the average slowdown in the branch comparison. The
 variation and worse maximum preclude a frame time claim.
 **Unverified** the effect of other differences between the builds
 and the influence of scene variation.
+
+### Two music transitions inside the audio update, 2026-12-29
+
+**Read** 1.2.0416, independently AudioManager.cpp PC1.2.1.
+MediaUpdate 0x006AD030 builds graphs at 0x006ADD56 and 0x006AD806
+among other paths. Both call the import at 0x00A283C8 with context
+1 and then the graph's vtable slot +0x34 (0x006ADD91 and 0x006AD836).
+The event poll at 0x006AD999 stops a track for codes 1 through 3 at
+0x006AD9AF and releases the event parameters at 0x006AD9CD.
+
+**Measured** same 1e33ee5 build and arena conditions as 053133.
+Ten-second summaries. Kept only the main step and audio update
+timers with a 70 ms step threshold. A 053812-slot1 used MusicGraph=1
+with all routes off (c524fc614cd1aeb0). B 054119-slot1 used only
+MusicAsync=1 (07bdcf3c6aca40cb). The graph diagnostic and the
+existing worker route use the same seven sites and are mutually
+exclusive. Both completed, only the headset lines absent. The
+counters rose from 24 / 23 to 50. Identical spawn, separation
+14.94 to 16.77 game units across later marks.
+
+| Original operation inside A | First battle track | Next battle track |
+| --- | ---: | ---: |
+| Time from wave50 to step end, seconds | 0.198 | 68.154 |
+| Site | 0x006ADD56 | 0x006AD806 |
+| Graph creation / RenderFile, ms | 1.295 / 66.540 | 0.386 / 61.353 |
+| RenderFile end tick | 686286158383 | 686965458709 |
+| Audio 0x006AE860 / step 0x0040D800, ms | 74.682 / 84.552 | 65.490 / 100.822 |
+| Interval / Swap, ms | 85.944 / 6.035 | 100.842 / 14.127 |
+| Active and targeting | 6 | 50 |
+
+**Measured** both graph calls ran on thread 372. The second returned
+36.412 ms before the long interval ended. In B both battle graphs
+reported successful builds on the worker, 80.3 / 65.1 ms, state
+running after 81.2 / 66.5 ms. Five worker builds, no failures or
+worker waits. Different tracks in the two runs. Across all complete
+timer summaries A observed 10558 audio updates, mean / maximum
+0.2136 / 74.683 ms, B 10707 at 0.1913 / 6.908 ms. This includes
+startup and lighter sections. In A another 79.099 ms interval at
+wave50 +74.450 s contained only 3.262 ms of audio.
+
+**Measured** matched.py, all 48 common seconds at 50 active and
+targeting. A 1196 intervals, mean / p95 / p99 / worst
+40.089 / 53.865 / 61.271 / 100.842 ms. B 1171 intervals,
+40.901 / 53.435 / 59.848 / 69.757 ms. Every interval missed 60 Hz.
+
+**Derived** DirectShow graph setup accounted for most of the
+largest observed audio updates. The worker removed the corresponding
+main-thread spike here. It delays actual playback. No gain in mean
+frame time and no credit to a new route. **Unverified** perceptual
+timing, the exact source of the other long intervals, or how often
+a change of track explains them on Windows.
