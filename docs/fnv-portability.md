@@ -2,6 +2,10 @@
 
 28 December 2026 · Desktop performance only · No executable changes
 
+> **29 December update.** For an installation with Stewie's Engine Optimizations,
+> [check the overlap first](fnv-stewie.md). Defer record inflation and cull prefetch.
+> Test the completion budget, animation setup and combat sight checks first.
+
 **Recommendation — start with a small xNVSE plugin and measure on an existing mod setup.**
 The strongest first experiments are the WAV copy loop, the animation list append and the
 background completion budget. All three have identifiable work on both sides and can be
