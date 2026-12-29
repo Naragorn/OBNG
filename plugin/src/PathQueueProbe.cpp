@@ -1,12 +1,11 @@
 #include "PathQueueProbe.h"
 
 #include <atomic>
-#include <cstddef>
-#include <cstring>
 #include <windows.h>
 
 #include "Memory.h"
 #include "StepHooks.h"
+#include "PathBuilderPort.h"
 #include "engine/diagnostics/PathQueueLogic.h"
 
 namespace obng::plugin {
@@ -19,22 +18,14 @@ static_assert(sizeof(void*) == sizeof(Handle));
 // 1.2.416 instructions and PathBuilder.cpp PC1.2.1. The actor is the
 // first stack argument of the request, poll and removal. Ret 1C / 8 / 4.
 constexpr UInt32 kRequest = 0x006836E0, kCheck = 0x00682820, kRemove = 0x006826D0;
-constexpr UInt32 kBuild = 0x00682450, kUpdate = 0x00683420;
+constexpr UInt32 kBuild = 0x00682450;
 constexpr UInt8 kRequestEntry[] = {0x6A, 0xFF, 0x68, 0x5B, 0xFB, 0x9A, 0};
 constexpr UInt8 kCheckEntry[] = {0x53, 0x55, 0x57, 0x8B, 0x7C, 0x24, 0x10};
 constexpr UInt8 kRemoveEntry[] = {0x53, 0x8B, 0x5C, 0x24, 0x08};
 constexpr UInt8 kBuildEntry[] = {0x6A, 0xFF, 0x68, 0xDB, 0xFA, 0x9A, 0};
-constexpr UInt8 kUpdateEntry[] = {0x56, 0x8B, 0xF1, 0xB9, 0, 0xC0, 0xB3, 0};
-constexpr UInt8 kCurrentTest[] = {0x83, 0x7E, 0x40, 0};
-
-// 0x00682ACA sums these two counts. PathBuilder.h has maps at +10/+20
-// and a current path at +40, also tested at 0x0068342D. Never follow it.
-struct Queues {
-	UInt8 prefix[0x1C];
-	Handle high, pad[3], regular, skip[4], current;
-};
-static_assert(offsetof(Queues, high) == 0x1C && offsetof(Queues, regular) == 0x2C);
-static_assert(offsetof(Queues, current) == 0x40 && sizeof(Queues) == 0x44);
+using path_builder::kUpdate;
+using path_builder::kUpdateEntry;
+using path_builder::kCurrentTest;
 
 using RequestFn = void(__thiscall*)(void*, Handle, Handle, Handle, Handle, Handle, Handle, Handle);
 using CheckFn = bool(__thiscall*)(void*, Handle, UInt8*);
@@ -124,12 +115,8 @@ void __fastcall Update(void* self, void*) {
 	g_update(self);
 	if (!Main()) { ++g_other; return; }
 	const auto elapsed = Now() - start;
-	const auto* const base = static_cast<const UInt8*>(self);
-	Handle high, regular, current;
-	std::memcpy(&high, base + offsetof(Queues, high), sizeof(high));
-	std::memcpy(&regular, base + offsetof(Queues, regular), sizeof(regular));
-	std::memcpy(&current, base + offsetof(Queues, current), sizeof(current));
-	g_tracker.Update(high, regular, current != 0, elapsed);
+	const auto queues = path_builder::Read(reinterpret_cast<Handle>(self));
+	g_tracker.Update(queues.high, queues.regular, queues.current != 0, elapsed);
 }
 
 template <std::size_t N, class Fn, class Call>

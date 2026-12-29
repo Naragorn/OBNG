@@ -62,6 +62,8 @@ void InstallDeferredSleep(const char* iniPath, LogFn log) {
 	}
 }
 
+bool ClearsDeferredSleep() { return g_installed && g_state.AlwaysClears(); }
+
 void LogDeferredSleepSummary() {
 	if (!g_installed || g_log == nullptr) {
 		return;

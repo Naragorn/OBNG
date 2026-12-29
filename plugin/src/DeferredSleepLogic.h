@@ -92,6 +92,7 @@ public:
 	}
 
 	Rule Now() const { return now_; }
+	bool AlwaysClears() const { return rule_ == Rule::kNone; }
 	const Counts& Total() const { return counts_; }
 
 private:

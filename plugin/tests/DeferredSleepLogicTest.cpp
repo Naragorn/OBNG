@@ -42,7 +42,7 @@ int main() {
 		Check(!s.Sleeps(0) && !s.Sleeps(1) && !s.Sleeps(30), "no sleep with or without one asked for");
 		Check(s.Total().steps == 3 && s.Total().asked == 2 && s.Total().askedMs == 21 && s.Total().slept == 0, "the asking still counted");
 		s.NextWindow();
-		Check(s.Now() == ds::Rule::kNone, "no alternation without the rule");
+		Check(s.AlwaysClears() && s.Now() == ds::Rule::kNone, "no alternation without the rule");
 	}
 
 	Section("Alternating: the windows in turn, the timed one first");
@@ -51,7 +51,7 @@ int main() {
 		s.Set(ds::Rule::kAlternate);
 		Check(s.Now() == ds::Rule::kTimed && s.Sleeps(1), "the first window sleeps");
 		s.NextWindow();
-		Check(s.Now() == ds::Rule::kNone && !s.Sleeps(1), "the second does not");
+		Check(!s.AlwaysClears() && s.Now() == ds::Rule::kNone && !s.Sleeps(1), "the second does not");
 		s.NextWindow();
 		Check(s.Now() == ds::Rule::kTimed && s.Sleeps(1), "the third does again");
 		s.Set(ds::Rule::kTimed);

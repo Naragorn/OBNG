@@ -10,5 +10,6 @@ namespace obng::plugin {
 
 void InstallDeferredSleep(const char* iniPath, LogFn log);
 void LogDeferredSleepSummary();
+bool ClearsDeferredSleep();
 
 }  // namespace obng::plugin

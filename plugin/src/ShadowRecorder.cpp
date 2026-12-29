@@ -29,6 +29,7 @@
 #include "SelectedPrefetch.h"
 #include "PaletteRows.h"
 #include "PathQueueProbe.h"
+#include "PathPoll.h"
 #include "TreeNodeCull.h"
 #include "TreeUpdateTurns.h"
 #include "PassListKeep.h"
@@ -201,6 +202,7 @@ static void LogWavSummaries() {
 static void LogSceneSummaries() {
 	LogPaletteRowsSummary();
 	LogPathQueueSummary();
+	LogPathPollSummary();
 	LogTrackingBonesSummary();
 	LogDecalTriangleSummary();
 	LogCullPrefetchSummary();
