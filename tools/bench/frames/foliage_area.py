@@ -17,6 +17,10 @@ KEYS = ('hits', 'chosen', 'refused', 'ready', 'bad', 'empty', 'masked', 'covered
         'primitives', 'zero_primitives', 'raw', 'alpha', 'depth', 'both', 'live', 'zero_area')
 ROW = re.compile(r'^FoliageArea: (\d+) (\d+) ([01]) hits (\d+) chosen (\d+) refused (\d+) ready (\d+) bad (\d+) '
                  r'zero (\d+) (\d+) (\d+) (\d+) primitives (\d+) (\d+) area (\d+) (\d+) (\d+) (\d+) (\d+) (\d+)$', re.M)
+PART_KEYS = ('lists', 'strips', 'parents', 'shortened', 'runs', 'split_area',
+             'extra_area', 'split_primitives', 'extra_primitives')
+PART = re.compile(r'^FoliageParts: (\d+) (\d+) ([01]) lists (\d+) strips (\d+) parents (\d+) shortened (\d+) '
+                  r'runs (\d+) area (\d+) (\d+) primitives (\d+) (\d+)$', re.M)
 NAMES = ('GRASS2004', 'STLEAF2001')
 
 
@@ -34,10 +38,29 @@ def validate(c):
         raise ValueError('inconsistent sample counts')
 
 
+def add_parts(current, row, detail):
+    if detail[:3] != row[:3]:
+        raise ValueError('wrong split window or program')
+    current.update(dict(zip(PART_KEYS, map(int, detail[3:]), strict=True)))
+    c = current
+    if c['lists'] + c['strips'] != c['ready'] or c['parents'] + zero(c) != c['ready']:
+        raise ValueError('missing split or wrong parent count')
+    if not c['parents'] <= c['runs'] <= c['parents'] + c['shortened'] or c['shortened'] > c['parents']:
+        raise ValueError('impossible contiguous ranges')
+    if c['split_area'] != c['raw'] or c['split_primitives'] != c['primitives']:
+        raise ValueError('wrong split totals')
+    if (c['extra_primitives'] + c['zero_primitives'] > c['primitives'] or
+            c['extra_area'] + c['zero_area'] + c['both'] > c['raw']):
+        raise ValueError('double-counted invisible ranges')
+
+
 def windows(text, start, stop, hz):
     if 'FoliageAreaError:' in text or hz <= 0 or stop <= start:
         raise ValueError('failed diagnostic or timing')
     lines = ROW.findall(text)
+    details = PART.findall(text)
+    if len(details) != text.count('FoliageParts:') or (details and len(details) != len(lines)):
+        raise ValueError('incomplete split log')
     if not lines or len(lines) % 2 or len(lines) != text.count('FoliageArea:'):
         raise ValueError('incomplete coverage log')
     totals = [Counter(), Counter()]
@@ -56,6 +79,8 @@ def windows(text, start, stop, hz):
         for counts, row in zip(totals, (a, b)):
             current = dict(zip(KEYS, map(int, row[3:]), strict=True))
             validate(current)
+            if details:
+                add_parts(current, row, details[i + int(row[2])])
             counts.update(current)
     if not length or length < stop-start-2.5*hz or any(not c['ready'] or not c['raw'] or not c['primitives'] for c in totals):
         raise ValueError('insufficient coverage')
@@ -109,6 +134,10 @@ def show(totals):
               f"their primitives {c['zero_primitives']/c['primitives']:.2%}")
         print(f"Earlier depth rejects {1-c['depth']/c['raw']:.2%} of raw, "
               f"alpha alone rejects {1-c['alpha']/c['raw']:.2%}, live {c['live']/c['raw']:.2%}")
+        if 'lists' in c:
+            print(name, *(f'{k}={c[k]}' for k in PART_KEYS))
+            print(f"Additional zero area {c['extra_area']/c['raw']:.2%}, "
+                  f"additional zero primitives {c['extra_primitives']/c['primitives']:.2%}")
         partial, lower = rejection(c)
         print(f"Within nonempty draws, {partial:.2%} of all raw samples fail one or both tests, "
               f"at least {lower:.2%} fail earlier depth")

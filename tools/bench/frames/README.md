@@ -884,3 +884,20 @@ Use this diagnostic for visibility only. Replays and queries cost time
 and can affect other active queries. A zero result is specific to the
 queried draw in that view. It is unsafe to reuse it as a skip decision
 after the camera, geometry or depth buffer changes.
+
+The same --coverage build also tests four consecutive primitive
+ranges on the read-only replays. The analyzer can read the original
+whole-draw logs or the newer paired format. Splits must cover all
+selected, accepted draws. Replaying a triangle list advances by three
+indices or vertices per primitive. A strip advances by one, keeps
+two shared vertices and starts every piece on an even triangle.
+Both pre-test and post-test sums must equal the unsplit counts on
+each draw.
+
+A piece with no passing samples cannot add to the parent draw
+under the measured state. Count its area as extra only when another
+piece passes. The runs column counts consecutive surviving ranges
+after merging adjacent pieces, excluding entirely hidden draws.
+This measures an opportunity under perfect visibility knowledge.
+The test obtains that knowledge by drawing the geometry multiple
+times and does not skip any real work.

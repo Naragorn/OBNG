@@ -41,3 +41,18 @@ class AreaTest(unittest.TestCase):
             copy[4] = copy[4].replace(before, after)
             with self.subTest(change=after), self.assertRaises(ValueError):
                 self.read(copy)
+
+    def test_require_matched_split_rows(self):
+        parts = [f'FoliageParts: {100*i} {100*i+100} {k} lists 9 strips 0 parents 5 shortened 2 '
+                 'runs 6 area 100 8 primitives 64 12' for i in range(10) for k in (0, 1)]
+        _, (grass, _) = self.read(self.rows + parts)
+        self.assertEqual(grass['extra_area'], 48)
+        self.assertEqual(grass['parents'], 30)
+        with self.assertRaises(ValueError):
+            self.read(self.rows + parts[:-1])
+        for before, after in [('lists 9', 'lists 8'), ('200 300', '100 200'), ('runs 6', 'runs 8'),
+                              ('100 8', '100 37'), ('64 12', '64 36'), ('100 8', '99 8')]:
+            copy = parts.copy()
+            copy[4] = copy[4].replace(before, after)
+            with self.subTest(after=after), self.assertRaises(ValueError):
+                self.read(self.rows + copy)

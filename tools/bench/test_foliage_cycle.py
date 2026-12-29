@@ -33,8 +33,11 @@ class CycleTest(unittest.TestCase):
     def test_coverage_uses_stock_and_forwards_primitive_count(self):
         probe = (cycle.PROJECT / 'plugin/src/UnroutedDrawProbe.cpp').read_text()
         text = cycle.instrument(probe, coverage=True)
-        self.assertEqual(text.count('coverage::Route(device, count, draw)'), 2)
+        self.assertEqual(text.count('coverage::Route(device, type, start, count, draw, part)'), 2)
         self.assertIn('coverage::Advance();', text)
+        self.assertEqual(text.count('start + offset, amount);'), 2)
+        with self.assertRaises(ValueError):
+            cycle.instrument(probe.replace('start, count);', 'begin, count);'), coverage=True)
         self.assertNotIn('cycle::', text)
         with patch.object(cycle.package, 'digest', return_value=cycle.package.STOCK), \
                 patch.object(cycle.package, 'programs', return_value=[

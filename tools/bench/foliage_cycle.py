@@ -33,7 +33,7 @@ def instrument(source, *, coverage=False):
     """Wrap the two normal draw paths only, preserving nested hook forwarding."""
     name = 'coverage' if coverage else 'cycle'
     header = 'FoliageCoverage.h' if coverage else 'FoliageCycle.h'
-    args = 'device, count, draw' if coverage else 'device, draw'
+    args = 'device, type, start, count, draw, part' if coverage else 'device, draw'
     for token, extra in [
         ('#include <cstdio>', '\n#include <cstring>'),
         ('LogFn g_log = nullptr;', f'\n#include "{header}"'),
@@ -50,6 +50,12 @@ def instrument(source, *, coverage=False):
         end = source.index(';', start) + 1
         wrapper = ('auto draw = [&]() { ' + source[start:end] + ' };\n'
                    f'\treturn frame.level ? draw() : {name}::Route({args});')
+        if coverage:
+            call = source[start:end]
+            if not call.endswith(', start, count);'):
+                raise ValueError(f'unknown {method} arguments')
+            part = call.removesuffix(', start, count);') + ', start + offset, amount);'
+            wrapper = 'auto part = [&](UINT offset, UINT amount) { ' + part + ' };\n\t' + wrapper
         source = source[:start] + wrapper + source[end:]
     return source
 
@@ -61,6 +67,8 @@ def stage(folder, output, *, coverage=False):
     output.mkdir()
     (output / 'FoliageWords.h').write_text(words)
     (output / header).write_bytes((TOOLS / header).read_bytes())
+    if coverage:
+        (output / 'FoliageParts.h').write_bytes((TOOLS / 'FoliageParts.h').read_bytes())
     (output / 'UnroutedDrawProbe.cpp').write_text(probe)
 
 

@@ -1,5 +1,6 @@
 // Diagnostic for one exclusive process. Read only the pinned shaders, never substitute them.
 #include "FoliageWords.h"
+#include "FoliageParts.h"
 
 namespace coverage {
 using Total = unsigned long long;
@@ -8,10 +9,14 @@ struct Counts {
     UINT empty{}, masked{}, covered{}, mixed{};
     Total primitives{}, invisiblePrimitives{}, invisibleArea{};
     Total raw{}, alpha{}, depth{}, both{}, live{};
+    UINT lists{}, strips{}, parents{}, shortened{}, runs{};
+    Total splitArea{}, splitPrimitives{}, extraArea{}, extraPrimitives{};
 };
 
 struct Sample {
-    IDirect3DQuery9* query[5]{};
+    IDirect3DQuery9* query[13]{};
+    parts::Plan plan{};
+    bool strip{};
     Counts* counts{};
     UINT primitives{};
     void Add(const DWORD* v) const {
@@ -26,6 +31,18 @@ struct Sample {
         c.depth += z;
         c.both += az;
         c.live += live;
+        if (plan.valid) {
+            const auto part = parts::Compare(plan, v[0], v[3], v+5, v+9);
+            if (!part.valid) ++c.bad;
+            ++(strip ? c.strips : c.lists);
+            c.splitArea += area;
+            c.splitPrimitives += primitives;
+            c.parents += live != 0;
+            c.shortened += part.extraPrimitives != 0;
+            c.runs += part.runs;
+            c.extraArea += part.extraArea;
+            c.extraPrimitives += part.extraPrimitives;
+        }
         if (live) return;
         c.invisiblePrimitives += primitives;
         c.invisibleArea += area;
@@ -47,6 +64,9 @@ struct Window {
                   start, end, i, c.draws, c.chosen, c.refused, c.ready, c.bad,
                   c.empty, c.masked, c.covered, c.mixed, c.primitives, c.invisiblePrimitives,
                   c.raw, c.alpha, c.depth, c.both, c.live, c.invisibleArea);
+            g_log("FoliageParts: %lld %lld %u lists %u strips %u parents %u shortened %u runs %u "
+                  "area %llu %llu primitives %llu %llu", start, end, i, c.lists, c.strips,
+                  c.parents, c.shortened, c.runs, c.splitArea, c.extraArea, c.splitPrimitives, c.extraPrimitives);
         }
     }
 };
@@ -68,8 +88,9 @@ static void Fail(const char* reason) {
 static void Drain() {
     while (used) {
         const auto& sample = pending[head];
-        DWORD v[5]{};
-        for (UINT j = 0; j != 5; ++j) {
+        DWORD v[13]{};
+        const UINT n = sample.plan.valid ? 13u : 5u;
+        for (UINT j = 0; j != n; ++j) {
             const HRESULT r = sample.query[j]->GetData(&v[j], sizeof(DWORD), 0);
             if (r == S_FALSE) return;
             if (r != S_OK) return Fail("query read");
@@ -158,8 +179,9 @@ static bool Count(IDirect3DQuery9* q, const Draw& draw, HRESULT& result) {
     return SUCCEEDED(q->Issue(D3DISSUE_END)) && SUCCEEDED(result);
 }
 
-template<class Draw>
-static HRESULT Route(IDirect3DDevice9* d, UINT primitives, const Draw& draw) {
+template<class Draw, class Part>
+static HRESULT Route(IDirect3DDevice9* d, D3DPRIMITIVETYPE type, UINT start, UINT primitives,
+                     const Draw& draw, const Part& part) {
     if (failed || !spans[current].start) return draw();
     const int id = Program(d);
     if (id < 0) return draw();
@@ -187,6 +209,8 @@ static HRESULT Route(IDirect3DDevice9* d, UINT primitives, const Draw& draw) {
     }
     item.counts = &c;
     item.primitives = primitives;
+    item.strip = type == D3DPT_TRIANGLESTRIP;
+    item.plan = item.strip || type == D3DPT_TRIANGLELIST ? parts::Split(item.strip, start, primitives) : parts::Plan{};
     auto set = [&](D3DRENDERSTATETYPE key, DWORD value) {
         if (FAILED(d->SetRenderState(key, value))) Fail("render state");
     };
@@ -198,6 +222,13 @@ static HRESULT Route(IDirect3DDevice9* d, UINT primitives, const Draw& draw) {
         set(D3DRS_ZFUNC, i & 2 ? D3DCMP_LESSEQUAL : D3DCMP_ALWAYS);
         set(D3DRS_ALPHAFUNC, i & 1 ? D3DCMP_GREATER : D3DCMP_ALWAYS);
         if (!failed && !Count(item.query[i], draw, hr)) Fail("replay");
+        if (item.plan.valid && (i == 0 || i == 3)) {
+            const UINT base = i == 0 ? 5 : 9;
+            for (UINT j = 0; j != 4 && !failed; ++j) {
+                const auto& r = item.plan.ranges[j];
+                if (!Count(item.query[base+j], [&] { return part(r.offset, r.count); }, hr)) Fail("part");
+            }
+        }
     }
     set(D3DRS_ALPHAFUNC, D3DCMP_GREATER);
     set(D3DRS_ZFUNC, D3DCMP_LESSEQUAL);
