@@ -1,4 +1,5 @@
 # Modernize OBNG for desktop and VR
+See the [Steam Deck results and evidence](engine-results-2026-12-29.md) from 2026-12-29.
 
 Improve how much world and simulation Oblivion can sustain at full detail.
 Keep Classic playable with existing mods and saves. Fix visible defects and
