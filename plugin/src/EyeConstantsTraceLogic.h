@@ -20,6 +20,19 @@ namespace obng::plugin::eye_trace {
 
 constexpr int kRegisters = 48;  // c0..c47: every register the vanilla vertex shaders' view-dependent constants use lies below
 
+// The per-frame gate can live outside this translation unit. Leave it
+// entirely alone on a desktop draw or when tracing is disabled.
+template<class Frame>
+constexpr bool Active(bool configured, bool eyesKnown, bool viewportOnly, Frame scheduled) {
+	return configured && eyesKnown && !viewportOnly && scheduled();
+}
+
+// Decide before evaluating the draw's shader argument. An incomplete
+// trace cannot compare the second eye or the restore.
+constexpr bool Complete(bool active, const bool (&taken)[3]) {
+	return active && taken[0] && taken[1] && taken[2];
+}
+
 // Bit r set: register r (four floats) differs between the two snapshots.
 // The floats are compared as bits, so a NaN equals itself.
 inline std::uint64_t ChangedRegisters(const float* a, const float* b, int registers = kRegisters) {

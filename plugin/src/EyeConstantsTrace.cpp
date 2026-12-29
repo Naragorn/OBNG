@@ -110,12 +110,12 @@ void EyeConstantsTraceFrame() {
 	g_traceFrame = g_on && g_traceFrames++ % kTraceFrameEvery == 0;
 }
 
-bool TraceThisDraw(bool eyesKnown, bool viewportOnly) {
-	return g_on && g_traceFrame && eyesKnown && !viewportOnly;
+bool IsEyeConstantsTraceFrame() {
+	return g_on && g_traceFrame;
 }
 
 void FinishTrace(const EyeConstantsTrace& trace, const char* route, std::uint32_t geometry, std::uint32_t shader, bool restoreExpected) {
-	if (!trace.on || !trace.taken[0] || !trace.taken[1] || !trace.taken[2]) {
+	if (!trace.Complete()) {
 		return;
 	}
 	const std::uint32_t vtable = shader != 0 ? ReadAt<std::uint32_t>(shader) : 0u;

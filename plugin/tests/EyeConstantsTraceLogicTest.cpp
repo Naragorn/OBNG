@@ -19,6 +19,21 @@ std::string Registers(std::uint64_t mask) {
 	return text;
 }
 
+void TestAdmission() {
+	Section("Only complete eye traces inspect the shader after drawing");
+	for (unsigned mask = 0; mask != 128; ++mask) {
+		unsigned queried = 0;
+		const bool active = et::Active(mask & 1, mask & 2, mask & 4, [&] {
+			++queried;
+			return (mask & 8) != 0;
+		});
+		const bool taken[3] = {bool(mask & 16), bool(mask & 32), bool(mask & 64)};
+		Check(queried == ((mask & 7) == 3), "only a requested shifted eye queries the frame");
+		Check(active == ((mask & 15) == 11), "same four conditions for tracing a draw");
+		Check(et::Complete(active, taken) == (mask == 123), "all three snapshots required");
+	}
+}
+
 void TestChangedRegisters() {
 	Section("ChangedRegisters: a bit per register whose four floats differ");
 	float a[et::kRegisters * 4] = {};
@@ -78,6 +93,7 @@ void TestClassBook() {
 }  // namespace
 
 int main() {
+	TestAdmission();
 	TestChangedRegisters();
 	TestFormatRegisters();
 	TestClassBook();

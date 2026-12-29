@@ -572,9 +572,7 @@ UInt32 __fastcall RouteDrawPrimitive(void* self, void* /*edx*/, UInt32 geometry,
 	eyeSwitch.viewportOnly = g_settings.stereoFollowers && (eyes != nullptr || (!outside && TestMode())) && FollowsCamera(geometry);
 	NoteFollower(eyeSwitch.viewportOnly, geometry);
 	eyeSwitch.pairs = g_settings.stereoCarryConstants ? &g_registerPairs : nullptr;
-	EyeConstantsTrace trace;
-	trace.renderer = reinterpret_cast<std::uintptr_t>(self);
-	trace.on = TraceThisDraw(eyes != nullptr, eyeSwitch.viewportOnly);
+	EyeConstantsTrace trace{self, g_settings.stereoTraceConstants, eyes != nullptr, eyeSwitch.viewportOnly};
 	TwinEyeSwitch twin = StereoTwinOver(&eyeSwitch);
 	TimedEyeSwitch timed{&twin, &ticks, &trace};
 	const whole::DrawInput in{geometry, data, skin, world, worldBound, record};
@@ -589,7 +587,8 @@ UInt32 __fastcall RouteDrawPrimitive(void* self, void* /*edx*/, UInt32 geometry,
 		++draw_timer::g_timers.steps.wholeCalls;
 	}
 	g_stats.AddWhole(outcome);
-	FinishTrace(trace, "whole draw", geometry, geometry != 0 ? ReadAt<std::uint32_t>(geometry + kTraceShaderCandidateOffset) : 0u, false);
+	if (trace.Complete())
+		FinishTrace(trace, "whole draw", geometry, geometry != 0 ? ReadAt<std::uint32_t>(geometry + kTraceShaderCandidateOffset) : 0u, false);
 	g_stats.AddSwitches(counters);
 	g_stats.AddTicks(ticks.all, ticks.reapply);
 	g_stats.drawsOutsideEye += outside ? 1u : 0u;
@@ -621,9 +620,7 @@ UInt32 __fastcall RouteDrawSkinned(void* self, void* /*edx*/, UInt32 geometry, U
 	eyeSwitch.viewportOnly = g_settings.stereoFollowers && (eyes != nullptr || (!outside && TestMode())) && FollowsCamera(geometry);
 	NoteFollower(eyeSwitch.viewportOnly, geometry);
 	eyeSwitch.pairs = g_settings.stereoCarryConstants ? &g_registerPairs : nullptr;
-	EyeConstantsTrace trace;
-	trace.renderer = reinterpret_cast<std::uintptr_t>(self);
-	trace.on = TraceThisDraw(eyes != nullptr, eyeSwitch.viewportOnly);
+	EyeConstantsTrace trace{self, g_settings.stereoTraceConstants, eyes != nullptr, eyeSwitch.viewportOnly};
 	TwinEyeSwitch twin = StereoTwinOver(&eyeSwitch);
 	TimedEyeSwitch timed{&twin, &ticks, &trace};
 	ports.eyes = &timed;
@@ -631,7 +628,8 @@ UInt32 __fastcall RouteDrawSkinned(void* self, void* /*edx*/, UInt32 geometry, U
 	const skinned::Outcome outcome =
 	    skinned::DrawSkinnedPrimitive(ports, args, route::PlanFor(g_settings, eyes != nullptr || (!outside && TestMode())));
 	g_stats.AddSkinned(outcome);
-	FinishTrace(trace, "skinned draw", geometry, geometry != 0 ? ReadAt<std::uint32_t>(geometry + kTraceShaderCandidateOffset) : 0u, false);
+	if (trace.Complete())
+		FinishTrace(trace, "skinned draw", geometry, geometry != 0 ? ReadAt<std::uint32_t>(geometry + kTraceShaderCandidateOffset) : 0u, false);
 	g_stats.AddSwitches(counters);
 	g_stats.AddTicks(ticks.all, ticks.reapply);
 	g_stats.drawsOutsideEye += outside ? 1u : 0u;
@@ -890,14 +888,13 @@ UInt32 RouteDirect(void* self, UInt32 geometry, bool strips, Run&& run, std::uin
 	NoteFollower(eyeSwitch.viewportOnly, geometry);
 	eyeSwitch.pairs = g_settings.stereoCarryConstants ? &g_registerPairs : nullptr;
 	eyeSwitch.reapplyOnRestore = g_settings.stereoRestoreDirect;
-	EyeConstantsTrace trace;
-	trace.renderer = reinterpret_cast<std::uintptr_t>(self);
-	trace.on = TraceThisDraw(eyes != nullptr, eyeSwitch.viewportOnly);
+	EyeConstantsTrace trace{self, g_settings.stereoTraceConstants, eyes != nullptr, eyeSwitch.viewportOnly};
 	TwinEyeSwitch twin = StereoTwinOver(&eyeSwitch);
 	TimedEyeSwitch timed{&twin, &ticks, &trace};
 	Ports ports{{reinterpret_cast<std::uintptr_t>(self), &context, &timed}};
 	run(ports, route::PlanFor(g_settings, eyes != nullptr || (!outside && TestMode())));
-	FinishTrace(trace, "direct draw", geometry, context.shader, g_settings.stereoRestoreDirect);
+	if (trace.Complete())
+		FinishTrace(trace, "direct draw", geometry, context.shader, g_settings.stereoRestoreDirect);
 	if (eyes != nullptr) { DirectDrawCensusNote(self, geometry, strips); }
 	++(g_stats.*counter);
 	g_stats.AddSwitches(counters);

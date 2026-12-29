@@ -28,6 +28,14 @@ class BuilderTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             probe.verified(b'second ', digests)
 
+    def test_current_classic_draws_accept_both_measurements(self):
+        src = probe.REPO / 'plugin/src/RouteStereoDraw.cpp'
+        scoped = probe.decorate(src, probe.CLASSIC['RouteStereoDraw'])
+        combined = probe.classic_slots(scoped)
+        for stage in ('Plain', 'Skin'):
+            self.assertEqual(combined.count(f'render_cost::Scope measured(render_cost::{stage});'), 1)
+        self.assertEqual(combined.count('render_cost::SlotTime slotCost('), 9)
+
     def test_native_link_preserves_archive_and_replaces_objects(self):
         cmd = ': && cc -o Oblivion fps.o libNiMain.a libBSShader.a && deploy'
         swap = {'fps.o': '/f.o', 'CMakeFiles/NiMain.dir/src/a.o': '/a.o'}

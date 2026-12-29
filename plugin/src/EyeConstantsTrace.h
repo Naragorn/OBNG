@@ -22,9 +22,17 @@
 
 namespace obng::plugin {
 
+bool IsEyeConstantsTraceFrame();
+
 struct EyeConstantsTrace {
-	std::uintptr_t renderer = 0;
-	bool on = false;
+	EyeConstantsTrace(void* device, bool enabled, bool eyesKnown, bool viewportOnly)
+	    : renderer(reinterpret_cast<std::uintptr_t>(device)),
+	      on(eye_trace::Active(enabled, eyesKnown, viewportOnly, &IsEyeConstantsTraceFrame)) {}
+
+	bool Complete() const { return eye_trace::Complete(on, taken); }
+
+	std::uintptr_t renderer;
+	bool on;
 	bool taken[3] = {false, false, false};
 	float c[3][eye_trace::kRegisters * 4];  // before the second eye's switch, after it, after the switch back
 
@@ -40,10 +48,6 @@ void InstallEyeConstantsTrace(bool on, LogFn log);
 
 // At every frame's eye data: whether this frame is one of the traced.
 void EyeConstantsTraceFrame();
-
-// Whether this draw is traced: the setting, a trace frame, eye data, a view
-// shift (a camera follower has none by design).
-bool TraceThisDraw(bool eyesKnown, bool viewportOnly);
 
 // The line for one traced draw, when the book wants it. restoreExpected:
 // the route re-applies the first eye's constants after the switch back (the

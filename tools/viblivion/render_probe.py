@@ -30,6 +30,7 @@ CLASSIC = {
         (
             '610e2d3ab146948e64e9cedc0d2af8c2f8fe9e9bcb94f5aa1cf63a79aa92590b',
             '465bbedff226281a1d0d4e46ccdefee7f7419c8d43d9fc4b8002529705d38dc1',  # Direct draw census
+            'fa44297ffec83ab9b841c902f49673828350b46ada5ef91f18b97776a0f67f76',  # Gate eye trace reads
         ),
         {
             'RouteDrawPrimitive(': 'Plain',
