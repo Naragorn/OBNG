@@ -5,6 +5,7 @@
 #include <cstring>
 
 #include "DecalTriangleLogic.h"
+#include "engine/diagnostics/ImageSpan.h"
 
 namespace obng::engine::render::decal::engine {
 
@@ -20,11 +21,7 @@ inline constexpr std::uint8_t kEntry[] = {0x83,0xec,0x10,0xa1,0xac,0x0a,0xb3,0x0
 inline constexpr std::size_t kCodeSize = 0x0056CCD2 - kAddress;
 static_assert(kCodeSize == 354);
 inline bool OriginalBody(const std::uint8_t* bytes) {
-	std::uint32_t hash = 2166136261u;
-	for (std::size_t i = 0; i != kCodeSize; ++i) {
-		hash = (hash ^ bytes[i]) * 16777619u;
-	}
-	return hash == 0x4e92180eu;
+	return diagnostics::MatchesBytes(bytes, kCodeSize, 0x4e92180eu);
 }
 
 using Handle = std::uint32_t;

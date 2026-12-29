@@ -191,11 +191,14 @@ bool TryWrites(const w::Plan& plan) {
 	int attempts = 0;
 	const auto failed = plan.Apply([&](H, const void*, H) { return ++attempts == 1; });
 	Check(failed == Result::RollbackFailed && attempts == 3, "surface a rollback failure");
-	auto* inner = static_cast<UInt8*>(w::Pointer(w::kFormat + 12));
-	*inner ^= 1;
-	const auto refused = plan.Apply(&Write);
-	*inner ^= 1;
-	return refused == Result::Refused && w::OriginalBody();
+	for (H address : {0x006AABD6u, 0x006AAC05u, 0x006AAC4Eu, w::kFormat + 12u, w::kClose, w::kFailedFill}) {
+		auto* inner = static_cast<UInt8*>(w::Pointer(address));
+		*inner ^= 1;
+		const auto refused = plan.Apply(&Write);
+		*inner ^= 1;
+		if (refused != Result::Refused || !w::OriginalBody()) return false;
+	}
+	return true;
 }
 
 bool Install() {

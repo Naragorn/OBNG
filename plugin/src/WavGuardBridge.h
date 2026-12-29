@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <cstring>
 #include "CodeWriter.h"
+#include "engine/diagnostics/ImageSpan.h"
 #include "engine/sound/WavGuardLogic.h"
 
 namespace obng::plugin::wav_bridge {
@@ -47,18 +48,13 @@ inline guard::Decision InspectRead(std::int32_t count, Handle dest) {
 	return result;
 }
 
-inline bool Original(Handle start, Handle end, Handle expected) {
-	const auto* bytes = static_cast<const UInt8*>(Pointer(start));
-	Handle hash = 2166136261u;
-	for (Handle i = 0; i < end-start; ++i) hash = (hash ^ bytes[i]) * 16777619u;
-	return hash == expected;
-}
-
 inline bool OriginalBody() {
 	// Leave room for SoundFileCache (0x006AAC4A), WavFill (0x006AAFB2)
 	// and entry detours. Check the stack layout and both cleanup tails.
-	return Original(0x006AAC50, 0x006AAFB2, 0xb4ce4ef5u) &&
-	       Original(0x006AB003, 0x006AB126, 0xe6d948a6u);
+	using engine::diagnostics::MatchesImage;
+	return MatchesImage(0x006AABD6, 0x006AAC4A, 0x01391054u) &&
+	       MatchesImage(0x006AAC4E, 0x006AAFB2, 0x2d1e7f73u) &&
+	       MatchesImage(0x006AB003, 0x006AB126, 0xe6d948a6u);
 }
 
 constexpr UInt32 kStub = 19;
