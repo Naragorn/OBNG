@@ -74,6 +74,10 @@ struct Projection {
         if (!(std::abs(p[0]) <= 1e6f && std::abs(p[1]) <= 1e6f &&
               std::abs(p[2]) <= 1e6f && std::abs(p[3]) <= 100)) return false;
         const float radius = extent * (1 + 0.0101f * std::abs(p[3])) + wind;
+        return Outside(p, radius);
+    }
+
+    bool Outside(const Register& p, float radius) const {
         float center[4], error[4];
         for (Word i = 0; i < 4; ++i) {
             const auto& r = rows[i];
