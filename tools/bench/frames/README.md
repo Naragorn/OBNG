@@ -431,3 +431,29 @@ alone cannot establish that the actor entered or stayed in combat.
 Check the trace for both counters throughout each measured interval,
 using `matched.py` for the two runs. Keep ordinary unprompted fights as
 a separate workload.
+
+### Attribute live heap requests
+
+`OBNGHeap.dll` is a separate observer in this directory's build. Use
+`--env OBNG_HEAP_SITES=1 --plugin "$PWD/build-frames/OBNGHeap.dll"` in
+both exclusive desktop runs of a repeated market script. Keep the
+OBNGFrames trace and leave HeapCalls off. This observer is gated on
+the harness and stock entry signatures. It adds 12 MiB of addressable
+slot storage plus the summary table, visits the table every three
+seconds and writes a site log on a timer thread. Timing these runs
+would include detour, memory and observer costs.
+
+```sh
+python3 tools/bench/frames/heap_sites.py --allow-missing-eyes "$slot"
+```
+
+The key is the return address at 0x00401AA0 or its caller's return
+address through the stock wrapper at 0x00401F00. Each successful normal
+game-heap allocation after installation contributes one record up to
+its 0x00401D40 free. Requests outside the arena, including pool and
+overflow storage, are excluded. Sizes are requests, excluding headers
+and allocator rounding. Unmatched frees can precede observed allocations.
+Report lost events, unmatched frees and the difference to the separately
+read heap block count minus its free count. Each slot is individually
+consistent, the snapshot spans time. A higher count at a site identifies
+a lead, never sufficient evidence for freeing objects or claiming a leak.
