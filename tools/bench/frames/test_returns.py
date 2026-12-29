@@ -9,6 +9,24 @@ import returns
 
 
 class TripTest(unittest.TestCase):
+    def test_pool_complete_intervals(self):
+        def pair(start, duration):
+            return (returns.frames.Frame(start, start, 0, 0, 0),
+                    returns.frames.Frame(start+duration, start+duration, 0, 0, 0))
+        data = [('market', 15, [pair(0, 100)]), ('woods1', 17, [pair(150, 5)]),
+                ('repeat1', 18, [pair(250, 12)]), ('woods2', 23, [pair(350, 10), pair(360, 12)]),
+                ('repeat2', 20, [pair(450, 21)])]
+        self.assertEqual(returns.repeated(data[:3], 1000), {})
+        groups = returns.repeated(data, 1000)
+        self.assertEqual(list(groups), ['woods', 'repeat'])
+        self.assertEqual(groups['woods']['mean'], 9)
+        self.assertEqual(groups['woods']['worst'], 12)
+        self.assertEqual(groups['woods']['load_mean'], 20)
+        self.assertEqual(groups['repeat']['load_worst'], 20)
+        self.assertEqual(groups['repeat']['over'], 1)
+        with self.assertRaises(ValueError):
+            returns.repeated(data + [('woods3', 10, [])], 1000)
+
     def test_round_trips(self):
         for count in (1, 2, 6, 12):
             text = returns.scenario(returns.BASE.read_text(), count)

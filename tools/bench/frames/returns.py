@@ -100,6 +100,23 @@ def observations(file, marks):
     return rows
 
 
+def repeated(trips, rate):
+    """Pool complete pairs within each destination. Never bridge two visits."""
+    groups = {key: ([], []) for key in ('woods', 'repeat')}
+    for name, load_ms, kept in trips:
+        key = name.rstrip('0123456789')
+        if key == 'market':
+            continue
+        if not kept:
+            raise ValueError(f'no intervals during {name}')
+        times, pairs = groups[key]
+        times.append(load_ms)
+        pairs.extend(kept)
+    return {key: dict(count=len(times), load_mean=mean(times), load_worst=max(times),
+                      **frames.summarize(pairs, rate, 60))
+            for key, (times, pairs) in groups.items() if len(times) > 1}
+
+
 def show(run, csv_path, accept_flat_failure):
     rate, rows, marks, size = frames.read_run(run, accept_flat_failure, '1280x800')
     windows = visits(marks)
@@ -116,8 +133,10 @@ def show(run, csv_path, accept_flat_failure):
                            for k in ('VmHWM', 'RssAnon', 'VmSwap')})
         print('physical reads MiB', round(samples[-1]['io_read_bytes']/2**20, 1),
               'AC', sorted({r['ac'] for r in samples}))
+    trips = []
     for (a, b), cost in zip(windows, costs[2:], strict=True):
         _, kept = frames.select(rows, marks, a, b, 3 * rate, None)
+        trips.append((a, cost[0], kept))
         v = frames.summarize(kept, rate, 60)
         info = ''
         if samples is not None:
@@ -128,6 +147,11 @@ def show(run, csv_path, accept_flat_failure):
                 mean(r[k] for r in inside)/1024 for k in ('VmRSS', 'RssAnon'))
         print(a, cost, ('ms {mean:.3f} {p95:.3f} {p99:.3f} {worst:.3f} '
                         'over {over}/{n} active {active}').format(**v) + info)
+
+    for group, v in repeated(trips, rate).items():
+        print(group, ('{count} visits, load mean / max {load_mean:.1f} / {load_worst:.1f} ms, '
+                      'pooled ms {mean:.3f} {p95:.3f} {p99:.3f} {worst:.3f} '
+                      'over {over}/{n} active {active}').format(**v))
 
 
 if __name__ == '__main__':

@@ -249,3 +249,9 @@ or subtract one from the other. The total GPU scene time sums the passes
 of a beat, the copy time sums the two eye copies. Each output row reports
 nearest-rank quantiles and the count above the stand-in's refresh budget.
 The stand-in measures no compositor or reprojection work.
+
+For repeated trips, `returns.py` also reports the mean and longest load
+for each destination, followed by the frame mean, p95, p99 and maximum.
+The first market load stands alone. Frame statistics pool complete
+intervals inside each settled window, so a gap between visits contributes
+no extra frame and faster visits contribute more frames.
