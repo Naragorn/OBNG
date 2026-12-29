@@ -280,6 +280,12 @@ target_compile_options(VoiceProbeLogicTest PRIVATE -Wall -Wextra -Werror)
 add_test(NAME VoiceProbeLogicTest COMMAND VoiceProbeLogicTest)
 
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+	add_executable(WavGuardOracleTest WavGuardOracleTest.cpp ../src/CodeWriter.cpp)
+	target_include_directories(WavGuardOracleTest PRIVATE ../src ../../src ../../tests)
+	target_compile_options(WavGuardOracleTest PRIVATE -Wall -Wextra -Werror -mstackrealign)
+	add_test(NAME WavGuardOracleTest COMMAND WavGuardOracleTest)
+	set_tests_properties(WavGuardOracleTest PROPERTIES SKIP_RETURN_CODE 77)
+
 	add_executable(Lighting30ReflectionTest Lighting30ReflectionTest.cpp)
 	target_include_directories(Lighting30ReflectionTest PRIVATE ../src ../../tests)
 	target_compile_options(Lighting30ReflectionTest PRIVATE -Wall -Wextra -Werror)

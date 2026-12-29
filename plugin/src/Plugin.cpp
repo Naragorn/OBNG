@@ -96,6 +96,7 @@
 #include "CancelWaitProbe.h"
 #include "HeadCancelNoWait.h"
 #include "WavFill.h"
+#include "WavGuard.h"
 #include "SoundBufferShare.h"
 #include "StreamCleanupNoWait.h"
 #include "EquipModelKeep.h"
@@ -510,6 +511,12 @@ bool StartSummaryTimerSideEffect(const obng::plugin::ShadowSettings&) {
 	return obng::plugin::StartSummaryTimer();
 }
 
+void InstallWavRoutes(const char* path) {
+	obng::plugin::InstallSoundBufferShare(path, &Log);  // Reader entry 0x006AABD0, exclusive with a Timed line.
+	obng::plugin::InstallWavFill(path, &Log);  // Copy loop 0x006AAFB2.
+	obng::plugin::InstallWavGuard(path, &Log);  // Format read and two failure paths.
+}
+
 void InstallLateProbes(const char* path) {
 	obng::plugin::InstallArchiveInflate(path, &Log);  // [Route] the two calls of zlib's inflate 0x007425A0
 	obng::plugin::InstallAssetOptimizer(path, &Log);
@@ -578,8 +585,7 @@ uint32_t InstallProbesSideEffect(const obng::plugin::ShadowSettings& settings) {
 		obng::plugin::InstallMenuTextureKeep(path, &Log);  // [Route] the tile's call of NiSourceTexture::Create at 0x0059147C
 		obng::plugin::InstallEquipModelKeep(path, &Log);  // [Route] ModelLoader::LoadFile's entry 0x00439EB0 (before [Probe] SlowCalls, which then leaves its model line out)
 		obng::plugin::InstallStreamCleanupNoWait(path, &Log);  // [Route] NiStream::RemoveAllObjects' entry 0x00712930 and the destructor's enter call 0x00713CC2
-		obng::plugin::InstallSoundBufferShare(path, &Log);  // [Route] the WAV reader's entry 0x006AABD0 (not with a [Timed] line on it)
-		obng::plugin::InstallWavFill(path, &Log);  // [Route] the WAV reader's copy loop at 0x006AAFB2
+		InstallWavRoutes(path);
 		obng::plugin::InstallHeadCancelNoWait(path, &Log);  // [Route] the child loop's cancel call at 0x0043930A
 		obng::plugin::InstallAddressSpaceProbe(path, &Log);  // [Probe] no patch: a thread that reserves and frees a block
 		obng::plugin::InstallDistantViewUnload(path, &Log);  // [Route] no patch: a step hook that calls 0x007B3DB0 and 0x00481E20 on the first step inside

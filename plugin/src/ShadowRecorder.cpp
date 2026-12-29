@@ -90,6 +90,7 @@
 #include "CancelWaitProbe.h"
 #include "HeadCancelNoWait.h"
 #include "WavFill.h"
+#include "WavGuard.h"
 #include "SoundBufferShare.h"
 #include "StreamCleanupNoWait.h"
 #include "EquipModelKeep.h"
@@ -186,6 +187,12 @@ static void LogAssetSummaries() {
 	LogAssetOptimizerSummary();
 	LogArchiveInflate();
 	LogNativeCaches();
+}
+
+static void LogWavSummaries() {
+	LogWavFillSummary();
+	LogSoundBufferShareSummary();
+	LogWavGuardSummary();
 }
 
 static void LogSceneSummaries() {
@@ -295,8 +302,7 @@ void SummaryIfDue(UInt32 tick, const shadow::PlannerSample* planner, bool resetP
 	LogLoaderWaitSummary();
 	LogCancelWaitSummary();
 	LogHeadCancelNoWaitSummary();
-	LogWavFillSummary();
-	LogSoundBufferShareSummary();
+	LogWavSummaries();
 	LogStreamCleanupNoWaitSummary();
 	LogEquipModelKeepSummary();
 	LogSoundAttachSpreadSummary();
