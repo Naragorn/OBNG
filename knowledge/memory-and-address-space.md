@@ -396,3 +396,54 @@ The actor mix, amounts decommitted and variation outside the release
 preclude a frame-time or loading win. The player example uses 2 for
 the shorter allocator pause. **Unverified.** Real allocation failure,
 another OS, player mod packs and SteamVR.
+
+## Which address range grows across revisits (2026-12-29)
+
+**Read** at MemoryHeap 0x00B02020 in Steam 1.2.416 and PC1.2.1
+MemoryHeap.h. The wrapper 0x00401F00 supplies the manager to Allocate
+0x00401AA0. The base at +18 participates in allocation at 0x00401CE9 and
+release at 0x00401D66. The carved end at +10 advances at 0x00401D0C.
+The block count at +1C grows at 0x00401CB3 / 0x00401D05 and falls when
+blocks merge at 0x00401971 / 0x0040198F or retract at 0x004019F2. The
+free count +28 changes at 0x0040164C / 0x00401711. **Derived** in steady
+state, subtract the free count to estimate the number of blocks in use.
+Neither count gives the number of live payload bytes.
+
+**Measured** on exclusive 1280×800 desktop runs with the same stock DLC,
+game settings and stand-in, no SteamVR. All scripts finished. The runner
+failed only the three absent headset lines. Linux `host.py --memory-map`
+sampled the slot process about eight seconds into each marked visit. Use
+`segments.py` and `regions.py` from 1c16e93. These diagnostics include
+mapping reads taking tens of milliseconds. Exclude them from speed claims.
+
+**Measured** on the six-return script 3e50d96396b5ca35, 20261229-032125-slot1
+without OBNG and 20261229-031229-slot1 with 2d2c25d, DLL 23683ea5615e2ca8,
+INI 73d83567723b3444, PaletteRows=2, SummaryEverySeconds=5 and archive
+timing. Anonymous resident MiB from first to sixth market return were
+330.3 to 336.6 and 368.2 to 378.8 respectively. In the mapping at
+18070000..28070000 these were 141.6 to 148.9 and 145.6 to 151.6.
+**Unverified** ownership in these two runs. They predate the range probe.
+
+**Measured** on the twelve-return script e4c357e8b2158080, generated with
+`returns.py --cycles 12`. Run 20261229-034837-slot1, range probe cfb2e5c
+in aa06a5a, DLL 118ed0cf38f3f754, same base INI, PaletteRows=2, Memory=1,
+PathQueue=1 and SummaryEverySeconds=3. 327 summaries gave one range
+18070000..28070000, fully mapped, no crossing residency at the 25 marks.
+The midpoint and nearest summary were within 1.446 seconds. Each summary
+is an unlocked sample. Amounts below are MiB. Outside includes anonymous
+copies of file pages and memory used by the runtime.
+
+| Market return | Carved | Peak | Blocks | Free | Anonymous inside | Anonymous outside |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 142.92 | 144.55 | 157629 | 6724 | 145.56 | 222.27 |
+| 3 | 141.22 | 144.55 | 171436 | 10794 | 145.56 | 221.37 |
+| 6 | 152.93 | 154.53 | 190667 | 15716 | 155.56 | 224.68 |
+| 9 | 169.91 | 172.35 | 208900 | 19561 | 173.56 | 227.53 |
+| 12 | 186.20 | 187.79 | 226596 | 24015 | 189.56 | 231.37 |
+
+**Derived** from returns 1 and 12, 44.00 of 53.09 MiB growth lay inside
+the game heap. The count less free rose from 150905 to 202581 (+51676).
+The initially stable carved end hid a change in occupancy. **Unverified**
+whether the retained allocations are useful cache entries, leaked objects
+or a mix. Neither attributing this to the plugin nor reclaiming memory by
+age alone follows from these counters.
