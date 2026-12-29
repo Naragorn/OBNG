@@ -240,3 +240,89 @@ in each run had the required edges. Means and maxima in milliseconds.
 containing these loads. **Unverified.** Time from actual command
 dispatch, the end of the fade, input responsiveness and the cause of
 the change in the menu tail. A scripted mark precedes its command.
+
+## Ordering free blocks before decommit, 2026-12-29
+
+**Read.** MemoryPool::FreeUnusedPages at 0x00402640 takes the heap
+lock at 0x00402651. The first empty committed page and at least two
+free blocks lead to the call at 0x00402697, MemoryPool::MergeSortList
+at 0x00402190. It compares unsigned addresses (0x00402215), fixes
+both links and returns the head, stored at +0x44 by 0x0040269C.
+The allocation path at 0x00402480 and the PC1.2.1 MemoryPool layout
+agree on the stride (+0x100), page use table (+0x108) and reservation.
+One 16-bit entry per 4096-byte page, 0xFFFF uncommitted. The original
+code unlinks whole pages, decommits at 0x004026F2 and updates counts.
+
+**Derived.** Class A, 05bc28c. [PoolOrder](../src/engine/memory/PoolOrderLogic.h)
+indexes exact free slots in address order. It reads through the original
+links once. A page bitmap and per-page words represent the observed
+set. Only set bits emit a block. One 296,960-byte workspace at startup.
+Check the full sort and release loops before changing the one call.
+Reject reentry, small lists, unsupported shapes, out-of-pool, unaligned,
+duplicate or uncommitted blocks, a count mismatch and scratch exhaustion
+before writing anything. A refusal calls the original. This changes
+neither eviction policy nor the amount or order of pages to release.
+[Route] PoolOrder=1 computes the index, uses the original and compares
+its returned head and every previous and next link. Mode 2 writes
+the ordered links. Absent or 0 leaves the original sort.
+
+**Measured.** The 32-bit mapped EXE test compared 381 orderings and
+371,043 blocks across strides 8 through 512 by four, including
+ascending, descending and shuffled links. All bytes agreed. The pure
+logic tests, also on 64-bit ASan and UBSan, included the 4 GiB boundary,
+malformed lists, exact capacity and fallback without writes.
+
+**Measured.** 05bc28c DLL 207b3c788f92d0af. Game shadows
+20261229-014843-slot1 (the [actor comparison](../docs/subsystems/scene-update.md#directed-rounding-in-the-bound-root-2026-12-29))
+and 015252-slot1 (two market trips) compared 8 lists / 9,608 blocks
+and 104 / 1,585,955 respectively, zero mismatches. Seven small lists
+took the original. On the trips the four longest release calls
+started 0.07–0.19 s after the out and back marks, in intervals
+entering the loading menu. During the longest release, committed memory fell from
+51.92 to 27.81 MiB. No release this large occurred in the fight.
+
+**Measured.** Exclusive ABBA, same 05bc28c DLL and checked full-rate
+INI 9c49edddf44c41ad plus SoundReserve=1, PoolOrderTiming=1, summary
+every 5 s. A uses the original sort through the timer, B uses
+PoolOrder=2. Same settings in the market shadow except PoolOrder=1.
+Use the [six-trip setup](#six-market-returns-with-full-update-rates-on-deck-2026-12-29)
+with --cycles 2 (b77a32f3608c18dc), [pools.py](../tools/bench/frames/pools.py)
+and returns.py --transitions. All five market runs finished at 202 s,
+1280×800. Harness FAIL solely for the three absent headset lines.
+Times in milliseconds. Each run had 24 releases including startup.
+
+| Slot 1 on 20261229 | Mode | Sorts / blocks | Sort total / max | Release total / max | Peak RSS MiB |
+|---|---|---|---|---|---:|
+| 015644 | A | 112 / 1,577,596 | 346.712 / 138.699 | 485.912 / 205.622 | 507.2 |
+| 020044 | B | 116 / 1,601,254 | 30.692 / 7.074 | 169.821 / 65.929 | 506.7 |
+| 020436 | B | 111 / 1,595,181 | 30.203 / 7.041 | 172.159 / 68.618 | 508.4 |
+| 020828 | A | 111 / 1,602,525 | 356.642 / 135.561 | 493.862 / 198.052 | 511.1 |
+
+**Measured.** B indexed 3,196,030 blocks. Thirteen small lists with
+405 blocks went to the original. No other fallback. The committed
+decreases at the four long events per run summed to about 60–61 MiB
+per run in both modes. These before and after counts are unlocked.
+The longer menu tail in the first A (351.16 ms mean, second A
+189.31) is outside the release. Load averages weight the eight
+moves per mode equally. Frames pool complete intervals in the
+settled woods and return windows.
+
+| Scope | A mean / max | B mean / max |
+|---|---:|---:|
+| One sort, including fallback | 3.154 / 138.699 | 0.268 / 7.074 |
+| One release, including sort | 20.412 / 205.622 | 7.125 / 68.618 |
+| OBVR load trace | 2308.30 / 2441.50 | 2303.74 / 2463.30 |
+| Gap into menu | 2546.34 / 2730.77 | 2456.68 / 2601.17 |
+| Mark to non-menu | 2839.67 / 3047.66 | 2682.37 / 2830.72 |
+| Settled frame | 6.575 / 23.402 | 6.791 / 26.099 |
+
+**Measured.** Settled p95 / p99 7.930 / 9.967 versus 7.975 / 9.902,
+over 60 Hz budget 4/20,672 versus 1/20,012. Active combatants zero
+on A, zero to two in the woods on B.
+
+**Derived.** Enable PoolOrder=2 in the player example. The sort
+and the peak release both fell in both B runs. The mean release
+saving summed over a run is 318.9 ms. **Unverified.** Attribution of
+the full 157.3 ms per transition difference to sorting. Menu tails and
+load traces varied. No frame-rate gain and no measured effect in a
+modded heap or in SteamVR.
