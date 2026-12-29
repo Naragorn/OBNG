@@ -411,3 +411,23 @@ came later. A mapping partly inside stays separate. Mapped address bytes
 include the address space of intersections, resident totals use only the
 Anonymous counter. The snapshot is diagnostic and asynchronous. Neither
 the carved top nor the number of blocks is live payload in bytes.
+
+### One combat stimulus in the arena
+
+Use `tools/hand-scripts/obng-armed-arena.txt` with OBVRHarnessTall,
+the same current OBNGFrames observer on both sides, and add
+`--plugin "$PWD/build-frames/OBNGArena.dll" --env OBNG_ARENA_WAKE=1`.
+This requires xOBSE 22 or later, the harness flag, the trace flag and
+stock 1.2.416 cell-lock and lookup entries. Never deploy this test DLL.
+
+The first positive targeting count starts a two-second delay. One
+xOBSE game task then checks the exact roster of dynamic 00069AD1
+references in ICArena 00037867. Only the list snapshot holds the
+engine lock. Before issuing each `StartCombat player`, resolve the ID
+and recheck the reference and cell. No later commands correct combat
+counts or restrict behavior. Require a fresh `plugin-logs/OBNGArena.log`
+with `status=6`, `found=50` and `sent=50`. A console acknowledgement
+alone cannot establish that the actor entered or stayed in combat.
+Check the trace for both counters throughout each measured interval,
+using `matched.py` for the two runs. Keep ordinary unprompted fights as
+a separate workload.
