@@ -427,3 +427,54 @@ the observed reduction in unused capacity. No change to logical
 limits or the loading bar. Files and cache timing varied between runs.
 **Unverified.** A frame, load time or process memory saving from this
 single setting.
+
+## PCM duration and DirectSound failure cleanup, 2026-12-29
+
+**Read.** AudioManager::FillBufferFromWavFile at 0x006AABD0 in the Steam
+image. The 16-byte mmioRead at 0x006AAD66 (WINMM import at 0x00A282DC)
+feeds the PCM tag check at 0x006AAD6C without checking the returned count.
+0x006AAEE9 and 0x006AAF03 divide by the sample width in bytes and the
+sample rate in kHz. Integer truncation makes the divisors zero below
+8 bits or 1,000 Hz. See Microsoft's [mmioRead return value](https://learn.microsoft.com/en-us/windows/win32/api/mmiscapi/nf-mmiscapi-mmioread)
+and [WAVEFORMATEX fields](https://learn.microsoft.com/en-us/windows/win32/api/mmreg/ns-mmreg-waveformatex).
+These limits follow from the EXE's arithmetic and do not define every
+valid WAV format.
+
+**Read.** The DirectSound buffer created through the slot at 0x006AAF05
+is in EBP by 0x006AAF28. Failed Lock at 0x006AAF9C goes to 0x006AB11A,
+which closes the file without freeing the format or releasing the
+buffer. On a failed mmioAdvance, 0x006AB0F1 frees the format and
+0x006AB116 unlocks the buffer. This path also leaves the new buffer
+in the slot. The two pairs of calls at 0x006AC826 / 0x006AC855 and
+0x006AC8D5 / 0x006AC900 can retry with the same slot.
+
+**Derived.** Class A failure fix, 2bcab56. [Route] WavGuard=1
+counts the decisions, 2 omits header counters, 0 leaves the reader
+alone. The existing mmioRead import stays in use. A failed or short
+read, or a zero divisor in PCM, selects the existing non-PCM exit via
+the tag in the local copy. The two failure handlers clear the slot
+before releasing the exact buffer if still owned. Failed Lock resumes
+at 0x006AAF57 to free the format. Failed fill resumes at 0x006AAF67
+to close without another unlock or free. Neither alters files, the
+successful sample bytes or the original duration computation.
+
+**Measured.** The 32-bit WavGuardOracleTest called the mapped original
+0x006AABD0 with test ports for MMIO, allocation and DirectSound. It
+reproduced both ownership failures. With the guards the same errors
+left a null buffer, one release, one format free and one file close.
+Only a successful lock had an unlock. Successful PCM returned 4 ms
+with identical bytes. Further checks covered failed creation, short
+reads, width and rate boundaries, a changed patch site, failed writes
+and rollback. The pure logic tests also ran under 64-bit ASan and
+UBSan.
+
+**Measured.** 20261229-013421-slot1, 2bcab56 DLL 70ead291a5ba7493,
+checked full-rate profile 9c49edddf44c41ad plus WavGuard=1,
+SoundReserve=1 and DecalTriangle=2. The exclusive desktop fifty-fighter
+script finished at 219.01 s with WavFill=2, all marks at 1280×800.
+Harness FAIL solely for three absent headset lines. Last summary
+11,496 headers passed, 11,496 fills, 854.3 MiB. No rejection, failed
+advance, short file, discard or changed slot occurred. **Unverified.**
+The fault cases were not seen in play. This is a crash-free scenario
+and an injected failure test. It does not measure sound quality or
+prove an improvement in frame time.
