@@ -12,6 +12,7 @@
 
 #include "StepHooks.h"
 #include "engine/diagnostics/HangWatchLogic.h"
+#include "engine/diagnostics/StepProgress.h"
 #include "engine/diagnostics/LoaderCountsLogic.h"
 
 #pragma comment(lib, "winmm.lib")  // timeBeginPeriod: the hitch watch wakes every millisecond
@@ -40,22 +41,22 @@ struct Captured {
 LogFn g_log = nullptr;
 Lock g_locks[kLocks];
 std::atomic<unsigned> g_lockCount{0};
-std::atomic<unsigned long long> g_steps{0};
+hw::StepProgress g_progress;
 Captured g_capture;  // the watch thread's only
 UInt32 g_stallMs = hw::kStallMs;  // [Probe] HangWatchMs
 
-// The hitch watch's ([Probe] HitchWatch=<ms>): when the last step began (QueryPerformanceCounter) and on which thread.
-std::atomic<long long> g_stepTick{0};
 std::atomic<DWORD> g_mainThread{0};
 
+template<bool Timed>
 void Step() {
-	LARGE_INTEGER now;
-	QueryPerformanceCounter(&now);
-	g_stepTick.store(now.QuadPart, std::memory_order_relaxed);
-	if (g_mainThread.load(std::memory_order_relaxed) == 0) {
-		g_mainThread.store(GetCurrentThreadId(), std::memory_order_relaxed);
-	}
-	g_steps.fetch_add(1, std::memory_order_relaxed);
+	g_progress.Begin<Timed>([] {
+		LARGE_INTEGER now;
+		QueryPerformanceCounter(&now);
+		if (g_mainThread.load(std::memory_order_relaxed) == 0) {
+			g_mainThread.store(GetCurrentThreadId(), std::memory_order_relaxed);
+		}
+		return now.QuadPart;
+	});
 }
 
 // The thread held still for the read of its registers and stack; nothing here allocates or takes a lock of the
@@ -168,7 +169,7 @@ void Dump(unsigned long long steps) {
 	WriteLocksAndThreads(g_capture);
 	Sleep(1000);
 	WriteLoaderCounts(" a second later");
-	g_log("Probe: hang watch - the update steps %s", g_steps.load(std::memory_order_relaxed) == steps ? "still stand" : "have gone on");
+	g_log("Probe: hang watch - the update steps %s", g_progress.Count() == steps ? "still stand" : "have gone on");
 }
 
 // The known locks that are held, then every other thread's place (each held still for its read, one after the other).
@@ -293,15 +294,20 @@ DWORD WINAPI WatchHitches(void*) {
 	g_ticksPerMs = static_cast<double>(frequency.QuadPart) / 1000.0;
 	timeBeginPeriod(1);
 	unsigned count = 0, written = 0, allDumps = 0;
-	unsigned long long hitchStep = 0, allStep = 0;
-	long long hitchTick = 0;
+	unsigned long long allStep = 0;
+	hw::StepStamp sampled{};
+	bool warned = false;
 	for (;;) {
 		Sleep(1);
-		const unsigned long long steps = g_steps.load(std::memory_order_relaxed);
-		const long long tick = g_stepTick.load(std::memory_order_relaxed);
-		if (count != 0 && steps != hitchStep) {
-			if (written < hw::kMaxHitches && static_cast<double>(tick - hitchTick) / g_ticksPerMs >= static_cast<double>(g_hitchMs)) {
-				WriteHitch(hitchStep, hitchTick, tick, count);
+		hw::StepStamp current;
+		if (!g_progress.Read(current)) continue;
+		const auto [steps, tick] = current;
+		if (count != 0 && steps != sampled.number) {
+			if (!hw::HasEnd(sampled, current)) {
+				if (!warned) g_log("Probe: hitch watch - missed a step boundary, omitting incomplete durations");
+				warned = true;
+			} else if (written < hw::kMaxHitches && static_cast<double>(tick - sampled.tick) / g_ticksPerMs >= static_cast<double>(g_hitchMs)) {
+				WriteHitch(sampled.number, sampled.tick, tick, count);
 				++written;
 			}
 			count = 0;
@@ -319,10 +325,9 @@ DWORD WINAPI WatchHitches(void*) {
 		if (!hw::SampleNow(steps, sinceMs, g_hitchFromMs, count) || main == 0 || !Capture(main, g_hitchCapture)) {
 			continue;
 		}
-		if (count == 0) {
-			hitchStep = steps;
-			hitchTick = tick;
-		}
+		// The main thread could have advanced between the clock read and the suspension.
+		if (g_progress.Count() != steps) continue;
+		if (count == 0) sampled = current;
 		HitchSample& sample = g_hitch[count++];
 		sample.tenthMs = static_cast<UInt32>(sinceMs * 10.0);
 		sample.eip = g_hitchCapture.eip;
@@ -350,7 +355,7 @@ DWORD WINAPI Watch(void*) {
 	const DWORD everyMs = g_stallMs < 2000 ? g_stallMs / 2 + 1 : 1000;
 	for (;;) {
 		Sleep(everyMs);
-		const unsigned long long steps = g_steps.load(std::memory_order_relaxed);
+		const unsigned long long steps = g_progress.Count();
 		if (hw::Decide(state, steps, GetTickCount64(), g_stallMs)) {
 			Dump(steps);
 		}
@@ -389,7 +394,7 @@ void InstallHangWatch(const char* iniPath, LogFn log) {
 	HangWatchLock("the heap 0x00B32B80", reinterpret_cast<const void*>(static_cast<std::uintptr_t>(0x00B32B80)));
 	// TESSaveLoadGame::SaveGameCriticalSection: a changed form's load from its buffer and its unload into it.
 	HangWatchLock("the save game lock 0x00B33B80", reinterpret_cast<const void*>(static_cast<std::uintptr_t>(0x00B33B80)));
-	if (!AddStepHook(&Step, "the hang watch's step count", log)) {
+	if (!AddStepHook(g_hitchMs ? &Step<true> : &Step<false>, "the hang watch's step count", log)) {
 		log("Probe: hang watch - no step hook; not watching");
 		return;
 	}
