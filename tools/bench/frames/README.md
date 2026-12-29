@@ -351,3 +351,25 @@ for the entire run from frames.py alongside this conditional sample.
 **Unverified.** Matching counts cannot equate the NPC identities, actions,
 player positions, draws or audio in two simulations. The camera can move
 through collisions even with the same heading commands.
+
+### Background path requests
+
+For a diagnostic run on 1.2.416 set `[Probe] PathQueue=1` and enable the
+summary timer. The worker counters are cumulative. The main thread hands
+off a new window at a step boundary on request, so a summary may trail
+its window. Use marker QPCs and the same desktop trace as above.
+
+```sh
+python3 tools/bench/frames/path_queue.py --allow-missing-eyes "$run" ready:settled
+```
+
+`obng-queue-arena.txt` uses OBVRHarnessTall. `there` closes the menu.
+The first burst can straddle the mark, so include `ready` and stop at
+`settled`. This parser uses only whole windows and subtracts successive
+worker totals. Report actual covered seconds. Do not equate requests to
+searches. Repeat means an exact match of actor, builder, cell, world and
+destination bits. Engine tolerance can admit others. The table has 2048
+entries with at most 12 probes. Inspect lost, unmatched, cancelled,
+changed and off-thread counts before interpreting the delays. Failure and
+success both require a ready check. An in-flight job still counts toward
+queue depth. See [the menu burst](../../../knowledge/threading.md#background-path-backlog-after-the-menu-closes-2026-12-29).

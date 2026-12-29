@@ -1,0 +1,30 @@
+# OBVRHarnessTall. Check the first seconds of low-process path demand after closing the menu.
+ini Render Enabled=0
+ini Render GameResolutionWidth=1280
+ini Render GameResolutionHeight=800
+ini Render GrassAllAround=0
+ini Render Stereo=none
+ini Render SinglePassStereo=0
+ini SelfCheck ShowPanel=0
+ini Hands Enabled=0
+console-at ready tgm
+console-at ready setgs fVanityModeAutoDelay 100000
+console-at ready coc ICArena
+console-at there CloseAllMenus
+console-at there set gamehour to 12
+console-at there set timescale to 0
+console-at there player.setpos x 5
+console-at there player.setpos y 27
+console-at there player.setpos z 0
+console-at there player.setangle z 0
+expect HandScript: finished
+reject HandScript: WARNING
+wait 12
+mark ready
+wait 13
+mark there
+wait 10
+mark settled
+wait 4
+mark end
+wait 3

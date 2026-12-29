@@ -436,3 +436,52 @@ Oblivion.exe 1.2.416 (llvm-objdump over the original, md5 cdd2f0c5...) and in te
   0x0067B3C9 and 0x0067B3EA. A route of OBNG's at one of these places makes it refuse, and the crash is back.
   Today only the step timing in `plugin/src/FastSceneUpdate.cpp` patches one (0x00673C10), a probe that is off.
 - Runs and addresses of the crashes: [the 0.2.0 check](release-0.2.0-check.md#a-crash-on-the-flight-in-both-versions).
+
+## Background path backlog after the menu closes (2026-12-29)
+
+**Read** in Steam 1.2.416 and PC1.2.1 PathBuilder and ProcessLists.
+`BuildPathForActor` 0x006836E0 takes a reference, cell, world, three destination
+coordinates and an immediate flag. `CheckPathForActor` 0x00682820 writes
+the success byte at 0x006828C3 only when a result exists. A false return
+means pending. `RemovePathForActor` 0x006826D0 can end that wait without
+delivering a result. The builder counts the two maps at +1C and +2C at
+0x00682ACA. They include work in flight at +40, also read at 0x0068342D.
+`UpdateProcessLists` 0x00678510 calls `UpdateBackgroundPathing` 0x00683420
+at 0x0067852A before the process lists. `BuildThePath` 0x00682450 also runs
+on a worker.
+
+**Measured** on aa06a5a, DLL 118ed0cf38f3f754, arena50 a91a32bfd4dfb0ad,
+20261229-033250-slot1. Exclusive 1280×800 desktop, OBVRHarnessTall, no
+SteamVR, stock DLC. INI 6297c62338514a15 with ArchiveInflate=1, PaletteRows=2,
+PaletteRowsAlternate=1, PathQueue=1 and Memory=1. The script finished. The
+runner failed only the three headset checks with rendering to eyes disabled.
+`path_queue.py` took complete summary windows and timed overlapping calls
+individually. Never sum them to estimate frame cost.
+
+| Observation | ready to wave50 | opening50 to check50 |
+| --- | ---: | ---: |
+| Complete windows / seconds | 18 / 17.728 | 106 / 107.154 |
+| Requests / identical while waiting | 125030 / 119059 | 8533 / 0 |
+| Pending checks / successes / failures | 119981 / 5049 / 0 | 0 / 8533 / 0 |
+| Pending removed / unmatched / lost | 922 / 0 / 0 | 0 / 0 / 0 |
+| Peak queue / in-flight samples / updates | 483 / 499 / 2101 | 0 / 0 / 3914 |
+| Worker builds / total ms | 500 / 161.526 | 0 / 0 |
+| Request total / longest ms | 76.322 / 0.3594 | 45.216 / 0.0655 |
+| Check total / longest ms | 35.432 / 0.0963 | 26.254 / 0.0560 |
+| Update total / longest ms | 10.735 / 0.0601 | 5.348 / 0.0965 |
+| First request to success, mean / longest ms | 220.5160 / 4634.3334 | 0.0088 / 0.0865 |
+
+**Measured** at QPC 610982702081..610992746894 spanning `there`
+(610986762794, CloseAllMenus), 25069 requests, 23944 exact repeats while
+waiting. The entire first column had zero sampled high-priority entries
+and zero updates entering with a nonempty queue and no current path. The
+second column had 162486 removals costing 30.591 ms in total.
+
+**Derived** from those windows, a large burst of nonurgent requests waits
+between main-thread turns. A completed worker can be waiting for collection
+while the main thread handles actors. Repeated polling is inexpensive per
+call. The seconds above include waiting for the consumer, successful checks
+without a pending wait and time before a summary boundary. They do not measure
+the duration of an individual path search. No evidence here of a background
+path bottleneck during the settled melee. **Unverified** outside this save
+and map, including navigation changes supplied by mods.
