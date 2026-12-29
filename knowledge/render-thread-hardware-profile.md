@@ -381,7 +381,7 @@ contained 4,671 inspected draws. These are counts, without timings.
 | Program | Pixel / vertex hash | Texture reads | Last window draws / primitives | Alpha, blend and depth |
 |---|---|---:|---|---|
 | GRASS2004 | F0AA0186 / 63FE1FDC | 3 | 146 / 428,440 | greater than 10, source alpha and inverse source alpha, write, less or equal |
-| GRASS2002 | A52CA0FD / 81F99A35 | 1 | 102 / 28,668 | greater than 10, blend off, write, less or equal |
+| GRASS2002 or DISTLOD2001 | A52CA0FD / 81F99A35 | 1 | 102 / 28,668 | greater than 10, blend off, write, less or equal |
 | STLEAF2001 | 065ECAFC / A5CFC642 | 1 | 566 / 176,336 | greater than varying reference, blend off, write, less or equal |
 | GRASS2006/7/8 | DC4EE346 / 32B29F33 | 10 | absent | greater than 10, destination colour and zero, no write, less or equal |
 
@@ -733,7 +733,8 @@ new code or identical visible geometry.
 ### A per-draw depth prepass for opaque foliage, 2026-12-29
 
 **Read.** The state capture above identifies STLEAF2001
-(296 bytes, 065ECAFC), GRASS2002 (452 bytes, A52CA0FD) and
+(296 bytes, 065ECAFC), the shared GRASS2002 / DISTLOD2001 program
+(452 bytes, A52CA0FD) and
 GRASS2004 (652 bytes, F0AA0186). The last one blends, including
 the render which has the two shadow lookups. Its draw stays
 unchanged. This experiment targets the first two programs.
@@ -766,8 +767,8 @@ in 20261229-114757-slot1 passed with dual 4036×3376 eyes, stand-in at
 90 Hz and the combined asset profile. Compare one ordinary render and
 one prepass plus ordinary render into an isolated 880×736 HDR target
 with a cleared private depth surface. Read back 8 bytes per colour
-pixel, format 113. Across 64 leaf and 64 grass draws there were zero
-differences in 82,903,040 pixel pairs. 40 leaf and 60 grass draws had
+pixel, format 113. Across 64 leaf and 64 shared-program draws there were zero
+differences in 82,903,040 pixel pairs. 40 leaf and 60 shared-program draws had
 pixels different from the first pixel, 178,138 and 121,978 such pixels.
 No error reported. Audit draws were sampled from startup onwards.
 **Unverified.** Depth-buffer bytes, complete eye equivalence, other
@@ -790,7 +791,7 @@ Both harness runs passed. Values in ms, mean / p99 / worst.
 | 115230 65cfff1ed96bd922 prepass | 297 | 65.711 / 75.015 / 77.343 | 26.237 / 45.710 / 55.345 | 70.408 / 77.786 / 88.892 |
 
 **Measured.** Cumulative counters in the last summary of the second
-run showed 768,773 leaf and 152,428 grass prepasses. All 182,718
+run showed 768,773 leaf and 152,428 A52CA0FD prepasses. All 182,718
 observed GRASS2004 draws stayed unchanged. No reported API errors.
 These counters include time outside the marked window.
 
@@ -800,3 +801,69 @@ do not isolate the cost of each program. The diagnostic held shader
 references for the run and checked the device on each indexed draw.
 It remains outside the player build. This test gives no support for
 reducing foliage density or disabling the two shadow samples.
+
+### Avoiding colour and shadow work at zero alpha, 2026-12-29
+
+**Read.** Correction to the program census and depth trial above.
+In the local shader package 017, GRASS2002.pso and DISTLOD2001.pso
+have identical 452-byte programs. A52CA0FD alone cannot assign a
+draw to either material. GRASS2004.pso and STLEAF2001.pso each
+have a unique byte sequence among the 653 entries.
+
+**Measured.** In an initial three-program test, 20261229-133642-slot1,
+there were zero hits for the modified GRASS2002 (5D13AEC1), despite
+176,976 hits for the original A52CA0FD up to the last summary.
+The use check failed. Exclude that trial and leave both ambiguous
+entries alone. **Unverified.** Which draws used which name.
+
+**Derived.** Class A hypothesis. Keep the original draw, alpha math,
+alpha test, blend, depth writes, wind, texture filtering and distance
+settings. Only a final alpha of exactly zero can bypass RGB work
+here. Every such fragment fails an enabled GREATER alpha test, even
+with reference zero. No new threshold. No extra pass. See the
+[slot package builder](../tools/bench/foliage_package.py) at 88b2171.
+SHA-256 of package 017 changed from
+`50d24b5b63d6b7b7b0381c4eebd8da11b467f38201dbf88d504fa8cc8e3e72cc`
+to `e08b3fcd3c27910cd82ac9c49a9f702fe54878dd9fb8b5f14e58d1992bc4fadb`.
+Only two entries differ.
+
+* GRASS2004 (652 bytes F0AA0186 to 732 bytes 5D34C0AA). Move the
+  diffuse read and the original add, compare and fade up. Compute
+  both shadow UV gradients before [divergence](https://learn.microsoft.com/en-us/windows/win32/direct3dhlsl/dx9-graphics-reference-asm-ps-instructions-flow-control).
+  Use [if_ne](https://learn.microsoft.com/en-us/windows/win32/direct3dhlsl/if-comp---ps)
+  on the result to gate the two shadow reads with
+  [explicit gradients](https://learn.microsoft.com/en-us/windows/win32/direct3dhlsl/texldd---ps)
+  and all RGB operations. Keep original UVs, samplers and precisions.
+* STLEAF2001 (296 bytes 065ECAFC to 336 bytes 6B758F1D). Preserve the
+  diffuse lookup and its alpha. Gate the RGB operations only.
+
+**Measured.** Private draw replay on c735047 objects, diagnostic DLL
+e3867aab38b0ea3d, INI e9a0b156c22f141e. These are separate runs from
+timings. Compare bound program bytes, count GREATER with alpha test on
+and replay the first 15 eligible draws and then every 257th up to 64
+per program from startup. Same draw inputs and blending, scissor off,
+private cleared depth and colour, 8 bytes per pixel, format 113.
+Per row below, 60 comparisons at 880×736 and four at the viewport
+size, 1280×800 desktop or 4036×3376 VR. All observed hits in the
+summaries qualified. No reported API errors. Of 272,639,488 pixel
+pairs, zero differed. In 189 of 256 draws, at least one pixel differed
+from the first pixel of its target, 5,236,864 such pixels in total.
+
+**Measured.** On the same sampled draws a marker wrote alpha one
+inside the branch. Count samples by occlusion query with alpha test
+off, then GREATER zero, depth, stencil and colour writes disabled
+for both counts. Counts include overlap.
+
+| Slot 1 | Program | Hits | Pixel pairs | Nonuniform draws | Samples | Branch taken | Zero alpha |
+|---|---|---:|---:|---:|---:|---:|---:|
+| 133837 desktop | GRASS2004 | 162216 | 42956800 | 54 | 32157464 | 9233531 | 71.29% |
+| 133837 desktop | STLEAF2001 | 671889 | 42956800 | 50 | 1712622 | 1136296 | 33.65% |
+| 134008 VR | GRASS2004 | 177610 | 93362944 | 50 | 31582450 | 9146749 | 71.04% |
+| 134008 VR | STLEAF2001 | 730942 | 93362944 | 35 | 498146 | 379123 | 23.89% |
+
+**Unverified.** The fraction of GPU instructions actually skipped,
+depth bytes, whole-eye equality, arbitrary drivers, mods and render
+states. The diffuse lookup and grass gradients remain unconditional.
+Mixed groups of pixels can still require work. A static package has
+no state guard. RGB for alpha zero could become visible if a mod
+disabled alpha testing. Keep this experiment confined to the harness.
