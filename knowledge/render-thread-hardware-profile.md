@@ -4,6 +4,8 @@ What `perf` says about the render thread in a heavy indoor scene: how the cycles
 instructions, waiting for data and real work, which module holds them inside the scene pass, and which single
 instructions are slow. The instrument, what it found, and what was changed on it.
 
+See the [2026-12-29 forest GPU profiles and frame comparisons](../docs/subsystems/gpu-passes-2026-12-29.md) for passes 132 and 405.
+
 ## The instrument (2026-11-24)
 
 `perf` works on the game under Proton without root (`perf_event_paranoid` 2): `cycles:u`, AMD's IBS samples with
