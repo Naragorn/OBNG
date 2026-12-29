@@ -88,6 +88,7 @@
 #include "MenuFileCache.h"
 #include "SaveRefIdIndex.h"
 #include "TrapListener.h"
+#include "TrackingBones.h"
 #include "HorseFade.h"
 #include "InventoryScriptWalk.h"
 #include "RiderBlend.h"
@@ -540,6 +541,7 @@ void InstallLateProbes(const char* path) {
 	obng::plugin::InstallActorThreads(path, &Log);           // inside the actors' batch (needs it installed: the routes come first)
 	obng::plugin::InstallScaledTime(path, &Log);             // every time controller's scaled time, without its lock
 	obng::plugin::InstallOcclusionCullDepthTrace(path, &Log);  // [Probe] OcclusionCullDepthTrace: which device call writes the depth the culler reads
+	obng::plugin::InstallTrackingBones(path, &Log);
 	obng::plugin::InstallTrapListener(path, &Log);  // [Fix] TrapListener: the trap listener's constructor and destructor (entries) and ~TESObjectREFR's end (ReferenceTeardown)
 	obng::plugin::InstallGrassAllAround(path, &Log);
 	obng::plugin::InstallGrassCache(path, &Log);

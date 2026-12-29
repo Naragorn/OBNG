@@ -83,6 +83,7 @@
 #include "MenuFileCache.h"
 #include "SaveRefIdIndex.h"
 #include "TrapListener.h"
+#include "TrackingBones.h"
 #include "HorseFade.h"
 #include "InventoryScriptWalk.h"
 #include "RiderBlend.h"
@@ -196,6 +197,7 @@ static void LogWavSummaries() {
 }
 
 static void LogSceneSummaries() {
+	LogTrackingBonesSummary();
 	LogDecalTriangleSummary();
 	LogCullPrefetchSummary();
 	LogSelectedPrefetchSummary();

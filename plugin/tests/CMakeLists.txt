@@ -286,6 +286,12 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
 	add_test(NAME WavGuardOracleTest COMMAND WavGuardOracleTest)
 	set_tests_properties(WavGuardOracleTest PROPERTIES SKIP_RETURN_CODE 77)
 
+	add_executable(TrackingBonesOracleTest TrackingBonesOracleTest.cpp ../src/CodeWriter.cpp)
+	target_include_directories(TrackingBonesOracleTest PRIVATE ../src ../../src ../../tests)
+	target_compile_options(TrackingBonesOracleTest PRIVATE -Wall -Wextra -Werror -mstackrealign)
+	add_test(NAME TrackingBonesOracleTest COMMAND TrackingBonesOracleTest)
+	set_tests_properties(TrackingBonesOracleTest PROPERTIES SKIP_RETURN_CODE 77)
+
 	add_executable(Lighting30ReflectionTest Lighting30ReflectionTest.cpp)
 	target_include_directories(Lighting30ReflectionTest PRIVATE ../src ../../tests)
 	target_compile_options(Lighting30ReflectionTest PRIVATE -Wall -Wextra -Werror)
