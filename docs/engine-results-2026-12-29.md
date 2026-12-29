@@ -145,7 +145,7 @@ c2e02ebd45fe2fc2.
 
 ```sh
 python3 -B tools/bench/full_rate.py --checked --quiet > build-engine/OBNG.ini
-python3 -B tools/bench/fixed_view.py --flat > build-engine/station-flat.txt
+python3 -B tools/bench/fixed_view.py --flat | sed 's/^wait 70$/wait 38/' > build-engine/station-flat38.txt
 python3 -B tools/bench/fixed_view.py > build-engine/station-dual.txt
 sed '/^ini Render GrassAllAround=0$/a ini Render Stereo=dual\nini Render SinglePassStereo=0' \
     tools/hand-scripts/obng-priory-gallop.txt > build-engine/priory-dual.txt
@@ -171,7 +171,11 @@ sed '/^ini Render GrassAllAround=0$/a ini Render Stereo=dual\nini Render SingleP
   requests 1536×1536 at 72 Hz. Native forest (cba8baf0b91366e6)
   requests 4036×3376 **per eye** at 90 Hz with [these high-detail
   settings](../knowledge/render-thread-hardware-profile.md#dream-air-stand-in-at-90-hz-on-steam-deck-2026-12-29).
-  Desktop forest (cb513f589eff732c) uses its own settings.
+  The desktop version f15636aa28f1d161
+  uses its own settings. The sole change from cb513f589eff732c is
+  the hold between forest and finish, from 70 to 38 seconds on all
+  three arms, matching the native script. It leaves time for the
+  reverse-order stereo measurements. Do not pool the two modes.
 - **Unverified** a physical headset, real compositor pacing,
   reprojection, other mod lists, the target PC and sustained
   maximum detail in arbitrary play. Keep these workloads separate.
