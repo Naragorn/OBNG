@@ -55,6 +55,21 @@ class MatchedTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 matched.select(a, b)
 
+    def test_fixed_target_count_by_view(self):
+        a, b = trace(), trace()
+        self.assertFalse(matched.select(a, b, all_targeting=True)[2])
+        for rows in (a[1], b[1]):
+            rows[:] = [f._replace(active=64, targeting=64) for f in rows]
+        counts, groups, exact = matched.select(a, b, 64, True, True)
+        self.assertEqual(len(exact), 8)
+        self.assertEqual(counts['active64'], 8)
+        self.assertEqual([counts[v] for v in matched.VIEWS[:-1]], [2, 2, 2, 2])
+        self.assertEqual(groups['sameTargets'][0], sum([groups[v][0] for v in matched.VIEWS[:-1]], []))
+        b[1][41] = b[1][41]._replace(targeting=63)
+        self.assertEqual(matched.select(a, b, 64, True, True)[0]['sameTargets'], 6)
+        with self.assertRaises(ValueError):
+            matched.select(a, b, 0)
+
     def test_positions(self):
         text = ''.join(f'HandScript: mark {m} (t=0)\nRoomFollow: at the mark - not following, '
                        f'the feet at 1 -2 0.3, standing\n' for m in ('wave50', *matched.VIEWS))

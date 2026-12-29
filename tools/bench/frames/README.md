@@ -457,3 +457,17 @@ Report lost events, unmatched frees and the difference to the separately
 read heap block count minus its free count. Each slot is individually
 consistent, the snapshot spans time. A higher count at a site identifies
 a lead, never sufficient evidence for freeing objects or claiming a leak.
+
+### Require an exact player target count
+
+```sh
+python3 tools/bench/frames/matched.py CONTROL TRIAL --allow-missing-eyes \
+  --actors 50 --all-targeting --by-view
+```
+
+With `--all-targeting`, the `sameTargets` rows require both the active
+and player-targeting counters to stay at the requested count throughout
+each common second, including both bracketing observations. Per-view rows
+use that same selection. The `whole` and `active50` groups remain visible
+for diagnosing exclusions. Use equal scripts. Never pool different actor
+counts or prompted and unprompted fights.

@@ -67,20 +67,27 @@ def periods(data, limits):
         yield active, targets, list(zip(rows[begin-1:stop-1], rows[begin:stop]))
 
 
-def select(left, right):
+def select(left, right, actors=50, all_targeting=False, by_view=False):
+    if actors <= 0:
+        raise ValueError('expected a positive actor count')
     if left[3] != right[3]:
         raise ValueError('render dimensions differ')
     limits = list(view_limits(left, right))
     counts = Counter()
-    groups = {name: ([], []) for name in ('whole', 'active50', 'sameTargets')}
+    active = f'active{actors}'
+    groups = {name: ([], []) for name in ('whole', active, 'sameTargets')}
+    if by_view:
+        groups.update((view, ([], [])) for view in VIEWS[:-1])
     common = []
     data = zip(limits, periods(left, limits), periods(right, limits), strict=True)
     for (view, second), (na, ta, a), (nb, tb, b) in data:
         names = ['whole']
-        if na == nb == {50}:
-            names.append('active50')
-            if ta == tb and len(ta) == 1:
+        if na == nb == {actors}:
+            names.append(active)
+            if ta == tb and len(ta) == 1 and (not all_targeting or ta == {actors}):
                 names.append('sameTargets')
+                if by_view:
+                    names.append(view)
                 common.append((view, second, next(iter(ta))))
         for name in names:
             counts[name] += 1
@@ -89,7 +96,7 @@ def select(left, right):
     return counts, groups, common
 
 
-def compare(left, right, desktop):
+def compare(left, right, desktop, actors=50, all_targeting=False, by_view=False):
     if left.samefile(right):
         raise ValueError('expected two different runs')
     if (left / 'script.txt').read_bytes() != (right / 'script.txt').read_bytes():
@@ -97,7 +104,7 @@ def compare(left, right, desktop):
     runs = [frames.read_run(run, desktop, '1280x800') for run in (left, right)]
     a, b = [positions((run / 'OBVR.log').read_text(errors='replace')) for run in (left, right)]
     print('Feet separation in game units', {m: round(math.dist(a[m], b[m]), 2) for m in a})
-    counts, groups, exact = select(*runs)
+    counts, groups, exact = select(*runs, actors, all_targeting, by_view)
     for group, traces in groups.items():
         print(group, counts[group], 'common seconds')
         for run, data, trace in zip((left, right), runs, traces, strict=True):
@@ -114,7 +121,10 @@ if __name__ == '__main__':
     parser.add_argument('left', type=Path)
     parser.add_argument('right', type=Path)
     parser.add_argument('--allow-missing-eyes', action='store_true')
+    parser.add_argument('--actors', type=int, default=50, help='require exactly this many active combatants')
+    parser.add_argument('--all-targeting', action='store_true', help='also require every combatant to target the player')
+    parser.add_argument('--by-view', action='store_true', help='split matching intervals by turn mark')
     args = parser.parse_args()
-    if not compare(args.left, args.right, args.allow_missing_eyes):
-        print('No comparable full second with 50 active and the same player target count.')
+    if not compare(args.left, args.right, args.allow_missing_eyes, args.actors, args.all_targeting, args.by_view):
+        print(f'No comparable full second with {args.actors} active and the requested player target count.')
         raise SystemExit(2)
