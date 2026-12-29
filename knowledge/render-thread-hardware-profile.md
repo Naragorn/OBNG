@@ -867,3 +867,73 @@ states. The diffuse lookup and grass gradients remain unconditional.
 Mixed groups of pixels can still require work. A static package has
 no state guard. RGB for alpha zero could become visible if a mod
 disabled alpha testing. Keep this experiment confined to the harness.
+
+#### Stock, previous OBNG and the zero-alpha branch
+
+**Measured.** The [three-way checker](../tools/bench/frames/shader_trials.py)
+and forest scripts at 8ba589e use the same
+[combined asset settings](../docs/subsystems/mod-assets.md#combined-asset-work-at-full-simulation-rates-on-deck-2026-12-29).
+A is the game without OBNG, B uses c735047 DLL 1cbd16157c8cd585
+and all 34 asset routes in INI 801599053141a83e, C keeps B's exact
+DLL and INI. No shader instrumentation in those timed runs. A and B
+used a private stock copy, C changed just package 017 as above.
+The comparison checked all 19 package hashes, xOBSE load order, the
+other plugins and the game and render settings within each mode.
+
+**Measured.** Steam Deck on AC, 15 W cap, exclusive parallel slots,
+no SteamVR, OBVR 16f19d0903a2b857 and INI 93178bc12b9f1cde, same
+DDS helper 0b45ededa2cd2ef9. Save OBVRHarness, clear noon, second
+camera alignment, 8000 grass distance with fade starting at 7000,
+HDR, shadows on grass and full mip chain. From forest to finish,
+24 seconds less a 3 s screenshot guard. Check feet and recorded eye
+coordinates within 0.2 per axis, exact logged VR direction at both
+marks. The desktop trace reports eye height. Direction on desktop
+is set by script. Random plant placement and actor activity can vary.
+
+**Measured.** Desktop 1280×800 VSync off, observer fda64c146b060421,
+script 3ba7edd4ce04321d. Raw harness FAIL on desktop solely for three
+missing headset observations with VR rendering off. Each accepted
+trace passed the desktop checks. VR 4036×3376 per eye, dual scene
+passes, Dream Air stand-in at 90 Hz, IPD 63 mm, script 4c8f7ea585d96a2a,
+headset checks passed. GPU time sums both scene passes excluding
+the eye copies. Intervals use main loop completions on desktop and
+successive pose waits in VR. No compositor or reprojection measured.
+
+**Measured.** Pool every complete interval across one forward and one
+reverse series per mode. [Individual runs](../docs/subsystems/foliage-series-2026-12-29.tsv)
+include host samples. Values in ms, mean / p99 / worst. Over budget
+uses 60 Hz desktop and 90 Hz VR.
+
+| Mode | Arm | Frames | FPS | Interval | Over budget | GPU scene |
+|---|---|---:|---:|---|---:|---|
+| Desktop | A | 3250 | 77.450 | 12.911 / 17.320 / 80.915 | 48 | — |
+| Desktop | B | 3565 | 84.978 | 11.768 / 15.165 / 20.762 | 6 | — |
+| Desktop | C | 3448 | 82.160 | 12.171 / 16.258 / 24.150 | 29 | — |
+| VR | A | 640 | 15.283 | 65.434 / 77.781 / 77.797 | 640 | 60.709 / 66.670 / 67.740 |
+| VR | B | 644 | 15.378 | 65.028 / 77.781 / 111.110 | 644 | 60.314 / 65.382 / 67.135 |
+| VR | C | 630 | 15.056 | 66.420 / 77.782 / 77.796 | 630 | 61.679 / 68.028 / 69.992 |
+
+**Measured.** An earlier reverse desktop series lost the host trace
+after one sample in C 135352. Its timing alone was 85.68 FPS,
+11.672 ms mean, 32.144 worst. Exclude that whole reverse series and
+repeat all three arms. Its B 135545 and A 135732 are retained in
+the table as extra runs. On the repeated reverse triple, all at
+60 patches, A/B/C were 76.84 / 84.51 / 82.60 FPS. Both first B and
+first C also had 60 patches. First A had 61.
+
+**Measured.** VR patch counts in ABCCBA order were 79, 77, 79, 78,
+78, 77. In the 78-patch pair B and C had mean GPU scene times of
+60.237 and 62.829 ms. Across the six runs the sampled device was
+99.4–99.6% busy on average with mean clocks of 1249–1300 MHz.
+**Derived.** The observed C minus B pooled changes are +0.403 ms
+desktop and +1.392 ms VR per frame, +1.365 ms GPU scene in VR.
+The slowest VR interval occurred in B, with nearly identical p99
+across arms. Neither clock variation nor scene variation is removed
+by matching settings. There is no demonstrated gain in either mode.
+
+**Measured.** Extra A 140519 had 78 patches at both marks. The strict
+three-way camera and patch check passed with B 134907 and C 134647.
+A/B/C reached 15.056 / 15.390 / 14.801 FPS. GPU means were
+61.691 / 60.237 / 62.829 ms and maxima 67.295 / 67.135 / 69.992.
+This sensitivity check reuses B and C. Only the six VR runs marked
+series enter the pooled results.
