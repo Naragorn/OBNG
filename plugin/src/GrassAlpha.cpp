@@ -1,6 +1,6 @@
 #include "GrassAlpha.h"
 
-#include <cstring>
+#include "GrassReplay.h"
 #include "engine/render/GrassAlphaLogic.h"
 
 namespace obng::plugin::grass_alpha {
@@ -10,17 +10,10 @@ using Device = IDirect3DDevice9;
 using Shader = IDirect3DPixelShader9;
 using Surface = IDirect3DSurface9;
 
-template<class T>
-struct Ref {
-    T* p{};
-    Ref() = default;
-    Ref(const Ref&) = delete;
-    Ref& operator=(const Ref&) = delete;
-    ~Ref() { if (p) p->Release(); }
-};
+using grass_replay::Ref;
 
-struct Totals {
-    UInt64 draws{}, tried{}, errors{}, pairs{}, different{}, painted{}, pixels{}, native{};
+struct Totals : grass_replay::Pixels {
+    UInt64 draws{}, tried{}, errors{};
     unsigned made{};
 } totals;
 LogFn report{};
@@ -45,73 +38,6 @@ bool Issue(Device* d, const Draw& draw) {
     return SUCCEEDED(d->DrawIndexedPrimitive(D3DPT_TRIANGLELIST, 0, 0, draw.numVertices, draw.startIndex, draw.primitiveCount));
 }
 
-// Readback is confined to the explicit comparison mode. Compare every
-// byte, including the fourth channel, on a separate cleared HDR surface.
-bool ComparePixels(Surface* a, Surface* b, UINT width, UINT height) {
-    D3DLOCKED_RECT left{}, right{};
-    if (FAILED(a->LockRect(&left, nullptr, D3DLOCK_READONLY))) return false;
-    if (FAILED(b->LockRect(&right, nullptr, D3DLOCK_READONLY))) {
-        a->UnlockRect();
-        return false;
-    }
-    const auto* bg = static_cast<const unsigned char*>(left.pBits);
-    UInt64 diff = 0, paint = 0;
-    for (UINT y = 0; y < height; ++y) {
-        const auto* p = bg + y * left.Pitch;
-        const auto* q = static_cast<const unsigned char*>(right.pBits) + y * right.Pitch;
-        for (UINT i = 0; i < width * 8; i += 8) {
-            diff += std::memcmp(p + i, q + i, 8) != 0;
-            paint += std::memcmp(p + i, bg, 8) != 0;
-        }
-    }
-    const auto l = a->UnlockRect(), r = b->UnlockRect();
-    if (FAILED(l) || FAILED(r)) return false;
-    totals.different += diff;
-    totals.painted += paint;
-    totals.pixels += UInt64(width) * height;
-    ++totals.pairs;
-    return true;
-}
-
-bool Replay(Device* d, const Draw& draw, Surface* current, Shader* original, Shader* alt) {
-    Ref<Surface> depth, second, target, scratch, captures[2];
-    D3DVIEWPORT9 vp{};
-    D3DSURFACE_DESC ds{};
-    RECT rect{};
-    DWORD scissor{};
-    const auto hr = d->GetRenderTarget(1, &second.p);
-    if ((FAILED(hr) && hr != D3DERR_NOTFOUND) || second.p ||
-        FAILED(d->GetDepthStencilSurface(&depth.p)) || !depth.p || FAILED(depth.p->GetDesc(&ds)) ||
-        FAILED(d->GetViewport(&vp)) || FAILED(d->GetScissorRect(&rect)) ||
-        FAILED(d->GetRenderState(D3DRS_SCISSORTESTENABLE, &scissor))) return false;
-    const bool native = totals.pairs % 8 == 3;
-    const UINT w = native ? vp.Width : 880, h = native ? vp.Height : 736;
-    constexpr auto format = D3DFMT_A16B16G16R16F;
-    if (w > 4096 || h > 4096 ||
-        FAILED(d->CreateRenderTarget(w, h, format, D3DMULTISAMPLE_NONE, 0, FALSE, &target.p, nullptr)) ||
-        FAILED(d->CreateDepthStencilSurface(w, h, ds.Format, D3DMULTISAMPLE_NONE, 0, FALSE, &scratch.p, nullptr))) return false;
-    for (auto& s : captures)
-        if (FAILED(d->CreateOffscreenPlainSurface(w, h, format, D3DPOOL_SYSTEMMEM, &s.p, nullptr))) return false;
-    const D3DVIEWPORT9 viewport{0, 0, w, h, vp.MinZ, vp.MaxZ};
-    bool ok = SUCCEEDED(d->SetDepthStencilSurface(nullptr)) && SUCCEEDED(d->SetRenderTarget(0, target.p)) &&
-              SUCCEEDED(d->SetDepthStencilSurface(scratch.p)) && SUCCEEDED(d->SetViewport(&viewport)) &&
-              SUCCEEDED(d->SetRenderState(D3DRS_SCISSORTESTENABLE, FALSE));
-    for (unsigned i = 0; i < 2 && ok; ++i) {
-        ok = SUCCEEDED(d->Clear(0, nullptr, D3DCLEAR_TARGET | D3DCLEAR_ZBUFFER, 0xff682acdu, 1, 0)) &&
-             SUCCEEDED(d->SetPixelShader(i ? alt : original)) && Issue(d, draw) &&
-             SUCCEEDED(d->GetRenderTargetData(target.p, captures[i].p));
-    }
-    if (FAILED(d->SetDepthStencilSurface(nullptr))) ok = false;
-    if (FAILED(d->SetRenderTarget(0, current))) ok = false;
-    if (FAILED(d->SetDepthStencilSurface(depth.p))) ok = false;
-    if (FAILED(d->SetPixelShader(original))) ok = false;
-    if (FAILED(d->SetViewport(&vp))) ok = false;
-    if (FAILED(d->SetScissorRect(&rect))) ok = false;
-    if (FAILED(d->SetRenderState(D3DRS_SCISSORTESTENABLE, scissor))) ok = false;
-    if (!ok || !ComparePixels(captures[0].p, captures[1].p, w, h)) return false;
-    if (native) ++totals.native;
-    return true;
-}
 }  // namespace
 
 void Install(const char* iniPath, LogFn log) {
@@ -144,7 +70,10 @@ bool Submit(Device* d, IDirect3DVertexBuffer9* vb, const Draw& draw) {
         return false;
     }
     if (compare) {
-        if (!Replay(d, draw, surface.p, original.p, alt.p)) ++totals.errors;
+        const auto pair = [&](unsigned i) {
+            return SUCCEEDED(d->SetPixelShader(i ? alt.p : original.p)) && Issue(d, draw);
+        };
+        if (!grass_replay::Replay(d, surface.p, original.p, totals, pair)) ++totals.errors;
         return false;
     }
     if (FAILED(d->SetPixelShader(alt.p))) {
