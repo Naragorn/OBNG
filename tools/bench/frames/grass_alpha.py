@@ -2,6 +2,7 @@
 """Check early alpha and terminal draw rejection in an exclusive forest trial."""
 
 import argparse
+from functools import partial
 from pathlib import Path
 import re
 
@@ -12,11 +13,14 @@ ROW = re.compile(' '.join(rf'{field} ([0-9]+)' for field in FIELDS))
 CHECK = re.compile(r'DrawReject: checked ([0-9]+), mismatches ([0-9]+), repeated ([0-9]+)')
 
 
-def preset(base, mode):
+def preset(base, mode, *, draw_only=False):
     if (base.count(b'[Route]\n') != 1 or base.count(b'\nGrassTrim=2\n') != 1 or
             re.search(rb'(?im)^\s*(GrassEarlyAlpha|DrawReject)\s*=', base) or mode not in (1, 2)):
         raise ValueError('need trimmed baseline without early alpha or draw rejection overrides')
-    settings = f'[Route]\nDrawReject={mode}\nGrassEarlyAlpha={mode}\n'.encode()
+    # Both series use the same differential run. Only the timed INI changes.
+    settings = f'[Route]\nDrawReject={mode}\n'.encode()
+    if not draw_only or mode == 1:
+        settings += f'GrassEarlyAlpha={mode}\n'.encode()
     return grass_trim.digest(base.replace(b'[Route]\n', settings))
 
 
@@ -61,9 +65,14 @@ def alpha(lines, proof):
     return prev
 
 
-def evidence(log, proof):
+def evidence(log, proof, *, draw_only=False):
     trim = grass_trim.counts(log, False)
     lines = log.splitlines()
+    if draw_only and not proof:
+        predictions(lines, False)
+        if 'GrassEarlyAlpha:' in log:
+            raise ValueError('unexpected shader route in submission-only trial')
+        return trim
     result = alpha(lines, proof)
     if result['eligible'] > trim['accepted'] - trim['empty']:
         raise ValueError('more shader draws than surviving grass ranges')
@@ -77,9 +86,12 @@ if __name__ == '__main__':
     parser.add_argument('proof', type=Path)
     parser.add_argument('runs', nargs='+', type=Path)
     parser.add_argument('--allow-patch-variation', action='store_true')
+    parser.add_argument('--draw-only', action='store_true',
+                        help='compare DrawReject alone using the same combined proof')
     args = parser.parse_args()
     try:
         grass_trim.check(args.runs, args.proof, args.base_ini.read_bytes(), args.allow_patch_variation,
-                         fingerprint=preset, evidence=evidence)
+                         fingerprint=partial(preset, draw_only=args.draw_only),
+                         evidence=partial(evidence, draw_only=args.draw_only))
     except (OSError, KeyError, ValueError) as err:
         parser.error(str(err))

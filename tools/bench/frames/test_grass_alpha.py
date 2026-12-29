@@ -42,3 +42,14 @@ class GrassAlphaTest(unittest.TestCase):
         for data in (b'[Route]\n', base + b'DrawReject = 0\n', base + b' grassearlyalpha=2\n'):
             with self.assertRaises(ValueError):
                 ga.preset(data, 2)
+
+    def test_draw_only(self):
+        base = b'[Route]\nGrassTrim=2\n'
+        self.assertEqual(ga.preset(base, 1, draw_only=True), ga.preset(base, 1))
+        self.assertEqual(ga.preset(base, 2, draw_only=True),
+                         ga.grass_trim.digest(b'[Route]\nDrawReject=2\nGrassTrim=2\n'))
+        self.assertEqual(ga.evidence(fixture(), True, draw_only=True)['checked'], 15)
+        self.assertEqual(ga.evidence(trim.log(False), False, draw_only=True)['saved'], 140)
+        for log in (fixture(False), trim.log(False) + '\nDrawReject: checked 1, mismatches 0, repeated 1'):
+            with self.subTest(log=log), self.assertRaises(ValueError):
+                ga.evidence(log, False, draw_only=True)
