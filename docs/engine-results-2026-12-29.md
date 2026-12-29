@@ -107,3 +107,71 @@ sound, asset or loader interaction on a private copy of that load order.
 In particular, the page release tests used PoolPageRelease=1,
 and SoundReserve only applies with SoundFileCache. No second copy of
 the sound model queue fix is installed by OBNG.
+
+## Reproduce the final comparisons
+
+**Measured** on Steam Deck, AMD Custom APU 0932 (4 cores, 8 threads).
+The Deck wrapper in OBVR's artifacts/deck-test imports
+`tools/hand-script-run.py`, selects an isolated game tree and
+Proton 11.0, restores the default game INI in the slot, skips the
+intro movies and enables Oblivion.esm and all ten official ESPs.
+Steam 1.2.0416, MD5 cdd2f0c5eff198d4f26b7b5b54ce4930.
+OBVR DLL 16f19d0903a2b857 and INI 93178bc12b9f1cde were common
+to all arms. Hashes below are SHA-256 prefixes. Run identifiers
+are local time on 20261229, slot 1.
+
+| Arm | OBNG | INI |
+| --- | --- | --- |
+| A | Absent | Absent |
+| B | Branch start 866c552, DLL 2371a47939016370 | fe84cb481590d2aa |
+| C | c735047, DLL 1cbd16157c8cd585 | fe84cb481590d2aa |
+
+**Read** the [profile generator](../tools/bench/full_rate.py)
+starts from the repository player example. B ignores unsupported
+keys. No slow update schedules for actors, scripts, reference animation,
+trees, water or shadows. Asset conversion, grass replacement, range
+cuts, visibility shortcuts and deferred quest targets are disabled.
+Grass end and start of fade are 8000 and 7000. AI and audio run during
+measurement. The ride pauses AI for positioning and resumes it at
+mount. No extra PathPoll setting. Use the same INI for B and C.
+The checked preset is for the harness. All 170 keys and values
+match the earlier 71e5cabd9321a055 full-rate test file. Commit
+d95181f changes the order in the player example. The profile does not establish visual equivalence.
+
+From the repository root, use a private build directory and generate
+the inputs. The arena uses [the original 50-actor script](../tools/hand-scripts/obng-armed-arena.txt)
+606185d3e086c3fc. The market uses [one complete trip](../tools/hand-scripts/obng-market-return.txt)
+c2e02ebd45fe2fc2.
+
+```sh
+python3 -B tools/bench/full_rate.py --checked --quiet > build-engine/OBNG.ini
+python3 -B tools/bench/fixed_view.py --flat > build-engine/station-flat.txt
+python3 -B tools/bench/fixed_view.py > build-engine/station-dual.txt
+sed '/^ini Render GrassAllAround=0$/a ini Render Stereo=dual\nini Render SinglePassStereo=0' \
+    tools/hand-scripts/obng-priory-gallop.txt > build-engine/priory-dual.txt
+```
+
+- **Read** isolate all runs with `--headless --no-steamvr --parallel --exclusive`.
+  Use [host.py and controls.py](../tools/bench/frames/README.md#check-a-comparison-against-the-original)
+  to record power, process and display settings and check the summaries
+  and plugin order. OBVRHarness for all but the arena, OBVRHarnessTall
+  there. Use `--plugin` for each DLL and INI. Check for AC and a 15 W cap.
+- **Read** desktop uses 1280×800, iPresentInterval=0, Render.Enabled=0
+  and Stereo=none. Keep the 1536×1536 72 Hz stand-in arguments even
+  though the game does not create eyes. A reported desktop FAIL is
+  usable only for the three absent headset lines after checking
+  completion and the back buffer. Require PASS for stereo.
+  Desktop timing comes from [OBNGFrames](../tools/bench/frames/README.md)
+  fda64c146b060421 and `OBNG_FRAME_TRACE=1`. Arena uses the
+  [scene-count build](../tools/bench/frames/README.md#compare-submitted-scene-load-during-a-desktop-fight)
+  077f4a50416a0941 instead, with OBNGArena dcb7b098fd14fe93
+  and `OBNG_ARENA_WAKE=1`.
+- **Read** simulated VR uses OBVR's profiler with Dream Air, IPD 63 mm,
+  dual stereo and late pose wait. The ride (22a06214338e5cebe)
+  requests 1536×1536 at 72 Hz. Native forest (cba8baf0b91366e6)
+  requests 4036×3376 **per eye** at 90 Hz with [these high-detail
+  settings](../knowledge/render-thread-hardware-profile.md#dream-air-stand-in-at-90-hz-on-steam-deck-2026-12-29).
+  Desktop forest (cb513f589eff732c) uses its own settings.
+- **Unverified** a physical headset, real compositor pacing,
+  reprojection, other mod lists, the target PC and sustained
+  maximum detail in arbitrary play. Keep these workloads separate.
