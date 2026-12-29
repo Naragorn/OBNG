@@ -776,3 +776,39 @@ loader after one command requests 50 zombies. AI remains on. Do not
 infer a fixed combat population from the spawn command. Check route
 installation and actual use in plugin-logs/OBNG.log. Check the cache
 state at startup as the reusable slot can already have DDS entries.
+
+## Compare a local shader package on the same OBNG binary
+
+For the isolated forest experiment, supply an unchanged copy of the
+game's Shaders directory in the worktree. Only the original package
+017 with the recorded hash is accepted. The package is for the harness
+only. A game or mod which disables the alpha test may use the RGB
+output at zero alpha. The trial package cannot check that state.
+
+```sh
+python3 -B tools/bench/foliage_package.py build-engine/stock build-engine/pair
+```
+
+Use obng-foliage-flat.txt or obng-foliage-vr.txt in tools/hand-scripts
+and the settings in the [asset series](../../../docs/subsystems/mod-assets.md#combined-asset-work-at-full-simulation-rates-on-deck-2026-12-29).
+The stand-in is set to 90 Hz in both cases. Keep the same observer
+on all desktop arms and omit it in VR. Give A and B the absolute
+stock directory with --data-from "Shaders=$folder" and C the new
+directory. Use the same on profile in B and C, the same OBNG.dll and
+no OBNG in A. Keep the DDS helper in all three slots.
+
+For each run, keep the SHA-256 manifest next to host.csv in the
+artifact root. Run the checker with the slot paths, in order. The
+first three paths suffice for one direction. Use --same-patches to
+add a stricter grass-count check. The tool checks the reported folder
+against the 19 recorded hashes, the single changed package, all other
+controls and the camera. It requires two scene passes in VR.
+
+```sh
+sha256sum "$folder"/*.sdp > "$artifact_root/shaders.sha256"
+python3 -B tools/bench/frames/shader_trials.py "$A1" "$B1" "$C1" "$C2" "$B2" "$A2"
+```
+
+The timing utility does not establish that a given shader ran, which
+alpha states were used or whether any output pixels changed. Inspect
+those separately before interpreting a timing difference.
