@@ -307,3 +307,55 @@ mapped code from verified rebuilds. In particular, the old label
   thread, preloading common effects and pooling buffers. Preserve start
   times, ownership, spatialization, interruption and stop behavior. Verify
   with sound enabled before claiming a combat gain.
+
+## Mass entry with 50 and 64 active opponents on Deck, 2026-12-29
+
+**Measured** [entry.py](../../tools/bench/frames/README.md#account-for-the-arena-entrance-separately)
+e5b1759 on the saved desktop traces. All completed in exclusive slots
+without SteamVR. All failed only the three inactive headset assertions.
+Times in ms. Spawn includes the picture at wave50, the placement
+commands and a single combat stimulus. It includes every interval
+overlapping the first three seconds. The settled column uses complete
+intervals inside seconds 3–9. No intervals span the two groups. Both
+counts held at the requested value at every settled sample including
+the boundary observations. The first full time comes from the first
+Swap that observed both counts. Dispatch records the end of issuing
+the commands.
+
+| Run, slot 1 | Dispatch / first full | Spawn mean / maximum | Settled mean / p95 / p99 / maximum | Settled over 60 Hz budget |
+| --- | ---: | ---: | ---: | ---: |
+| 053812, direct graph diagnostic, 50 | 2146 / 2177 | 28.307 / 85.944 | 30.328 / 33.731 / 36.611 / 39.162 | 197/197 |
+| 054119, graph worker, 50 | 2116 / 2145 | 25.278 / 33.615 | 27.202 / 29.863 / 32.173 / 33.411 | 219/219 |
+| 055817, lookup fault, 50 | 2124 / 2177 | 28.747 / 84.498 | 30.067 / 34.493 / 37.842 / 42.311 | 199/199 |
+| 060124, worker ready, 50 | 2109 / 2139 | 25.139 / 35.412 | 26.792 / 29.817 / 31.669 / 32.849 | 223/223 |
+| 063744, original, 64 | 2141 / 2180 | 33.656 / 92.539 | 36.820 / 41.965 / 46.416 / 49.016 | 162/162 |
+| 064051, full-rate OBNG, 64 | 2076 / 2111 | 26.827 / 40.889 | 28.345 / 30.185 / 33.757 / 35.441 | 210/210 |
+
+**Measured** under the [two music configurations](../../knowledge/combat-fifty.md#two-music-transitions-inside-the-audio-update-2026-12-29)
+on 1e33ee5. In 053812 the worst interval ended 198.464 ms after
+wave50. Swap ended at tick 686286268863, 1.3 µs before
+Main::OnIdle 0x0040D800 ended. AudioManager 0x006AE860 took 74.682
+of that step's 84.552 ms. See the graph call and music selection
+limits in the linked measurement. The worker build in 054119
+did not report any step over 70 ms during this entrance.
+
+**Measured** [with the worker startup check](../../knowledge/threading.md#music-worker-startup-and-graph-failure-2026-12-29)
+on a1e7ca5. In 055817 the injected import lookup failure forced the
+direct path. The worst interval ended at +195.659 ms, 11 active,
+11 targeting. Swap took 5.692 ms and ended at tick 698328662029.
+The timed 82.188 ms step ended 2.1 µs later at 698328662050.
+Audio took 72.368 ms inside that step (72.367 in the summary).
+No step over 70 ms was reported during entry in 060124. **Derived**
+the worker can leave the expensive setup off the main thread.
+The fault run confirms a cost of falling back. Different tracks and
+fights prevent attributing the average frame difference to startup.
+
+**Measured** [64 targets](../../knowledge/combat-fifty.md#a-larger-battle-with-64-player-targets-2026-12-29)
+on the original and 1e33ee5. The original maximum ended at +197.665
+ms with five active, five targeting and only 6.310 in Swap. In B the
+maximum ended at +2110.588 ms, coinciding with the first full sample.
+The two intervals containing the dispatch tick took 43.826 / 40.889
+ms in total. **Unverified** individual causes of those intervals,
+including whether the original stall was a music transition. The
+64-target pair did not have the audio timer. Timing proximity alone
+cannot identify the responsible call.
