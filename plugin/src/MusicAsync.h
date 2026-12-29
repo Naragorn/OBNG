@@ -1,9 +1,8 @@
 #pragma once
 
-// [Route] MusicAsync (src/engine/sound/MusicAsyncLogic.h): the music player's track start hands the game a stand-in
-// filter graph at once and builds the real one (CoCreateInstance and RenderFile, 27 - 28 ms a track under Proton) on a
-// worker thread; what the game asks before it is there is given to it at the first call after. The seven
-// CoCreateInstance calls of the music player patched. 0 off, 1 on.
+// [Route] MusicAsync=1 lets the initialized worker build the DirectShow
+// graph and apply pending requests. Before startup or on failure, keep
+// the game's own graph factory. Zero leaves all seven calls untouched.
 
 #include "ShadowTimeInfo.h"
 

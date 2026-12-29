@@ -6,10 +6,12 @@
 
 #include <atomic>
 #include <initializer_list>
+#include <new>
 #include <cstring>
 
 #include "Memory.h"
 #include "engine/sound/MusicAsyncLogic.h"
+#include "engine/sound/MusicGraphStart.h"
 
 namespace obng::plugin {
 
@@ -32,7 +34,8 @@ using InitializeExFn = HRESULT(__stdcall*)(void*, DWORD);
 LogFn g_log = nullptr;
 bool g_on = false;
 CreateFn g_create = nullptr;
-std::atomic<unsigned> g_tracks{0}, g_failed{0}, g_waits{0}, g_lines{0};
+std::atomic<unsigned> g_tracks{0}, g_failed{0}, g_waits{0}, g_lines{0}, g_original{0};
+std::atomic<bool> g_ready{};
 double g_ticksPerMs = 0.0;
 
 double Ms(LONGLONG ticks) {
@@ -63,6 +66,7 @@ public:
 		const LONGLONG t0 = Now();
 		IGraphBuilder* real = nullptr;
 		HRESULT result = g_create(&kFilterGraph, nullptr, CLSCTX_INPROC_SERVER, &__uuidof(IGraphBuilder), reinterpret_cast<void**>(&real));
+		if (SUCCEEDED(result) && !real) result = E_UNEXPECTED;
 		if (SUCCEEDED(result)) {
 			result = real->RenderFile(path_, nullptr);
 			if (FAILED(result)) {
@@ -237,15 +241,16 @@ public:
 
 	// IMediaEvent: no event until the real graph is there; one EC_ERRORABORT for a graph that could not be built.
 	STDMETHODIMP GetEvent(long* code, LONG_PTR* first, LONG_PTR* second, long timeout) override {
-		const ma::EventAnswer answer = ma::AnswerEvent(PhaseNow(), &errorAnswered_);
+		const bool writable = code && first && second;
+		const ma::EventAnswer answer = ma::AnswerEvent(PhaseNow(), writable ? &errorAnswered_ : nullptr);
 		if (answer.forward) {
 			return event_ != nullptr ? event_->GetEvent(code, first, second, timeout) : E_ABORT;  // a real graph without IMediaEvent: no event
 		}
-		if (!answer.event || code == nullptr || first == nullptr || second == nullptr) {
+		if (!answer.event) {
 			return E_ABORT;
 		}
 		*code = answer.code;
-		*first = 0;
+		*first = static_cast<LONG_PTR>(buildResult_);  // EC_ERRORABORT carries the failed HRESULT
 		*second = 0;
 		return S_OK;
 	}
@@ -454,11 +459,22 @@ MusicGraph* Take() {
 	return graph;
 }
 
+// Only used before the queue is published. There are no producers yet.
+void DiscardQueue() {
+	if (g_queueEvent) CloseHandle(g_queueEvent);
+	g_queueEvent = nullptr;
+	DeleteCriticalSection(&g_queueLock);
+}
+
 DWORD WINAPI Worker(void*) {
 	const auto initialize = reinterpret_cast<InitializeExFn>(GetProcAddress(GetModuleHandleA("ole32.dll"), "CoInitializeEx"));
-	if (initialize != nullptr) {
-		initialize(nullptr, COINIT_MULTITHREADED);
+	const HRESULT result = initialize ? initialize(nullptr, COINIT_MULTITHREADED) : HRESULT_FROM_WIN32(ERROR_PROC_NOT_FOUND);
+	if (!ma::MayPublish(result)) {
+		DiscardQueue();
+		g_log("Route: music async - worker COM startup failed (%08lX), using the original graph factory", static_cast<unsigned long>(result));
+		return 0;
 	}
+	g_ready.store(true, std::memory_order_release);
 	for (;;) {
 		WaitForSingleObject(g_queueEvent, INFINITE);
 		while (MusicGraph* graph = Take()) {
@@ -469,11 +485,17 @@ DWORD WINAPI Worker(void*) {
 
 // In place of the music player's CoCreateInstance calls: a filter graph asked for as IGraphBuilder is the stand-in.
 HRESULT __stdcall Create(const CLSID* clsid, IUnknown* outer, DWORD context, const IID* iid, void** out) {
-	if (out != nullptr && outer == nullptr && clsid != nullptr && iid != nullptr && *clsid == kFilterGraph && *iid == __uuidof(IGraphBuilder)) {
-		*out = static_cast<IGraphBuilder*>(new MusicGraph());
-		return S_OK;
-	}
-	return g_create(clsid, outer, context, iid, out);
+	const ma::GraphRequest request{out != nullptr, outer != nullptr, context == CLSCTX_INPROC_SERVER,
+	                               clsid && *clsid == kFilterGraph, iid && *iid == __uuidof(IGraphBuilder)};
+	return ma::CreateGraph(request, g_ready.load(std::memory_order_acquire), [&] {
+		auto* graph = new (std::nothrow) MusicGraph();
+		if (!graph) return false;
+		*out = static_cast<IGraphBuilder*>(graph);
+		return true;
+	}, [&] {
+		g_original.fetch_add(1, std::memory_order_relaxed);
+		return g_create(clsid, outer, context, iid, out);
+	});
 }
 
 double TicksPerMs() {
@@ -506,6 +528,7 @@ void InstallMusicAsync(const char* iniPath, LogFn log) {
 	g_queueEvent = CreateEventA(nullptr, FALSE, FALSE, nullptr);
 	HANDLE thread = g_queueEvent != nullptr ? CreateThread(nullptr, 0, &Worker, nullptr, 0, nullptr) : nullptr;
 	if (thread == nullptr) {
+		DiscardQueue();
 		log("Route: music async - no worker thread; not routed");
 		return;
 	}
@@ -518,7 +541,7 @@ void InstallMusicAsync(const char* iniPath, LogFn log) {
 		patched += SafeWrite(site, patch, sizeof(patch)) ? 1 : 0;
 	}
 	g_on = patched != 0;
-	log("Route: music async - %u of 7 track starts of the music player hand out a stand-in graph; the real one is built on a worker thread",
+	log("Route: music async - %u of 7 track starts use the worker once its COM apartment is ready",
 	    patched);
 }
 
@@ -526,6 +549,8 @@ void LogMusicAsyncSummary() {
 	if (!g_on) {
 		return;
 	}
+	const auto original = g_original.exchange(0, std::memory_order_relaxed);
+	if (original) g_log("Route: music async - %u calls used the original graph factory directly", original);
 	g_log("Route: music async - %u tracks started off the main thread, %u could not be built, %u calls waited for the worker",
 	      g_tracks.exchange(0), g_failed.exchange(0), g_waits.exchange(0));
 }
