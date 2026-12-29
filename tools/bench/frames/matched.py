@@ -30,11 +30,11 @@ def positions(text):
     return result
 
 
-def view_limits(left, right):
-    """Take whole seconds common to both runs, three seconds from each turn."""
+def view_limits(left, right, *rest):
+    """Take whole seconds common to all runs, three seconds from each turn."""
     for start, stop in zip(VIEWS, VIEWS[1:]):
         lengths = []
-        for rate, rows, marks, _ in (left, right):
+        for rate, rows, marks, _ in (left, right, *rest):
             if start not in marks or stop not in marks or marks[start] >= marks[stop]:
                 raise ValueError(f'missing or reversed marks {start}, {stop}')
             if rows[0].end > marks[start] or rows[-1].end < marks[stop]:

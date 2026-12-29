@@ -600,3 +600,22 @@ per-Swap means each within the requested percent of the smaller mean
 in that second. A zero mean disqualifies the second from that subset.
 Exit 2 if none overlap. This extra cut is a diagnostic. Removing
 differences in the very work a route aims to reduce can bias results.
+
+To intersect **all** comparisons on the same seconds, pass the runs in
+first order and then reverse order. For example, A can be the game without
+OBNG, B the baseline and C the build under test.
+
+```sh
+python3 -B tools/bench/frames/geometry.py "$A1" "$B1" "$C1" "$C2" "$B2" "$A2" \
+    --paired --actors 50 --within 5 --allow-missing-eyes
+```
+
+This also accepts four runs in A B B A order. Each field must stay
+within 5 percent of its **smallest** mean over all six (or four)
+runs in a second for that second to qualify as similar. Passing
+several separate tests against the first run would be weaker.
+Pooled rows concatenate the two sets of eligible intervals at
+a common clock frequency. They have twice the time exposure,
+with no interval across a run boundary. Each role comes from
+its position in the argument list. Verify the plugin hashes
+and settings in each summary before assigning roles.

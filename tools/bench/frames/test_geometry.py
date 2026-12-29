@@ -62,3 +62,36 @@ class GeometryTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             matched.four_runs([old, old, fight(), old], 50)
         self.assertFalse(geometry.select(fight(), fight(), 64, 5)[3])
+
+    def test_reverse_series_checks_every_clock_and_count(self):
+        runs = [fight(step) for step in (100, 50, 25, 20, 10, 5)]
+        self.assertEqual(geometry.reverse_pairs(runs), [(0, 5), (1, 4), (2, 3)])
+        self.assertEqual(geometry.reverse_pairs(runs[:4]), [(0, 3), (1, 2)])
+        # The final control shortens the last turn. A lost attacker
+        # on the boundary of the first turn excludes two more seconds.
+        runs[-1][2]['check50'] -= 1000
+        runs[3][1][201] = runs[3][1][201]._replace(targeting=49)
+        total, groups, kept, good = geometry.select_many(runs, 50, 5)
+        self.assertEqual((total, groups['combat'], len(good)), (7, 5, 5))
+        self.assertEqual(list(map(len, kept['similar'])), [50, 100, 200, 250, 500, 1000])
+        self.assertEqual(sum(view == 'rear' for view, _ in good), 1)
+        for wrong in (runs[:2], runs[:5], runs + runs, [*runs[:3], fight(rate=1200)]):
+            with self.assertRaises(ValueError):
+                geometry.reverse_pairs(wrong)
+
+    def test_widest_difference_decides_in_either_order(self):
+        runs = [fight() for _ in range(4)]
+        # Both endpoints are within 5% of the first run, but not of each other.
+        for i, count in ((1, 96), (3, 104)):
+            rows = runs[i][1]
+            rows[32:42] = [r._replace(objects=count) for r in rows[32:42]]
+        for order in (runs, runs[::-1]):
+            _, groups, kept, good = geometry.select_many(order, 50, 5)
+            self.assertEqual((groups['combat'], len(good)), (8, 7))
+            self.assertNotIn(('return50', 3), good)
+            self.assertTrue(all(len(pairs) == 70 for pairs in kept['similar']))
+        for wrong in ([], runs[:1], [*runs, trace()], [*runs, (*runs[0][:3], 'other')]):
+            with self.assertRaises(ValueError):
+                geometry.select_many(wrong, 50, 5)
+        with self.assertRaises(ValueError):
+            geometry.select_many(runs, 64, float('nan'))
