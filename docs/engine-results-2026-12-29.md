@@ -146,7 +146,7 @@ c2e02ebd45fe2fc2.
 ```sh
 python3 -B tools/bench/full_rate.py --checked --quiet > build-engine/OBNG.ini
 python3 -B tools/bench/fixed_view.py --flat | sed 's/^wait 70$/wait 38/' > build-engine/station-flat38.txt
-python3 -B tools/bench/fixed_view.py > build-engine/station-dual.txt
+python3 -B tools/bench/fixed_view.py | sed '$s/^wait 20$/wait 4/' > build-engine/station-dual4.txt
 sed '/^ini Render GrassAllAround=0$/a ini Render Stereo=dual\nini Render SinglePassStereo=0' \
     tools/hand-scripts/obng-priory-gallop.txt > build-engine/priory-dual.txt
 ```
@@ -168,7 +168,7 @@ sed '/^ini Render GrassAllAround=0$/a ini Render Stereo=dual\nini Render SingleP
   and `OBNG_ARENA_WAKE=1`.
 - **Read** simulated VR uses OBVR's profiler with Dream Air, IPD 63 mm,
   dual stereo and late pose wait. The ride (22a06214338e5cebe)
-  requests 1536×1536 at 72 Hz. Native forest (cba8baf0b91366e6)
+  requests 1536×1536 at 72 Hz. Native forest (c64b79384b0024dc)
   requests 4036×3376 **per eye** at 90 Hz with [these high-detail
   settings](../knowledge/render-thread-hardware-profile.md#dream-air-stand-in-at-90-hz-on-steam-deck-2026-12-29).
   The desktop version f15636aa28f1d161
@@ -176,6 +176,11 @@ sed '/^ini Render GrassAllAround=0$/a ini Render Stereo=dual\nini Render SingleP
   the hold between forest and finish, from 70 to 38 seconds on all
   three arms, matching the native script. It leaves time for the
   reverse-order stereo measurements. Do not pool the two modes.
+- **Measured** all eight prior 4036×3376 scripts using profiler
+  start 38 and duration 52 exported before the finish mark.
+  For both stereo orders the only edit to cba8baf0b91366e6 is
+  the wait **after** finish, from 20 to 4 seconds. The capture,
+  measured window and all graphics settings remain unchanged.
 - **Unverified** a physical headset, real compositor pacing,
   reprojection, other mod lists, the target PC and sustained
   maximum detail in arbitrary play. Keep these workloads separate.
