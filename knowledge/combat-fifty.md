@@ -697,3 +697,34 @@ after wave50, 14.661 s into reverse50. The timed step ended at tick
 were counted. **Derived** a long individual audio update can dominate
 a fight even if audio is small on average. **Unverified** the exact
 work in the long intervals from the two runs without timing hooks.
+
+### Switching the palette and reference loops in the same fight, 2026-12-29
+
+**Measured** 053440-slot1, same exclusive desktop fight, script,
+1e33ee5 build and observers as 051008. On top of 71e5cabd9321a055,
+set ActorUpdateStats=0, PaletteRowsAlternate=1, CellAnimPrefetchAlternate=1
+and one-second timer summaries. No Timed functions. Completed with
+only the desktop headset check missing. Active and player-target
+counts stayed at 50 throughout return50 to check50. The 174 boundaries
+reported for both routes had identical states and were at most
+0.0368 ms apart. Cutting by either route gave identical endpoints.
+
+**Measured** use pairs.py with `return50:reverse50 PaletteRows -
+--also reverse50:front --also front:rear --also rear:check50
+--skip-after 3 --allow-missing-eyes`. 27 adjacent pairs, one unpaired
+period dropped at the end of each view.
+
+| Joint mode | Intervals | Mean / p95 / p99 / worst interval ms | Missed 60 Hz |
+| --- | ---: | ---: | ---: |
+| Off | 830 | 30.0520 / 37.2771 / 40.0931 / 44.1747 | 830 |
+| On | 835 | 29.7204 / 36.4279 / 38.8358 / 61.0625 | 835 |
+
+**Measured** equal weight per pair, 30.3235 to 29.9322 ms, difference
+−0.3913 ms with standard error 0.2372, 19 of 27 lower. Swap changed
+by −0.2071 ms (SE 0.1411), outside by −0.1842 (SE 0.1541).
+The 61.0625 ms interval was 4.566 s into return50, 27.0542 ms in
+Swap, 34.0083 ms outside. **Derived** this comparison fails to
+reproduce the average slowdown in the branch comparison. The
+variation and worse maximum preclude a frame time claim.
+**Unverified** the effect of other differences between the builds
+and the influence of scene variation.
