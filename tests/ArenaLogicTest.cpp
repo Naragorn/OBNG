@@ -17,7 +17,7 @@ struct Port {
     }
     Id Bandit(Id ref, Id c) const { return c == 1 ? ref : 0; }
     Id Lookup(Id id) const {
-        Check(!locked && id && id <= 50, "valid id outside lock");
+        Check(!locked && id && id <= count, "valid id outside lock");
         return id == missing || (calls && vanish == id) ? 0 : id;
     }
     bool Command(Id ref) {
@@ -49,5 +49,10 @@ int main() {
     Trial({.missing = 47}, Status::Changed);
     Trial({.vanish = 43}, Status::Changed, 42);
     Trial({.moved = true}, Status::Changed, 1);
+    Port crowded{.count = 64};
+    Check(Start<64>(crowded).sent == 64 && crowded.calls == 64 && !crowded.locked, "larger arena");
+    Port small;
+    Check(Start<64>(small).status == Status::Incomplete && !small.calls && !small.locked, "expected 64");
+    Trial({.count = 64}, Status::TooMany);
     return Failures();
 }

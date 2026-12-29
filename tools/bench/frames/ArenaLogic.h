@@ -31,8 +31,10 @@ struct Report {
     Id visited{}, found{}, sent{}, acknowledged{};
 };
 
+template <Id Count>
 struct Roster {
-    Id ids[kCount]{};
+    static_assert(Count == kCount || Count == 64);
+    Id ids[Count]{};
 
     template <class Port>
     bool Gather(Port& p, Id cell, Report& r) {
@@ -41,7 +43,7 @@ struct Roster {
             ++r.visited;
             const Id id = p.Bandit(p.Entry(node), cell);
             if (!id) continue;
-            if (r.found == kCount) {
+            if (r.found == Count) {
                 r.status = Status::TooMany;
                 return false;
             }
@@ -58,7 +60,7 @@ struct Roster {
             ids[pos] = id;
             ++r.found;
         }
-        if (node || r.found != kCount) {
+        if (node || r.found != Count) {
             r.status = node ? Status::Invalid : Status::Incomplete;
             return false;
         }
@@ -66,12 +68,12 @@ struct Roster {
     }
 };
 
-template <class Port>
+template <Id Count = kCount, class Port>
 Report Start(Port& p) {
     Report r;
     const Id cell = p.Arena();
     if (!cell) return r;
-    Roster roster;
+    Roster<Count> roster;
     p.Lock(cell);
     const bool ready = roster.Gather(p, cell, r);
     p.Unlock(cell);

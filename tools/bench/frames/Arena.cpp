@@ -32,6 +32,7 @@ struct Tasks {
 static_assert(offsetof(Api, query) == 24 && offsetof(Console, on) == 8);
 Console* console{};
 Trigger trigger{};
+Id expected{};
 
 // PC1.2.1 TESObjectCELL::RunScripts (0x004CB8C0), TESForm (0x0046B250)
 // and OBVR GameAddresses. Form ID at 0x0046B2CD, base at 0x004D9B40,
@@ -86,11 +87,14 @@ void Run() {
     const auto now = GetTickCount();
     if (!trigger.Due(targeting, now)) return;
     Port port;
-    const auto result = Start(port);
+    const auto result = expected == 64 ? Start<64>(port) : Start(port);
+    LARGE_INTEGER tick;
+    QueryPerformanceCounter(&tick);
     if (auto* f = std::fopen("OBNGArena.log", "w")) {
-        std::fprintf(f, "status=%u visited=%u found=%u sent=%u acknowledged=%u before=%u after=%u elapsed_ms=%u\n",
+        std::fprintf(f, "status=%u visited=%u found=%u sent=%u acknowledged=%u before=%u after=%u elapsed_ms=%u expected=%u tick=%lld\n",
                      static_cast<unsigned>(result.status), result.visited, result.found, result.sent,
-                     result.acknowledged, targeting, Read(kTargeting), static_cast<unsigned>(now - trigger.start));
+                     result.acknowledged, targeting, Read(kTargeting), static_cast<unsigned>(now - trigger.start),
+                     expected, tick.QuadPart);
         std::fclose(f);
     }
 }
@@ -100,6 +104,13 @@ bool Flag(const char* name) {
     return GetEnvironmentVariableA(name, value, sizeof(value)) == 1 && value[0] == '1';
 }
 
+Id Size() {
+    if (Flag("OBNG_ARENA_WAKE")) return kCount;
+    char value[3]{};
+    return GetEnvironmentVariableA("OBNG_ARENA_WAKE", value, sizeof(value)) == 2 &&
+           std::strcmp(value, "64") == 0 ? 64 : 0;
+}
+
 bool Supported(const Api* api) {
     constexpr UInt8 enter[]{0x83, 0xEC, 8, 0x53, 0x55, 0x56, 0x8B, 0xF1, 0x57};
     constexpr UInt8 leave[]{0x83, 0xEC, 8, 0x53, 0x56, 0x8B, 0xF1, 0x57};
@@ -107,7 +118,7 @@ bool Supported(const Api* api) {
     return api && !api->head.isEditor && api->head.obseVersion >= 22 && api->query &&
            api->head.oblivionVersion == kOblivionVersion_1_2_416 &&
            GetEnvironmentVariableA("OBVR_HARNESS", nullptr, 0) &&
-           Flag("OBNG_FRAME_TRACE") && Flag("OBNG_ARENA_WAKE") &&
+           Flag("OBNG_FRAME_TRACE") && Size() != 0 &&
            reinterpret_cast<Id>(GetModuleHandleA(nullptr)) == 0x00400000 &&
            Verify(kEnter, enter, sizeof(enter)) && Verify(kLeave, leave, sizeof(leave)) &&
            Verify(kLookup, lookup, sizeof(lookup));
@@ -121,6 +132,8 @@ extern "C" __declspec(dllexport) bool OBSEPlugin_Query(const Api* api, obng::plu
 
 extern "C" __declspec(dllexport) bool OBSEPlugin_Load(const Api* api) {
     if (!Supported(api) || console) return false;
+    expected = Size();
+    if (!expected) return false;
     auto* tasks = static_cast<Tasks*>(api->query(8));
     console = static_cast<Console*>(api->query(0));
     return console && console->version >= 2 && console->on && tasks && tasks->add && tasks->add(&Run);

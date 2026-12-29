@@ -471,3 +471,18 @@ each common second, including both bracketing observations. Per-view rows
 use that same selection. The `whole` and `active50` groups remain visible
 for diagnosing exclusions. Use equal scripts. Never pool different actor
 counts or prompted and unprompted fights.
+
+For a separate 64-actor load, keep all ten placements and settings.
+Insert two more groups at the last radius, after direction 1. The
+existing mark names refer to the scenario, never the observed count.
+
+```sh
+sed '/^console-at wave50 player.placeatme 00069AD1 5 380 1$/a console-at wave50 player.placeatme 00069AD1 7 380 2\nconsole-at wave50 player.placeatme 00069AD1 7 380 3' \
+  tools/hand-scripts/obng-armed-arena.txt > build-engine/armed64.txt
+```
+
+Use `--env OBNG_ARENA_WAKE=64` in place of the 50-actor flag,
+check the event's `expected=64`, `found=64`, `sent=64` and QPC between
+`wave50` and `opening50`, then compare with `--actors 64 --all-targeting`.
+The original switch value 1 still accepts exactly 50. Neither size
+tries to correct later combat counts.
