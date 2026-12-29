@@ -47,14 +47,6 @@ def instrument(source):
     return source
 
 
-def script(text):
-    for before, after in [('wait 24\n', 'wait 80\n'), ('wait 12\n', 'wait 18\n')]:
-        if text.count(before) != 1:
-            raise ValueError(f'expected one {before.strip()}')
-        text = text.replace(before, after)
-    return text.replace('CaptureSeconds=56', 'CaptureSeconds=96')
-
-
 def stage(folder, output):
     words = constants((folder / package.PACKAGE).read_bytes())
     probe = instrument((PROJECT / 'plugin/src/UnroutedDrawProbe.cpp').read_text())
@@ -62,9 +54,6 @@ def stage(folder, output):
     (output / 'FoliageWords.h').write_text(words)
     (output / 'FoliageCycle.h').write_bytes((TOOLS / 'FoliageCycle.h').read_bytes())
     (output / 'UnroutedDrawProbe.cpp').write_text(probe)
-    for mode in ('flat', 'vr'):
-        text = (TOOLS.parent / 'hand-scripts' / f'obng-foliage-{mode}.txt').read_text()
-        (output / f'cycle-{mode}.txt').write_text(script(text))
 
 
 if __name__ == '__main__':

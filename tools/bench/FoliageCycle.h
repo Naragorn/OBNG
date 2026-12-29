@@ -28,11 +28,11 @@ static void Advance() {
     LARGE_INTEGER tick{};
     if (!period) {
         LARGE_INTEGER frequency{};
-        if (!QueryPerformanceFrequency(&frequency) || frequency.QuadPart <= 0) {
+        if (!QueryPerformanceFrequency(&frequency) || frequency.QuadPart < 2) {
             ++errors;
             return;
         }
-        period = frequency.QuadPart * 2;
+        period = frequency.QuadPart / 2;
     }
     if (!QueryPerformanceCounter(&tick)) {
         ++errors;

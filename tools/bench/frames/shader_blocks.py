@@ -20,8 +20,9 @@ RECORD = re.compile(r'^FoliageCycle: (\d+) (\d+) (\d+) (\d+) grass (\d+) leaf (\
 def blocks(text, rate, marks):
     """Select two complete cycles after the screenshot guard, aligned to a group of four."""
     rows = [tuple(map(int, row)) for row in RECORD.findall(text)]
-    if not rows or len(rows) != text.count('FoliageCycle:') or rate <= 0:
+    if not rows or len(rows) != text.count('FoliageCycle:') or rate < 2:
         raise ValueError('bad cycle log or frequency')
+    period = rate // 2
     start = next((i for i, row in enumerate(rows) if row[2] >= marks['forest'] + 3*rate and row[0] % 4 == 0),
                  len(rows))
     steps = rows[start:start+32]
@@ -30,11 +31,11 @@ def blocks(text, rate, marks):
     for i, (n, arm, lo, hi, grass, leaf, refused, err) in enumerate(steps):
         if n != steps[0][0]+i or arm != ORDER[n % 16] or (i and steps[i-1][3] != lo):
             raise ValueError('cycle order or continuity')
-        if lo // (2*rate) != n or hi // (2*rate) != n+1 or not 1.7*rate <= hi-lo <= 2.3*rate:
+        if lo // period != n or hi // period != n+1 or not .35*rate <= hi-lo <= .65*rate:
             raise ValueError('cycle timing')
         if min(grass, leaf) <= 0 or refused or err:
             raise ValueError('unexpected shader state, missing hits or device error')
-        yield arm, lo + round(rate*.4), hi - round(rate*.1)
+        yield arm, lo + round(rate*.125), hi - round(rate*.025)
 
 
 def capture(slot):

@@ -23,14 +23,9 @@ class CycleTest(unittest.TestCase):
             self.assertEqual(code.count('cycle::Advance();'), 1)
             self.assertIn('return frame.Original<DrawIndexedPrimitiveUPFn>', code)
             self.assertIn('return frame.Original<DrawPrimitiveUPFn>', code)
-            self.assertIn('CaptureSeconds=96', (root / 'out/cycle-vr.txt').read_text())
-            self.assertIn('wait 80\nmark finish\nwait 18', (root / 'out/cycle-flat.txt').read_text())
 
     def test_refuse_changed_sites(self):
         src = (cycle.PROJECT / 'plugin/src/UnroutedDrawProbe.cpp').read_text()
         for code in ('', src + src, src.replace('return frame.Original<DrawPrimitiveFn>', 'forward')):
             with self.assertRaises(ValueError):
                 cycle.instrument(code)
-        for text in ('wait 24\n', 'wait 24\nwait 24\nwait 12\n'):
-            with self.assertRaises(ValueError):
-                cycle.script(text)

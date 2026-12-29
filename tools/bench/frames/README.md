@@ -816,7 +816,7 @@ those separately before interpreting a timing difference.
 ### Compare both shaders within one forest
 
 This separate diagnostic uses the same scene throughout. Each group
-of four two-second blocks contains stock, grass, leaves and both,
+of four 500 ms blocks contains stock, grass, leaves and both,
 with positions balanced across four groups. It uses two cycles. It
 keeps shader references for the lifetime of the test process and
 reads the bound shader at draw time. Its times include probe overhead.
@@ -832,8 +832,8 @@ local. Its generated header and DLL contain game data.
 bash tools/bench/build-foliage-cycle.sh build-engine/stock cycle
 ```
 
-Use the **stock** folder for --data-from, cycle-flat.txt or cycle-vr.txt
-from build-engine/cycle and its DLL via --plugin. Use the same on profile
+Use the **stock** folder for --data-from, the original 24 s forest
+scripts above and build-engine/cycle/OBNG.dll via --plugin. Use the same on profile
 with UnroutedDraws=1 and SummaryEverySeconds=5 in the slot. Keep all other
 settings and checksums as above. The probe requires the exact source
 program, enabled alpha test and GREATER on every applicable draw.
@@ -844,7 +844,7 @@ python3 -B tools/bench/frames/shader_blocks.py "$slot"
 ```
 
 The driver switches at the first image-space boundary in a new
-two-second period. The reader trims 400 ms at the start and 100 ms
+500 ms period. The reader trims 125 ms at the start and 25 ms
 at the end and requires complete frames inside those limits. It
 rejects skipped blocks, missed hits, device errors, refusals and
 different grass counts at the two marks. The paired change compares
