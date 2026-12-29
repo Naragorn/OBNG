@@ -7,6 +7,7 @@
 #include <cstring>
 
 #include "HeapLive.h"
+#include "ActorScopePort.h"
 #include "EntryDetour.h"
 #include "HeapRegion.h"
 #include "Memory.h"
@@ -16,6 +17,8 @@ namespace {
 using namespace obng::plugin;
 using namespace obng::bench::heap;
 using Region = probe::HeapRegion;
+namespace scopes = obng::bench::scopes;
+bool actors{};
 
 // Steam 1.2.416, PC1.2.1 MemoryHeap and the FormHeap wrapper 0x00401F00.
 // Allocate 0x00401AA0 returns with ret 8. Free 0x00401D40 with ret 4.
@@ -46,7 +49,9 @@ __declspec(noinline) H __fastcall Acquire(H heap, H, H size, H flag) {
     const auto* ret = static_cast<const H*>(_AddressOfReturnAddress());
     const H caller = *ret == kWrapper + sizeof(wrapperBytes) - 1 ? ret[3] : *ret;
     const auto pointer = originalAlloc(heap, size, flag);
-    if (enabled.load(std::memory_order_relaxed) && InHeap(heap, pointer)) live.Acquire(pointer, caller, size);
+    if (enabled.load(std::memory_order_relaxed) && InHeap(heap, pointer)) {
+        live.Acquire(pointer, actors ? Key(true, scopes::active, caller) : caller, size);
+    }
     return pointer;
 }
 
@@ -85,6 +90,15 @@ bool Prepare(H site, const UInt8 (&bytes)[N], Fn& original, Replacement replacem
     return true;
 }
 
+bool AddScopes() {
+    using namespace scopes;
+    UInt8 a[sizeof(attachBytes)], b[sizeof(loadBytes)], c[sizeof(cloneBytes)];
+    if (!Prepare(kAttach, attachBytes, scopes::attach, &scopes::Attach, a) ||
+        !Prepare(kLoad, loadBytes, scopes::load, &scopes::Load, b) ||
+        !Prepare(kClone, cloneBytes, scopes::clone, &scopes::Clone, c)) return false;
+    return SafeWrite(kAttach, a, sizeof(a)) && SafeWrite(kLoad, b, sizeof(b)) && SafeWrite(kClone, c, sizeof(c));
+}
+
 bool Supported(const ExtenderInterfaceHead* api) {
     char value[2]{};
     return api && !api->isEditor && api->oblivionVersion == kOblivionVersion_1_2_416 &&
@@ -104,6 +118,10 @@ extern "C" __declspec(dllexport) bool OBSEPlugin_Query(const obng::plugin::Exten
 
 extern "C" __declspec(dllexport) bool OBSEPlugin_Load(const obng::plugin::ExtenderInterfaceHead* api) {
     if (!Supported(api) || file) return false;
+    char value[2]{};
+    const auto flag = GetEnvironmentVariableA("OBNG_HEAP_ACTORS", value, sizeof(value));
+    actors = flag == 1 && value[0] == '1';
+    if (flag && (!actors || !scopes::Compatible(Verify))) return false;
     UInt8 allocPatch[sizeof(allocBytes)], freePatch[sizeof(freeBytes)];
     if (!Prepare(kAlloc, allocBytes, originalAlloc, &Acquire, allocPatch) ||
         !Prepare(kFree, freeBytes, originalFree, &Retire, freePatch)) return false;
@@ -111,7 +129,9 @@ extern "C" __declspec(dllexport) bool OBSEPlugin_Load(const obng::plugin::Extend
     if (!file) return false;
     // Once either entry can reach this DLL, keep it loaded even after
     // partial installation. Disabled wrappers only call their trampolines.
-    if (!SafeWrite(kFree, freePatch, sizeof(freePatch)) ||
+    if (actors) std::fputs("actor-scopes\n", file);
+    if ((actors && !AddScopes()) ||
+        !SafeWrite(kFree, freePatch, sizeof(freePatch)) ||
         !SafeWrite(kAlloc, allocPatch, sizeof(allocPatch)) ||
         !CreateTimerQueueTimer(&timer, nullptr, &Collect, nullptr, 3000, 3000, WT_EXECUTEINTIMERTHREAD)) {
         std::fputs("disabled\n", file);

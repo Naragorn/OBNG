@@ -15,6 +15,14 @@ class SiteTest(unittest.TestCase):
     def parse(self, text):
         return hs.parse(io.StringIO(text))
 
+    def test_different_key_domains(self):
+        scoped = 'actor-scopes\n' + TRACE
+        with self.assertRaises(ValueError):
+            self.parse(scoped)
+        with self.assertRaises(ValueError):
+            hs.parse(io.StringIO(TRACE), actors=True)
+        self.assertEqual(len(hs.parse(io.StringIO(scoped), actors=True)), 1)
+
     def test_summary(self):
         item, = self.parse(TRACE)
         self.assertEqual(item.tick, 12)

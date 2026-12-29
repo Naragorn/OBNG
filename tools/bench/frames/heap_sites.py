@@ -41,7 +41,10 @@ class Sample:
             raise ValueError('site totals disagree')
 
 
-def parse(lines):
+def parse(lines, actors=False):
+    lines = iter(lines)
+    if actors and next(lines, '').strip() != 'actor-scopes':
+        raise ValueError('missing actor scope header')
     block = None
     samples = []
     for line in lines:
@@ -83,7 +86,7 @@ def changes(rows, field):
     return sorted(((v[-1] - v[0], k, v) for k, v in values.items()), reverse=True)
 
 
-def report(samples, marks, rate, prefix, limit):
+def report(samples, marks, rate, prefix, limit, actors=False):
     kept = visits(samples, marks, rate)
     print('mark start_s scan_ms in_use tracked unmatched requested_MiB delta_blocks')
     for key, s in kept.items():
@@ -93,8 +96,15 @@ def report(samples, marks, rate, prefix, limit):
     group = [s for name, s in kept.items() if name.startswith(prefix)]
     if len(group) < 2:
         raise ValueError('need two visits to compare')
+    if actors:
+        for index, row in enumerate(group, 1):
+            attributed = {id_: c for id_, c in row.sites.items() if id_ != 'FFFFFFFF'}
+            print(f'{prefix} {index}, actor scopes', len(attributed), 'IDs',
+                  sum(n for n, _ in attributed.values()), 'requests',
+                  sum(b for _, b in attributed.values()), 'bytes')
+    key_label = 'reference ID' if actors else 'return address'
     for i, unit in enumerate(('blocks', 'requested bytes')):
-        print(f'{prefix} {unit}, top increases from first to last. Delta, return address, series')
+        print(f'{prefix} {unit}, top increases from first to last. Delta, {key_label}, series')
         for change, key, values in changes(group, i)[:limit]:
             if change > 0:
                 print(change, key, *values)
@@ -104,14 +114,15 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('run', type=Path)
     parser.add_argument('--allow-missing-eyes', action='store_true')
+    parser.add_argument('--actors', action='store_true', help='require actor scopes, FFFFFFFF is unattributed')
     parser.add_argument('--prefix', choices=('woods', 'repeat'), default='repeat')
     parser.add_argument('--limit', type=int, default=12)
     args = parser.parse_args()
     try:
         rate, _, marks, _ = frames.read_run(args.run, args.allow_missing_eyes)
         with (args.run / 'plugin-logs/OBNGHeap.log').open() as f:
-            samples = parse(f)
-        report(samples, marks, rate, args.prefix, args.limit)
+            samples = parse(f, args.actors)
+        report(samples, marks, rate, args.prefix, args.limit, args.actors)
     except (OSError, ValueError, KeyError) as err:
         parser.error(str(err))
 

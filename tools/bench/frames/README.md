@@ -486,3 +486,17 @@ check the event's `expected=64`, `found=64`, `sent=64` and QPC between
 `wave50` and `opening50`, then compare with `--actors 64 --all-targeting`.
 The original switch value 1 still accepts exactly 50. Neither size
 tries to correct later combat counts.
+
+### Attribute by active actor call scope
+
+Add `--env OBNG_HEAP_ACTORS=1` to the heap observer above and pass
+`--actors` to `heap_sites.py`. This replaces return addresses with the
+innermost actor's reference ID inside TES::AttachModel 0x00441EF0,
+TESObjectREFR::Load3D 0x004E4080 and TESNPC::Clone3D 0x00521A40.
+It keeps no actor pointer outside those calls. A non-actor nested in
+a tagged call keeps the surrounding actor. FFFFFFFF means no actor
+context. The log starts with `actor-scopes`. The two parser modes reject
+each other's input. Unrelated or shared objects created on the same
+stack count toward that ID. A job that runs later on another thread
+can fall outside the scopes. The groups alone cannot establish
+ownership or reachability.
