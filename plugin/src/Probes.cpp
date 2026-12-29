@@ -17,6 +17,7 @@
 #include "OcclusionProbe.h"
 #include "GrassProbe.h"
 #include "ProbeLogic.h"
+#include "HeapRegion.h"
 #include "RangeWalkGame.h"
 #include "ShadowRecorder.h"
 #include "UnroutedDrawProbe.h"
@@ -236,7 +237,6 @@ bool g_stepInstalled[static_cast<int>(Step::Count)] = {};
 bool g_stepsOn = false;
 probe::ClockPair g_stepClock;  // the clocks at the last summary (0: none yet)
 
-volatile LONG g_passFromSteps = 0;  // forwarded to the uploads probe's counter below
 void CountPassFromSteps();
 
 UInt32 __fastcall TimeFinish(void* self, void* /*edx*/) {
@@ -1677,15 +1677,13 @@ void LogProbeSummary() {
 			probe::FormatMemory(sample, g_memoryPeak, line, sizeof(line));
 			g_log("%s", line);
 		}
-		// The engine's own heap (ProbeLogic.h has the fields as read).
-		const UInt8* heap = reinterpret_cast<const UInt8*>(kGameHeap);
-		probe::GameHeapSample game;
-		std::memcpy(&game.sizeBytes, heap + 0x0C, 4);
-		std::memcpy(&game.topBytes, heap + 0x10, 4);
-		std::memcpy(&game.highestTopBytes, heap + 0x14, 4);
-		std::memcpy(&game.blocks, heap + 0x1C, 4);
-		probe::FormatGameHeap(game, line, sizeof(line));
-		g_log("%s", line);
+		probe::HeapRegion heap;
+		std::memcpy(&heap, reinterpret_cast<const void*>(kGameHeap + probe::HeapRegion::kOffset), sizeof(heap));
+		probe::LogHeapRegion(heap, g_log, [] {
+			LARGE_INTEGER tick;
+			QueryPerformanceCounter(&tick);
+			return tick.QuadPart;
+		});
 	}
 }
 

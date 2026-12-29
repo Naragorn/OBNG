@@ -4,6 +4,7 @@
 
 #include "Check.h"
 #include "ProbeLogic.h"
+#include "HeapRegion.h"
 
 #include <cstring>
 #include <string>
@@ -121,6 +122,34 @@ void TestFormatGameHeap() {
 	char tiny[16];
 	const int at = FormatGameHeap(GameHeapSample{512 * mb, 1 * mb, 1 * mb, 1}, tiny, sizeof(tiny));
 	Check(at >= static_cast<int>(sizeof(tiny)) - 1 && tiny[sizeof(tiny) - 1] == '\0', "a small buffer is cut, never overrun");
+}
+
+void TestHeapRegion() {
+	Section("The engine heap's region");
+	char returned[2][256]{};
+	int count = 0, clocks = 0;
+	auto log = [&](const char* format, auto... args) {
+		if (count < 2) std::snprintf(returned[count], sizeof(returned[0]), format, args...);
+		++count;
+	};
+	auto clock = [&] { ++clocks; return 10000000000LL; };
+	HeapRegion heap{};
+	LogHeapRegion(heap, log, clock);
+	Check(count == 1 && clocks == 0, "inactive heap has no region to correlate");
+	heap = {0x10000000, 0x8000000, 0x9000000, 0x30000000, 2345, 0, 0, 100};
+	count = 0;
+	LogHeapRegion(heap, log, clock);
+	Check(count == 2 && clocks == 1, "read the clock once per active summary");
+	Check(std::string(returned[0]).find("game heap 128 of 256 MB carved") != std::string::npos, "old summary kept");
+	Check(std::string(returned[1]) == "Probe: heap range 30000000..40000000 top 134217728 peak 150994944 blocks 2345 free 100 tick 10000000000",
+	      "exact address range and 64-bit time");
+	heap.base = 0;
+	Check(!heap.HasRange(), "null region");
+	heap.base = 0xF0000000;
+	Check(!heap.HasRange(), "wrapped end");
+	heap.base = 0x10000;
+	heap.top = heap.size + 1;
+	Check(!heap.HasRange(), "inconsistent sample");
 }
 
 void TestSpan() {
@@ -573,6 +602,7 @@ int main() {
 	TestFormatCalls();
 	TestFormatMemory();
 	TestFormatGameHeap();
+	TestHeapRegion();
 	TestSpan();
 	TestCollisionWrites();
 	TestViewConstants();
