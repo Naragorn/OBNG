@@ -500,3 +500,30 @@ each other's input. Unrelated or shared objects created on the same
 stack count toward that ID. A job that runs later on another thread
 can fall outside the scopes. The groups alone cannot establish
 ownership or reachability.
+
+### Follow the model returned by the actor calls
+
+Add `--env OBNG_HEAP_ROOTS=1` to the two heap switches above. Keep
+the frame trace. This option observes the returns of 0x004E4080 and
+0x00521A40 and the existing decrement at 0x004E136C in
+TESObjectREFR::Set3D 0x004E0F80. The import receives the original
+field address. Its return value still controls the stock branch.
+On entry to MemoryHeap::Free 0x00401D40 the observer invalidates the
+address and timestamps the request. It never follows an old pointer
+or adds a reference. A later model in the same storage gets a new
+record. `OBNGRoots.log` uses generation numbers and reference IDs.
+Run from this directory on a complete market loop.
+
+```sh
+python3 roots.py --allow-missing-eyes /path/to/desktop-run
+python3 roots.py --allow-missing-eyes --actor FF000BD2 /path/to/desktop-run
+```
+
+A positive count after the reference lets go is evidence of another
+reference at that instant. An observed free takes precedence at later
+marks. An absent free could also be another allocator or a path the
+observer missed. An unseen load has creation tick zero. The reader
+rejects ambiguous associations, duplicate drops, overflow, interrupted
+scans and missing coverage. The 4096-generation limit and four slots
+per hash bucket suit short controlled reproductions. Do not compare
+frame times from this diagnostic.

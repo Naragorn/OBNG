@@ -25,6 +25,7 @@ inline AttachFn attach{};
 inline LoadFn load{};
 inline CloneFn clone{};
 inline thread_local H active{};
+inline void (*loaded)(H, H){};
 
 struct Header {
     H vtable;
@@ -32,6 +33,11 @@ struct Header {
     H flags, id;
 };
 static_assert(offsetof(Header, type) == 4 && offsetof(Header, id) == 12 && sizeof(Header) == 16);
+
+inline H Actor(H ref) {
+    const auto* form = reinterpret_cast<const Header*>(ref);
+    return form && (form->type == 0x32 || form->type == 0x33) ? form->id : 0;
+}
 
 inline heap::ActorScope Enter(H ref) {
     const auto* form = reinterpret_cast<const Header*>(ref);
@@ -45,12 +51,18 @@ inline void __fastcall Attach(H self, H, H ref, H cell, H object, H moved) {
 
 inline H __fastcall Load(H ref, H) {
     const auto guard = Enter(ref);
-    return load(ref);
+    const auto id = loaded ? Actor(ref) : 0;
+    const H model = load(ref);
+    if (id && model) loaded(id, model);
+    return model;
 }
 
 inline H __fastcall Clone(H self, H, H ref) {
     const auto guard = Enter(ref);
-    return clone(self, ref);
+    const auto id = loaded ? Actor(ref) : 0;
+    const H model = clone(self, ref);
+    if (id && model) loaded(id, model);
+    return model;
 }
 
 template <class Verify>
