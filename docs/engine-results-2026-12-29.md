@@ -349,3 +349,103 @@ A / B / C mean and worst intervals were 8.034 / 15.017, 7.862 / 15.522, 7.522 / 
 **Derived** The pose check passed. A and C had zero active combatants,
 B had up to two. One observation per build cannot isolate a route effect
 or establish performance in an outdoor battle.
+
+## Verification and coverage
+
+**Measured** on the c735047 release source. The 32-bit Clang
+projects passed 162 engine and 86 plugin tests. The original-function
+tests used `OBNG_ORACLE_EXE` pointing at the isolated Steam EXE.
+The Windows release DLL was built with clang-cl without deployment.
+The candidate in all final runs uses that same file. Later commits
+add evidence and tests outside production code.
+
+**Measured** the [standalone 64-bit tests](../tests/host64/README.md)
+ran at e99bea9 with GCC 16.2.0. All 30 cases passed. A Clang -m32 configuration correctly
+failed the 64-bit pointer-size gate. The 10 changed tests that execute
+original instructions remain in the 32-bit projects. Native 64-bit
+test programs also exercised 28 selected cases with GCC ASan/UBSan
+during development. CellPlaces and StepProgress passed separate
+TSan runs. **Unverified** a complete 64-bit engine, a Windows build
+of the host suite, or sanitizer coverage of the game process.
+
+**Measured** offline checks and command lines. From the repository
+root, supply the isolated original path and configure the normal
+32-bit Clang test builds as in their CMake files.
+
+```sh
+ctest --test-dir build-tests --output-on-failure
+ctest --test-dir build-plugin-tests --output-on-failure
+python3 -B -m unittest discover -s tools/bench/frames
+python3 -B -m unittest discover -s tools/bench
+python3 -B -m unittest discover -s tools/viblivion -p 'test_render_probe.py'
+python3 -B tools/re/ride-frame-split-test.py
+```
+
+**Measured** 84 frame-tool tests, 10 other benchmark tests,
+7 render-probe tests and 6 mounted-reader tests passed. The line
+limits were checked against 866c552 for changed files, including
+C++ functions using OBVR's size reader and Python functions via AST.
+A text merge check against the separate local 1a758c4 from merge
+base 27376cd reported no conflicting hunk. **Unverified** the two
+branches running together. The Windows checkout and installed plugin
+directories were left alone.
+
+### Run index
+
+**Measured** the [portable run index](engine-runs-2026-12-29.tsv) covers
+162 isolated reports including pilots.
+52 stand-in stereo runs passed. 108 desktop runs had only
+the three absent headset lines. These are counts of harness verdicts.
+Use the tighter scene, timing and actor checks for each comparison.
+The script SHA-256 matched the input on every completed report.
+The desktop subset also passed the 1280×800 back-buffer and flat
+rendering checks. The first 215444 ride has a complete PASS and
+no separate launcher finish flag. Count the harness report.
+
+**Read** the launch revision column describes the working repository
+at launch. It need not be the DLL revision. Use the plugin file
+hashes (first 16 SHA-256 digits), individual evidence sections and
+run IDs for build attribution and overrides. Blanks in plugin
+columns on unfinished runs mean that the final report was missing.
+
+- Excluded the [short ride](subsystems/grass-fade.md#reusing-ordered-grass-bounds)
+  and the [missing profiler export](../knowledge/threading.md#thread-ownership-during-a-split-cell-eviction-2026-12-29).
+- Six other started runs had no final report and supplied no
+  measurements. Grass node probe 20261228 22:27:22, script hint
+  20261228 23:48:43, model roots 20261229 04:47:27, the second C
+  fight 20261229 07:12:50, C market 20261229 07:36:22 and stereo
+  A 20261229 07:40:58. The last three drivers exited with status 143.
+  Each time the matching
+  PID and harness token identified the remaining process in the private
+  slot. It was stopped before repeating the same inputs at 07:14:27,
+  07:38:22 and 07:42:15 respectively.
+  Startup times here are local CET. No diagnosis from those stops.
+
+## What to try next
+
+1. **Derived** from the combat counts and [earlier actor
+   measurements](../knowledge/combat-render.md#full-rate-deck-render-and-cell-costs-2026-12-28).
+   Repeat the arena comparison with one change at a time for the
+   separate sight-candidate work 04ad422 and face packing 1422bd5
+   on local 1a758c4. Neither change is present in C. Record update,
+   draw and wall time in the same actor-count windows. Compare
+   visibility decisions and pose outputs before considering a merge.
+   [Skeleton jobs](subsystems/engine-jobs.md#p1-skeletons) still need
+   a lifetime proof. Pass workers immutable inputs and keep changes to
+   the live scene on its owner thread.
+2. **Measured** in the [pass profiler](../knowledge/render-thread-hardware-profile.md#which-passes-consumed-device-time-in-the-native-forest),
+   004310, the full-width single pass took 57.425 device ms per ready
+   sample. Grass and leaves accounted for at least 25.083 and 9.797.
+   **Derived** profile overlapping foliage and early depth rejection
+   next, preserving alpha, shadows and the same geometry. Check
+   both eyes against a repeated reference before timing a candidate.
+   A dual eye and a full-width single pass cover different work.
+3. **Derived** repeat the model-lifetime experiment with a representative
+   mod list and both load orders of the two plugins, tracking live
+   blocks, peak residency, late frames and audio behavior together.
+   For cells, prioritize the mark-to-resume tail. The shorter
+   decommit phase alone did not establish a shorter transition.
+
+**Unverified** all three follow-up experiments. These are engineering
+priorities for the next comparisons, with no change to default quality,
+combat rules or the installed load order.
