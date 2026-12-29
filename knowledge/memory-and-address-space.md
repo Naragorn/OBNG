@@ -160,3 +160,58 @@ cwd read `.../Oblivion/Data/DistantLOD` at the miss) - not an empty cmdline read
 So neither the address space nor JALOD is behind "the game ended during the script" in these runs, and the lever
 list above answers a question nobody has at present. The Walkers session's one access violation (kernel32+FCF5 in
 the "200" phase) is a separate thing, not looked at.
+
+## Six market returns with full update rates on Deck, 2026-12-29
+
+**Measured.** 4ee22ba group1 DLL b1e9f0df4362a550, frame recorder
+a148a14 ea3a743c68de1b75. [Desktop setup](menu-open.md#market-return-with-a-full-rate-desktop-profile-on-deck-2026-12-28),
+full-rate profile a41094df7af7635d, LoadingBarWait=0, no cell animation
+prefetch. The original omits OBNG. The two OBNG runs differ only in
+SoundReserve. Generate the 506 s script 3e50d96396b5ca35 with
+`python3 tools/bench/frames/returns.py --cycles 6`. Report with the
+same tool at 10b04a6 using --run, --host and --allow-missing-eyes.
+All three exclusive slot 1 runs finished every mark at 1280×800.
+Each harness verdict is FAIL solely for three absent headset lines
+in desktop mode. AC, no swap. Times in ms, slot IDs on 20261229.
+
+| Run | Startup / save / first market | Woods load mean / max | Return load mean / max | Physical reads MiB |
+|---|---:|---:|---:|---:|
+| 010342 original | 2102.1 / 2677.2 / 2652.0 | 2685.2 / 2805.8 | 2415.2 / 2509.3 | 36.2 |
+| 011626 OBNG, reserve off | 498.1 / 2665.8 / 2222.6 | 2491.1 / 2573.6 | 2163.5 / 2244.3 | 7.2 |
+| 012523 OBNG, reserve on | 498.3 / 2663.7 / 2224.3 | 2517.5 / 2561.8 | 2164.4 / 2255.2 | 3.3 |
+
+**Measured.** Pooled main-loop intervals after the first three seconds
+inside each visit. The first market stands outside both groups.
+
+| Run | Woods mean / p95 / p99 / max | Over 60 Hz | Return mean / p95 / p99 / max | Over 60 Hz |
+|---|---|---:|---|---:|
+| 010342 | 7.306 / 8.345 / 10.659 / 18.293 | 1/13950 | 6.440 / 7.599 / 9.974 / 30.504 | 13/15831 |
+| 011626 | 7.079 / 7.916 / 10.018 / 15.369 | 0/14403 | 6.360 / 7.496 / 10.018 / 38.577 | 3/16028 |
+| 012523 | 7.124 / 8.163 / 10.153 / 15.578 | 0/14311 | 6.252 / 7.250 / 9.838 / 23.480 | 3/16304 |
+
+**Measured.** Sample once a second from the process in the slot.
+The six columns after the peaks are mean anonymous RSS on each
+settled market return, in MiB.
+
+| Run | Peak RSS (VmHWM) | Sampled peak anonymous | 1 | 2 | 3 | 4 | 5 | 6 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 010342 | 477.5 | 337.0 | 329.7 | 332.2 | 332.5 | 331.6 | 332.8 | 335.8 |
+| 011626 | 534.8 | 393.8 | 372.3 | 371.8 | 379.3 | 384.6 | 387.0 | 393.2 |
+| 012523 | 531.7 | 389.2 | 364.8 | 364.5 | 375.2 | 381.4 | 384.1 | 388.6 |
+
+**Measured.** Final summaries of the 27 game pools show 46.9 and
+46.7 MiB committed, peaks 57.1 and 56.8 MiB. Both ran page release
+56 times, totalling 1299.38 and 1308.79 ms with single maxima 209.594
+and 206.426 ms. These are inclusive calls and can fall inside loads.
+The WAV payload and capacity are [separate counters](menu-open.md#wav-cache-allocation-and-failed-reads-on-deck-2026-12-28).
+Across the six market windows, mean device-wide VRAM usage ranged
+from 443.2 to 447.8 MiB and GTT usage from 1397.6 to 1420.6 MiB.
+
+**Derived.** The repeat loads were shorter with both OBNG profiles.
+Disk cache state differed and the reserve run saw 0–2 active fighters
+in the woods against zero in the others. Neither the startup difference
+nor the frame extremes isolate the effect of WAV reservation. The
+anonymous growth between returns 1 and 6 was 6.1 / 20.9 / 23.8 MiB.
+**Unverified.** Its ownership and whether it eventually levels off.
+Process RSS, committed pool pages and device-wide GPU counters have
+different scopes. None measures free contiguous 32-bit address space.

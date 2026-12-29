@@ -415,3 +415,15 @@ re-reads (8,294,086 bytes), zero answer, folder or preload
 mismatches. Last summary 105 cached files, 20,929,942 payload bytes
 and the same capacity. **Unverified.** A read failure was not seen
 in play. The allocation counter alone cannot explain process RSS.
+
+**Measured.** [Six return trips](memory-and-address-space.md#six-market-returns-with-full-update-rates-on-deck-2026-12-29)
+on 4ee22ba, 20261229-011626 and 012523-slot1. All 52 summaries in
+the control had excess capacity, up to 4.66 MiB. The last had
+24,869,842 payload bytes and 29,738,682 bytes of capacity in 123
+files. With SoundReserve=1, capacity equalled payload in all 52,
+ending at 24,895,028 bytes in 124 files. Neither reported a failed
+read. **Derived.** Enable reservation in the player example for
+the observed reduction in unused capacity. No change to logical
+limits or the loading bar. Files and cache timing varied between runs.
+**Unverified.** A frame, load time or process memory saving from this
+single setting.
