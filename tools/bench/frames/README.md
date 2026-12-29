@@ -391,3 +391,23 @@ stereo passes. Physics can move the player after placing. Repeat the
 unmodified control to check variation. The two image scenarios replace
 timing with full-resolution eye dumps and use shorter waits after
 `forest`. Never use their frame times to compare speed.
+
+### Join heap samples to resident pages
+
+On a diagnostic market loop, run `host.py --memory-map`, enable
+`[Probe] Memory=1` and set `[Log] SummaryTimer=1` with
+`SummaryEverySeconds=3`. Preserve the original hierarchy with
+`segments.csv` in the artifact root above the scenario and slot.
+
+```sh
+python3 tools/bench/frames/regions.py --allow-missing-eyes "$slot"
+```
+
+The current Linux observer and Proton QPC both use 10 million ticks per
+second. The script checks the visit list and clock, requires stable heap
+bounds, and pairs the middle of a mapping read with the closest heap
+summary within three seconds. Positive lag means the mapping sample
+came later. A mapping partly inside stays separate. Mapped address bytes
+include the address space of intersections, resident totals use only the
+Anonymous counter. The snapshot is diagnostic and asynchronous. Neither
+the carved top nor the number of blocks is live payload in bytes.

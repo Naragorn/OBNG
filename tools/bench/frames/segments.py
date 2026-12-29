@@ -107,8 +107,8 @@ class Snapshots:
             self.output.flush()
 
 
-def report(source):
-    """Split anonymous resident memory at 4 GiB without guessing split regions."""
+def checked_regions(source):
+    """Validate the timeline and bounds once for all address splits."""
     groups = {}
     last = -1
     pid = None
@@ -121,21 +121,29 @@ def report(source):
         if mark != current:
             if mark in groups or not LOOK.fullmatch(mark) or tick <= last:
                 raise ValueError('repeated or misordered mark')
-            groups[mark] = [tick, end, 0, 0, 0, 0]
+            groups[mark] = [tick, end]
             current = mark
             pid = pid or process
             last = end
             high = 0
         data = groups[mark]
-        if (process != pid or end < tick or data[:2] != [tick, end] or start < high or stop <= start
+        if (process <= 0 or process != pid or end < tick or data != [tick, end] or start < high or stop <= start
                 or anon > resident or anon < 0):
             raise ValueError('inconsistent region')
         high = stop
+        yield mark, tick, end, start, stop, resident, anon
+    if not groups:
+        raise ValueError('no snapshots')
+
+
+def report(source):
+    """Split anonymous resident memory at 4 GiB without guessing split regions."""
+    groups = {}
+    for mark, tick, end, start, stop, resident, anon in checked_regions(source):
+        data = groups.setdefault(mark, [tick, end, 0, 0, 0, 0])
         data[2] += resident
         where = 3 if stop <= 1 << 32 else 4 if start >= 1 << 32 else 5
         data[where] += anon
-    if not groups:
-        raise ValueError('no snapshots')
     return groups
 
 
