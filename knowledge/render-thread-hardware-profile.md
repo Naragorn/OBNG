@@ -393,3 +393,65 @@ already contributing behind the front fragment. Preserve both the
 draw order and the shadow draws. **Unverified.** Exact attribution
 of pass time to any one program. The program and GPU query probes
 did not run together.
+
+### Moving a grass discard before shadow reads, 2026-12-29
+
+**Read.** The stock GRASS2004 program (652 bytes, FNV-1a F0AA0186
+above) selects 0 or 1 using the sign of c3.x minus the diffuse alpha
+and then applies a fade. Its two shadow texture reads precede this
+diffuse read with independent coordinates. The [D3D9 texkill rule](https://learn.microsoft.com/en-us/windows/win32/direct3dhlsl/texkill---ps)
+discards negative tested components. The
+[fixed alpha test](https://learn.microsoft.com/en-us/windows/win32/direct3d9/alpha-testing-state)
+with GREATER rejects a final alpha of zero at any reference.
+
+**Derived.** Class A experiment on e361922. At an indexed draw in
+the unrouted draw probe match this shader and require enabled alpha
+test with GREATER. Move the same diffuse lookup first. Compute the
+sign test in free r1 with the same subtraction and compare, kill on
+the zero branch, and preserve the original instructions computing
+all surviving pixels. No change to the threshold, fade, texture
+inputs, geometry, draw order or sample count. This saves work only
+if the GPU can actually skip the dependent work. The probe checks
+the bound shader on every indexed draw in both arms. It holds a
+shader reference through exit and is unsuitable for release.
+
+**Measured.** clip_verify 20261229-021318-slot1, 2a30d248b6c4f717,
+clear-gpu 6432a8c7caa8be74, headset check passed. Of 223,553 eligible
+draws in completed summaries the first 64 were drawn twice against
+the same clear colour with blending in an isolated 880x736 HDR
+target (format 113, eight bytes per pixel), no depth, stencil or
+scissor. State restored before the real draw. All 41,451,520 pixel
+pairs compared byte equal. 48 draws had pixels differing from the
+corner, 1,021,749 such pixels in total. No refusal or API failure
+reported. The sample starts before the timed forest mark. It does
+not verify arbitrary other drivers, assets or alpha-state combinations.
+
+**Measured.** Exclusive paired order ABBA, A = matched and drew the
+original (6660b4016ea55a29), B = substituted then restored at every
+eligible draw (dc11adb600237e27). Checked INI 9c49edddf44c41ad,
+UnroutedDraws=1, summary every 5 s, clear-dual eab259f617c97848. As above, Dream Air
+stand-in 4036x3376 per eye, dual at 90 Hz, without SteamVR. After
+the cell transfer the script also set player position to
+(-108145, -8610, 7210) at placed and X angle to zero.
+`stereo.py RUN forest:finish --duration 28`, first three seconds
+excluded. Slot 1 on 2026-12-29. Times in ms, mean / p95 / p99 / max.
+
+| Mode and start | Patches | Eligible draws in log | Frames | GPU scene | Work | Interval |
+| --- | ---: | ---: | ---: | --- | --- | --- |
+| A 025818 | 77 | 222734 | 450 | 57.575 / 63.421 / 64.982 / 67.424 | 56.987 / 65.470 / 68.144 / 70.886 | 62.148 / 66.673 / 77.778 / 77.781 |
+| B 030043 | 79 | 228011 | 433 | 59.982 / 66.125 / 67.843 / 70.222 | 58.949 / 68.190 / 70.815 / 72.682 | 64.537 / 77.779 / 77.784 / 77.797 |
+| B 030309 | 79 | 227023 | 449 | 57.577 / 62.555 / 63.773 / 64.585 | 56.684 / 65.127 / 67.616 / 76.115 | 62.212 / 66.673 / 77.780 / 77.783 |
+| A 030534 | 78 | 234820 | 449 | 57.603 / 62.259 / 63.927 / 66.217 | 56.734 / 64.777 / 67.738 / 69.329 | 62.262 / 66.671 / 77.779 / 77.779 |
+
+**Measured.** Four headset checks passed. All 1,781 intervals and all
+1,781 work samples missed 90 Hz. Substitutions matched the eligibility
+counts in both B runs. Zero refusals or errors reported. The A1 to B1
+pair failed the 0.2 position tolerance, by 0.4 in X and 0.5 in Y.
+B2 and A2 passed the pose check, both at (-108136.6, -8619.7, 7110.4)
+on the ground, direction (-0.978, -0.208, 0). One patch difference
+remained. No equal-patch, equal-pose control here.
+
+**Derived.** The closer pair changed mean GPU scene time by 0.026 ms.
+B2 and B1 differed by 2.405 ms themselves. No demonstrated gain.
+Keep the shader unchanged. **Unverified.** Whether the compiler
+or hardware executed both shadow lookups on discarded pixels.
