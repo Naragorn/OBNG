@@ -29,3 +29,18 @@ class CycleTest(unittest.TestCase):
         for code in ('', src + src, src.replace('return frame.Original<DrawPrimitiveFn>', 'forward')):
             with self.assertRaises(ValueError):
                 cycle.instrument(code)
+
+    def test_coverage_uses_stock_and_forwards_primitive_count(self):
+        probe = (cycle.PROJECT / 'plugin/src/UnroutedDrawProbe.cpp').read_text()
+        text = cycle.instrument(probe, coverage=True)
+        self.assertEqual(text.count('coverage::Route(device, count, draw)'), 2)
+        self.assertIn('coverage::Advance();', text)
+        self.assertNotIn('cycle::', text)
+        with patch.object(cycle.package, 'digest', return_value=cycle.package.STOCK), \
+                patch.object(cycle.package, 'programs', return_value=[
+                    (tag.encode(), bytes(4)) for tag in cycle.package.EXPECTED]), \
+                patch.object(cycle.package, 'build', side_effect=AssertionError):
+            words = cycle.constants(b'test', coverage=True)
+            self.assertIn('grassSource', words)
+            self.assertIn('leafSource', words)
+            self.assertNotIn('Trial', words)

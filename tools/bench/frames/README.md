@@ -850,3 +850,37 @@ rejects skipped blocks, missed hits, device errors, refusals and
 different grass counts at the two marks. The paired change compares
 block means against stock in their own group, equally weighted.
 Pooled times weight each frame equally.
+
+### Count passing samples in the stock forest
+
+```sh
+bash tools/bench/build-foliage-cycle.sh build-engine/stock area --coverage
+python3 -B tools/bench/frames/foliage_area.py "$slot"
+```
+
+Between the two commands run the forest script as for the block
+probe above, using build-engine/area/OBNG.dll, the stock directory,
+the same INI, desktop observer or dual-eye profiler and the same
+manifest. Keep the 24 s scene and the full settings. Use a fresh,
+exclusive slot with the engine occlusion culler off. The probe
+checks exact stock program bytes and does no shader substitution.
+Its generated files contain game data. Keep them out of Git.
+
+The [probe](../FoliageCoverage.h) chooses about one in 64 matching
+draws with a fixed-seed xorshift generator. The target must have
+the expected viewport, no second colour surface, no stencil test,
+GREATER alpha and writable LESS_EQUAL depth. For each eligible draw,
+count four replays without colour or depth writes, then the original
+draw with writes. Keep the depth surface intact. In order, the four
+tests use ALWAYS for both comparisons, enable only the original alpha
+comparison, only the original depth comparison, then both. Counts
+include overlapping samples. The last query measures the ordinary
+draw, including depth updates between its primitives.
+
+Read results in submission order without a flush. Abort interpretation
+on overflow, device failure, missing results or impossible counts.
+Report only paired whole windows inside forest + 3 s through finish.
+Use this diagnostic for visibility only. Replays and queries cost time
+and can affect other active queries. A zero result is specific to the
+queried draw in that view. It is unsafe to reuse it as a skip decision
+after the camera, geometry or depth buffer changes.

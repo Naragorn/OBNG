@@ -2,8 +2,8 @@
 # Slot-only diagnostic. Link the isolated probe before its normal archive member.
 set -euo pipefail
 
-if [[ $# != 2 || ! "$2" =~ ^[a-zA-Z0-9_-]+$ ]]; then
-    echo "Usage: $0 STOCK_SHADER_DIRECTORY FRESH_BUILD_NAME" >&2
+if [[ ( $# != 2 && ( $# != 3 || "${3:-}" != --coverage ) ) || ! "${2:-}" =~ ^[a-zA-Z0-9_-]+$ ]]; then
+    echo "Usage: $0 STOCK_SHADER_DIRECTORY FRESH_BUILD_NAME [--coverage]" >&2
     exit 2
 fi
 root="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -21,7 +21,7 @@ git check-ignore -q "$out/OBNG.dll" && git check-ignore -q "$out/FoliageWords.h"
     echo 'Only use an ignored private output directory' >&2
     exit 1
 }
-python3 -B tools/bench/foliage_cycle.py "$1" "$out"
+python3 -B tools/bench/foliage_cycle.py "$1" "$out" "${@:3}"
 
 clang-cl --target=i686-pc-windows-msvc /nologo -TP -DNOMINMAX -DWIN32_LEAN_AND_MEAN \
     -D_CRT_SECURE_NO_WARNINGS "-I$src" "-I$root/src" "-I$root/tools/viblivion" /winsysroot "$sdk" \
