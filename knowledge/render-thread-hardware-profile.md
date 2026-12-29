@@ -455,3 +455,46 @@ remained. No equal-patch, equal-pose control here.
 B2 and B1 differed by 2.405 ms themselves. No demonstrated gain.
 Keep the shader unchanged. **Unverified.** Whether the compiler
 or hardware executed both shadow lookups on discarded pixels.
+
+### Full resolution eye images with a stock repeat, 2026-12-29
+
+**Measured** using [fixed_view.py](../tools/bench/fixed_view.py) e879d30
+with `--eyes` (8971aee3b1c90944) or `--eyes --single` (e6ac6cb8fb15c8e2).
+Isolated exclusive slot 1, same high detail forest as above, stand-in
+4036×3376 per eye, 90 Hz, IPD 63, no SteamVR. All four passed. OBVR
+16f19d0903a2b857, OBNG aa06a5a DLL 118ed0cf38f3f754 with full-rate
+INI 71e5cabd9321a055 in B and C only. C reported the single-pass route
+taking the two eyes. A and D have no OBNG. Dump divisor 1, both PNGs
+at the forest mark checked at 4036×3376. No timing data used.
+
+| Run | Path | Foot Y | Eye Y | Grass patches |
+| --- | --- | ---: | ---: | ---: |
+| A 043556 | Original dual | -8618.7 | -8618.0 | 77 |
+| B 043844 | OBNG dual | -8619.6 | -8618.8 | 77 |
+| C 044120 | OBNG single pass | -8619.3 | -8618.5 | 79 |
+| D 044355 | Original dual | -8619.4 | -8618.6 | 77 |
+
+**Measured** all directions (-0.978, -0.208, 0). B and D pass the
+0.2 position gate with equal patch counts. The four together fail it.
+Both eyes show the near tree, rocks, red tree, mountain outline and
+dense foreground at preview scale. The nearest grass differs even
+across A and D. SSIM below uses FFmpeg `format=gbrp` on each original
+file, then `ssim` (All), and repeats with `crop=iw:ih/2:0:0` or
+`crop=iw:ih/2:0:ih/2` on both inputs before comparison. No scale,
+image registration, eye mixing or masks.
+
+| Pair | Left, full / top / bottom | Right, full / top / bottom |
+| --- | ---: | ---: |
+| A-D | .401 / .656 / .146 | .387 / .631 / .144 |
+| A-B | .404 / .665 / .142 | .390 / .638 / .142 |
+| A-C | .428 / .690 / .165 | .422 / .676 / .168 |
+| D-B | .454 / .753 / .155 | .449 / .737 / .160 |
+| D-C | .447 / .738 / .155 | .438 / .717 / .159 |
+| B-C | .424 / .693 / .155 | .415 / .670 / .160 |
+
+**Derived** the foreground dominates the discrepancy even in the stock
+repeat. Camera drift and [random draws in grass generation](../docs/subsystems/grass-fade.md#preparing-the-terrain-for-grass)
+at 0x004EABD4 and 0x007C5000 confound an across-process pixel check.
+**Unverified** pixel equivalence, stereo comfort, other weather, custom
+shaders and other mods. These pictures rule out a missing eye or an
+entirely absent foreground here. They cannot certify the renderer.
