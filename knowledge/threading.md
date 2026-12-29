@@ -695,3 +695,62 @@ startup paths. It does not measure a gain from the new guard.
 **Unverified** an actual COM failure during normal play, low memory,
 a decoder error reaching the synthetic event in game, native
 Windows audio and perceptual timing.
+
+## Step timing for the hang and hitch observers, 2026-12-29
+
+**Read** 1.2.0416. The main loop at 0x0040DF80 loads the main
+object from 0x00B33398 at 0x0040F26A and calls Main::OnIdle
+0x0040D800 at 0x0040F270. Independent match in Main.cpp PC1.2.1.
+The game thread is the sole writer to the hook in StepHooks.cpp.
+Before a77c76c the default HangWatch=1 and HitchWatch=0 still
+queried the performance counter for every step. The release
+object for HangWatch had the timer import at Step +0x1A and a
+locked compare-exchange loop at +0x6B. The optional hitch observer
+read the count and starting tick independently. Its next sample
+could be several steps later.
+
+**Derived** a77c76c, class B observer change. The installed
+count-only path publishes a single main-thread counter to the
+watch thread. Only the optional observer needs the timer. It
+gets both fields in one PublishedWords snapshot, subject to the
+same one-writer and generation wrap assumptions as the cell
+observer. A capture crossing into another step is discarded.
+Only adjacent starts give a complete duration. Missing a
+boundary triggers one notification and drops the incomplete
+duration. The original stall and sample limits still apply.
+
+**Read** 32-bit Release object for a77c76c. The count-only entry
+adds with carry and stores a single 64-bit count with MOVQ at
++0x28, then returns at +0x30. There is no timer, thread ID query
+or locked read-modify-write instruction in that entry. The timed
+entry still has the timer import at +0x39.
+
+**Measured** StepProgressTest, Clang -m32 and x64 GCC separately
+under ASan/UBSan and TSan. 100,000 count-only steps invoked the
+clock zero times. 100,000 timed calls invoked it exactly once
+each. A second 100,000-step writer overlapped a reader. All
+accepted clock/count pairs agreed, and a failed read preserved
+the caller's value. No start, skipped starts, a repeated count,
+reverse order and wrap were rejected as duration endpoints.
+
+**Measured** on c735047, 20261229-070108-slot1 PASS, exclusive
+Deck run, no SteamVR. [Final C inputs](../docs/engine-results-2026-12-29.md#reproduce-the-final-comparisons)
+with `fixed_view.py --single` (1a1523351ffadce2). Dream Air
+stand-in, 4036×3376 per eye, 90 Hz, IPD 63 mm. DLL
+1cbd16157c8cd585, INI fe84cb481590d2aa, StereoTraceConstants=1,
+HitchWatch=95, HitchWatchFrom=75, SummaryTimer=1 and
+SummaryEverySeconds=10. A functional run only.
+
+**Measured** the hang observer started with its 10,000 ms
+threshold and the timed observer logged 14 steps of 95.4–2475.8
+ms, including loading. The 644 sample lines matched the per-step
+counts. Each was ordered inside its step, from +75.1 ms at the
+earliest. No missed-boundary warning, overlap or reversal.
+For all six pairs of successive step numbers in the log, the
+difference of start ticks reproduced the first duration to the
+printed 0.1 ms. For example, 156 → 157 gave 2179.3531 ms,
+reported 2179.4. No inference about unobserved short steps.
+
+**Unverified** a real stall in this run, frequency of missed
+boundaries under other scheduling loads and the cost per frame
+of either observer.
