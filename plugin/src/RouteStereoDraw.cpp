@@ -44,6 +44,7 @@
 #include "EyeConstantsTrace.h"
 #include "GrassFadeFix.h"
 #include "GrassProbe.h"
+#include "GrassTrim.h"
 #include "Memory.h"
 #include "OcclusionProbe.h"
 #include "ShadowRecorder.h"
@@ -158,9 +159,7 @@ std::uint64_t ClockFrequency() {
 // The summary line, written by the render thread when the summary thread
 // asked for one (LogStereoDrawSummary); the counts are since the last line.
 void FlushSummaryIfRequested() {
-	if (g_summaryRequested == 0) {
-		return;
-	}
+	if (g_summaryRequested == 0) return;
 	InterlockedExchange(&g_summaryRequested, 0);
 	const probe::ClockPair now = ReadClocks();
 	const double ticksPerMillisecond = probe::TicksPerMillisecond(g_summaryClock, now, ClockFrequency());
@@ -170,6 +169,7 @@ void FlushSummaryIfRequested() {
 	g_stats.Reset();
 	g_log("%s", line);
 	FlushStereoTwinSummary(g_log);
+	grass_trim::Summary();
 	if (draw_timer::g_timers.on) {
 		draw_timer::g_timers.LogAndReset(ticksPerMillisecond, [](const char* text) { g_log("%s", text); });
 	}
@@ -762,6 +762,13 @@ struct DirectEngineBase {
 	void eyeSwitch(std::uint8_t e) { eyes->Switch(e); }
 };
 
+// TallGrassShader, vtable 0x00A9202C. Its Complete Object Locator names .?AVTallGrassShader@@.
+constexpr std::uint32_t kTallGrassShaderVtable = 0x00A9202C;
+bool IsGrass(std::uint32_t geometry) {
+	const auto shader = geometry ? ReadAt<std::uint32_t>(geometry + kGeometryShaderOffset) : 0;
+	return shader && ReadAt<std::uint32_t>(shader) == kTallGrassShaderVtable;
+}
+
 // DrawShapeDirect 0x007694F0's ports (NiDX9Renderer_DrawShapeDirectLogic.h).
 struct ShapeDirectEnginePorts : DirectEngineBase {
 	std::uint8_t drawSuppressed() const { return ReadAt<std::uint8_t>(renderer + 0x6F0); }
@@ -791,7 +798,13 @@ struct ShapeDirectEnginePorts : DirectEngineBase {
 	void drawPartitionIndexed(const shape_direct::DrawIndexedCall& c) const {
 		drawIndexed(c.device, c.primitiveType, c.baseVertexIndex, c.minVertexIndex, c.numVertices, c.startIndex, c.primitiveCount);
 	}
-	void drawWholeIndexed(const shape_direct::DrawIndexedCall& c) const { drawPartitionIndexed(c); }
+	void drawWholeIndexed(shape_direct::DrawIndexedCall c) const {
+		if (grass_trim::enabled && c.primitiveCount && IsGrass(context->geometry) && second_eye_skip::DrawNow(second_eye_skip::g_state)) {
+			grass_trim::Adjust(c, geometryData(context->geometry));
+			if (!c.primitiveCount) return;
+		}
+		drawPartitionIndexed(c);
+	}
 	void drawPrimitive(const shape_direct::DrawCall& c) const { drawPlain(c.device, c.primitiveType, c.startVertex, c.primitiveCount); }
 };
 static_assert(shape_direct::DrawShapeDirectPorts<ShapeDirectEnginePorts>, "the engine ports meet the rebuild's concept");
@@ -834,32 +847,15 @@ struct StripsDirectEnginePorts : DirectEngineBase {
 };
 static_assert(strips_direct::DrawTriStripsDirectPorts<StripsDirectEnginePorts>, "the engine ports meet the rebuild's concept");
 
-// The grass probe's fade sample ([Probe] Grass): for a draw of the world
-// pass whose shader is the grass's (TallGrassShader, vtable 0x00A9202C -
-// read: its Complete Object Locator names .?AVTallGrassShader@@), the
-// constants the device holds - AlphaParam c5, the clip rows c9..c12, the
-// instances' positions c20..c42 (read in GRASS20xx.vso) - and the
-// projection's _11 and _22 (renderer +0x9C0, 0x00762640.md).
-constexpr std::uint32_t kTallGrassShaderVtable = 0x00A9202C;
+// Grass probe (world pass). Sample c20..c42 of the longer instance array
+// (20261106-083722, 20261106-120731) and projection _11/_22 (0x00762640).
 constexpr std::uint32_t kRendererProjectionOffset = 0x9C0;
-// InstanceData: the grass map's entry c20 x 23 (the eye constants trace, run
-// 20261106-083722). The engine uploads instances beyond those 23 - c245 held
-// one's position (run obng-single-pass-meadow/20261106-120731); the 23 are a
-// sample.
 constexpr int kGrassInstanceRegister = 20;
 constexpr int kGrassInstanceRegisters = 23;
 void NoteGrassFade(const EyeEnginePort& port, std::uint32_t geometry, bool worldViewport) {
-	if (!worldViewport || geometry == 0) {
-		return;
-	}
-	const std::uint32_t shader = ReadAt<std::uint32_t>(geometry + kGeometryShaderOffset);
-	if (shader == 0 || ReadAt<std::uint32_t>(shader) != kTallGrassShaderVtable) {
-		return;
-	}
+	if (!worldViewport || !IsGrass(geometry)) return;
 	float c[eye::kCarriedRegisters * 4];
-	if (!port.ReadRegisters(c)) {
-		return;
-	}
+	if (!port.ReadRegisters(c)) return;
 	const float p11 = ReadAt<float>(port.renderer + kRendererProjectionOffset);
 	const float p22 = ReadAt<float>(port.renderer + kRendererProjectionOffset + 5 * sizeof(float));
 	GrassProbeNoteFade(c + 5 * 4, c + 9 * 4, c + kGrassInstanceRegister * 4, kGrassInstanceRegisters, p11, p22, GrassFadeFixBoundTwin());

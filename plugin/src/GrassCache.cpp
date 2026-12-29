@@ -11,6 +11,7 @@
 #include "GrassTerrain.h"
 #include "GrassSweep.h"
 #include "GrassBound.h"
+#include "GrassTrim.h"
 #include "Memory.h"
 #include "engine/render/GrassEmpty.h"
 
@@ -201,6 +202,7 @@ bool Redirect(UInt32 site, UInt32 target) {
 void InstallGrassCache(const char* iniPath, LogFn log) {
 	InstallGrassTerrain(iniPath, log);
 	InstallGrassBound(iniPath, log);
+	grass_trim::Install(iniPath, log);
 	if (!iniPath || g_log) return;
 	const auto mode = GetPrivateProfileIntA("Route", "GrassCache", 0, iniPath);
 	const bool cache = mode == 1 || mode == 2;
