@@ -179,3 +179,39 @@ sed '/^ini Render GrassAllAround=0$/a ini Render Stereo=dual\nini Render SingleP
 - **Unverified** a physical headset, real compositor pacing,
   reprojection, other mod lists, the target PC and sustained
   maximum detail in arbitrary play. Keep these workloads separate.
+
+## Findings outside the final matrix
+
+**Measured** [twelve visits back to the market](../knowledge/deletion-queue.md#twelve-returns-with-the-same-observer-2026-12-29).
+The two controls each added 42 MiB of anonymous memory inside the same
+256 MiB address range. With the external queue fix the range stayed
+at 137.56 MiB of anonymous pages on all twelve returns. The growth
+outside the range was 3.14 / 7.93 / 1.76 MiB, respectively.
+
+| Build for this memory test | Change in anonymous MiB | Peak process VmHWM, MiB | Change in non-free heap blocks |
+| --- | ---: | ---: | ---: |
+| Original | +45.14 | 510.25 | no internal probe |
+| OBNG aa06a5a | +49.93 | 563.38 | +51,269 |
+| Same OBNG with Engine Crash Fixes 45e23d8, queue only | +1.76 | 507.26 | −984 |
+
+**Derived** queue service is a separate fix. Earlier OBNG overhead
+remains visible in the absolute memory numbers. No exact ownership
+of all resident pages or forecast for a large mod list follows.
+
+**Measured** [the separate 64-target battle](../knowledge/combat-fifty.md#a-larger-battle-with-64-player-targets-2026-12-29).
+The original and OBNG 1e33ee5 ran at 24.85 and 29.65 FPS over 47
+common seconds. Mean / worst intervals were 40.249 / 63.102 and
+33.728 / 62.428 ms. All 2,561 missed 60 Hz. Just two seconds also
+matched the four scene counters within 5%. See the [mass entry
+study](subsystems/combat-and-actors.md#mass-entry-with-50-and-64-active-opponents-on-deck-2026-12-29)
+for the first few seconds and two audio stalls timed independently
+in separate 50-target fights.
+
+**Measured** [single-pass diagnostics](../knowledge/render-thread-hardware-profile.md#keep-disabled-eye-tracing-out-of-the-draw-2026-12-29)
+in 070108. Plan 2, two eye draws in one scene pass, 4036×3376 each.
+All twelve reported shader-class/pass entries changed registers for
+the second eye and restored the first values. The [watchdog
+check](../knowledge/threading.md#step-timing-for-the-hang-and-hitch-observers-2026-12-29)
+matched 644 sample lines to 14 steps and verified the duration of
+six consecutive step pairs. This run had diagnostic readbacks and
+sampling. Do not mix it with the dual-pass timing results.
