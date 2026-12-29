@@ -750,3 +750,89 @@ miss what it would save when the view turns back.
   Nadi's play says how often it would rest where.
 - Not tried: a short rest (32 to 64 passes) - the probes then cost a window's work more often; a rule by draws
   rather than by time (the horde's passes have 2 000+ draws, the house's 370).
+
+## Where the forest loses samples, 2026-12-29
+
+**Measured.** The [stock foliage probe](../../tools/bench/frames/README.md#count-passing-samples-in-the-stock-forest)
+at 9a3991d used c735047 objects with a private DLL 48c3672eb0e0d6b0,
+INI e9a0b156c22f141e. Same controls as the
+[forest comparison](../../knowledge/render-thread-hardware-profile.md#stock-previous-obng-and-the-zero-alpha-branch).
+Isolated exclusive slots on AC at 15 W. Full resolution is necessary
+to measure rasterized area. No light mode or SteamVR. The desktop
+harness reported only the expected three missing headset fields,
+checked separately with the 1280×800 desktop observer. VR used dual
+4036×3376 eyes, 90 Hz stand-in. Stock package 017. No engine culling
+route active. No pass reordering or change to the original shaders.
+
+**Read.** For approximately one in 64 matching normal draws,
+[occlusion queries](https://learn.microsoft.com/en-us/windows/win32/direct3d9/d3dquerytype)
+count samples over four replays without writes and the real draw.
+The reader checks the counts as overlapping sets. Alpha means the
+original GREATER test, including its nonzero references. Depth means
+LESS_EQUAL against the actual surface before this draw. Both tests
+together can reject a sample twice in the separate counts. Keep
+the intersection explicitly. The final query includes depth writes
+between primitives. Every replay uses the same geometry, viewport
+and shader inputs. Poll [GetData](https://learn.microsoft.com/en-us/windows/win32/api/d3d9/nf-d3d9-idirect3dquery9-getdata)
+with flags zero and defer pending batches. Query overhead precludes
+using the frame times for a performance claim.
+
+**Measured.** Whole submission windows inside forest + 3 s through
+finish. 144104 desktop, 60 grass patches, 20.121 s. 144252 VR,
+78 patches, 20.243 s. No refused samples or inconsistent results.
+[Raw counts](foliage-coverage-2026-12-29.tsv) include overlaps and
+both VR eyes. Zero draws have no passing samples in the real draw.
+Zero area and primitives are the shares of all raw samples and
+submitted primitives in those draws. Live is the fraction of all
+raw samples passing during the real draw.
+
+| Mode | Program | Zero draws | Zero area | Zero primitives | Live |
+|---|---|---:|---:|---:|---:|
+| Desktop | GRASS2004 | 930/1582 | 13.47% | 59.38% | 4.07% |
+| Desktop | STLEAF2001 | 1560/5777 | 4.82% | 26.57% | 8.10% |
+| VR | GRASS2004 | 397/684 | 14.54% | 57.64% | 4.79% |
+| VR | STLEAF2001 | 492/2671 | 4.03% | 19.63% | 7.21% |
+
+**Derived.** Within draws with survivors, the fraction of all samples
+rejected by at least one test is (raw − zero area − both) / raw.
+For grass that was 79.17% desktop and 77.37% VR. At least 52.06%
+and 50.68% respectively failed the earlier depth test, even assigning
+every sample of every zero draw to that cause. Whole-draw rejection
+alone would leave most of this overlap untouched. **Unverified.**
+How much of the rejected area already avoids fragment shading on
+this GPU. Several samples can cover one pixel, later draws can cover
+earlier results and a passing sample can leave colour unchanged.
+
+### Four consecutive primitive ranges per foliage draw
+
+**Measured.** Probe 9346563, private DLL 3dba54d1c06b526f, same INI
+and settings. Desktop 144644 had 60 patches and 19.129 s of paired
+windows. VR 144832 had 78 and 20.458 s. All 10,252 sampled draws were
+triangle lists. For every draw, splitting into quarters reproduced
+both sums exactly, raw and passing both comparisons without writes.
+No refused samples or errors. The test replays the pieces only for
+these counters. It always makes the original complete draw once
+with the original writes. See the parts rows in the counts file.
+
+**Measured.** Whole and extra area share the same denominator, the
+raw sample count for that row. Extra counts only pieces without
+survivors in a draw with at least one survivor. Extra primitives
+use all sampled primitives as denominator. The final column counts
+draws with survivors, then contiguous runs of surviving pieces.
+
+| Mode | Program | Whole zero area | Extra zero area | Extra primitives | Draws / runs |
+|---|---|---:|---:|---:|---:|
+| Desktop | GRASS2004 | 12.42% | 7.96% | 18.42% | 645 / 729 |
+| Desktop | STLEAF2001 | 4.45% | 0.54% | 2.16% | 3916 / 4071 |
+| VR | GRASS2004 | 10.70% | 5.57% | 16.48% | 308 / 371 |
+| VR | STLEAF2001 | 5.69% | 0.60% | 1.45% | 2165 / 2187 |
+
+**Derived.** Prioritize grass. Even with perfect classification the
+VR grass example needs 371 retained ranges for 308 surviving draws.
+The extra 63 ranges matter if each becomes a separate draw. A useful
+next check is how much a single shortened range per original draw
+could exclude by trimming only invisible ends. Keep the original
+ordering and require a current-view conservative proof for each eye
+before removing geometry. **Unverified.** Whether such a proof costs
+less than the avoided work, whether a split preserves final colour
+and depth, and any change in frame time. No runtime route enabled.
