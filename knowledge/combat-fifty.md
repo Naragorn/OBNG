@@ -797,3 +797,64 @@ before return50. The longest gap touching return50 through check50
 was 1.004 s. **Derived** continuous power and memory telemetry
 over the full script is unavailable. The gap is outside the 47
 seconds used above and does not change the separate frame trace.
+
+## A larger battle with 64 player targets, 2026-12-29
+
+**Measured** on Steam Deck, [same interior fixture](#a-full-player-targeted-interior-fight-on-deck-2026-12-29)
+and control settings as the 50-actor comparison, OBVRHarnessTall,
+1280×800 desktop, sound on, both exclusive, no SteamVR.
+The [64-actor script](../tools/bench/frames/README.md#require-an-exact-player-target-count)
+5f4b0714b3173210 adds two groups of seven at distance 380. The
+turn names still end in 50. OBNGArena dcb7b098fd14fe93 at b6f5df9,
+`OBNG_ARENA_WAKE=64`. One prompt per actor. No later correction.
+Both use [OBNGFrames FR02](../tools/bench/frames/README.md#compare-submitted-scene-load-during-a-desktop-fight)
+077f4a50416a0941 at 9162801. This records four additional
+accumulator fields for the ending Swap.
+
+- A 063744, no OBNG.
+- B 064051, 1e33ee5, DLL 2c2a49dad7f08aeb, checked full-rate
+  INI 71e5cabd9321a055, no PathPoll override. This is separate
+  from the earlier 50-target series and from the final DLL.
+
+**Measured** [controls.py](../tools/bench/frames/controls.py)
+0b0c8cd, AC and 15 W in both. Each script finished, with only
+the absent headset assertion failing. Each event visited 298
+references, found 64 and sent all 64 commands between wave50
+and opening50. The console acknowledged none. Counts before
+and after were 30 → 64 and 28 → 64. Both counters stayed
+at 64 including the bracketing samples of all **47** common
+whole seconds, 10 / 12 / 13 / 12 by turn. Run A alone had
+one more second. Use matched.py with `--actors 64 --all-targeting
+--by-view --allow-missing-eyes` and geometry.py with
+`--actors 64 --within 5 --allow-missing-eyes` (2cd4099).
+
+| Exposure | Arm | Frames | FPS | Mean | p95 | p99 | Worst | Mean Swap | Mean outside |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| All 47 s | A | 1167 | 24.85 | 40.249 | 51.864 | 58.304 | 63.102 | 16.478 | 23.771 |
+| All 47 s | B | 1394 | 29.65 | 33.728 | 43.556 | 46.490 | 62.428 | 15.000 | 18.728 |
+| Similar 2 s | A | 47 | 23.55 | 42.461 | 51.875 | 55.246 | 55.246 | 15.747 | 26.714 |
+| Similar 2 s | B | 59 | 29.27 | 34.168 | 38.930 | 42.878 | 42.878 | 12.570 | 21.598 |
+
+**Measured** all 2,561 intervals exceeded 16.67 ms. Both longest
+intervals ended in front, at +13.241 s in A (19.345 in Swap and
+43.757 outside) and +4.623 s in B (22.198 and 40.230). The longest
+Swap took 27.476 / 27.544 ms. Sampled process CPU use averaged
+1.57 / 1.63 cores, device busy 17.66 / 29.28%, RSS 553.12 / 606.99
+MiB over 47 / 46 host observations. No process swap observed.
+
+| Per-Swap mean | A | B | A similar | B similar |
+| --- | ---: | ---: | ---: | ---: |
+| Objects | 747 | 916 | 667 | 652 |
+| Triangles | 643351 | 750492 | 556843 | 534536 |
+| Batches | 1372 | 1601 | 1285 | 1259 |
+| Triangles across passes | 1344211 | 1510010 | 1205885 | 1179059 |
+
+**Derived** matching the opponent count and target does not fix
+rendering work. Feet coincided at wave50, then diverged by 16.10
+to 22.06 game units at the cuts. Only rear +3 and +5 s had positive
+means within 5% of the smaller mean on every counter. Even the
+time outside Swap alone averaged more than one 60 Hz frame for
+each arm overall. These are elapsed times on the game thread.
+**Unverified** CPU execution time inside each interval, equal
+AI decisions, pixel cost, run-to-run variance and attribution
+to any individual route. This larger fight has one order only.
