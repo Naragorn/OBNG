@@ -625,3 +625,73 @@ no held cells and no matching worker lookup. Average device busy
 samples were 98.43% and 99.33%. **Derived** a concurrency safeguard,
 with no demonstrated speedup or headset result. The earlier
 execution of the held path is functional evidence only.
+
+## Music worker startup and graph failure, 2026-12-29
+
+**Read** 1.2.0416, independently AudioManager.cpp at PC1.2.1
+0x006AB160, 0x006ACD10 and AudioManager::MediaUpdate 0x006AD030.
+The calls at 0x006AB366, 0x006ACF46, 0x006AD216, 0x006AD4F8,
+0x006AD806, 0x006ADB76 and 0x006ADD56 all use the same import
+at 0x00A283C8. The game polls for a media event at 0x006AD999,
+handles codes 1 through 3 at 0x006AD9AF and frees event parameters
+at 0x006AD9CD. See the [battle audio measurements](combat-fifty.md)
+for two graph builds on the main thread.
+
+**Read** MusicAsync.cpp before a1e7ca5. A created thread was
+sufficient to take over requests, even before apartment setup.
+The worker ignored a missing or failed initializer. A synthetic
+error gave zero as its first parameter and could be consumed
+without all output slots. [CoInitializeEx](https://learn.microsoft.com/en-us/windows/win32/api/combaseapi/nf-combaseapi-coinitializeex)
+allows both S_OK and S_FALSE. [CoCreateInstance](https://learn.microsoft.com/en-us/windows/win32/api/combaseapi/nf-combaseapi-cocreateinstance)
+delivers the requested interface on success. [GetEvent](https://learn.microsoft.com/en-us/windows/win32/api/control/nf-control-imediaevent-getevent)
+returns the code and two parameters. [EC_ERRORABORT](https://learn.microsoft.com/en-us/windows/win32/directshow/ec-errorabort)
+carries the failure HRESULT in the first.
+
+**Derived** a1e7ca5, class B. Only a successful startup publishes
+the queue. Earlier calls, unsupported requests and allocation failure
+use the imported factory directly, with the original arguments
+and result. A failed startup closes the unused queue. A failed build
+after takeover still reports one error, now with the failed HRESULT.
+Missing output storage cannot consume that event. A successful
+creation without a graph is treated as E_UNEXPECTED. Same INI key
+MusicAsync=1. There is no new polling of the worker per frame.
+
+**Measured** MusicGraphStartTest, 32-bit Clang and x64 GCC with
+ASan/UBSan. All 640 combinations of request flags, readiness,
+allocation and factory results matched, including exact fallback
+call counts. MusicAsyncLogicTest covered the order of pending asks
+and a single abort event. The build test below concerns startup,
+not a failure of a real file or decoder.
+
+**Measured** on Deck, two exclusive 1280×800 desktop slots on
+20261229. OBVRHarnessTall, obng-armed-arena.txt 606185d3e086c3fc,
+OBNGFrames fda64c146b060421 and OBNGArena dcb7b098fd14fe93 with
+OBNG_ARENA_WAKE=1. Stand-in, no SteamVR. INI 07bdcf3c6aca40cb,
+MusicAsync=1 as the only active route, ten-second summaries and
+timers on 0x0040D800 / 0x006AE860. Both scripts completed. Both
+desktop verdicts failed only on the absent headset lines. All seven
+sites installed. Both fixtures found 50, zero script acknowledgments.
+The independent counts rose from 25 and 24 to 50.
+
+- 055817-slot1 used a separate copy of the release DLL, made by
+  changing just the first byte of its single CoInitializeEx lookup
+  string to N. SHA-256 prefix b42ea8458cc61a41. The worker reported
+  8007007F. Four direct calls, zero queued, zero waits.
+- 060124-slot1 used a1e7ca5 unmodified, 7dbbfc12b9532ebd.
+  Five graphs built on the worker, no failures, waits or direct
+  calls reported. Both battle tracks reached running state, after
+  80.1 and 60.7 ms. Setup itself took 79.0 and 59.7 ms.
+
+**Measured** timer summaries, including startup. Audio update
+mean / maximum 0.2062 / 72.367 ms across 10595 calls with the
+fault and 0.2053 / 9.939 ms across 10830 calls without it.
+All 47 common seconds in matched.py had 50 active and targeting.
+Intervals in ms, mean / p95 / p99 / maximum were
+39.838 / 57.521 / 63.843 / 70.849 (1178) and
+38.403 / 54.306 / 62.491 / 70.826 (1223). All missed 60 Hz.
+The runs played different numbers of tracks. This tests the two
+startup paths. It does not measure a gain from the new guard.
+
+**Unverified** an actual COM failure during normal play, low memory,
+a decoder error reaching the synthetic event in game, native
+Windows audio and perceptual timing.
