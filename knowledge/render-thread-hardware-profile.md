@@ -937,3 +937,56 @@ A/B/C reached 15.056 / 15.390 / 14.801 FPS. GPU means were
 61.691 / 60.237 / 62.829 ms and maxima 67.295 / 67.135 / 69.992.
 This sensitivity check reuses B and C. Only the six VR runs marked
 series enter the pooled results.
+
+#### Within-scene shader changes
+
+**Measured.** The [block probe](../tools/bench/frames/README.md#compare-both-shaders-within-one-forest)
+at 31baef9 used the same 24 s scene, stock package, diagnostic DLL
+abe16ac63248a325 and INI e9a0b156c22f141e. It checks shader bytes
+and alpha state, sets a shader and restores it on every eligible
+draw, including the control. This cost is absent from the main
+series. Two complete cycles of four balanced groups per run, four
+500 ms blocks per group. Trim 125 ms and 25 ms from opposite ends.
+Each retained block saw both programs, no device error or refusal.
+Compare each block mean to the stock block in its own group.
+
+**Measured.** Desktop 141444 and 141859 had 59 patches. VR 141632
+and 142319 had 78. All four passed the camera and power checks.
+Reject the longer pilots 140743 desktop and 141053 VR for horizontal
+movement of up to 0.9 and 4.1 units respectively. Exclude VR 142047
+for an 8.498 s gap in host samples between ready and align.
+[All 128 retained blocks](../docs/subsystems/foliage-blocks-2026-12-29.tsv)
+are grouped by slot. Pooled mean / worst in ms, then the equally
+weighted paired change against stock and number of faster blocks.
+
+| Measure | Stock | Grass | Leaves | Both |
+|---|---|---|---|---|
+| Desktop interval | 12.344 / 19.177 | 12.187 / 19.756 | 12.247 / 19.145 | 12.264 / 18.417 |
+| Paired change | — | −0.161, 14/16 | −0.088, 11/16 | −0.072, 9/16 |
+| VR interval | 64.374 / 77.779 | 64.751 / 77.843 | 66.130 / 77.781 | 66.302 / 77.782 |
+| Paired change | — | +0.452, 8/16 | +1.714, 4/16 | +2.107, 6/16 |
+| VR GPU scene | 60.450 / 64.250 | 59.662 / 64.676 | 61.544 / 65.816 | 61.749 / 65.687 |
+| Paired change | — | −0.865, 7/16 | +0.923, 6/16 | +1.052, 6/16 |
+
+**Derived.** The grass-only desktop signal warrants an uninstrumented
+check. VR has just 58–63 complete intervals per arm in these short
+blocks. The lower grass GPU mean did not carry over to the frame
+interval. Adding leaves with or without the grass change increased
+VR GPU time on average. Keep the two programs independently selectable
+for research. This evidence does not justify a player route.
+
+**Measured.** G in the individual runs table is the unchanged B build
+and profile with just GRASS2004 modified by 88b2171, package 017
+`5c1a7c1bf26fcd95e2b121c10ad1be115b01c1c6b532b7314e9c0d04abf483f7`.
+The original and OBNG controls are reused. Strict patch and camera
+checks passed for each triple. Mean / worst ms.
+
+| Mode | A / B / G slots | Patches | A interval | B interval | G interval |
+|---|---|---:|---|---|---|
+| Desktop | 140328 / 140141 / 142538 | 60 | 13.014 / 80.915 | 11.833 / 20.762 | 12.831 / 20.173 |
+| VR | 140519 / 134907 / 142726 | 78 | 66.420 / 77.787 | 64.976 / 111.110 | 64.941 / 77.810 |
+
+**Measured.** GPU scene times for the VR triple were 61.691 / 67.295,
+60.237 / 67.135 and 60.241 / 65.774 ms. **Derived.** The desktop
+signal from the probe did not reproduce. The 0.004 ms GPU difference
+is within the observed variation. No release or quality change.
