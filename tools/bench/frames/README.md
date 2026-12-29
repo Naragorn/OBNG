@@ -250,6 +250,20 @@ of a beat, the copy time sums the two eye copies. Each output row reports
 nearest-rank quantiles and the count above the stand-in's refresh budget.
 The stand-in measures no compositor or reprojection work.
 
+For a mounted run with GPU timing disabled, validate both halves
+independently before pooling the complete beats. For example
+
+~~~sh
+python3 -B tools/bench/frames/stereo.py "$run" gallop:halfway \
+    --also halfway:finish --skip-after 3 --cpu-only
+~~~
+
+Each additional window must follow the previous one. The guard and
+any duration apply separately to each. Require the same pass count
+throughout. The CPU-only mode requires an untimed manifest and zero
+GPU samples. It still checks frame IDs, event order, both eye copies
+and complete coverage. A failed GPU measurement cannot use this mode.
+
 For repeated trips, `returns.py` also reports the mean and longest load
 for each destination, followed by the frame mean, p95, p99 and maximum.
 The first market load stands alone. Frame statistics pool complete

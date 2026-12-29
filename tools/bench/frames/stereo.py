@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Measure a fixed OBVR world view with CPU spans and paired D3D9 timestamps."""
+"""Measure OBVR stereo windows with CPU spans and optional paired D3D9 timestamps."""
 
 import argparse
 from collections import Counter, defaultdict
@@ -49,24 +49,27 @@ def bounds(meta, log, window, skip, duration):
     return lo, hi
 
 
-def read_capture(run):
+def read_capture(run, *, cpu_only=False):
     captures = list(run.glob('OBVR-performance-*/manifest.json'))
     if len(captures) != 1:
         raise ValueError('expected exactly one profiler capture')
     path = captures[0]
     meta = json.loads(path.read_text())
-    if (meta['status'] != 'complete' or not meta['gpu_timing'] or meta['truncated_capacity']
+    timed = not cpu_only
+    if meta['gpu_timing'] is not timed:
+        raise ValueError('capture GPU timing mode disagrees with command')
+    if (meta['status'] != 'complete' or meta['truncated_capacity']
             or meta['mode'] != 'window' or meta['schema_version'] != 1):
-        raise ValueError('expected a complete timed GPU window')
+        raise ValueError('expected a complete profiler window')
 
-    def read(name, key):
+    def read(name, key, *, empty=False):
         with (path.parent/name).open(newline='') as handle:
             rows = list(csv.DictReader(handle))
-        if not rows or len(rows) != meta[key]:
-            raise ValueError(f'empty or incomplete {name}')
+        if (not rows) != empty or len(rows) != meta[key]:
+            raise ValueError(f'unexpected row count in {name}')
         return rows
-    return (meta, read('cpu_events.csv', 'event_count'), read('frames.csv', 'frame_count'),
-            read('gpu_samples.csv', 'gpu_count'))
+    gpu = read('gpu_samples.csv', 'gpu_count', empty=cpu_only)
+    return meta, read('cpu_events.csv', 'event_count'), read('frames.csv', 'frame_count'), gpu or None
 
 
 def identity(row):
@@ -115,7 +118,7 @@ def pass_times(span, device, frame, rate, lo, hi):
                        ((PASS, 0), (COPY, 0), (COPY, 1))):
         raise ValueError(f'unexpected or incomplete stereo sequence {pattern}')
     pid = int(frame['present_id'])-1
-    if len(span) == 3 and device.get((pid, PASS, 1)):
+    if len(span) == 3 and device is not None and device.get((pid, PASS, 1)):
         raise ValueError('unpaired second GPU pass')
     metrics = Counter()
     end, gpu_end, freq = lo, 0, 0
@@ -126,6 +129,9 @@ def pass_times(span, device, frame, rate, lo, hi):
         end = stop
         check_vr(event, frame)
         key = identity(event)
+        metrics[key[1] + '.cpu'] += cost(event, rate)
+        if device is None:
+            continue
         sample = unique(device, key)
         check_vr(sample, frame)
         if sample['status'] != 'ready':
@@ -136,7 +142,6 @@ def pass_times(span, device, frame, rate, lo, hi):
             raise ValueError('incompatible or overlapping GPU queries')
         gpu_end, freq = stop, new_freq
         ms = cost(sample, freq)
-        metrics[key[1] + '.cpu'] += cost(event, rate)
         metrics[key[1] + '.gpu'] += ms
         metrics[f'{key[1]}.{key[2]}.gpu'] = ms
     return len(span)-2, metrics
@@ -162,7 +167,9 @@ def index(cpu, frames, gpu):
     return waits, presents, events, device, by_frame
 
 def analyze(cpu, frames, gpu, rate, lo, hi):
-    waits, presents, events, device, by_frame = index(cpu, frames, gpu)
+    waits, presents, events, device, by_frame = index(cpu, frames, gpu or ())
+    if gpu is None:  # Explicitly untimed. An empty timed capture must still fail.
+        device = None
     ordered = sorted((ticks(r)[1], key) for key, group in waits.items() for r in group)
     if not ordered or ordered[0][0] > lo or ordered[-1][0] < hi:
         raise ValueError('pose waits do not bracket the window')
@@ -203,16 +210,39 @@ def analyze(cpu, frames, gpu, rate, lo, hi):
     return passes.pop(), totals
 
 
-def report(run, window, skip, duration):
+def measure_windows(capture, log, windows, skip, duration):
+    meta, cpu, frames, gpu = capture
+    rate = meta['qpc_frequency']
+    passes, previous_end, ticks_kept = None, 0, 0
+    totals = defaultdict(list)
+    for window in windows:
+        lo, hi = bounds(meta, log, window, skip, duration)
+        if lo < previous_end:
+            raise ValueError('overlapping or reversed windows')
+        count, data = analyze(cpu, frames, gpu, rate, lo, hi)
+        if passes is not None and passes != count:
+            raise ValueError('different passes across windows')
+        passes = count
+        for key, values in data.items():
+            totals[key].extend(values)
+        previous_end = hi
+        ticks_kept += hi-lo
+    if not totals:
+        raise ValueError('no windows')
+    return passes, totals, ticks_kept/rate
+
+
+def report(run, windows, skip, duration, cpu_only):
     log = (run/'OBVR.log').read_text(errors='replace')
     label, hz = headset((run/'summary.md').read_text(errors='replace'), log)
-    meta, cpu, frames, gpu = read_capture(run)
-    lo, hi = bounds(meta, log, window, skip, duration)
-    rate = meta['qpc_frequency']
-    passes, totals = analyze(cpu, frames, gpu, rate, lo, hi)
+    capture = read_capture(run, cpu_only=cpu_only)
+    passes, totals, seconds = measure_windows(capture, log, windows, skip, duration)
     print(run.name, label)
-    print(f'{window} +{skip:g}s for {(hi-lo)/rate:g}s, {passes} scene pass(es), two copies')
-    print('GPU status across entire capture', dict(Counter(r['status'] for r in gpu)))
+    print(f'{", ".join(windows)} +{skip:g}s for {seconds:g}s, {passes} scene pass(es), two copies')
+    if cpu_only:
+        print('CPU spans only, GPU timing was disabled')
+    else:
+        print('GPU status across entire capture', dict(Counter(r['status'] for r in capture[3])))
     for key in sorted(totals):
         print(f'{key:<21}', stats(totals[key], hz))
 
@@ -223,9 +253,11 @@ def main():
     parser.add_argument('window', help='START:STOP mark names')
     parser.add_argument('--skip-after', type=float, default=3)
     parser.add_argument('--duration', type=float, help='seconds after guard, default until stop mark')
+    parser.add_argument('--also', action='append', default=[], help='additional START:STOP after this window')
+    parser.add_argument('--cpu-only', action='store_true', help='require a capture with GPU timing disabled')
     args = parser.parse_args()
     try:
-        report(args.run, args.window, args.skip_after, args.duration)
+        report(args.run, [args.window, *args.also], args.skip_after, args.duration, args.cpu_only)
     except (ValueError, KeyError, OSError) as exc:
         parser.error(str(exc))
 

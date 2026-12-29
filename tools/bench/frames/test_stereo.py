@@ -1,3 +1,6 @@
+import json
+from pathlib import Path
+import tempfile
 import unittest
 
 import stereo as s
@@ -96,3 +99,76 @@ class StereoTest(unittest.TestCase):
     def test_nearest_rank(self):
         text = s.stats(list(range(1, 101)), 50)
         self.assertIn('p95 95.000 p99 99.000 worst 100.000 over 80', text)
+
+    def test_explicit_cpu_only_still_checks_order_and_both_eyes(self):
+        for single in (True, False):
+            cpu, frames, gpu = stereo(single)
+            count, data = self.measure((cpu, frames, None))
+            self.assertEqual(count, 1 if single else 2)
+            self.assertFalse(any(key.endswith('.gpu') for key in data))
+            timed = self.measure((cpu, frames, gpu))[1]
+            self.assertEqual(dict(data), {k: v for k, v in timed.items() if not k.endswith('.gpu')})
+            with self.assertRaises(ValueError):
+                self.measure((cpu, frames, []))
+            for bad in (cpu[:2]+cpu[3:], cpu[:-1], cpu+[cpu[1]]):
+                with self.assertRaises(ValueError):
+                    self.measure((bad, frames, None))
+
+    def test_profiler_mode_is_never_an_implicit_fallback(self):
+        with tempfile.TemporaryDirectory() as root:
+            run = Path(root)
+            capture = run / 'OBVR-performance-1'
+            capture.mkdir()
+            meta = dict(status='complete', truncated_capacity=False, schema_version=1,
+                        mode='window', frame_count=1, event_count=1, gpu_count=0, gpu_timing=False)
+            manifest = capture/'manifest.json'
+            manifest.write_text(json.dumps(meta))
+            for name in ('cpu_events.csv', 'frames.csv'):
+                (capture/name).write_text('status\n0\n')
+            samples = capture/'gpu_samples.csv'
+            samples.write_text('status\n')
+            self.assertIsNone(s.read_capture(run, cpu_only=True)[3])
+            with self.assertRaisesRegex(ValueError, 'mode disagrees'):
+                s.read_capture(run)
+            samples.write_text('status\nready\n')
+            for update in (dict(gpu_count=1), dict(gpu_timing=True), dict(gpu_timing=None), {}):
+                manifest.write_text(json.dumps(dict(meta, **update)))
+                with self.assertRaises(ValueError):
+                    s.read_capture(run, cpu_only=True)
+            meta.update(gpu_timing=True, gpu_count=1)
+            manifest.write_text(json.dumps(meta))
+            self.assertEqual(s.read_capture(run)[3], [{'status': 'ready'}])
+            with self.assertRaisesRegex(ValueError, 'mode disagrees'):
+                s.read_capture(run, cpu_only=True)
+            for update in (dict(gpu_count=2), dict(event_count=2), dict(frame_count=0),
+                           dict(status='failed'), dict(truncated_capacity=True), dict(mode='ring')):
+                manifest.write_text(json.dumps(dict(meta, **update)))
+                with self.assertRaises(ValueError):
+                    s.read_capture(run)
+
+    def test_pool_ordered_windows_without_crossing_marks(self):
+        def advance(row):
+            r = row.copy()
+            for key, delta in [('present_id', 1), ('vr_frame_id', 1), ('start_tick', 20), ('end_tick', 20)]:
+                if int(r[key]):
+                    r[key] = str(int(r[key])+delta)
+            return r
+        cpu, frames, gpu = stereo()
+        more_cpu, more_frames, more_gpu = [list(map(advance, rows)) for rows in stereo()]
+        meta = dict(qpc_frequency=1000, start_tick=100, end_tick=140)
+        log = ''.join(f'HandScript: mark {name} (tick {tick})\n' for name, tick in zip('abc', [100, 120, 140]))
+        def pool(windows):
+            capture = (meta, cpu + more_cpu[1:], frames + more_frames, gpu + more_gpu)
+            return s.measure_windows(capture, log, windows, 0, None)
+        ordered = ['a:b', 'b:c']
+        count, data, seconds = pool(ordered)
+        self.assertEqual(count, 2)
+        self.assertEqual(seconds, .04)
+        self.assertEqual(data['work'], [18, 18])
+        self.assertEqual(data['scene_pass.gpu'], [4, 4])
+        for bad in ([], ['a:c'], ordered[::-1], ['a:b', 'a:b']):
+            with self.assertRaises(ValueError):
+                pool(bad)
+        more_cpu, more_frames, more_gpu = [list(map(advance, rows)) for rows in stereo(single=True)]
+        with self.assertRaisesRegex(ValueError, 'different passes'):
+            pool(ordered)
