@@ -81,3 +81,29 @@ OBVR or Engine Crash Fixes are part of this branch.
   accounted for about 0.11 ms per frame in the 50-actor sample.
   The controller and scene were much larger. No contact was removed
   to buy frame time.
+
+## Which changes are in the player example
+
+**Read** against 866c552, the only new settings in
+[OBNG-player.ini](../plugin/OBNG-player.ini) are the seven below.
+The DLL reads zero for each missing key. Each can also be disabled
+explicitly with zero. These are repository defaults for that
+example. No installed INI was updated.
+
+| Section | Key | Value | What it controls |
+| --- | --- | ---: | --- |
+| Route | GrassSweep | 2 | Per-camera patch index |
+| Route | PaletteRows | 2 | Three-register skin matrices |
+| Route | WavGuard | 2 | Invalid PCM and failed sound buffers |
+| Route | SoundReserve | 1 | Bounded first reservation in the WAV cache |
+| Route | PoolOrder | 2 | Free block ordering before releasing pages |
+| Route | PoolBatch | 2 | Adjacent pages from the same pool |
+| Fix | TrackingBones | 2 | Missing nodes in actor tracking |
+
+**Derived** use [the ledger](../re/ledger.md) for individual gates.
+A passing original-output comparison on supported data and an injected
+fault test answer different questions. Verify any mod-specific skeleton,
+sound, asset or loader interaction on a private copy of that load order.
+In particular, the page release tests used PoolPageRelease=1,
+and SoundReserve only applies with SoundFileCache. No second copy of
+the sound model queue fix is installed by OBNG.
