@@ -36,7 +36,7 @@ using Inflate = int(__cdecl*)(Stream*, int);
 LogFn g_log = nullptr;
 int g_mode = 0;
 void* g_read = nullptr;
-DWORD g_mainThread = 0;  // the update step's, known from the first step on
+std::atomic<DWORD> g_mainThread{};  // the update step's, known from the first step on
 
 struct Counts {
 	std::atomic<unsigned> whole{}, refused{}, parts{}, different{};
@@ -53,7 +53,7 @@ long long Now() {
 }
 
 void OnMain(Counts& c, long long took) {
-	if (GetCurrentThreadId() != g_mainThread) return;
+	if (GetCurrentThreadId() != g_mainThread.load(std::memory_order_relaxed)) return;
 	++c.main;
 	c.mainTicks += took;
 	for (auto seen = c.mainLongest.load(); took > seen && !c.mainLongest.compare_exchange_weak(seen, took);) {}
@@ -91,6 +91,7 @@ template <int kind>
 int __cdecl Hook(Stream* s, int flush) {
 	auto& c = g_counts[kind];
 	const auto original = reinterpret_cast<Inflate>(kInflate);
+	if (!s) return original(s, flush);
 	const auto way = WayOf(*s, kind == 0 ? *reinterpret_cast<const UInt32*>(kRoom) : 0);
 	if (way == Way::Done) return kStreamEnd;
 	const auto start = Now();
@@ -178,13 +179,13 @@ bool ReadBig(PackedFile* f, Stream* s, void* to, Big big) {
 UInt32 __fastcall ReadHook(PackedFile* f, void*, void* to, UInt32 bytes) {
 	const auto original = reinterpret_cast<Read>(g_read);
 	auto* const s = reinterpret_cast<Stream*>(f->stream);
-	const auto big = s ? BigOf(*f, *s, to != nullptr, bytes) : Big::No;
+	const auto big = s ? BigOf(*f, *s, reinterpret_cast<UInt32>(to), bytes) : Big::No;
 	if (big == Big::No || !ReadBig(f, s, to, big)) return original(f, to, bytes);
 	return big == Big::Direct ? f->size : original(f, to, bytes);
 }
 
 void BeforeStep() {
-	g_mainThread = GetCurrentThreadId();
+	g_mainThread.store(GetCurrentThreadId(), std::memory_order_relaxed);
 }
 }  // namespace
 

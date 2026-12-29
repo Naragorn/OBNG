@@ -21,13 +21,24 @@ constexpr int kStreamEnd = 1;
 
 enum class Way { Game, Done, Whole };
 
+// The engine advances a 32-bit cursor to one past the last byte. The decoder
+// also subtracts pointers inside these ranges, on a signed 32-bit host today.
+constexpr bool Buffer(std::uint32_t at, std::uint32_t bytes) {
+	return at && bytes && bytes <= INT32_MAX && bytes <= UINT32_MAX - at;
+}
+
+constexpr bool Separate(std::uint32_t from, std::uint32_t size, std::uint32_t to, std::uint32_t room) {
+	return Buffer(from, size) && Buffer(to, room) && (from + size <= to || to + room <= from);
+}
+
 // room: the size of the game's archive buffers, or 0 where they always hold everything. A buffer as
 // large as that may hold a part only, and the game's zlib goes on where it stopped.
 // The mark is cleared on every fresh stream: the memory may be that of one unpacked here before.
 inline Way WayOf(Stream& s, std::uint32_t room) {
 	if (s.totalIn || s.totalOut) return s.reserved == kMark ? Way::Done : Way::Game;
 	s.reserved = 0;
-	if (!s.availIn || !s.availOut || (room && (s.availIn + 4 >= room || s.availOut >= room))) return Way::Game;
+	if (room && (room <= 4 || s.availIn >= room - 4 || s.availOut >= room)) return Way::Game;
+	if (!Separate(s.nextIn, s.availIn, s.nextOut, s.availOut)) return Way::Game;
 	return Way::Whole;
 }
 
@@ -64,11 +75,12 @@ constexpr std::uint32_t kDirectMost = 32u << 20, kKeptMost = 4u << 20;
 // A file the game would unpack in pieces, at its first read: Direct when that read takes all of it, Kept when
 // the rest has to wait in the file's own buffer. The constructor has read the size word, so the packed bytes
 // in the buffer begin at 4.
-inline Big BigOf(const PackedFile& f, const Stream& s, bool wanted, std::uint32_t bytes) {
+inline Big BigOf(const PackedFile& f, const Stream& s, std::uint32_t target, std::uint32_t bytes) {
 	if (s.totalIn || s.totalOut || f.at != 4 || f.inAt != 4 || f.outAt || f.outHas || f.inHas < 4 || f.inHas > f.packedSize) return Big::No;
 	if (f.packedSize < 10 || !f.size || f.size > kDirectMost || f.packedSize > kDirectMost) return Big::No;
+	if (f.inHas > f.inRoom || !Buffer(f.in, f.inHas) || (f.inHas < f.packedSize && !f.archive)) return Big::No;
 	if (f.inHas == f.packedSize && f.outRoom == f.size) return Big::No;  // all at hand: the call of inflate does it
-	if (wanted && bytes >= f.size) return Big::Direct;
+	if (target && bytes >= f.size) return Separate(f.in, f.inHas, target, f.size) ? Big::Direct : Big::No;
 	return bytes && f.size <= kKeptMost ? Big::Kept : Big::No;
 }
 

@@ -95,7 +95,7 @@ bool Build(std::span<const std::uint8_t> lengths, unsigned root, std::span<std::
 		const auto reversed = Reverse(next[length]++, length);
 		const auto what = meaning(symbol);
 		if (length <= root) {
-			const auto entry = what + length | length << 8;
+			const auto entry = (what + length) | (length << 8);
 			for (std::size_t slot = reversed; slot < std::size_t{1} << root; slot += std::size_t{1} << length) table[slot] = entry;
 			--count[length];
 			continue;
@@ -114,7 +114,7 @@ bool Build(std::span<const std::uint8_t> lengths, unsigned root, std::span<std::
 			table[prefix] = kSecond | static_cast<std::uint32_t>(start) << 16 | second << 8 | root;
 		}
 		const auto rest = length - root;
-		const auto entry = what + rest | rest << 8;
+		const auto entry = (what + rest) | (rest << 8);
 		for (std::size_t slot = reversed >> root; slot < std::size_t{1} << second; slot += std::size_t{1} << rest) table[start + slot] = entry;
 		--count[length];
 	}

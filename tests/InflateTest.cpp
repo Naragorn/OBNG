@@ -157,7 +157,7 @@ void Streams() {
 	using namespace obng::plugin::archive;
 	constexpr std::uint32_t room = 0x200000;
 	Stream s{};
-	s.availIn = 100, s.availOut = 1000, s.reserved = kMark;  // a mark left in the memory by an earlier file
+	s.nextIn = 1000, s.nextOut = 5000, s.availIn = 100, s.availOut = 1000, s.reserved = kMark;  // a mark left in the memory by an earlier file
 	Check(WayOf(s, room) == Way::Whole && s.reserved == 0, "a fresh stream, the old mark gone");
 	s.totalIn = s.totalOut = 50;
 	Check(WayOf(s, room) == Way::Game, "one the game is in the middle of stays the game's");
@@ -167,7 +167,7 @@ void Streams() {
 	Check(s.nextIn == 1090 && s.availIn == 10 && s.totalIn == 90 && s.nextOut == 6000 && !s.availOut && s.totalOut == 1000 && s.adler == 77, "the end as zlib leaves it");
 	s.availIn = 100, s.availOut = 1000;
 	Check(WayOf(s, room) == Way::Done, "read again after its end");
-	s = {}, s.availIn = 100, s.availOut = room;
+	s = {}, s.nextIn = 1000, s.nextOut = 5000, s.availIn = 100, s.availOut = room;
 	Check(WayOf(s, room) == Way::Game && WayOf(s, 0) == Way::Whole, "a full buffer may be a part");
 	s.availIn = room - 4, s.availOut = 100;
 	Check(WayOf(s, room) == Way::Game, "a full input may be a part");
@@ -175,29 +175,85 @@ void Streams() {
 	Check(WayOf(s, room) == Way::Game, "nothing at hand");
 }
 
+void StreamBounds() {
+	using namespace obng::plugin::archive;
+	constexpr std::uint32_t room = 0x20000;
+	Stream s{};
+	s.nextIn = 0x2000, s.nextOut = 0x1000, s.availIn = 128, s.availOut = 0x1000;
+	Check(WayOf(s, room) == Way::Whole, "output ending where input starts");
+	++s.availOut;
+	Check(WayOf(s, room) == Way::Game, "output overlaps the input by one byte");
+	s.nextOut = s.nextIn + s.availIn;
+	Check(WayOf(s, room) == Way::Whole, "input ending where output starts");
+	--s.nextOut;
+	Check(WayOf(s, 0) == Way::Game, "overlap in a packed record");
+	s.nextOut = 0x10000;
+	s.availIn = UINT32_MAX;
+	Check(WayOf(s, room) == Way::Game, "packed count plus size word would wrap");
+	s.availIn = 100;
+	s.nextIn = UINT32_MAX - 99;
+	Check(WayOf(s, 0) == Way::Game, "record input cursor would wrap");
+	s.nextIn = 0;
+	Check(WayOf(s, room) == Way::Game, "null packed input");
+	s.nextIn = 0x1000, s.nextOut = 0;
+	Check(WayOf(s, room) == Way::Game, "null destination");
+	s.nextOut = UINT32_MAX - s.availOut + 1;
+	Check(WayOf(s, 0) == Way::Game, "expanded cursor would wrap");
+	s.nextOut = 0x100, s.availOut = 0x80000000u, s.nextIn = 0xf0000000u;
+	Check(WayOf(s, 0) == Way::Game, "distance outside signed x86 pointer range");
+	s.availIn = 8, s.availOut = 1;
+	Check(WayOf(s, 4) == Way::Game && WayOf(s, 12) == Way::Game && WayOf(s, 13) == Way::Whole, "size word boundaries");
+}
+
+void BigBounds() {
+	using namespace obng::plugin::archive;
+	constexpr std::uint32_t target = 0x400000;
+	Stream s{};
+	PackedFile f{};
+	f.at = f.inAt = 4, f.inHas = 0x20000, f.packedSize = 800000, f.size = 1100000;
+	f.in = 0x300000, f.inRoom = f.outRoom = f.inHas - 1, f.archive = 1;
+	Check(BigOf(f, s, target, f.size) == Big::No, "more bytes reported than the input buffer holds");
+	f.inRoom = f.inHas;
+	Check(BigOf(f, s, target, f.size) == Big::Direct, "capacity is enough");
+	f.in = 0;
+	Check(BigOf(f, s, target, f.size) == Big::No, "missing prefix");
+	f.in = UINT32_MAX - f.inHas + 1;
+	Check(BigOf(f, s, target, f.size) == Big::No, "prefix cursor wraps");
+	f.in = 0x300000;
+	Check(BigOf(f, s, UINT32_MAX - f.size + 1, f.size) == Big::No, "destination wraps");
+	Check(BigOf(f, s, f.in + f.inHas - 1, f.size) == Big::No, "destination touches the last input byte");
+	Check(BigOf(f, s, f.in + f.inHas, f.size) == Big::Direct, "adjacent buffers");
+	f.archive = 0;
+	Check(BigOf(f, s, target, f.size) == Big::No, "remaining bytes but no backing archive");
+	f.packedSize = f.inHas;
+	Check(BigOf(f, s, target, f.size) == Big::Direct, "full prefix needs no archive read");
+}
+
 void BigFiles() {
 	using namespace obng::plugin::archive;
 	Stream s{};
 	PackedFile f{};
+	constexpr std::uint32_t target = 0x400000;
+	f.archive = 1, f.in = 0x10000;
 	f.at = f.inAt = 4, f.inHas = f.inRoom = f.outRoom = 0x20000, f.packedSize = 900000, f.size = 1400000;
-	Check(BigOf(f, s, true, f.size) == Big::Direct, "read whole, straight to its place");
-	Check(BigOf(f, s, true, 128) == Big::Kept && BigOf(f, s, false, f.size) == Big::Kept, "a part, or skipped: kept");
-	Check(BigOf(f, s, true, 0) == Big::No, "a read of nothing");
+	Check(BigOf(f, s, target, f.size) == Big::Direct, "read whole, straight to its place");
+	Check(BigOf(f, s, target, 128) == Big::Kept && BigOf(f, s, 0, f.size) == Big::Kept, "a part, or skipped: kept");
+	Check(BigOf(f, s, target, 0) == Big::No, "a read of nothing");
 	f.size = kKeptMost + 1;
-	Check(BigOf(f, s, true, 128) == Big::No && BigOf(f, s, true, f.size) == Big::Direct, "too large to keep");
+	Check(BigOf(f, s, target, 128) == Big::No && BigOf(f, s, target, f.size) == Big::Direct, "too large to keep");
 	f.size = kDirectMost + 1;
-	Check(BigOf(f, s, true, f.size) == Big::No, "too large");
+	Check(BigOf(f, s, target, f.size) == Big::No, "too large");
 	f.size = 1400000;
 	s.totalOut = 1;
-	Check(BigOf(f, s, true, f.size) == Big::No, "the game has begun");
+	Check(BigOf(f, s, target, f.size) == Big::No, "the game has begun");
 	s.totalOut = 0, f.outHas = 5;
-	Check(BigOf(f, s, true, f.size) == Big::No, "bytes waiting in the buffer");
+	Check(BigOf(f, s, target, f.size) == Big::No, "bytes waiting in the buffer");
 	f.outHas = 0, f.inHas = f.packedSize + 1;
-	Check(BigOf(f, s, true, f.size) == Big::No, "a buffer that cannot be");
+	Check(BigOf(f, s, target, f.size) == Big::No, "a buffer that cannot be");
 	f.packedSize = f.inHas = 50000, f.size = f.outRoom = 90000;
-	Check(BigOf(f, s, true, f.size) == Big::No, "a small file, all at hand");
+	Check(BigOf(f, s, target, f.size) == Big::No, "a small file, all at hand");
 	f.size = 200000, f.outRoom = 0x20000;
-	Check(BigOf(f, s, true, f.size) == Big::Direct, "small packed, large unpacked");
+	Check(BigOf(f, s, target, f.size) == Big::Direct, "small packed, large unpacked");
 }
 }  // namespace
 
@@ -209,6 +265,8 @@ int main() {
 	Broken(Bytes(std::begin(kSkewed), std::end(kSkewed)), kSkewedSize, "skewed");
 	Streams();
 	BigFiles();
+	StreamBounds();
+	BigBounds();
 	std::puts(g_failed ? "InflateTest: FAIL" : "InflateTest: PASS");
 	return g_failed != 0;
 }
