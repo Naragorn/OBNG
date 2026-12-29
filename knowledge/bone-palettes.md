@@ -323,3 +323,27 @@ reported 15.164 ms in all 16,376 palette calls across 28 steps.
 The paired interval difference (+0.1992 ms) was smaller than its
 standard error. There is no demonstrated gain in frame rate.
 **Unverified.** Cause of the 76.8 ms interval.
+
+### Second paired view and example setting
+
+**Measured.** Repeated on aa06a5a in ICArena, arena_probe
+20261229-033250-slot1. Full-rate INI 6297c62338514a15, same
+PaletteRows and alternate settings and timings as pal_switch, plus
+ArchiveInflate=1, PathQueue=1 and Memory=1. The script ended, with
+only the desktop headset check missing. 896,602 palettes / 9,513,240
+bones routed, no unsupported or exceptional calls. Main four views
+had 39–45 active and targeting the player. In 27 pairs, four trailing
+periods left out and no delayed pairs, 25 were faster for palettes.
+Calls per step were 665.67 off and 693.07 on. Mean palette time per
+step fell from 0.6967 to 0.5430 ms (paired SE 0.0278), largest
+one-second mean from 1.0118 to 0.7644. Mean paired interval was
+30.8740 to 31.1554 ms (SE 0.5157). Pooled ms mean / p95 / p99 /
+maximum 30.3755 / 37.9546 / 42.1367 / 46.5216 off and
+30.6995 / 38.5452 / 42.1686 / 49.5430 on. All 821 and 803 missed
+60 Hz. The earlier 76.8 ms peak did not recur here.
+
+**Derived.** The verified class A loop cut local cost in both
+locations. Select PaletteRows=2 in the repository's example player INI.
+An existing configuration without the key keeps the original. No
+deployment. **Unverified.** Net frame effect, including the small
+increases in both paired means and both interval maxima.
