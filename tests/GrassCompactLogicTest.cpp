@@ -92,6 +92,15 @@ static bool Lanes() {
         Word expected = 0;
         for (Word i = 0; i < 4; ++i) expected |= Word(gc::Hidden(view, p[i])) << i;
         if (gc::HiddenFour(view, p) != expected) return false;
+        Register rows[4];
+        const auto bound = gc::Bounded(view, rows);
+        const auto bits = gc::HiddenFour(bound, p);
+        if (bits & ~expected) return false;
+        for (Word i = 0; i < 4; ++i) {
+            if (gc::Hidden(bound, p[i]) != bool(bits & (1u << i))) return false;
+            c[9+i][3] = rows[i][3] + ((trial & (1u << i)) ? 7.999f : -7.999f);
+        }
+        if (bits & ~gc::HiddenFour(gt::Project(c, 222), p)) return false;
     }
     return true;
 }
@@ -112,6 +121,12 @@ static void Projection() {
     const auto plan = gc::Plan({60, 60}, mesh, c, packed);
     Check(plan.first == 3 && plan.removed == 2 && plan.shifted == 3 && packed[3][3] == 50,
           "leave c22 alone, respect signed scale and remove a faded interior group");
+    Register rows[4];
+    const auto exact = gt::Project(c, mesh.extent);
+    const auto bound = gc::Bounded(exact, rows);
+    const Register edge{280, 0, 0, 0}, far{0, 0, 8375, 0};
+    Check(gc::Hidden(exact, edge) && !gc::Hidden(bound, edge), "keep uncertain clip-plane groups");
+    Check(gc::Hidden(exact, far) && !gc::Hidden(bound, far), "keep uncertain zero-fade groups");
     c[4][2] = 100;
     Check(gc::Plan({60, 60}, mesh, c, packed).removed == 1, "wind can move a group back into view");
     Check(!gc::Plan({1, 60}, mesh, c, packed).removed && !gc::Plan({60, 61}, mesh, c, packed).removed &&

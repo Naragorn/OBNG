@@ -61,7 +61,7 @@ inline Word HiddenFour(const gt::Projection& v, const Register* p) {
         const auto& r = v.rows[i];
         const auto xy = _mm_add_ps(_mm_mul_ps(x, splat(r[0])), _mm_mul_ps(y, splat(r[1])));
         const auto center = _mm_add_ps(_mm_add_ps(xy, _mm_mul_ps(z, splat(r[2]))), splat(r[3]));
-        const auto error = _mm_add_ps(_mm_mul_ps(radius, splat(v.span[i])), splat(32));
+        const auto error = _mm_add_ps(_mm_mul_ps(radius, splat(v.span[i])), splat(v.margin));
         if (i < 2) {
             centerXY[i] = positive(center);
             errorXY[i] = error;
@@ -80,6 +80,19 @@ inline Word HiddenFour(const gt::Projection& v, const Register* p) {
     for (Word j = 0; j < 4; ++j) mask |= Word(Hidden(v, p[j])) << j;
     return mask;
 #endif
+}
+
+// Enclose every translation in the same 16-unit clip-space cell.
+// Only the interior rejection uses this wider bound. Keep the original
+// projection for both endpoint trimming and the vertex shader.
+inline gt::Projection Bounded(gt::Projection view, Register (&rows)[4]) {
+    if (!view.rows) return {};
+    std::memcpy(rows, view.rows, sizeof(rows));
+    for (auto& row : rows)
+        row[3] = 16.0f * std::floor(row[3] * 0.0625f + 0.5f);
+    view.rows = rows;
+    view.margin += 12; // half a cell plus rounding at the accepted coordinate limits
+    return view;
 }
 
 struct Change {
@@ -111,19 +124,24 @@ inline Change Pack(Word begin, Word end, const Register* source, Register* packe
     return {first, next - first, end - next};
 }
 
-inline Change Plan(gt::Range kept, gt::Shape shape, const Register* c, Register* packed) {
+inline Change Plan(gt::Range kept, gt::Shape shape, const Register* c, Register* packed,
+                   const gt::Projection& view) {
     const auto step = shape.triangles;
     if ((step != 10 && step != 20) || !kept.count || kept.start % (step * 3) || kept.count % step) return {};
     const auto begin = kept.start / (step * 3);
     const auto end = begin + kept.count / step;
     if (begin >= gt::kCapacity || end > gt::kCapacity) return {};
-    const auto view = gt::Project(c, shape.extent);
-    if (!view.rows) return {};
+    if (!c || !view.rows) return {};
     return Pack(begin, end, c + 20, packed, [&](Word i, Word lanes) {
         if (lanes == 4) return HiddenFour(view, c + 20 + i);
         Word bits = 0;
         for (Word j = 0; j < lanes; ++j) bits |= Word(Hidden(view, c[20+i+j])) << j;
         return bits;
     });
+}
+
+inline Change Plan(gt::Range kept, gt::Shape shape, const Register* c, Register* packed) {
+    Register rows[4];
+    return Plan(kept, shape, c, packed, Bounded(gt::Project(c, shape.extent), rows));
 }
 }  // namespace obng::engine::render::grass_compact

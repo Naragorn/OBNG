@@ -33,8 +33,9 @@ class Cache {
         float extent{}, wind{}, farSquared{};
         Register rows[4], positions[gt::kCapacity];
 
-        bool Matches(Word n, Word step, const gt::Projection& v, const Register* p) const {
-            return groups == n && triangles == step && extent == v.extent && wind == v.wind &&
+        bool Matches(Word n, Word step, const gt::Projection& v, const Register* p, gt::Range keep) const {
+            return groups == n && triangles == step && decision.keep.start == keep.start &&
+                   decision.keep.count == keep.count && extent == v.extent && wind == v.wind &&
                    farSquared == v.farSquared && !std::memcmp(rows, v.rows, sizeof(rows)) &&
                    !std::memcmp(positions, p, n * sizeof(Register));
         }
@@ -70,13 +71,16 @@ public:
         const Word step = mesh.triangles;
         if (!count || (step != 10 && step != 20) || count > step * gt::kCapacity || count % step)
             return nullptr;
-        const auto view = gt::Project(c, mesh.extent);
-        if (!view.rows) return nullptr;
+        const auto exact = gt::Project(c, mesh.extent);
+        if (!exact.rows) return nullptr;
+        const auto keep = gt::Projected({0, count}, mesh, c, exact);
+        Register rows[4];
+        const auto view = Bounded(exact, rows);
         const auto n = count / step;
         const auto* positions = c + 20;
         Set& set = sets[Index(positions[0])];
         for (const auto& entry : set.entries) {
-            if (entry.Matches(n, step, view, positions)) {
+            if (entry.Matches(n, step, view, positions, keep)) {
                 reused = true;
                 return &entry.decision;
             }
@@ -84,7 +88,8 @@ public:
         auto& entry = set.entries[set.next];
         set.next = (set.next + 1) % ways;
         entry.Set(n, step, view, positions);
-        entry.decision.Calculate(count, mesh, c);
+        entry.decision.keep = keep;
+        entry.decision.plan = Plan(keep, mesh, c, entry.decision.packed, view);
         return &entry.decision;
     }
 };

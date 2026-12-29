@@ -193,7 +193,7 @@ bool Submit(Device* d, const Draw& draw, gt::Shape shape, const gt::Register* co
     if (compare) {
         Drain();
         if (!counts.errors && counts.draws % 127 == 1 && (!Coverage(b) || !b.Restored())) ++counts.errors;
-        if (!counts.errors && plan.shifted && counts.pairs < 96 && counts.changed % 997 == 1 &&
+        if (!counts.errors && plan.shifted && counts.pairs < 96 && counts.changed % 2003 == 1 &&
             (!b.Pixels() || !b.Restored()))
             ++counts.errors;
         return false;

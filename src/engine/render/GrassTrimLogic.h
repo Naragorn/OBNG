@@ -69,6 +69,7 @@ struct Projection {
     const Register* rows{};
     float extent{}, wind{}, farSquared{};
     float span[4]{};
+    float margin{32};
 
     bool Hidden(const Register& p) const {
         if (!(std::abs(p[0]) <= 1e6f && std::abs(p[1]) <= 1e6f &&
@@ -82,7 +83,7 @@ struct Projection {
         for (Word i = 0; i < 4; ++i) {
             const auto& r = rows[i];
             center[i] = p[0]*r[0] + p[1]*r[1] + p[2]*r[2] + r[3];
-            error[i] = radius * span[i] + 32; // clip units, including cancellation in the dot products
+            error[i] = radius * span[i] + margin; // clip units, including cancellation in the dot products
         }
         const float w = center[3] + error[3];
         if (w < 0 || std::abs(center[0]) > w + error[0] || std::abs(center[1]) > w + error[1]) return true;
@@ -119,16 +120,19 @@ inline Projection Project(const Register* c, float extent) {
     return out;
 }
 
-inline Range Plan(Range r, Shape shape, const Register* c) {
-    if (r.start || !shape.triangles || !r.count || r.count > shape.triangles * kCapacity) return r;
-    const auto view = Project(c, shape.extent);
-    if (!view.rows) return r;
+inline Range Projected(Range r, Shape shape, const Register* c, const Projection& view) {
+    if (!c || !view.rows || !shape.triangles) return r;
     return Trim(r, shape.triangles, r.count / shape.triangles, [&](Word i) {
         // c22 also has a shader-local DEF. Do not rely on which value
         // the driver exposes to relative addressing at this index.
         constexpr Register literal = {-0.020833334f, -0.125f, 1, 0.5f};
         return view.Hidden(c[20+i]) && (i != 2 || view.Hidden(literal));
     });
+}
+
+inline Range Plan(Range r, Shape shape, const Register* c) {
+    if (r.start || !shape.triangles || !r.count || r.count > shape.triangles * kCapacity) return r;
+    return Projected(r, shape, c, Project(c, shape.extent));
 }
 
 }  // namespace obng::engine::render::grass_trim
