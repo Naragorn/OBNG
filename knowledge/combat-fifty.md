@@ -579,3 +579,41 @@ the number and target of combatants, elapsed seconds, settings and
 turn sequence, with different evolving fights. It measures the entire
 plugin stack. **Unverified** individual attribution, the same result
 outdoors, with a large mod list or with a headset.
+
+### Both orders with 50 active and targeting, 2026-12-29
+
+**Measured** same two builds, observers and scripts as 041056 and
+041403 above. Reversed the order, B 045233 then A 045538. Both
+completed the script, with only the missing headset lines in the
+desktop verdict. The one stimulus saw 284 references and 50 candidates
+on each side and the counters went from 24 and 23 to 50 respectively.
+The command callbacks again returned false. Spawn matched. At turns
+the reversed pair differed by 6.08, 1.92, 5.20, 3.44 and 2.56 units.
+Use [matched.py](../tools/bench/frames/matched.py) at 0356651 with
+`A1 B1 --allow-missing-eyes --actors 50 --all-targeting --by-view --abba B2 A2`.
+Across all four, the common length was 47 seconds (11 / 12 / 12 / 12).
+All 47 qualified. The first pair below also uses that intersection.
+
+| Slot 1 | Intervals | FPS | Mean / p95 / p99 / worst interval ms | Swap mean / worst ms |
+| --- | ---: | ---: | ---: | ---: |
+| A1 original 041056 | 1214 | 25.85 | 38.691 / 50.343 / 57.610 / 104.837 | 16.572 / 29.987 |
+| B1 OBNG 041403 | 1546 | 32.90 | 30.400 / 37.613 / 40.742 / 56.495 | 13.396 / 24.145 |
+| B2 OBNG 045233 | 1592 | 33.88 | 29.520 / 36.709 / 40.773 / 43.526 | 12.960 / 20.901 |
+| A2 original 045538 | 1256 | 26.73 | 37.413 / 48.640 / 53.437 / 102.583 | 16.277 / 25.770 |
+| A combined | 2470 | 26.29 | 38.041 / 49.230 / 56.503 / 104.837 | 16.422 / 29.987 |
+| B combined | 3138 | 33.39 | 29.953 / 37.225 / 40.753 / 56.495 | 13.175 / 24.145 |
+
+**Measured** [host.py](../tools/bench/frames/host.py) rows with a sample
+tick inside those seconds, in order A1, B1, B2, A2. 46, 47, 46, 47 samples.
+Mean game RSS 545.33, 585.86, 585.46, 547.16 MiB. No process swap.
+Mean CPU time divided by wall time between successive samples 1.58,
+1.63, 1.64, 1.58 cores. Mean device busy 24.78, 24.55, 25.43, 21.53%.
+AC with 15 W limit, die reading at most 59 °C. These are sparse
+device samples. Swap time includes a wait and is not GPU execution time.
+
+**Derived** the combined OBNG configuration including PathPoll=2 averaged
+21.3% shorter intervals on these fights, at about 39 MiB more RSS.
+The worst interval fell in both orders. All 5608 intervals exceeded
+16.667 ms. The B mean alone still needs 13.29 ms removed for 60 Hz.
+**Unverified** individual route contributions, equal choices by the AI,
+exact visibility, and how much of the result carries to other mods.
