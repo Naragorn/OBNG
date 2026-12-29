@@ -8,6 +8,7 @@
 #include <array>
 #include "Memory.h"
 #include "RootHistory.h"
+#include "OwnerProbe.h"
 
 namespace obng::bench::root_probe {
 using namespace obng::plugin;
@@ -39,13 +40,17 @@ inline Tick Now() {
 
 inline void Loaded(Id id, Id object) {
     history.Remember(object, id, Now());
+    if (owner_probe::focus == id) owner_probe::target.Start(object + offsetof(Object, references));
 }
 
 inline LONG __fastcall Observe(Id ref, Id object) {
     const Id id = scopes::Actor(ref);
     const auto token = id ? history.Remember(object, id, 0) : 0;
     auto* const field = reinterpret_cast<volatile LONG*>(object + offsetof(Object, references));
-    const auto remaining = (*reinterpret_cast<Decrement*>(kImport))(field);
+    // Keep the original return site visible to the optional owner trace.
+    const auto remaining = owner_probe::focus
+        ? owner_probe::Apply(owner_probe::remove, field, -1, kRelease + sizeof(release))
+        : (*reinterpret_cast<Decrement*>(kImport))(field);
     if (token) history.Drop(token, remaining, Now());
     return remaining;
 }
@@ -74,7 +79,13 @@ inline bool Install() {
     return true;
 }
 
+inline void Retire(Id object) {
+    if (owner_probe::focus) owner_probe::target.Retire(object + offsetof(Object, references));
+    history.Free(object, Now);
+}
+
 inline void Collect() {
+    if (owner_probe::focus) owner_probe::Collect();
     std::fprintf(logFile, "begin %llu %u %u %u\n", Now(), history.lost.load(), history.conflicts.load(),
                  history.duplicateDrops.load());
     history.Snapshot([](Id generation, roots::Record v) {

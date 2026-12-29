@@ -23,6 +23,17 @@ class SiteTest(unittest.TestCase):
             hs.parse(io.StringIO(TRACE), actors=True)
         self.assertEqual(len(hs.parse(io.StringIO(scoped), actors=True)), 1)
 
+    def test_focus(self):
+        sites = 'focus-sites FF000BD2\n' + TRACE
+        self.assertEqual(len(hs.parse(io.StringIO(sites), focus='FF000BD2')), 1)
+        for key in ('FF000BD1', None, '00000000', 'FFFFFFFF', 'FF000BD2 ', '1'):
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                hs.parse(io.StringIO(sites), focus=key)
+        with self.assertRaises(ValueError):
+            hs.parse(io.StringIO(sites), actors=True, focus='FF000BD2')
+        with self.assertRaises(ValueError):
+            hs.parse(io.StringIO(TRACE), focus='FF000BD2')
+
     def test_summary(self):
         item, = self.parse(TRACE)
         self.assertEqual(item.tick, 12)

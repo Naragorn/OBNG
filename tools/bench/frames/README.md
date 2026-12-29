@@ -527,3 +527,31 @@ rejects ambiguous associations, duplicate drops, overflow, interrupted
 scans and missing coverage. The 4096-generation limit and four slots
 per hash bucket suit short controlled reproductions. Do not compare
 frame times from this diagnostic.
+
+### Trace one reference and the first model it loaded
+
+In place of `OBNG_HEAP_ACTORS=1` use a specific reference such as
+`--env OBNG_HEAP_ACTORS=FF000BD2`. Supply eight uppercase hex digits.
+Zero and FFFFFFFF are reserved. The file now starts with
+`focus-sites FF000BD2`. Use `heap_sites.py --focus FF000BD2` for the
+return addresses within this actor's scopes. Other requests still
+count in FFFFFFFF to keep the total comparable with the heap.
+
+Add both `--env OBNG_HEAP_ROOTS=1` and `--env OBNG_HEAP_OWNERS=1`
+for a separate observation of the first model from this actor. Run
+`owners.py --allow-missing-eyes /path/to/desktop-run` after completion.
+This checks the two stock interlocked imports against kernel32, then
+observes only calls on this model's +4 field through those EXE slots.
+The existing decrement probe reports its original return site 0x004E1372.
+Every operation still calls the original import. The address is retired
+at its first free, with no attempt to track a reused address. No DLL
+imports change. This diagnostic is incompatible with a lock probe
+that changes the same slots. Keep both out of timing runs.
+
+The log holds at most 262144 events. The reader rejects missing events,
+unpublished tails, a mismatched release and missing final scans. Check
+the number of threads and counter gaps before using event order.
+Reservation order can differ from evaluation order across threads.
+The initial count is inferred from the first observed change. Direct
+writes and calls in other modules may escape this observation. A net
+increment at a site is not by itself proof of a missed release.

@@ -20,6 +20,7 @@ using Region = probe::HeapRegion;
 namespace scopes = obng::bench::scopes;
 namespace roots = obng::bench::root_probe;
 bool actors{};
+H focus{};
 
 // Steam 1.2.416, PC1.2.1 MemoryHeap and the FormHeap wrapper 0x00401F00.
 // Allocate 0x00401AA0 returns with ret 8. Free 0x00401D40 with ret 4.
@@ -51,13 +52,13 @@ __declspec(noinline) H __fastcall Acquire(H heap, H, H size, H flag) {
     const H caller = *ret == kWrapper + sizeof(wrapperBytes) - 1 ? ret[3] : *ret;
     const auto pointer = originalAlloc(heap, size, flag);
     if (enabled.load(std::memory_order_relaxed) && InHeap(heap, pointer)) {
-        live.Acquire(pointer, actors ? Key(true, scopes::active, caller) : caller, size);
+        live.Acquire(pointer, actors ? Key(true, scopes::active, caller, focus) : caller, size);
     }
     return pointer;
 }
 
 void __fastcall Retire(H heap, H, H pointer) {
-    if (roots::enabled && heap == kHeap && pointer) roots::history.Free(pointer, roots::Now);
+    if (roots::enabled && heap == kHeap && pointer) roots::Retire(pointer);
     if (enabled.load(std::memory_order_relaxed) && InHeap(heap, pointer)) live.Retire(pointer);
     originalFree(heap, pointer);
 }
@@ -121,12 +122,15 @@ extern "C" __declspec(dllexport) bool OBSEPlugin_Query(const obng::plugin::Exten
 
 extern "C" __declspec(dllexport) bool OBSEPlugin_Load(const obng::plugin::ExtenderInterfaceHead* api) {
     if (!Supported(api) || file) return false;
-    char value[2]{};
+    char value[9]{};
     const auto flag = GetEnvironmentVariableA("OBNG_HEAP_ACTORS", value, sizeof(value));
-    actors = flag == 1 && value[0] == '1';
+    focus = Focus(value, flag);
+    actors = focus || (flag == 1 && value[0] == '1');
     if (flag && (!actors || !scopes::Compatible(Verify))) return false;
     const auto observe = GetEnvironmentVariableA("OBNG_HEAP_ROOTS", value, sizeof(value));
     if (observe && (!actors || observe != 1 || value[0] != '1')) return false;
+    const auto owners = GetEnvironmentVariableA("OBNG_HEAP_OWNERS", value, sizeof(value));
+    if (owners && (!focus || !observe || owners != 1 || value[0] != '1')) return false;
     UInt8 allocPatch[sizeof(allocBytes)], freePatch[sizeof(freeBytes)];
     if (!Prepare(kAlloc, allocBytes, originalAlloc, &Acquire, allocPatch) ||
         !Prepare(kFree, freeBytes, originalFree, &Retire, freePatch)) return false;
@@ -134,8 +138,10 @@ extern "C" __declspec(dllexport) bool OBSEPlugin_Load(const obng::plugin::Extend
     if (!file) return false;
     // Once either entry can reach this DLL, keep it loaded even after
     // partial installation. Disabled wrappers only call their trampolines.
-    if (actors) std::fputs("actor-scopes\n", file);
+    if (focus) std::fprintf(file, "focus-sites %08X\n", focus);
+    else if (actors) std::fputs("actor-scopes\n", file);
     if ((actors && !AddScopes()) || (observe && !roots::Install()) ||
+        (owners && !obng::bench::owner_probe::Install(focus)) ||
         !SafeWrite(kFree, freePatch, sizeof(freePatch)) ||
         !SafeWrite(kAlloc, allocPatch, sizeof(allocPatch)) ||
         !CreateTimerQueueTimer(&timer, nullptr, &Collect, nullptr, 3000, 3000, WT_EXECUTEINTIMERTHREAD)) {

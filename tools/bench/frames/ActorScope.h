@@ -21,7 +21,22 @@ public:
     ~ActorScope() { current = saved; }
 };
 
-constexpr Form Key(bool enabled, Form actor, Form caller) {
+// Full mode takes 1, focus mode takes exactly eight uppercase hex digits.
+// Return zero for invalid input or absent focus, keeping both keys reserved.
+constexpr Form Focus(const char* text, unsigned length) {
+    if (!text || length != 8) return 0;
+    Form value{};
+    for (unsigned i = 0; i < length; ++i) {
+        const auto c = text[i];
+        if (c >= '0' && c <= '9') value = (value << 4) + (c - '0');
+        else if (c >= 'A' && c <= 'F') value = (value << 4) + (c - 'A') + 10;
+        else return 0;
+    }
+    return value == kUnattributed ? 0 : value;
+}
+
+constexpr Form Key(bool enabled, Form actor, Form caller, Form focus = 0) {
+    if (enabled && focus) return actor == focus ? caller : kUnattributed;
     return enabled ? (actor ? actor : kUnattributed) : caller;
 }
 }  // namespace obng::bench::heap

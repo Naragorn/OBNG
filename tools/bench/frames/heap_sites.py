@@ -41,8 +41,13 @@ class Sample:
             raise ValueError('site totals disagree')
 
 
-def parse(lines, actors=False):
+def parse(lines, actors=False, focus=None):
     lines = iter(lines)
+    if focus is not None:
+        if actors or not re.fullmatch('[0-9A-F]{8}', focus) or focus in ('00000000', 'FFFFFFFF'):
+            raise ValueError('invalid focus ID or mixed key domains')
+        if next(lines, '').strip() != 'focus-sites ' + focus:
+            raise ValueError('missing or wrong focus ID')
     if actors and next(lines, '').strip() != 'actor-scopes':
         raise ValueError('missing actor scope header')
     block = None
@@ -86,7 +91,7 @@ def changes(rows, field):
     return sorted(((v[-1] - v[0], k, v) for k, v in values.items()), reverse=True)
 
 
-def report(samples, marks, rate, prefix, limit, actors=False):
+def report(samples, marks, rate, prefix, limit, actors=False, focus=None):
     kept = visits(samples, marks, rate)
     print('mark start_s scan_ms in_use tracked unmatched requested_MiB delta_blocks')
     for key, s in kept.items():
@@ -96,10 +101,12 @@ def report(samples, marks, rate, prefix, limit, actors=False):
     group = [s for name, s in kept.items() if name.startswith(prefix)]
     if len(group) < 2:
         raise ValueError('need two visits to compare')
-    if actors:
+    if focus is not None:
+        print('only for reference', focus, 'with other calls in FFFFFFFF')
+    if actors or focus is not None:
         for index, row in enumerate(group, 1):
             attributed = {id_: c for id_, c in row.sites.items() if id_ != 'FFFFFFFF'}
-            print(f'{prefix} {index}, actor scopes', len(attributed), 'IDs',
+            print(f'{prefix} {index}, actor scopes', len(attributed), 'sites' if focus else 'IDs',
                   sum(n for n, _ in attributed.values()), 'requests',
                   sum(b for _, b in attributed.values()), 'bytes')
     key_label = 'reference ID' if actors else 'return address'
@@ -115,14 +122,15 @@ def main():
     parser.add_argument('run', type=Path)
     parser.add_argument('--allow-missing-eyes', action='store_true')
     parser.add_argument('--actors', action='store_true', help='require actor scopes, FFFFFFFF is unattributed')
+    parser.add_argument('--focus', help='require return sites for a single eight-digit reference ID')
     parser.add_argument('--prefix', choices=('woods', 'repeat'), default='repeat')
     parser.add_argument('--limit', type=int, default=12)
     args = parser.parse_args()
     try:
         rate, _, marks, _ = frames.read_run(args.run, args.allow_missing_eyes)
         with (args.run / 'plugin-logs/OBNGHeap.log').open() as f:
-            samples = parse(f, args.actors)
-        report(samples, marks, rate, args.prefix, args.limit, args.actors)
+            samples = parse(f, args.actors, args.focus)
+        report(samples, marks, rate, args.prefix, args.limit, args.actors, args.focus)
     except (OSError, ValueError, KeyError) as err:
         parser.error(str(err))
 
