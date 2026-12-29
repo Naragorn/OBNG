@@ -630,3 +630,224 @@ The extra patches in C were present before the timed ride.
 **Unverified** their cause, visual equivalence, an FPS gain or
 GPU pass times. One ride per build with different traversal and
 mount history cannot distinguish these effects.
+
+## Trimming grass before rasterization on Deck, 2026-12-29
+
+**Read.** Class A, logic 236635e, plugin b186f14 and shader cache 0ee2209. The whole indexed arm
+of DrawShapeDirect 0x007694F0 reaches the device at 0x007696A6. The opt-in
+route checks the geometry's TallGrassShader (vtable 0x00A9202C), the active
+shader pair, the vertex declaration, frequency and static managed buffers.
+It repeats the decision after the eye switch. It leaves the engine's
+counters, transforms, shaders, constants and vertex range alone. A fully
+rejected draw issues no draw call. Otherwise it issues the usual one
+draw with possibly fewer triangles and a shifted start index. It keeps
+any holes between retained groups. No query or history is used in mode 2.
+
+**Read.** PackEntry 0x0076F590 reads the count at data +0x08, positions
++0x1C, four-float colors +0x24 and extra data +0x34. The stream lookup
+at 0x00726320 uses +0x0C for vertex count, +0x10/+0x14 for stream count
+and descriptors (28 bytes each), +0x20 for blocks and +0x26 for their
+limit. 0x00726376..0x0072639C resolves the block index and byte offset.
+See [pack evidence](../../re/functions/0x0076F590.md). The route checks
+the CPU source and saves an extent on the resource. It never locks the
+[write-only vertex buffer](https://learn.microsoft.com/en-us/windows/win32/direct3d9/d3dusage).
+Only the readable INDEX16 buffer is locked once for a range check.
+Resource destruction also discards its validation data.
+
+**Measured.** Private inspections 20261229-150847 and 151227, slot 1,
+found four grass meshes. All had 228 consecutive groups. Three had
+40 vertices and 20 triangles per group, one had 30 and 10. Every
+index stayed within its group. The float selector in the single extra
+stream was exactly the group number throughout, 0 to 227. Declared
+stream 0 used offsets 0/12/24/40/48 with stride 52. This is a gate,
+not an inference from the draw's triangle count.
+
+**Read.** Stock package 017, GRASS2030.vso (2248 bytes, FNV-1a
+63fe1fdc), GRASS2004.pso (652 bytes, f0aa0186). Vertex words 195..205
+take the selector's integer part into the [address register](https://learn.microsoft.com/en-us/windows/win32/direct3dhlsl/mova---vs)
+and read c20 plus that index. Words 205..398 build a basis, rotate and
+scale local coordinates, add wind proportional to squared color alpha,
+then add the instance position. Words 453..545 project with c9..c12
+and apply the far ramp to the four-component clip length, including w.
+Pixel word 155 multiplies the binary texture decision by that fade.
+
+**Derived.** The basis has a unit vector, its perpendicular cross product
+with a vector of components in [-1,1], and that last vector. The cross
+product length is at most sqrt(3). A conservative per-axis extent is
+twice the local XY length plus absolute Z. Bound this over all vertices,
+allow for instance scale, wind and rounding and propagate through each
+projection row by its absolute coefficient sum. Require the entire box
+outside a common clip plane or its nearest possible clip length beyond
+the end of the fade with margin. All vertices then have zero far fade
+in the latter case and zero fails GREATER. Check both readings of c22
+because the shader also defines it locally. Keep doubtful groups.
+
+**Unverified.** This assumes the engine's static managed buffers retain
+the validated content for their lifetime. In-place modifications by a
+third party after validation, other scenes, other drivers and a live
+headset are untested. The switch defaults to 0. Unknown layouts and
+changed programs, including the distance-based GrassFade twin, keep
+the original ranges. Do not disable a player's fade fix to enable this
+experiment. The comparison uses the previous stock-shader profile.
+
+### GPU check
+
+**Measured.** The first replay build 8a56638d8b3c4986 ran the discarded
+ranges with the original alpha test and depth comparison ALWAYS. Among
+completed queries the desktop reported zero survivors on 144,039,630
+triangles (151701), VR zero on 84,674,410 (151847). Slot 1 on 2026-12-29
+throughout. These diagnostics do not enter any timing comparison.
+
+**Measured.** First release DLL 357bdbae7e3c9041, [Route] GrassTrim=1 in
+d7c3c5fd59226486. For each changed range replay both discarded ends,
+first with the live alpha test and then without it to measure coverage.
+No color or depth writes, stencil off, one render target, depth ALWAYS.
+Restore state and submit the original full draw. Cumulative through
+the last logged summary, including setup and other views. Only completed
+query pairs contribute triangles and samples. No query errors.
+
+| Build | Mode | Slot time | Completed / issued | Checked triangles | Raw samples | Passed alpha |
+|---|---|---|---:|---:|---:|---:|
+| b186f14 | Desktop | 152150 | 81,410 / 81,438 | 139,897,370 | 2,264,556,213 | 0 |
+| b186f14 | VR | 152336 | 72,537 / 72,550 | 93,965,110 | 8,110,576,709 | 0 |
+| 0ee2209 (battery) | Desktop | 153419 | 150,094 / 150,094 | 235,475,460 | 3,870,577,582 | 0 |
+| 0ee2209 (battery) | VR | 153606 | 84,552 / 84,688 | 104,007,000 | 8,935,793,751 | 0 |
+| 0ee2209 (AC) | Desktop | 155659 | 143,292 / 143,292 | 241,947,680 | 3,892,583,525 | 0 |
+| 0ee2209 (AC) | VR | 155846 | 93,198 / 93,306 | 119,312,150 | 10,819,301,863 | 0 |
+
+**Derived.** The discarded spans did cover the target, but contributed
+no alpha survivors even without scene depth rejection in these checks.
+Coverage counts repeated samples and overdraw. It does not measure
+unique pixels, shader invocations, GPU time or a percentage of all grass
+pixels. Queries outstanding at the last summary are unverified.
+
+**Measured.** GrassTrimLogicTest passed with 32-bit and 64-bit clang++.
+It covers all 8,190 masks of lengths 1 through 12, incomplete groups,
+overflow, stream mismatches, wind, scale, the two readings of c22, eye
+changes, fade margin and invalid data. The release build passed 164
+engine and 86 plugin tests. There was no deployment.
+
+### Cost of validation
+
+**Measured.** The first timed desktop pass fell from 85.070 FPS (150145)
+to 52.596 (152554), mean/worst 11.755/18.867 to 19.013/83.308 ms.
+A separate call timer in f685633ff89743cb (152959) split the validation
+steps. AC disconnected in this diagnostic. Over 30,996 calls in its last report the vertex and pixel shader
+getters plus bytecode checks took 67.633 and 64.271 microseconds per
+draw. All other state checks together took 0.507, vertex and index
+checks 0.399 and 0.197, constants 0.314 and the range plan 0.935.
+The diagnostic run is excluded from FPS comparisons.
+
+**Read.** 0ee2209 keeps one accepted and one refused identity per
+shader stage on the vertex buffer through Direct3D's
+[private COM data](https://learn.microsoft.com/en-us/windows/win32/api/d3d9/nf-d3d9-idirect3dresource9-setprivatedata).
+The driver owns the stored references. The route releases each
+[reference returned by the getter](https://learn.microsoft.com/en-us/windows/win32/api/d3d9/nf-d3d9-idirect3dresource9-getprivatedata)
+and checks an unfamiliar object again. Buffer and shader replacements
+cannot inherit a match just by reusing an address. The proof and
+timing DLL for this build are both d8f0ed276dc78a04.
+
+### Three-way measurements
+
+**Measured.** Same [forest setup](../../knowledge/render-thread-hardware-profile.md)
+as the stock foliage work. Deck AC, 15 W, exclusive parallel slots,
+no SteamVR, OBVR 16f19d0903a2b857, save OBVRHarness, clear noon, HDR,
+grass shadows on, fade from 7000 to 8000, full mips. All 19 private
+shader package hashes matched. A is the game without OBNG. B is the
+previous combined OBNG build c735047 (1cbd16157c8cd585), asset profile
+801599053141a83e. C is 0ee2209 with only GrassTrim=2 added to that
+profile (465acd5d8768987c). No query work in timings. No change to
+density, draw distance, simulation, shaders or quality settings.
+
+**Measured.** Desktop 1280×800 VSync off, frame observer fda64c146b060421.
+The raw runner marks desktop FAIL solely for three missing headset fields
+when rendering without VR. The desktop validator requires the expected
+reason, full trace, correct size and script completion. VR used dual
+4036×3376 passes with a 90 Hz Dream Air stand-in, IPD 63 mm. GPU times
+sum both scene passes without the eye copies. No SteamVR compositor,
+headset presentation or reprojection was measured. Intervals use main
+loop completions on desktop and pose waits in VR. Forest to finish
+excludes the first three seconds after the screenshot. Script hashes
+3ba7edd4ce04321d and 4c8f7ea585d96a2a. Align twice and check logged
+positions within 0.2 per axis, exact logged VR direction and a stable
+grass count at both marks. The desktop log gives eye height only.
+
+**Measured.** The first implementation without shader identity caching
+was slow on both desktop runs (152554 and 154926, 52.596 and 53.58 FPS,
+mean/worst 19.013/83.308 and 18.663/28.476 ms). Its first VR run
+152741 gave 14.872 FPS, mean/worst 67.238/111.112 ms, GPU scenes
+62.228/99.240 ms. The second VR slot 153146 finished the scenario,
+then the local shell wrapper failed after writing the timing and pose.
+That run was on battery. Also exclude the first cached desktop 153822
+(battery) and VR 154011 (AC returned during the scenario). Repeated
+both validation and timed runs on AC. The power check on host.csv and
+the default AC requirement stayed unchanged. Earlier A and B pairs
+145954/150145 and 150332/150601 preceded the power change. They remain
+separate from the two complete series after reconnection.
+
+**Read.** Recheck with tools/bench/frames/grass_trim.py using the base
+INI and the proof, A, B and C slot folders as arguments. A reverse C B A
+may follow. Supply the original sha256sum listing of the 19 packages
+as shaders.sha256 beside host.csv for each run. The checker verifies
+the DLL and the single INI insertion against the proof, shader files,
+load order, save, settings, power, camera, coverage and zero queries in C.
+By default it also requires equal patch counts across timed runs. Use
+--allow-patch-variation to report the complete series with varying
+counts, still requiring a fixed count within each run.
+
+**Measured.** Two complete series on AC per mode, C B A then A B C.
+Pool all intervals per arm, irrespective of patch count. See the
+[individual results and host readings](grass-trim-2026-12-29.tsv).
+Milliseconds are mean / p99 / worst. Budget uses 60 Hz desktop and
+90 Hz VR.
+
+| Mode | Arm | Frames | FPS | Interval | Over budget | GPU scenes |
+|---|---|---:|---:|---|---:|---|
+| Desktop | A | 3293 | 78.468 | 12.744 / 16.602 / 31.436 | 30 | — |
+| Desktop | B | 3426 | 81.634 | 12.250 / 15.944 / 19.699 | 14 | — |
+| Desktop | C | 3527 | 84.057 | 11.897 / 15.644 / 22.298 | 13 | — |
+| VR | A | 647 | 15.425 | 64.829 / 77.782 / 78.522 | 647 | 60.129 / 64.439 / 67.265 |
+| VR | B | 636 | 15.175 | 65.898 / 77.782 / 88.892 | 636 | 61.177 / 66.067 / 67.916 |
+| VR | C | 636 | 15.175 | 65.898 / 77.781 / 77.784 | 636 | 61.156 / 67.217 / 69.183 |
+
+**Measured.** C counters below sum the last complete log summaries
+from the two timed processes per mode. They include loading and other
+views and stop at the last summary. The denominator is all routed
+whole indexed TallGrassShader draws entering the check, including
+fallbacks. No diagnostic queries or replays. In a separate negative
+control with the GrassFade replacement active (161324), all 298,555
+grass draws retained their original ranges.
+
+| Mode | Input triangles | Removed | Reduction | Input draws | Omitted | Reduction |
+|---|---:|---:|---:|---:|---:|---:|
+| Desktop | 1,776,374,740 | 472,281,340 | 26.59% | 615,794 | 78,060 | 12.68% |
+| VR | 1,124,112,610 | 190,141,640 | 16.91% | 384,946 | 26,556 | 6.90% |
+
+**Measured.** Equal patch count checks use the same controls. These
+are subsets or extra runs, never additional weight in the pooled data.
+At 78 patches, VR A/B/C 154701/160852/154226 gave 15.613/15.016/15.604
+FPS and GPU means 59.373/61.913/59.305 ms. At 77 patches,
+150332/150601/161109 gave 14.618/15.511/14.745 FPS and GPU means
+63.739/59.678/63.115 ms. The B to C difference changed sign.
+Both desktop C slots had 59 patches, both B slots 60. The original
+had 60 or 61. Extra desktop trials stop at the first C with 60 patches
+or three attempts, independently of timing.
+
+**Measured.** The first extra C matched. At 60 patches desktop
+A/B/C 160103/160253/161520 gave 78.584/79.844/85.551 FPS,
+mean/worst 12.725/21.531, 12.524/19.699 and 11.689/20.144 ms.
+Intervals above 16.67 ms numbered 11/11/2. Background activity varied
+even at equal counts. Another 60-patch B (155303) gave 83.424 FPS.
+
+**Derived.** The geometry and draw reductions are real in this setup.
+Desktop C had a lower mean in these comparisons, but B varied and had
+a shorter worst frame. The matched triad is one observation. VR showed
+no repeatable frame or GPU scene improvement. Clipping and zero fade
+are only part of invisible work. Do not extrapolate to all alpha holes
+or occluded grass. Leave GrassTrim opt-in pending more scenes and
+support for the distance-based fade shader.
+
+**Unverified.** Equal patch counts do not guarantee identical plants,
+actor activity or clock frequencies. No claim of identical whole-frame
+images, general FPS improvement, compatibility with arbitrary runtime
+buffer mutation or a result on real VR hardware.
