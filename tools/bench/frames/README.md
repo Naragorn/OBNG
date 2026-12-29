@@ -290,3 +290,18 @@ counts describe the render load. The reader does not treat counts as a
 position or a visibility test. Check the script, quality settings,
 completed run and patch counts separately. A common cell and heading
 can leave the camera tens of units away after collisions settle.
+
+### Pool release events
+
+In the market script, set PoolPageRelease=1, PoolOrderTiming=1, a
+summary timer and PoolOrder=0 for the existing sort, 1 for the
+comparison or 2 to use the rebuilt sort. Run separately and exclusively.
+Use the desktop options above and call `pools.py RUN` on each directory,
+adding `--allow-missing-eyes` only for the known desktop verdict. It
+rejects mismatches, reentry, missing events and a checked path with no
+indexed blocks. The counters cover completed summaries only. The longest
+release in each nonempty summary is assigned to the preceding mark and
+the main-loop interval containing its start. The snapshots before and
+after are unlocked totals for all game pools. A menu transition can
+contain a whole load. Sort times nest inside release times. Mode 1 also
+executes the original and checks links, so exclude it from speed claims.
