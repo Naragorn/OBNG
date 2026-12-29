@@ -152,3 +152,14 @@ queue report showed 809 releases, nine deletions, high water 13.
 **Unverified** opposite plugin order in a game or other wrappers.
 Keep CellEvictionSpread off by default given the prior costs in
 [background loading](background-loading.md) on 2026-11-20.
+
+**Measured** direct positive control, 054426-slot1 at 4f62003.
+Same OBNG e99503c2108759ea and switch overrides without Engine Crash
+Fixes or heap observers. One trip with obng-market-return.txt
+c2e02ebd45fe2fc2, 1280×800 desktop, exclusive. All marks completed,
+only the three stand-in lines missing. In the 14 timer reports
+21811 frame calls and 55 other pumps, 8471 ends of which 72 inside
+the frame pump. No eligible cell task and no end held. **Derived**
+the original caller remains recognizable while the other plugin's
+returning wrapper is treated conservatively. **Unverified** a
+deferred cell completing through this optional path in this test.
