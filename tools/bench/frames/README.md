@@ -812,3 +812,41 @@ python3 -B tools/bench/frames/shader_trials.py "$A1" "$B1" "$C1" "$C2" "$B2" "$A
 The timing utility does not establish that a given shader ran, which
 alpha states were used or whether any output pixels changed. Inspect
 those separately before interpreting a timing difference.
+
+### Compare both shaders within one forest
+
+This separate diagnostic uses the same scene throughout. Each group
+of four two-second blocks contains stock, grass, leaves and both,
+with positions balanced across four groups. It uses two cycles. It
+keeps shader references for the lifetime of the test process and
+reads the bound shader at draw time. Its times include probe overhead.
+Keep these results separate from the three-way package trial.
+
+Start with a current Linux cross-build from tools/build-plugin.sh
+--no-deploy and the same toolchain on PATH. The following stages the
+two original and two modified programs in an ignored private output
+folder and builds a diagnostic DLL beside them. Keep the entire folder
+local. Its generated header and DLL contain game data.
+
+```sh
+bash tools/bench/build-foliage-cycle.sh build-engine/stock cycle
+```
+
+Use the **stock** folder for --data-from, cycle-flat.txt or cycle-vr.txt
+from build-engine/cycle and its DLL via --plugin. Use the same on profile
+with UnroutedDraws=1 and SummaryEverySeconds=5 in the slot. Keep all other
+settings and checksums as above. The probe requires the exact source
+program, enabled alpha test and GREATER on every applicable draw.
+It sets and restores a separate shader object even for stock.
+
+```sh
+python3 -B tools/bench/frames/shader_blocks.py "$slot"
+```
+
+The driver switches at the first image-space boundary in a new
+two-second period. The reader trims 400 ms at the start and 100 ms
+at the end and requires complete frames inside those limits. It
+rejects skipped blocks, missed hits, device errors, refusals and
+different grass counts at the two marks. The paired change compares
+block means against stock in their own group, equally weighted.
+Pooled times weight each frame equally.
