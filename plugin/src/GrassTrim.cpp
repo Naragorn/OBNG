@@ -27,26 +27,44 @@ struct Ref {
     ~Ref() { if (p) p->Release(); }
 };
 
-// Compare the full current byte stream, so recycling a shader pointer
-// cannot turn a changed shader into a match. Keep no device reference.
-template<UINT Bytes, DWORD Digest, class T>
-bool Match(T* shader) {
-    static unsigned char expected[Bytes];
-    static bool known{};
-    unsigned char code[Bytes];
-    UINT length = Bytes;
-    if (!shader || FAILED(shader->GetFunction(nullptr, &length)) || length != Bytes ||
-        FAILED(shader->GetFunction(code, &length)) || length != Bytes) return false;
-    if (known) return !std::memcmp(expected, code, Bytes);
-    DWORD hash = 2166136261u;
-    for (auto b : code) hash = (hash ^ b) * 16777619u;
-    if (hash != Digest) return false;
-    std::memcpy(expected, code, Bytes);
-    known = true;
-    return true;
+// Shader objects are immutable. Let the managed buffer own a reference
+// to each verified object until the buffer is destroyed or the shader is
+// replaced. GetPrivateData returns an AddRef'd pointer for D3DSPD_IUNKNOWN.
+// A raw address cache would accept an unrelated shader at a reused address.
+constexpr GUID vertexKey{0xaba2840d, 0x7d12, 0x4016, {0xa8,0x53,0x84,0x9b,0x61,0xce,0x4e,0x59}};
+constexpr GUID pixelKey{0x04736b45, 0x33e8, 0x49ef, {0xa8,0x53,0x84,0x9b,0x61,0xce,0x4e,0x59}};
+
+bool Same(IDirect3DVertexBuffer9* vb, const GUID& key, IUnknown* shader) {
+    Ref<IUnknown> cached;
+    DWORD size = sizeof(cached.p);
+    return SUCCEEDED(vb->GetPrivateData(key, &cached.p, &size)) && cached.p == shader;
 }
 
-bool Supported(Device* d) {
+template<UINT Bytes, DWORD Digest, class T>
+bool Match(IDirect3DVertexBuffer9* vb, const GUID& key, T* shader) {
+    if (!shader) return false;
+    if (Same(vb, key, shader)) return true;
+    // Cache one refusal as well. A replacement program (including the
+    // GrassFade twin) should not incur another bytecode read at every draw.
+    GUID refused = key;
+    refused.Data4[7] ^= 1;
+    if (Same(vb, refused, shader)) return false;
+    unsigned char code[Bytes];
+    UINT length{};
+    if (FAILED(shader->GetFunction(nullptr, &length))) return false;
+    bool match = false;
+    if (length == Bytes) {
+        if (FAILED(shader->GetFunction(code, &length)) || length != Bytes) return false;
+        DWORD hash = 2166136261u;
+        for (auto b : code) hash = (hash ^ b) * 16777619u;
+        match = hash == Digest;
+    }
+    const HRESULT result = vb->SetPrivateData(match ? key : refused, static_cast<IUnknown*>(shader),
+                                              sizeof(IUnknown*), D3DSPD_IUNKNOWN);
+    return SUCCEEDED(result) && match;
+}
+
+bool Supported(Device* d, IDirect3DVertexBuffer9* vb) {
     Ref<IDirect3DVertexShader9> vs;
     Ref<IDirect3DPixelShader9> ps;
     Ref<IDirect3DVertexDeclaration9> decl;
@@ -61,8 +79,8 @@ bool Supported(Device* d) {
     D3DVERTEXELEMENT9 actual[MAXD3DDECLLENGTH + 1];
     UINT n = MAXD3DDECLLENGTH + 1, frequency{};
     DWORD alpha{}, func{}, clip{};
-    return SUCCEEDED(d->GetVertexShader(&vs.p)) && Match<2248, 0x63fe1fdc>(vs.p) &&
-           SUCCEEDED(d->GetPixelShader(&ps.p)) && Match<652, 0xf0aa0186>(ps.p) &&
+    return SUCCEEDED(d->GetVertexShader(&vs.p)) && Match<2248, 0x63fe1fdc>(vb, vertexKey, vs.p) &&
+           SUCCEEDED(d->GetPixelShader(&ps.p)) && Match<652, 0xf0aa0186>(vb, pixelKey, ps.p) &&
            SUCCEEDED(d->GetVertexDeclaration(&decl.p)) && decl.p &&
            SUCCEEDED(decl.p->GetDeclaration(actual, &n)) && n == 6 && !std::memcmp(layout, actual, sizeof(layout)) &&
            SUCCEEDED(d->GetStreamSourceFreq(0, &frequency)) && frequency == 1 &&
@@ -107,23 +125,20 @@ struct Bound {
     float extent;
 };
 
-float VertexBound(Device* d, const Source& source) {
+float VertexBound(IDirect3DVertexBuffer9* vb, const Source& source) {
     if (!source.ids || !source.xyz || !source.rgba) return 0;
-    Ref<IDirect3DVertexBuffer9> vb;
-    UINT offset{}, stride{};
-    if (FAILED(d->GetStreamSource(0, &vb.p, &offset, &stride)) || !vb.p || offset || stride != 52) return 0;
     Bound b{};
     DWORD bytes = sizeof(b);
-    if (SUCCEEDED(vb.p->GetPrivateData(tag, &b, &bytes))) {
+    if (SUCCEEDED(vb->GetPrivateData(tag, &b, &bytes))) {
         if (bytes != sizeof(b) || std::memcmp(&b.key, &source, sizeof(Source))) return 0;
         return b.extent;
     }
     D3DVERTEXBUFFER_DESC desc{};
-    if (FAILED(vb.p->GetDesc(&desc)) || desc.Pool != D3DPOOL_MANAGED ||
+    if (FAILED(vb->GetDesc(&desc)) || desc.Pool != D3DPOOL_MANAGED ||
         desc.Usage != D3DUSAGE_WRITEONLY || desc.Size != source.vertices * 52) return 0;
     auto floats = [](Word address) { return reinterpret_cast<const float*>(std::uintptr_t(address)); };
     b = {source, gt::Extent(source.vertices, floats(source.xyz), floats(source.rgba), floats(source.ids))};
-    return SUCCEEDED(vb.p->SetPrivateData(tag, &b, sizeof(b), 0)) ? b.extent : 0;
+    return SUCCEEDED(vb->SetPrivateData(tag, &b, sizeof(b), 0)) ? b.extent : 0;
 }
 
 bool Indices(Device* d, gt::Shape shape) {
@@ -240,9 +255,12 @@ void Adjust(Draw& draw, UInt32 data) {
         draw.startIndex || !shape.triangles || !draw.primitiveCount || draw.primitiveCount % shape.triangles ||
         draw.primitiveCount > shape.triangles * gt::kCapacity) return;
     auto* d = reinterpret_cast<Device*>(std::uintptr_t(draw.device));
-    if (!d || !Supported(d)) return;
+    Ref<IDirect3DVertexBuffer9> vb;
+    UINT offset{}, stride{};
+    if (!d || FAILED(d->GetStreamSource(0, &vb.p, &offset, &stride)) || !vb.p || offset || stride != 52 ||
+        !Supported(d, vb.p)) return;
     ++totals.programs;
-    shape.extent = VertexBound(d, Streams(data, draw.numVertices));
+    shape.extent = VertexBound(vb.p, Streams(data, draw.numVertices));
     if (!shape.extent || !Indices(d, shape)) return;
     ++totals.streams;
     gt::Register c[20 + gt::kCapacity];
