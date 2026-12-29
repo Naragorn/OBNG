@@ -373,3 +373,21 @@ entries with at most 12 probes. Inspect lost, unmatched, cancelled,
 changed and off-thread counts before interpreting the delays. Failure and
 success both require a ready check. An in-flight job still counts toward
 queue depth. See [the menu burst](../../../knowledge/threading.md#background-path-backlog-after-the-menu-closes-2026-12-29).
+
+### Repeat the forest view
+
+```sh
+python3 tools/bench/fixed_view.py > build-engine/station-dual.txt
+python3 tools/bench/fixed_view.py --single > build-engine/station-one.txt
+python3 tools/bench/fixed_view.py --eyes > build-engine/detail-eyes-0.txt
+python3 tools/bench/fixed_view.py --eyes --single > build-engine/detail-eyes-1.txt
+python3 tools/bench/fixed_view.py --flat > build-engine/station-flat.txt
+```
+
+The position and pitch are set at `placed` before the existing yaw.
+Use the same save, runner, game settings, headset and rate for both
+sides. Compare the *observed* pose with `pose.py` and check the actual
+stereo passes. Physics can move the player after placing. Repeat the
+unmodified control to check variation. The two image scenarios replace
+timing with full-resolution eye dumps and use shorter waits after
+`forest`. Never use their frame times to compare speed.
