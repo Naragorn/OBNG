@@ -554,3 +554,74 @@ with no handoffs then is **unverified**. Do not extrapolate to busy
 combat. In 310 complete three-second windows from market to done in
 20261229-034837-slot1 (aa06a5a), none of 127844 samples had ordinary
 work queued.
+
+## Thread ownership during a split cell eviction, 2026-12-29
+
+**Read** 1.2.0416, independently TES.cpp, TESDataHandler.cpp and
+TESWorldSpace.cpp at PC1.2.1. TES::AddToExteriorBuffer 0x0043FED0
+calls TESDataHandler::UnloadCell 0x00447BA0 at 0x0043FF68.
+The coordinate lookup is 0x004EFE80. See the [original
+investigation](background-loading.md#2026-12-07-cellevictsplit---the-evictions-unload-read-for-a-split-over-frames-observe-mode-built-the-split-not).
+
+**Read** OBNG 4f62003, CellEvictSplit.cpp, mode 2. SplitLookup
+read the count and busy flag before checking the thread. Even
+worker calls searched the live array. FinishHeld replaced an element with the last one. UnloadEntry
+read live fields from any calling thread. A non-loop eviction did
+the normal unload, then charged its cost to the main loop's mutable
+step budget. A timer thread could read partially updated counters.
+
+**Derived** 0673acc (class B, same CellEvictSplit=2) leaves the live
+list and time budget with the update loop. A worker unload goes
+directly to the same original trampoline, with a separate count.
+Only world ID and signed coordinates are published for diagnostic
+lookups on other threads. A concurrent change can cost a diagnostic
+sample. It cannot suppress the game's lookup. The live split still
+finishes a held cell on the owner thread before the matching lookup.
+Summary readers use a copy and skip an overlapping publication.
+Mode 1, the older observation experiment, is outside this change.
+
+**Read** PublishedWords has one writer, a release store per 32-bit
+word and an acquire load per word in the reader. A reader seeing
+any newer word must see at least that writer's invalidation at its
+second generation check. No reader retries. Assumptions are serial
+update steps on the main thread and fewer than 4294967295 new
+publications while copying one snapshot. The 32-bit release object
+for Lookup in 0673acc tests the publication word at +0x17..+0x1E
+before GetCurrentThreadId at +0x24 and the live count at +0x38.
+
+**Measured** CellPlacesTest on 32-bit Clang and x64 GCC with
+ASan/UBSan and separately TSan. Membership and visibility matched
+direct scans through eight slots, disabled, busy and empty states,
+negative and extreme coordinates, repeated keys and removal by
+replacement. Two readers observed only complete 25-word patterns
+or no sample over 100000 publications. CellEvictSplitLogicTest
+passed. **Unverified** a race in the game before this change,
+another engine thread consuming a partly unloaded cell, and all
+of the observe-only path's concurrency assumptions.
+
+**Measured** on Deck, each run exclusive in slot 1. Stand-in Dream
+Air at 4036x3376 per eye and 90 Hz, single pass, no SteamVR,
+OBVRHarness, stock game and official DLC, noon flight towards
+Anvil, grass 8000/7000. OBVR 16f19d0903a2b857, full-rate INI
+71e5cabd9321a055 with summary timer on at 10 s. Initial 0673acc
+run 20261229-054702-slot1 finished all marks but failed the export
+expectation. It inherited the ring buffer. Of 84 evictions, three
+spanned updates, all three finished, none remained. No frame times
+from that run. Set Performance Ring=0 in obng-profile-ride-anvil.txt
+for its required timed export. Both repeats used that same script
+(64943b05317a4c06, staged as ride-once.txt) and passed.
+
+| Build and DLL | 20261229 slot 1 | Work ms mean / p95 / p99 / max | Work over 11.11 ms | Interval ms mean / max |
+| --- | --- | --- | --- | --- |
+| 4f62003 e99503c2108759ea | 055443 | 20.714 / 44.922 / 56.492 / 87.065 | 2847/3054 | 26.497 / 88.886 |
+| 0673acc e15ed4ebeebb83fd | 055111 | 20.850 / 45.128 / 56.913 / 82.507 | 2860/3041 | 26.614 / 89.116 |
+
+**Measured** ride-frame-split.py from ride-30 to ride-120, excluding
+three seconds after every mark. Both runs started at the same
+logged coordinates and ended within nine game units, with 84
+evictions each. The two exports had four and five immediate
+releases, nine and thirteen actors released early respectively,
+no held cells and no matching worker lookup. Average device busy
+samples were 98.43% and 99.33%. **Derived** a concurrency safeguard,
+with no demonstrated speedup or headset result. The earlier
+execution of the held path is functional evidence only.
