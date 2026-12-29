@@ -34,6 +34,7 @@
 #include "CullPrefetch.h"
 #include "SelectedPrefetch.h"
 #include "PaletteRows.h"
+#include "PathQueueProbe.h"
 #include "TreeNodeCull.h"
 #include "TreeUpdateTurns.h"
 #include "PassListKeep.h"
@@ -535,6 +536,7 @@ void InstallLateProbes(const char* path) {
 	obng::plugin::InstallCullPrefetch(path, &Log);
 	obng::plugin::InstallDecalTriangle(path, &Log);
 	obng::plugin::InstallPaletteRows(path, &Log);
+	obng::plugin::InstallPathQueueProbe(path, &Log);
 	obng::plugin::InstallSelectedPrefetch(path, &Log);
 	obng::plugin::InstallCellListAhead(path, &Log);
 	obng::plugin::InstallCellListFar(path, &Log);
