@@ -70,3 +70,85 @@ appears repeatedly in the same list. A census of objects with reference
 count one will miss these cases. **Unverified** how much other memory
 is downstream, how much is shared, and whether a late drop would
 have taken place in a longer process.
+
+## Two visits with and without queue service, 2026-12-29
+
+**Measured** same two desktop trips and observer builds as [the root
+release check](memory-and-address-space.md#which-models-reached-the-heap-release-2026-12-29).
+The engine was unmodified by OBNG. Engine Crash Fixes 45e23d8
+was built unchanged in the isolated worktree, DLL 3c462f681e1d16dc.
+All 13 dependency tests passed. Only `[Fixes] DeletionQueue` varied,
+1 (3aecc6fe107517a8) to release, 2 (fd8582fb6f9daf56) to observe.
+All other fixes were explicitly off. All runs reached the final mark.
+The missing headset check was the only desktop verdict failure.
+Read the logs with roots.py at 3a700c4 and heap_sites.py --actors.
+All 75 scans per run had zero lost allocations, table overflows or
+unmatched frees. Live allocation counts agreed with heap blocks
+less free at all five visits in each run. No missing root associations.
+
+| Slot 1 | No extra plugin 044838 | Observe 052346 | Release 051951 |
+| --- | ---: | ---: | ---: |
+| Generations / reference IDs | 108 / 49 | 98 / 45 | 95 / 43 |
+| No observed drop | 13 | 13 | 13 |
+| Dropped to zero then freed | 34 | 40 | 75 |
+| Positive at drop, freed later | 0 | 0 | 7 |
+| Positive at drop, still outstanding | 61 | 45 | 0 |
+| Woods 1 / 2 live requests for 0001C32D | 171 / 341 | 172 / 342 | 1 / 1 |
+| Market returns 1 / 2, all live requests | 153503 / 159203 | 150244 / 155125 | 143996 / 143003 |
+| Market returns 1 / 2, bytes requested | 109199966 / 115843196 | 105826736 / 111284545 | 97510462 / 96515494 |
+
+**Measured** latest reports in 052346 and 051951. In observe mode the
+queue held 759 entries, none with a count of one. In fix mode 695
+references had been released, seven objects deleted by the release,
+queue high water 15. In the latter the observed interval to
+MemoryHeap::Free 0x00401D40 for a zero drop averaged 117.02 µs with a
+230.9 µs maximum. The seven positive drops took 2.114 to 3.197 seconds,
+mean 2.888. Never equate a positive count at the drop with permanent
+retention.
+
+**Derived** 14.08 MiB fewer bytes still requested at the second return
+with service than with observation. Some objects had different
+lifetimes and cell populations varied. The root accounting supports a
+specific mechanism. The full byte gap may include other differences.
+**Unverified** frame cost from these heavily instrumented runs, return
+of physical pages to the OS, or the long-term effect on a modded save.
+
+## Sharing the frame call with Engine Crash Fixes, 2026-12-29
+
+**Read** Steam 1.2.0416 and PC1.2.1 Main.cpp / IOManager.cpp.
+Main::OnIdle 0x0040D800 loads ECX at 0x0040D8D2 from 0x00B33A10,
+calls IOManager::UpdateQueue 0x00433590 at 0x0040D8D8 and tests
+a byte at 0x00B333B8 at 0x0040D8DD. The optional CellEvictionSpread
+and Engine Crash Fixes DeletionQueue each used to require the very
+same original call. A prior patch precluded the other. The 45e23d8
+object built here forwards via a call at OnFrame +0x31D followed by
+its own epilogue.
+
+**Derived** 4f62003 / class B changes the hook order. OBNG leaves the
+call alone. The entry jump checks the continuation and the bytes on
+both sides of the displacement. A direct or tail call from that
+frame site can defer ends. A separate outer wrapper which returns
+to the other plugin takes the wait path, flushing first. This
+conservative fallback sacrifices the experimental spreading in that
+configuration. CellEvictSplit is a separate route.
+
+**Measured** CellPumpCallerOracleTest executed the original load,
+call and compare with the entry jump for all six direct, tail and
+returning-wrapper cases, with and without existing frame scope.
+The IO argument and restoration matched throughout. The guard checks
+all 13 fixed bytes and accepts a changed displacement. The portable
+decision tests also passed on x64 with address and undefined behavior
+sanitizers.
+
+**Measured** 052741-slot1, same exclusive script and diagnostic DLLs
+as 051951. ECF loaded first with only DeletionQueue=1. OBNG 4f62003
+e99503c2108759ea used INI 71e5cabd9321a055 with CellEvictionSpread=1,
+CellEvictSplit=0 and ten-second timer summaries. Both hooks installed.
+The completed desktop run failed only the missing headset lines.
+Across 22 reports all 33011 pumps counted as other. 14570 ends, none
+held. 95 root generations from 43 IDs. All 82 dropped roots reached
+free, including nine with initial positive balances. The latest
+queue report showed 809 releases, nine deletions, high water 13.
+**Unverified** opposite plugin order in a game or other wrappers.
+Keep CellEvictionSpread off by default given the prior costs in
+[background loading](background-loading.md) on 2026-11-20.
