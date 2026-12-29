@@ -201,3 +201,168 @@ and are outside this comparison. The script finished with only
 the desktop headset assertion missing. **Unverified.** No malformed
 archive issue observed in play. These checks do not prove that the
 game handles a broken file safely after fallback.
+
+## Combined asset work at full simulation rates on Deck, 2026-12-29
+
+**Measured.** The original A has no OBNG. B and C both load
+`1cbd16157c8cd585` from c735047, unchanged in 536639f. B disables the
+34 routes in [asset_profiles.py](../../tools/bench/asset_profiles.py).
+C enables those routes together. The INI SHA-256 prefixes are
+`6ded38368cd71ba2` and `801599053141a83e`. Both have ten-second
+summary logging. Changes include the six main asset routes, file
+lookup, texture, animation, model and audio preparation, child and
+tree LOD indexing and the optional strip routes. This is a package
+comparison. It cannot assign a frame-time change to an individual
+switch.
+
+**Read.** The general MeshMerge path occupies the model load site used
+by the list-based Better Cities prototype. No new distant lists, LOD
+merges, grass cache or scheduling changes were enabled. The WAV guard
+remains on in both OBNG configurations. Optional menu XML caching and
+DirectSound buffer sharing stay at their player defaults. Branch-only
+deleted references, ITM processing and lossy texture conversion are
+outside this build.
+
+**Measured.** [Scenario and control checks](../../tools/bench/frames/README.md#compare-asset-settings-on-one-build)
+on the isolated Deck GOTY profile, Oblivion.esm and ten ESPs. No
+production deployment. Every slot had OBVR `16f19d0903a2b857`, OBVR.ini
+`93178bc12b9f1cde`, the release-pinned DDS worker `0b45ededa2cd2ef9`
+and save OBVRHarness. Exclusive headless runs with AC power and a
+15 W limit. No light mode. Measurement requires the full scene. The
+desktop observer was `fda64c146b060421` at 1280×800 without VSync.
+OBVR rendering was off for desktop. The runner reports FAIL for the
+three missing headset fields there. Only that exact failure passes the
+separate desktop checks. VR used dual rendering on the Dream Air
+stand-in at 4036×3376 per eye, 90 Hz, IPD 63 mm. No compositor,
+reprojection or physical headset was measured.
+
+**Measured.** The common game overrides are grass end/fade 8000/7000,
+LOD multipliers 15 for actors, items and objects, 2 for trees, actor
+shadow limits 10 inside and out, map 1024, filter 2, self, grass,
+torch and canopy shadows, zero texture mip skip, specular LOD
+1000/1300, HDR, no MSAA, high-resolution water and reflections of
+actors, miscellaneous objects, statics and trees. AI and sound stayed
+on. Fixed noon, weather 00038EEE, Tamriel -27 -3 at
+(-108139, -8618, 7110), yaw 258. No shortening the view or reducing
+animation and simulation rates.
+
+**Measured.** Read all complete intervals from three seconds after
+forest to finish and from three seconds after battle to fought.
+The guard avoids mark screenshots. One command after finish requested
+50 zombies. Player invulnerability and frozen time of day are common
+fixture settings. The free-running fights diverge. Active and targeting
+are desktop observations. There is no equivalent VR counter in this
+capture. Travel is ready to the first desktop Swap back outside menu
+mode or the third VR load timer. These two definitions are comparable
+within one rendering mode only. GPU scene time sums both eyes and
+excludes eye copies. RSS peaks cover each observed process lifetime.
+
+**Measured.** Two VR originals, 110738 and 111036, triggered dialogue
+after the last window. Both were excluded. The common VR script now
+requests the starting save immediately after fought, outside both
+windows. 111336 timed out before the first mark and was excluded.
+
+### Reversing the order
+
+**Measured.** Tools f56d1dc and efa37f7. The
+[per-run observations](asset-series-2026-12-29.tsv) store the
+slot identifiers and nearest-rank percentiles. The asset and host
+values are per run, repeated for each window. Pool complete intervals
+across both runs of each arm. The table gives FPS, mean and worst
+frame interval in milliseconds. Use these as workload observations
+only. A single extreme frame counts even if its cause is unknown.
+
+| Mode | Scene | A original | B assets off | C assets on |
+|---|---|---:|---:|---:|
+| Desktop | Forest | 77.91 / 12.835 / 81.531 | 82.41 / 12.134 / 24.088 | 81.38 / 12.288 / 24.662 |
+| Desktop | Zombies | 31.72 / 31.530 / 71.612 | 32.30 / 30.957 / 75.785 | 39.46 / 25.341 / 157.338 |
+| Dual VR | Forest | 15.63 / 63.961 / 88.892 | 15.38 / 65.010 / 88.883 | 15.69 / 63.753 / 78.224 |
+| Dual VR | Zombies | 11.96 / 83.586 / 211.109 | 11.80 / 84.772 / 211.111 | 12.76 / 78.384 / 233.334 |
+
+**Measured.** controls.py with both explicit presets passed for each
+six-run series. pose.py failed over each full series. Feet X ranged
+from -108140.8 to -108139.0 on desktop and -108139.0 to -108136.8 in
+VR, beyond the 0.2 per-axis tolerance. Desktop patches varied 59–62,
+VR 77–79. The first desktop triple passed both pose and equal patch
+count checks, 60 at both marks. The first B and C held ten active
+fighters targeting the player throughout the second window. The
+mean / worst changed from 30.665 / 74.550 to 24.703 / 51.125 ms there.
+Its A saw 10–24 active. In the reverse order C peaked at 49 active.
+At its 157.338 ms interval 44 were active on both ends, ten targeting
+the player. 145.939 ms were outside Swap. The test did not sustain
+50 combatants. **Unverified.** Attribution of that spike to assets.
+
+**Measured.** Desktop mark to resume was 3754.0 / 3759.1 ms in A,
+3759.5 / 3798.3 in B and 3509.6 / 2756.7 in C. VR internal load was
+3308.2 / 3216.6 ms in A, 3232.0 / 3260.3 in B and 3110.4 / 3225.2 in
+C. Process peak RSS was 471.5–478.9 MiB in B and 522.8–530.8 MiB
+in C on desktop, 496.9–515.1 and 559.3–565.3 MiB in VR. The first
+C started with 121 streamed mip entries, reused 21 loose entries
+and logged 13 cached uploads. Later C runs started with 203–204
+streamed entries and logged 94–95 uploads. No D3DX retries or
+preparation errors in those summaries. The slot cache persisted.
+There is no cold-cache comparison.
+
+**Measured.** In all four C runs one joined model went to all 50
+creatures. Its 14 shapes with 14 draws became two with five, per
+BodyJoin. That describes the model, not the number of actual draws
+removed in a frame. The first desktop C processed 367 models,
+merged one, tidied 276, removed 7,013 vertices and 15,055 collision
+points. It unpacked 3,009 whole archive entries, 2,960 records and
+435 large files by the final summaries. It reported no new collision
+boxes or trees, no strip candidates and no resolved strip lookups.
+
+**Derived.** The most promising result here is the joined body
+workload. The forest has no stable package benefit. Desktop travel
+was shorter with C in both orders at a memory cost. **Unverified.**
+A causal FPS gain, the contribution of the DDS cache in isolation,
+the behaviour of the separate Windows mod collection and visual
+equivalence across all asset transformations.
+
+### Comparing the same view and patch count
+
+**Measured.** The extra VR series (prefix z in the table) set X, Y
+and both angles again six seconds after initial placement. It left
+Z to the game and kept eight seconds to settle. The first six VR
+measurements used the script at efa37f7. The
+[updated script](../../tools/hand-scripts/obng-assets-vr.txt)
+has SHA-256 prefix f3cf16ffd715f9b2. All three final VR observations
+report feet (-108139.0, -8618.0, 7109.9), eyes (-108135.4, -8617.2,
+7221.2) and direction (-0.978, -0.208, 0) at both marks. The
+reference had 78 patches. Use the first run with the same count
+and complete controls for each arm, without selecting on time.
+114210 had 79 and 115749 had 77, retained in the TSV. The game
+profiler completed in 114506 but host.csv stopped after five samples
+before the first mark. That run is excluded. Its unpaired mean /
+worst intervals were 66.036 / 77.784 ms in the forest and 83.871 /
+311.109 ms after the spawn. The first subsequent attempt with
+complete controls and 78 patches, 120056, ended the series.
+
+**Measured.** The first desktop triple at 60 patches and this VR
+triple pass both controls.py --presets and pose.py --same-patches.
+Desktop reports feet and eye height only. Its feet differed by at
+most 0.1 per axis. The count check applies to both forest marks.
+No equivalence of individual blades or of combat behaviour follows.
+FPS, mean and maximum interval in ms, one run per column and mode.
+
+| Mode and slots A / B / C | Scene | A original | B assets off | C assets on |
+|---|---|---:|---:|---:|
+| Desktop 110047 / 110302 / 110516 | Forest | 79.06 / 12.648 / 81.531 | 83.25 / 12.012 / 22.820 | 77.72 / 12.866 / 24.413 |
+| Desktop, same runs | Zombies | 30.85 / 32.415 / 71.612 | 32.61 / 30.665 / 74.550 | 40.48 / 24.703 / 51.125 |
+| Dual VR 113912 / 115452 / 120056 | Forest | 15.28 / 65.451 / 77.783 | 15.58 / 64.179 / 77.784 | 15.07 / 66.350 / 77.828 |
+| Dual VR, same runs | Zombies | 11.92 / 83.911 / 177.774 | 12.26 / 81.575 / 233.330 | 12.80 / 78.114 / 222.221 |
+
+**Measured.** The matched VR scene GPU mean / maximum was 60.654 /
+65.598, 59.550 / 66.212 and 61.666 / 67.428 ms in the forest. Travel
+took 3191.2, 3140.8 and 3154.1 ms. Peak process RSS was 479.7, 498.2
+and 569.4 MiB. C logged 94 cached uploads and the joined model went
+to all 50 creatures again. Across the two matched triples, enabling
+the group changed mean forest intervals by +0.854 ms desktop and
++2.171 ms VR. The free combat windows moved by -5.962 ms desktop
+and -3.461 ms VR.
+
+**Derived.** The package merits a separate body-only comparison
+with controlled combat dispatch. No sustained forest speedup,
+smoothness guarantee or reliable VR loading benefit was demonstrated.
+Keep player settings unchanged. The separate [foliage prepass](../../knowledge/render-thread-hardware-profile.md#a-per-draw-depth-prepass-for-opaque-foliage-2026-12-29)
+also remains outside the player build.

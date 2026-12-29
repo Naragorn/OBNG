@@ -32,6 +32,10 @@ console-at placed player.setangle z 258
 expect HandScript: finished
 reject HandScript: WARNING
 reject Dialogue focus
+console-at align player.setpos x -108139
+console-at align player.setpos y -8618
+console-at align player.setangle x 0
+console-at align player.setangle z 258
 console-at finish player.placeatme 00025E6E 50 420 0
 # Return to the same save after both windows, before a local NPC starts dialogue.
 console-at fought load OBVRHarness
@@ -39,7 +43,9 @@ wait 14
 mark ready
 wait 15
 mark placed
-wait 14
+wait 6
+mark align
+wait 8
 mark forest
 wait 24
 mark finish
