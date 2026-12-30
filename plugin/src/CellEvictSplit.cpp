@@ -32,6 +32,8 @@ constexpr UInt8 kLookupBytes[] = {0x8B, 0x44, 0x24, 0x04, 0x3D, 0xFF, 0x7F, 0x00
 
 constexpr UInt32 kUnload = 0x00447BA0;        // __thiscall(DataHandler, cell), RET 4
 constexpr UInt8 kUnloadBytes[] = {0x56, 0x8B, 0x74, 0x24, 0x08};  // push esi; mov esi,[esp+8] (read 2026-12-08)
+constexpr UInt32 kSaveGame = 0x00465130;      // TESSaveLoadGame::SaveGame(file, name, stats): __thiscall, RET 0Ch
+constexpr UInt8 kSaveGameBytes[] = {0x6A, 0xFF, 0x68, 0x4B, 0xE7, 0x9A, 0x00};  // push -1; push 009AE74Bh (read 2026-12-30)
 constexpr UInt32 kProcessLists = 0x00B3BD00;  // the unload's ecx for the temp effects (0x00447BBC: mov ecx,0x00B3BD00)
 constexpr UInt32 kCellState = 0x26;           // 1 = unloading (0x00447BC8: mov byte [esi+26h],1)
 constexpr UInt32 kTempEffects = 0x0067A8C0;   // __thiscall(ProcessLists, cell), RET 4
@@ -54,6 +56,7 @@ using OwnerFn = void(__thiscall*)(void* lock, void* object);
 using Set3DFn = void(__thiscall*)(void* reference, void* node);
 using GetNodeFn = void*(__thiscall*)(void* reference);
 using LookupFn = void*(__thiscall*)(void* world, SInt32 x, SInt32 y);
+using SaveGameFn = bool(__thiscall*)(void* self, void* file, const char* name, UInt32 stats);
 
 LogFn g_log = nullptr;
 bool g_on = false;
@@ -79,6 +82,7 @@ ces::SplitCounts g_split;
 volatile LONG g_otherThreadLookups = 0;
 double g_ticksPerUs = 0.0;
 void* g_lookup = nullptr;
+void* g_saveGame = nullptr;
 
 // The eviction being timed: its thread's only (the unload runs on the thread that evicts).
 bool g_evicting = false;
@@ -305,6 +309,16 @@ void __fastcall UnloadEntry(void* dataHandler, void*, void* cellPointer) {
 	reinterpret_cast<UnloadFn>(g_unload)(dataHandler, cellPointer);
 }
 
+// The game's save in mode 2: the held cells are finished before it starts. The save looks up the place of a moved
+// reference while it holds the reference's pointer (0x004535A0, called at 0x00465494); a cell finished at that lookup
+// deletes the reference, and the save's next use of it (0x004654E8) ends the game with a save cut short.
+bool __fastcall SaveGameEntry(void* self, void*, void* file, const char* name, UInt32 stats) {
+	if (ces::FinishBeforeSave(GetCurrentThreadId() == g_mainThread, g_holding)) {
+		FinishAllHeld(ces::End::kSave);
+	}
+	return reinterpret_cast<SaveGameFn>(g_saveGame)(self, file, name, stats);
+}
+
 // A lookup of a held cell's place in mode 2: the main thread's finishes that cell first, another thread's is counted.
 void SplitLookup(UInt32 world, SInt32 x, SInt32 y) {
 	if (g_holding == 0 || g_busy) {
@@ -430,23 +444,25 @@ void InstallCellEvictSplit(const char* iniPath, LogFn log) {
 	g_watchOn = AddStepHook(&BeforeStep, "the cell evict split's lookup watch", log) &&
 	            InstallEntryDetour("cell lookup 0x004EFE80", kLookup, kLookupBytes, sizeof(kLookupBytes), reinterpret_cast<const void*>(&Lookup),
 	                               &g_lookup, log, DetourRole::Route);
-	// The split needs the step, the lookup and every other unload: without one of them it only observes.
+	// The split needs the step, the lookup, the save and every other unload: without one of them it only observes.
 	void* unload = nullptr;
 	if (splitAsked && g_watchOn &&
+	    InstallEntryDetour("TESSaveLoadGame::SaveGame 0x00465130", kSaveGame, kSaveGameBytes, sizeof(kSaveGameBytes),
+	                       reinterpret_cast<const void*>(&SaveGameEntry), &g_saveGame, log, DetourRole::Route) &&
 	    InstallEntryDetour("TESDataHandler::UnloadCell 0x00447BA0", kUnload, kUnloadBytes, sizeof(kUnloadBytes), reinterpret_cast<const void*>(&UnloadEntry),
 	                       &unload, log, DetourRole::Route)) {
 		g_unload = unload;
 		g_lastStepTick = GetTickCount() - ces::kStepGapMs;  // nothing is held before the first update step
 		g_mode = ces::Mode::kSplit;
 		log("Route: cell evict split (split) - an evicted exterior cell with %u or more actors with 3D lets go of them over frames, %.1f ms a frame, "
-		    "at most %u frames; a lookup of its place or any other unload finishes it at once",
+		    "at most %u frames; a lookup of its place, a save or any other unload finishes it at once",
 		    ces::kMinActors, static_cast<double>(ces::kStepBudgetUs) / 1000.0, ces::kMaxSteps);
 		return;
 	}
 	g_mode = ces::Mode::kObserve;
 	log("Route: cell evict split - observing: the eviction's unload timed by part and by actor, the split planned at %.1f ms a step%s%s",
 	    static_cast<double>(ces::kStepBudgetUs) / 1000.0, g_watchOn ? ", lookups of a split cell's place counted" : " (no lookup watch)",
-	    splitAsked ? "; the split (2) could not take its step, lookup or unload hook and is off" : "");
+	    splitAsked ? "; the split (2) could not take its step, lookup, save or unload hook and is off" : "");
 }
 
 void LogCellEvictSplitSummary() {
