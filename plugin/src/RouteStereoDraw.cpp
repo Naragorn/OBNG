@@ -25,18 +25,13 @@
 #include "DirectDrawCensus.h"
 #include "PassListCull.h"
 #include "DrawKindCensus.h"
-
 #include "OcclusionCull.h"
-
 #include <windows.h>
-
 #include <intrin.h>
-
 #include <cmath>
 #include <cstdio>
 
 #include "ProbeLogic.h"
-
 #include "Probes.h"
 #include "RouteStereoDrawLogic.h"
 #include "RoutedDrawDevice.h"
@@ -45,6 +40,7 @@
 #include "GrassFadeFix.h"
 #include "GrassProbe.h"
 #include "GrassTrim.h"
+#include "TerrainLayer.h"
 #include "Memory.h"
 #include "OcclusionProbe.h"
 #include "ShadowRecorder.h"
@@ -170,9 +166,8 @@ void FlushSummaryIfRequested() {
 	g_log("%s", line);
 	FlushStereoTwinSummary(g_log);
 	grass_trim::Summary();
-	if (draw_timer::g_timers.on) {
-		draw_timer::g_timers.LogAndReset(ticksPerMillisecond, [](const char* text) { g_log("%s", text); });
-	}
+	terrain_layer::Summary();
+	if (draw_timer::g_timers.on) draw_timer::g_timers.LogAndReset(ticksPerMillisecond, [](const char* text) { g_log("%s", text); });
 }
 
 // The ticks one draw call's switches took, split by the re-apply.
@@ -842,7 +837,11 @@ struct StripsDirectEnginePorts : DirectEngineBase {
 	void drawIndexedPrimitiveForPartition(const strips_direct::DrawIndexedCall& c) const {
 		drawIndexed(c.device, c.primitiveType, c.baseVertexIndex, c.minVertexIndex, c.numVertices, c.startIndex, c.primitiveCount);
 	}
-	void drawIndexedPrimitiveForRecord(const strips_direct::DrawIndexedCall& c) const { drawIndexedPrimitiveForPartition(c); }
+	void drawIndexedPrimitiveForRecord(const strips_direct::DrawIndexedCall& c) const {
+		if (terrain_layer::enabled && c.numVertices == 289 && c.primitiveCount == 1019 &&
+		    second_eye_skip::DrawNow(second_eye_skip::g_state) && terrain_layer::Submit(c, geometryData(context->geometry))) return;
+		drawIndexedPrimitiveForPartition(c);
+	}
 	void drawPrimitive(const strips_direct::DrawCall& c) const { drawPlain(c.device, c.primitiveType, c.startVertex, c.primitiveCount); }
 };
 static_assert(strips_direct::DrawTriStripsDirectPorts<StripsDirectEnginePorts>, "the engine ports meet the rebuild's concept");
