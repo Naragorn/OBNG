@@ -36,6 +36,20 @@ class BuilderTest(unittest.TestCase):
             self.assertEqual(combined.count(f'render_cost::Scope measured(render_cost::{stage});'), 1)
         self.assertEqual(combined.count('render_cost::SlotTime slotCost('), 9)
 
+    def test_both_classic_probe_modes_cover_current_render_sources(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        src = probe.REPO / 'plugin/src'
+        for slots in (False, True):
+            with TemporaryDirectory() as folder:
+                out = Path(folder)
+                (out/'StepHooks.cpp').write_bytes((src/'StepHooks.cpp').read_bytes())
+                probe.classic(src, out, slots)
+                draw = (out/'DrawInstancing.cpp').read_text()
+                self.assertEqual(draw.count('render_cost::Scope measured(render_cost::List);'), 1)
+                route = (out/'RouteStereoDraw.cpp').read_text()
+                self.assertEqual(route.count('render_cost::SlotTime slotCost('), 9 if slots else 0)
+
     def test_native_link_preserves_archive_and_replaces_objects(self):
         cmd = ': && cc -o Oblivion fps.o libNiMain.a libBSShader.a && deploy'
         swap = {'fps.o': '/f.o', 'CMakeFiles/NiMain.dir/src/a.o': '/a.o'}

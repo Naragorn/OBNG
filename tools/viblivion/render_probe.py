@@ -23,7 +23,10 @@ CLASSIC = {
         {'Replacement(': 'Alpha'},
     ),
     'DrawInstancing': (
-        'e2429580b35232e3504a5fe54600a704d6243031751f50277db8e51aa27eee60',
+        (
+            'e2429580b35232e3504a5fe54600a704d6243031751f50277db8e51aa27eee60',
+            '6e807590bcc26ede95daea5e1709e714ba63c6df5dcb2039856b11bd0141fe2c',  # Candidate-only keys
+        ),
         {'RenderPassList(': 'List'},
     ),
     'RouteStereoDraw': (
@@ -31,6 +34,7 @@ CLASSIC = {
             '610e2d3ab146948e64e9cedc0d2af8c2f8fe9e9bcb94f5aa1cf63a79aa92590b',
             '465bbedff226281a1d0d4e46ccdefee7f7419c8d43d9fc4b8002529705d38dc1',  # Direct draw census
             'fa44297ffec83ab9b841c902f49673828350b46ada5ef91f18b97776a0f67f76',  # Gate eye trace reads
+            'd6fd3ed3642d462fdd318ee9bb72dae681fa523315c9bc13f7826fb5876e08b4',  # Terrain layer routing
         ),
         {
             'RouteDrawPrimitive(': 'Plain',
