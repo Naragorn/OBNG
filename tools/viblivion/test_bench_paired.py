@@ -6,6 +6,7 @@ from merge_xr import resolve
 import paired_plan as pair
 from paired_checks import classic_script, native_script, position, render_thread
 from paired_report import score
+from paired_validation import validation
 
 
 def example_classic():
@@ -83,6 +84,15 @@ class Paired(unittest.TestCase):
         self.assertAlmostEqual(result['mean'], 8/3)
         with self.assertRaises(ValueError):
             score(rows, 0, 12000000)
+
+    def test_validation(self):
+        clean = 'total: 0 errors, 0 warnings\n'
+        early = clean+'[W] vertex\n'
+        self.assertEqual(validation(clean), 0)
+        self.assertEqual(validation(early+'total: 0 errors, 10 warnings\n'), 10)
+        for log in ('', early, early+clean, '[E] invalid\n'+clean, 'total: 1 errors, 0 warnings'):
+            with self.assertRaises(ValueError):
+                validation(log)
 
     def test_merge_shape(self):
         block = '<<<<<<< vr\nstereo\n=======\nthread\n>>>>>>> upstream\n'

@@ -106,6 +106,10 @@ def classic(run, meta):
     require(plan.digest(run/'loadorder.txt') == plan.digest(plan.PLUGINS), 'plugin order')
     require(meta['files'] == {p.name: plan.digest(p) for p in PLUGINS+([] if vr else [OBSERVER])},
             'different controls or OBNG binary')
+    plugin = (slot/'plugin-logs/OBNG.log').read_text(errors='replace')
+    require(all(line in plugin for line in ['OBNG 1 - xOBSE 22, Oblivion 010201A0, editor=0',
+                                             'AttachBoundReuse: reuse', 'TerrainLayer: mode 2',
+                                             'AssetOptimizer: startup checked']), 'missing OBNG controls')
     log = (slot/'OBVR.log').read_text(errors='replace')
     bounds, positions = classic_script(log)
     if vr:

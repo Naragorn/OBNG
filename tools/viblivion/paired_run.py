@@ -13,6 +13,7 @@ from bench_frames import require
 import bench_plan as plan
 from merge_xr import FORK, ROOT, UPSTREAM
 from paired_plan import hand_script, preset
+from paired_validation import validation as validate
 
 BASE = plan.PROJECT/'build-engine'
 OBNG = BASE/'cross30/base'
@@ -103,6 +104,8 @@ def native_run(name, vr, variant):
         if validation:
             text = (ROOT/'runs'/name/'bin/RHI.log').read_text(errors='replace')
             require(f'validation layer enabled ({variant})' in text, 'missing validation layer')
+            warnings = validate((ROOT/'runs'/name/'bin/VkValidation.log').read_text(errors='replace'))
+            print('Validation warnings', warnings, flush=True)
 
 
 def main():
