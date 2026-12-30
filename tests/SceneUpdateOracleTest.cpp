@@ -17,6 +17,7 @@
 // implementations and need the game.
 
 #include "Check.h"
+#include "engine/scene/AttachWorld.h"
 #include "ExeImage.h"
 #include "engine/scene/SceneUpdate.h"
 #include "engine/scene/SceneUpdateLogic.h"
@@ -240,6 +241,58 @@ Snapshot Take(const Tree& t) {
 	return s;
 }
 
+void Kinds(std::uint32_t vt) {
+	Section("Kinds through the engine tree port");
+	Tree t;
+	BuildTree(t, 1);
+	eng::Tree tree;
+	Check(tree.KindOf(t.root) == Kind::Node, "a fake NiNode is a Node");
+	bool leafOther = true;
+	for (std::uint8_t* b : t.blocks) {
+		const Handle h = static_cast<Handle>(reinterpret_cast<std::uintptr_t>(b));
+		std::uint32_t vtable;
+		std::memcpy(&vtable, b, 4);
+		if (vtable != vt && tree.KindOf(h) != Kind::Other) {
+			leafOther = false;
+		}
+	}
+	Check(leafOther, "the leaves with the stub are Other");
+}
+
+void Attachments() {
+	Section("Controller-free cell traversal against 0x0070A0D0");
+	namespace attach = obng::engine::scene::attach_world;
+	const auto saved = GetControlWord();
+	for (std::uint16_t mode = 0; mode < 4; ++mode) {
+		const auto word = static_cast<std::uint16_t>(0x007f | (mode << 10));
+		unsigned worlds = 0, bounds = 0, visits = 0;
+		attach::Totals counts;
+		for (unsigned seed = 1; seed <= 80; ++seed) {
+			Tree a, b;
+			BuildTree(a, seed);
+			BuildTree(b, seed);
+			SetControlWord(word);
+			reinterpret_cast<eng::UpdateDownwardFn>(eng::Slot(a.root, eng::kSlotUpdateDownwardPass))(eng::Pointer(a.root), 0.0f, 0);
+			SetControlWord(word);
+			attach::native::Port port;
+			attach::Down<false>(port, b.root, 0, counts);
+			SetControlWord(saved);
+			const auto lhs = Take(a), rhs = Take(b);
+			if (lhs.worlds.size() != rhs.worlds.size()) {
+				Check(false, "tree sizes differ");
+				return;
+			}
+			for (std::size_t i = 0; i < lhs.worlds.size(); ++i) {
+				++visits;
+				worlds += std::memcmp(&lhs.worlds[i], &rhs.worlds[i], sizeof(Transform)) != 0;
+				bounds += std::memcmp(&lhs.bounds[i], &rhs.bounds[i], sizeof(Bound)) != 0;
+			}
+		}
+		std::printf("  %04x: %u objects, %u transforms composed, %u world and %u bound differences\n",
+		            word, visits, counts.composed, worlds, bounds);
+		Check(counts.composed && counts.other && !worlds && !bounds, "cell worlds and immediate bounds match");
+	}
+}
 }  // namespace
 
 int main() {
@@ -265,23 +318,8 @@ int main() {
 	const std::uint32_t stub = static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(&LeafDownward));
 	std::memcpy(g_leafVtable + eng::kSlotUpdateDownwardPass, &stub, 4);
 
-	Section("Kinds through the engine tree port");
-	{
-		Tree t;
-		BuildTree(t, 1);
-		eng::Tree tree;
-		Check(tree.KindOf(t.root) == Kind::Node, "a fake NiNode is a Node");
-		bool leafOther = true;
-		for (std::uint8_t* b : t.blocks) {
-			const Handle h = static_cast<Handle>(reinterpret_cast<std::uintptr_t>(b));
-			std::uint32_t vtable;
-			std::memcpy(&vtable, b, 4);
-			if (vtable != vt && tree.KindOf(h) != Kind::Other) {
-				leafOther = false;
-			}
-		}
-		Check(leafOther, "the leaves with the stub are Other");
-	}
+	Kinds(vt);
+	Attachments();
 
 	Section("The controller walk inline against 0x0047C930: the same calls on the same objects in the same order");
 	{
