@@ -406,3 +406,8 @@ add_executable(CancelWaitLogicTest CancelWaitLogicTest.cpp)
 target_include_directories(CancelWaitLogicTest PRIVATE ../src ../../tests)
 target_compile_options(CancelWaitLogicTest PRIVATE -Wall -Wextra -Werror)
 add_test(NAME CancelWaitLogicTest COMMAND CancelWaitLogicTest)
+
+add_executable(GrassAllAroundTest GrassAllAroundTest.cpp)
+target_include_directories(GrassAllAroundTest PRIVATE ../src ../../tests)
+target_compile_options(GrassAllAroundTest PRIVATE -Wall -Wextra -Werror)
+add_test(NAME GrassAllAroundTest COMMAND GrassAllAroundTest)
