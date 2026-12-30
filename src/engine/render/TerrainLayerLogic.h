@@ -1,6 +1,6 @@
 #pragma once
 
-#include <bit>
+#include <cstring>
 #include <cstddef>
 #include <cstdint>
 
@@ -28,12 +28,20 @@ struct Stream {
 };
 static_assert(sizeof(Stream) == 28 && offsetof(Stream, components) == 4 && offsetof(Stream, offset) == 24);
 
+// C++17 hosts also share this kernel. Copy the representation, including subnormals.
+inline Word FloatBits(const float& value) {
+    static_assert(sizeof(Word) == sizeof(float));
+    Word bits;
+    std::memcpy(&bits, &value, sizeof bits);
+    return bits;
+}
+
 // SLS2049 computes alpha from two four-channel dot products with
 // pixel constants c3 and c4. Support an exact one-hot selector only.
 inline Word Channel(const float (&constants)[kLayers]) {
     Word found = kLayers;
     for (Word i = 0; i < kLayers; ++i) {
-        const auto bits = std::bit_cast<Word>(constants[i]);
+        const auto bits = FloatBits(constants[i]);
         if (!(bits & 0x7fffffffu)) continue;
         if (bits != 0x3f800000u || found != kLayers) return kLayers;
         found = i;
@@ -58,7 +66,7 @@ inline bool VertexMasks(const float* weights, Mask (&masks)[kVertices]) {
     for (Word i = 0; i < kVertices; ++i) {
         Word mask = 0;
         for (Word j = 0; j < kLayers; ++j) {
-            const Word bits = std::bit_cast<Word>(*weights++);
+            const Word bits = FloatBits(*weights++);
             if (bits == 0 || bits == 0x80000000u) continue;
             if (bits > 0x3f800000u) return false;
             mask |= 1u << j;

@@ -1,5 +1,6 @@
 #include "Check.h"
 #include "../src/engine/render/TerrainLayerLogic.h"
+#include <bit>
 #include <cstring>
 #include <initializer_list>
 #include <limits>

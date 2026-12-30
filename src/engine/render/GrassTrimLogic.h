@@ -48,13 +48,19 @@ inline bool IndependentIndices(const std::uint16_t* indices, Shape shape) {
 
 // The shader reads a single float selector and uses floor(selector) to
 // address c20 onward. Only accept the exact integer sequence seen in game.
-inline float Extent(Word vertices, const float* xyz, const float* rgba, const float* selectors) {
+struct Vertex {
+    float x, y, z, alpha, selector;
+};
+
+template<class Read>
+inline float ExtentOf(Word vertices, Read read) {
     const auto stride = Layout(vertices).vertices;
-    if (!stride || !xyz || !rgba || !selectors) return 0;
+    if (!stride) return 0;
     float bound = 0;
     for (Word i = 0; i < vertices; ++i) {
-        if (selectors[i] != float(i / stride) || !(std::abs(rgba[4*i+3]) <= 1)) return 0;
-        const float x = xyz[3*i], y = xyz[3*i+1], z = xyz[3*i+2];
+        const Vertex vertex = read(i);
+        if (vertex.selector != float(i / stride) || !(std::abs(vertex.alpha) <= 1)) return 0;
+        const float x = vertex.x, y = vertex.y, z = vertex.z;
         // The rotated XY basis is a unit vector and its perpendicular
         // cross product with a vector in [-1,1]^3. Round sqrt(3) up to 2.
         const float r = 2 * std::sqrt(x*x + y*y) + std::abs(z);
@@ -62,6 +68,13 @@ inline float Extent(Word vertices, const float* xyz, const float* rgba, const fl
         if (r > bound) bound = r;
     }
     return bound;
+}
+
+inline float Extent(Word vertices, const float* xyz, const float* rgba, const float* selectors) {
+    if (!xyz || !rgba || !selectors) return 0;
+    return ExtentOf(vertices, [&](Word i) {
+        return Vertex{xyz[3*i], xyz[3*i+1], xyz[3*i+2], rgba[4*i+3], selectors[i]};
+    });
 }
 
 using Register = float[4];
