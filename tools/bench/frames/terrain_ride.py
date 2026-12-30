@@ -91,7 +91,7 @@ def metrics(data):
                                               ordered[math.ceil(.99*len(data))-1], ordered[-1])]
 
 
-def check(paths, base, candidate, evidence):
+def check(paths, base, candidate, evidence, *, observe=None):
     if len(paths) not in (3, 6) or len({p.name for p in paths}) != len(paths):
         raise ValueError('expected distinct A B C or A B C C B A runs')
     configs, output, endpoints = [], [], []
@@ -117,6 +117,8 @@ def check(paths, base, candidate, evidence):
                 ini = replace(ini, digest=grass_trim.digest(base))
         configs.append((dll, ini, settings))
         frame, gpu = samples(path, log, desktop)
+        if observe:
+            observe(path, log, desktop, frame)
         pooled[arm][0].extend(frame)
         pooled[arm][1].extend(gpu)
         output.append([path.name, arm, dll or '-', *endpoints[-1], f'{1000/statistics.fmean(frame):.3f}',
