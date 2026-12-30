@@ -20,6 +20,12 @@
 //     (the colour entry of a data without colours); the game gets the
 //     original's pack either way (InstallShadowVolatilePack).
 //
+// A record has buffers of its own only while that pays (VolatilePackCredit.h):
+// it starts in the game's ring, packed as the game packs it, moves out after a
+// run of packs that would have been skipped, and goes back when too many packs
+// have to run - a head Reloaded E3 draws in turn with two layouts stays in the
+// ring.
+//
 // Both take the same entries as [Probe] PackCache; Load installs neither
 // beside it, and the shadow wins over the route.
 
