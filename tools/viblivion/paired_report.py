@@ -13,6 +13,7 @@ import bench_native
 import bench_plan as plan
 import bench_report
 from merge_xr import FORK, ROOT, UPSTREAM
+from geometry_checks import counters
 from paired_checks import native_script, render_thread, classic_script
 import paired_plan as pair
 from paired_run import align, classic_args, gamescope, PLUGINS, OBSERVER
@@ -43,6 +44,14 @@ def native(run, meta):
     render_thread(text, options)
     release = meta.get('release', False)
     require(text.count('Bench: stereo release after both eyes') == int(release), 'stereo release mismatch')
+    geometry = {}
+    if meta.get('reference'):
+        require(meta['binary'] == plan.digest(ROOT/'Oblivion.preport') and not meta.get('geometry'), 'reference drift')
+        options += '+reference'
+    if meta.get('geometry'):
+        require(meta['geometry'] in ('land', 'grass', 'both'), 'diagnostic geometry run')
+        geometry = counters(text, meta['geometry'])
+        options += '+' + meta['geometry']
     if release:
         require(options == 'RenderThread=1' and vr, 'release requires the render thread and XR')
         options += '+release'
@@ -67,7 +76,7 @@ def native(run, meta):
         if profile:
             row.update(metrics.profile_stats(profiles, lo, hi))
         scenes[name] = row
-    return dict(options=options, positions=positions, scenes=scenes, pairs=shown)
+    return dict(options=options, positions=positions, scenes=scenes, pairs=shown, geometry=geometry)
 
 
 def deliveries(cpu, records, lo, hi):
@@ -160,7 +169,8 @@ def report(run):
     vr, profile = meta['vr'], meta.get('profile', False)
     template = ROOT/'input/Oblivion_default.ini'
     require(plan.digest(template) == plan.INI_SHA, 'different retail template')
-    ini = pair.preset(template.read_bytes(), meta['engine'] == 'native', vr, profile, meta.get('release', False))
+    ini = pair.preset(template.read_bytes(), meta['engine'] == 'native', vr, profile, meta.get('release', False),
+                      meta.get('geometry'))
     require((run/'start.ini').read_bytes() == ini, 'quality or schedule drift')
     data = {'classic': classic, 'native': native}[meta['engine']](run, meta)
     return dict(name=run.name, vr=vr, profile=profile, **data)

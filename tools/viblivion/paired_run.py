@@ -4,6 +4,7 @@
 import argparse
 import json
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -12,7 +13,7 @@ import bench_native as native
 from bench_frames import require
 import bench_plan as plan
 from merge_xr import FORK, ROOT, UPSTREAM
-from paired_plan import hand_script, preset
+from paired_plan import GEOMETRY, hand_script, preset
 from paired_validation import validation as validate
 
 BASE = plan.PROJECT/'build-engine'
@@ -69,12 +70,12 @@ def align(args, vr):
     return args
 
 
-def configure(run, meta, options, release=False):
+def configure(run, meta, options, release=False, geometry=None):
     align(meta['command'], meta['vr'])
-    ini = preset((run/'bin/Oblivion_default.ini').read_bytes(), True, meta['vr'], meta['profile'], release)
+    ini = preset((run/'bin/Oblivion_default.ini').read_bytes(), True, meta['vr'], meta['profile'], release, geometry)
     (run/'start.ini').write_bytes(ini)
     (run/'user/My Games/Oblivion/Oblivion.ini').write_bytes(ini)
-    meta.update(engine='native', scenario='paired', upstream=UPSTREAM, fork=FORK, options=options, release=release,
+    meta.update(engine='native', scenario='paired', upstream=UPSTREAM, fork=FORK, options=options, release=release, geometry=geometry,
                 paired_plan=plan.digest(plan.HERE/'paired_plan.py'), ini=plan.digest(run/'start.ini'))
     meta['command'][-1:-1] = ['--setenv', 'VIBLIVION_OPT', options]
 
@@ -85,7 +86,12 @@ def native_run(name, vr, variant):
     options = 'RenderThread='+('0' if variant == 'serial' else '1')
 
     def prepare(root, run, meta):
-        configure(run, meta, options, variant == 'release')
+        if variant == 'reference':
+            reference = root/'Oblivion.preport'
+            require(reference.is_file() and not reference.is_symlink(), 'missing reference binary')
+            shutil.copy2(reference, run/'bin/Oblivion')
+            meta.update(binary=plan.digest(run/'bin/Oblivion'), reference=True)
+        configure(run, meta, options, variant == 'release', variant if variant in GEOMETRY else None)
         if validation:
             meta['validation'] = variant
             ini = plan.apply_settings((run/'start.ini').read_bytes(),
@@ -111,10 +117,10 @@ def native_run(name, vr, variant):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--exclusive', required=True, action='store_true')
-    parser.add_argument('specs', nargs='+', help='name:classic|native:desktop|xr[:profile|serial|core|sync|release]')
+    parser.add_argument('specs', nargs='+', help='name:classic|native:desktop|xr[:profile|serial|core|sync|release|reference|land|grass|both|proof]')
     args = parser.parse_args()
     for spec in args.specs:
-        m = re.fullmatch(r'([A-Za-z0-9_-]+):(classic|native):(desktop|xr)(?::(profile|serial|core|sync|release))?', spec)
+        m = re.fullmatch(r'([A-Za-z0-9_-]+):(classic|native):(desktop|xr)(?::(profile|serial|core|sync|release|reference|land|grass|both|proof))?', spec)
         if not m or (m[2] == 'classic' and m[4]) or (m[4] == 'release' and m[3] != 'xr'):
             parser.error(spec)
         run, vr = ROOT/'runs'/m[1], m[3] == 'xr'

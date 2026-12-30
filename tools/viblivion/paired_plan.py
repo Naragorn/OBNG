@@ -43,13 +43,21 @@ def quality():
     return edits
 
 
-def preset(template, native, vr, profile=False, release=False):
+GEOMETRY = ('land', 'grass', 'both', 'proof')
+
+
+def preset(template, native, vr, profile=False, release=False, geometry=None):
+    if geometry is not None and (geometry not in GEOMETRY or not native or release or profile):
+        raise ValueError('geometry requires a standalone native run')
     if release and not (native and vr):
         raise ValueError('stereo release requires native XR')
     edits = quality()
     if native:
         settings = plan.settings(vr, profile)
         edits['VR'] = settings['VR']
+        if geometry:
+            edits['Display'].update(bBenchLand=int(geometry != 'grass'), bBenchGrass=int(geometry != 'land'),
+                                    bBenchGeometryProof=int(geometry == 'proof'))
         if release:
             edits['VR']['bBenchStereoRelease'] = 1
         edits['General'].update(settings['General'])
