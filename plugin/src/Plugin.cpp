@@ -109,6 +109,7 @@
 #include "MenuTextureKeep.h"
 #include "AttachBoundBatch.h"
 #include "AttachBoundReuse.h"
+#include "AttachWorld.h"
 #include "HeadTurnBounds.h"
 #include "NodeByName.h"
 #include "GrassChunkIndex.h"
@@ -480,7 +481,10 @@ bool ReadSettings(obng::plugin::Settings* settings) {
 void InitRecorderSideEffect(const obng::plugin::ShadowSettings& settings) {
 	obng::plugin::InitRecorder(settings, &Log);
 	char path[MAX_PATH];
-	if (ActiveIniPath(path, sizeof(path))) obng::plugin::InstallAttachBoundReuse(path, &Log);
+	if (ActiveIniPath(path, sizeof(path))) {
+		obng::plugin::InstallAttachBoundReuse(path, &Log);
+		obng::plugin::attach_world::Install(path, &Log);
+	}
 	obng::plugin::InstallConstantArrange(settings, g_routeAsRead, &Log);
 }
 

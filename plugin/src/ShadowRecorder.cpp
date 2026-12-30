@@ -102,6 +102,7 @@
 #include "MenuTextureKeep.h"
 #include "AttachBoundBatch.h"
 #include "AttachBoundReuse.h"
+#include "AttachWorld.h"
 #include "HeadTurnBounds.h"
 #include "NodeByName.h"
 #include "GrassChunkIndex.h"
@@ -216,6 +217,7 @@ static void LogCellAttachmentSummaries() {
 	LogGrassCacheSummary();
 	LogAttachBoundBatchSummary();
 	LogAttachBoundReuseSummary();
+	attach_world::Summary();
 }
 
 void SummaryIfDue(UInt32 tick, const shadow::PlannerSample* planner, bool resetPlanner) {

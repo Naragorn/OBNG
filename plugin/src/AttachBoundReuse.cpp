@@ -1,4 +1,5 @@
 #include "AttachBoundReuse.h"
+#include "AttachWorld.h"
 
 #include <windows.h>
 #include <atomic>
@@ -57,7 +58,8 @@ void __fastcall Update(Handle root, void*, UInt32 time, UInt32 flag) {
 	}
 	// 0x00707387..0x0070739C. Even on a hit every downward update runs.
 	// Only read the parent after the virtual call, which may reparent root.
-	reinterpret_cast<eng::UpdateDownwardFn>(eng::Slot(root, eng::kSlotUpdateDownwardPass))(eng::Pointer(root), 0.0f, 0);
+	if (attach_world::enabled) attach_world::ReferenceDown(root);
+	else reinterpret_cast<eng::UpdateDownwardFn>(eng::Slot(root, eng::kSlotUpdateDownwardPass))(eng::Pointer(root), 0.0f, 0);
 	Scene scene;
 	const Handle parent = scene.Parent(root);
 	if (!parent) {
