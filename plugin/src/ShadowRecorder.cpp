@@ -103,6 +103,7 @@
 #include "AttachBoundBatch.h"
 #include "AttachBoundReuse.h"
 #include "AttachWorld.h"
+#include "PropertyArray.h"
 #include "HeadTurnBounds.h"
 #include "NodeByName.h"
 #include "GrassChunkIndex.h"
@@ -218,6 +219,7 @@ static void LogCellAttachmentSummaries() {
 	LogAttachBoundBatchSummary();
 	LogAttachBoundReuseSummary();
 	attach_world::Summary();
+	property_array::Summary();
 }
 
 void SummaryIfDue(UInt32 tick, const shadow::PlannerSample* planner, bool resetPlanner) {

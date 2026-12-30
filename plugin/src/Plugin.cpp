@@ -110,6 +110,7 @@
 #include "AttachBoundBatch.h"
 #include "AttachBoundReuse.h"
 #include "AttachWorld.h"
+#include "PropertyArray.h"
 #include "HeadTurnBounds.h"
 #include "NodeByName.h"
 #include "GrassChunkIndex.h"
@@ -484,6 +485,7 @@ void InitRecorderSideEffect(const obng::plugin::ShadowSettings& settings) {
 	if (ActiveIniPath(path, sizeof(path))) {
 		obng::plugin::InstallAttachBoundReuse(path, &Log);
 		obng::plugin::attach_world::Install(path, &Log);
+		obng::plugin::property_array::Install(path, &Log);
 	}
 	obng::plugin::InstallConstantArrange(settings, g_routeAsRead, &Log);
 }
