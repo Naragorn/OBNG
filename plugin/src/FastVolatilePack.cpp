@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "ShadowRecorder.h"
+#include "engine/render/VolatileLayout.h"
 #include "engine/render/VolatilePackLogic.h"
 
 namespace obng::plugin {
@@ -102,10 +103,81 @@ Mode g_mode = Mode::Off;
 PackerFn g_packer = nullptr;
 UnlockFn g_unlock = nullptr;
 LogFn g_log = nullptr;
+bool g_layouts = false;
+volatile LONG64 g_equivalent = 0;
+
+// 0x0076FE20 and 0x00770120 use this declaration's slots +6C/+70/+74.
+// 0x00771150 reads +28 (modified) and +30 (the device declaration).
+// The shipped vtable and NiDX9ShaderDeclaration.cpp agree. Only inspect
+// the incoming declaration, never an address from an earlier draw.
+constexpr UInt32 kDx9Declaration = 0x00A89C74;
+constexpr UInt32 kRecordDeclaration = 0x0C;
+constexpr UInt32 kRecordStrides = 0x20;
+constexpr UInt32 kDeviceDeclaration = 0x30;
+constexpr UInt32 kModified = 0x28;
+constexpr UInt32 kDeclarationStreams = 0x20;
+constexpr UInt32 kSoftware = 0x34;
+constexpr UInt32 kPartitionRecord = 0x28;
+static_assert(sizeof(vp::Element) == kEntrySize);
+
+struct Stream {
+	vp::Binding binding{};
+	vp::Layout layout{};
+};
+
+struct Draw {
+	UInt32 record, data, skin, partition, decl;
+};
+
+// The pack writes the partition record's stride even when the vertex
+// buffer is large enough for both layouts. Check the actual stride too.
+// Offsets from 0x00763130, 0x0076FE20 and 0x0076F590 (re/functions).
+bool ReadStream(const Draw& draw, Stream& out) {
+	const auto [record, data, skin, partition, decl] = draw;
+	if (!decl || !skin || !partition || At<UInt32>(partition + kPartitionRecord) != record ||
+	    At<UInt32>(decl) != kDx9Declaration || At<UInt8>(decl + kModified) || !At<UInt32>(decl + kDeviceDeclaration) ||
+	    At<UInt32>(decl + kDeclarationStreams) != 1 || At<UInt32>(record + kRecordStreamCount) != 1) {
+		return false;
+	}
+	const auto count = At<UInt32>(decl + kDeclEntryCount);
+	const auto stream = At<UInt32>(decl + kDeclStreams);
+	const auto strides = At<UInt32>(record + kRecordStrides);
+	const auto chips = At<UInt32>(record + kRecordChips);
+	const auto owner = At<UInt32>(record + kRecordOwner);
+	if (count != vp::kHead.count || !stream || !strides || !chips || !owner || At<UInt32>(owner) != kUnsharedGroupVtable) {
+		return false;
+	}
+	const auto chip = At<UInt32>(chips);
+	const auto entries = At<UInt32>(stream + 8);
+	const auto stride = At<UInt32>(stream + 12);
+	const auto vertices = At<UInt16>(partition + 0x1C);
+	if (!chip || !entries || stride != vp::kHead.stride || stride != At<UInt32>(strides) || !vertices ||
+	    vertices != At<UInt32>(record + 0x14) || At<UInt32>(data + kDataColours) || !At<UInt32>(data + kDataNormals)) {
+		return false;
+	}
+	out.binding = {chip, At<UInt32>(chip + kChipBuffer), owner, skin, partition, At<UInt32>(record + 0x30),
+	               At<UInt32>(record + kRecordDeclaration), At<UInt32>(data + 0x28), At<UInt32>(data + 0x34),
+	               At<UInt32>(partition + 8), At<UInt32>(partition + 12), At<UInt32>(partition + 16), At<UInt32>(partition + 20),
+	               At<UInt32>(data + kDataColours), vertices, stride, At<UInt16>(partition + 0x24)};
+	out.layout.count = count;
+	out.layout.stride = stride;
+	out.layout.software = At<UInt8>(decl + kSoftware);
+	std::memcpy(out.layout.entries, reinterpret_cast<const void*>(static_cast<std::uintptr_t>(entries)), count * kEntrySize);
+	return true;
+}
+
+// The original SetVertexDeclaration owns the reference transfer. Its
+// thiscall and FVF reset agree in 0x007780D0 and NiGeometryBufferData.cpp.
+void BindDeclaration(UInt32 record, UInt32 device) {
+	constexpr UInt32 kSetDeclaration = 0x007780D0;
+	using SetFn = void(__fastcall*)(void*, void*, UInt32);
+	reinterpret_cast<SetFn>(kSetDeclaration)(reinterpret_cast<void*>(static_cast<std::uintptr_t>(record)), nullptr, device);
+}
 
 struct Kept {
 	vp::Source source;
 	vp::Handle declaration = 0;  // layout of the last successful pack in this record's buffers
+	vp::Binding head{};  // populated only after packing the exact head layout
 	std::vector<unsigned char> streams[kMaxStreams];  // the shadow's: each stream's bytes of the last pack
 };
 
@@ -123,6 +195,7 @@ UInt32 g_packData = 0;
 bool g_packVerify = false;      // the shadow: compare this pack's streams with the kept ones
 bool g_packKeepStreams = false; // the shadow: keep this pack's streams
 bool g_verifyMismatch = false;
+bool g_verifiedStream = false;
 char g_verifyDetail[200];
 
 constexpr int kVerdicts = static_cast<int>(vp::Verdict::Count);
@@ -152,6 +225,7 @@ void VerifyOrKeepStream(UInt32 manager, UInt32 buffer) {
 	}
 	Kept& kept = g_kept[g_packRecord];
 	if (g_packVerify && !g_verifyMismatch) {
+		g_verifiedStream = true;
 		std::uint32_t stride = 0;
 		std::uint32_t gap = 0xFFFFFFFFu;
 		if (g_packDecl != 0) {
@@ -213,6 +287,51 @@ void ReportComparison(bool mismatch, UInt32 record, UInt32 data, UInt32 vertices
 	}
 }
 
+// Under the pack lock. A descriptor match saves the copy, but the
+// renderer must still see the incoming device declaration on the record.
+UInt32 EquivalentDevice(const Draw& draw, const vp::Inputs& in, Kept& kept) {
+	Stream live;
+	if (!kept.head.buffer || !ReadStream(draw, live) || !kept.head.Matches(live.binding) ||
+	    !vp::EquivalentPack(in, live.layout)) {
+		return 0;
+	}
+	const auto device = At<UInt32>(draw.decl + kDeviceDeclaration);
+	if (g_mode == Mode::Route) {
+		kept.declaration = draw.decl;
+		kept.head.device = device;
+	}
+	InterlockedIncrement64(&g_equivalent);
+	return device;
+}
+
+void FinishStream(const Draw& draw, Kept& kept, UInt32 expectedDevice) {
+	Stream live;
+	const bool valid = kept.declaration && ReadStream(draw, live) && vp::kHead.Matches(live.layout) &&
+	                   live.binding.device == At<UInt32>(draw.decl + kDeviceDeclaration);
+	if (expectedDevice && !g_verifyMismatch) {
+		kept.head.device = expectedDevice;
+		if (!valid || !g_verifiedStream || !kept.head.Matches(live.binding)) {
+			g_verifyMismatch = true;
+			std::snprintf(g_verifyDetail, sizeof(g_verifyDetail), " missing stream or different binding after full pack");
+		}
+	}
+	kept.head = valid ? live.binding : vp::Binding{};
+}
+
+UInt32 SkipPack(void* self, const Draw& draw, UInt32 force, UInt16 word, UInt32 vertices, UInt32 device) {
+	const auto [record, data, skin, partition, decl] = draw;
+	if (device) {
+		BindDeclaration(record, device);
+	}
+	// The packer's own early-out, static, allocated, not forced (0x00763153-0x0076317C).
+	auto* flags = reinterpret_cast<volatile UInt16*>(static_cast<std::uintptr_t>(data + kDataConsistency));
+	*flags = vp::AsStatic(word);
+	const UInt32 eax = g_packer(self, nullptr, record, data, skin, partition, decl, force);
+	*flags = vp::BackToVolatile(*flags);
+	InterlockedAdd64(&g_skippedBytes, static_cast<LONG64>(vertices) * 88);
+	return eax;
+}
+
 UInt32 __fastcall PackerReplacement(void* self, void* /*edx*/, UInt32 record, UInt32 data, UInt32 skin, UInt32 partition, UInt32 decl, UInt32 force) {
 	if (record == 0 || data == 0) {
 		return g_packer(self, nullptr, record, data, skin, partition, decl, force);
@@ -251,21 +370,21 @@ UInt32 __fastcall PackerReplacement(void* self, void* /*edx*/, UInt32 record, UI
 	if (in.haveKept && in.sourceReadable) {
 		in.sourceSame = vp::SameSource(it->second.source, data, vertices, positions, normals);
 	}
-	in.buffersOwned = in.allocated && in.sourceSame && vp::SameDeclaration(in) && OwnsAllStreams(record, buffers, streamCount);
-	const vp::Verdict verdict = vp::Decide(in);
+	const Draw draw{record, data, skin, partition, decl};
+	in.buffersOwned = in.allocated && in.sourceSame && (g_layouts || vp::SameDeclaration(in)) && OwnsAllStreams(record, buffers, streamCount);
+	auto verdict = vp::Decide(in);
+	UInt32 device = 0;
+	if (g_layouts && verdict == vp::Verdict::DeclarationChanged && in.buffersOwned && in.packedDeclaration) {
+		device = EquivalentDevice(draw, in, it->second);
+		if (device) {
+			verdict = vp::Verdict::Skip;
+		}
+	}
 	InterlockedIncrement64(&g_counts[static_cast<int>(verdict)]);
 
 	if (verdict == vp::Verdict::Skip && g_mode == Mode::Route) {
 		ReleaseSRWLockExclusive(&g_lock);
-		// The packer's own early-out: static, allocated, not forced (read
-		// 0x00763153-0x0076317C). The nibble goes back whatever the word is
-		// afterwards.
-		volatile UInt16* word = reinterpret_cast<volatile UInt16*>(static_cast<std::uintptr_t>(data + kDataConsistency));
-		*word = vp::AsStatic(in.consistencyWord);
-		const UInt32 eax = g_packer(self, nullptr, record, data, skin, partition, decl, force);
-		*word = vp::BackToVolatile(*word);
-		InterlockedAdd64(&g_skippedBytes, static_cast<LONG64>(vertices) * 88);
-		return eax;
+		return SkipPack(self, draw, force, in.consistencyWord, vertices, device);
 	}
 
 	// A pack runs: the unlocks inside it are this record's.
@@ -276,6 +395,7 @@ UInt32 __fastcall PackerReplacement(void* self, void* /*edx*/, UInt32 record, UI
 	g_packVerify = g_mode == Mode::Shadow && verdict == vp::Verdict::Skip;
 	g_packKeepStreams = g_mode == Mode::Shadow;
 	g_verifyMismatch = false;
+	g_verifiedStream = false;
 	ReleaseSRWLockExclusive(&g_lock);
 
 	// The pack runs as a mutable one with every dirty bit (VolatilePackLogic.h
@@ -287,19 +407,22 @@ UInt32 __fastcall PackerReplacement(void* self, void* /*edx*/, UInt32 record, UI
 
 	AcquireSRWLockExclusive(&g_lock);
 	const bool verified = g_packVerify;
-	const bool mismatch = g_verifyMismatch;
 	g_packRecord = 0;
 	g_packVerify = false;
 	g_packKeepStreams = false;
 	const vp::Handle packed = vp::DeclarationAfterPack(in, eax);
 	const bool keepSource = packed != 0 && vp::KeepsSource(verdict);
-	if (keepSource || packed != in.packedDeclaration) {
+	if (keepSource || packed != in.packedDeclaration || (g_layouts && in.haveKept)) {
 		Kept& kept = g_kept[record];
 		kept.declaration = packed;
 		if (keepSource) {
 			vp::Keep(kept.source, data, vertices, positions, normals);
 		}
+		if (g_layouts) {
+			FinishStream(draw, kept, device);
+		}
 	}
+	const bool mismatch = g_verifyMismatch;
 	ReleaseSRWLockExclusive(&g_lock);
 	if (verified) {
 		ReportComparison(mismatch, record, data, vertices, decl);
@@ -307,7 +430,7 @@ UInt32 __fastcall PackerReplacement(void* self, void* /*edx*/, UInt32 record, UI
 	return eax;
 }
 
-UInt32 Install(Mode mode, LogFn log) {
+UInt32 Install(Mode mode, UInt32 setting, LogFn log) {
 	static bool s_done = false;
 	if (s_done) {
 		return 0;
@@ -324,7 +447,10 @@ UInt32 Install(Mode mode, LogFn log) {
 	}
 	if (made == 2) {
 		g_mode = mode;
-		if (mode == Mode::Route) {
+		g_layouts = setting == 2;
+		if (g_layouts) {
+			log("%s volatile pack: checking equivalent vertex layouts", mode == Mode::Route ? "Route" : "Shadow");
+		} else if (mode == Mode::Route) {
 			log("Route volatile pack: unchanged positions, normals and vertex declaration with untouched buffers take the packer's static "
 			    "early-out (VolatilePackLogic.h)");
 		}
@@ -334,8 +460,8 @@ UInt32 Install(Mode mode, LogFn log) {
 
 }  // namespace
 
-UInt32 InstallRouteVolatilePack(const RouteSettings& settings, LogFn log) { return settings.volatilePack ? Install(Mode::Route, log) : 0; }
-UInt32 InstallShadowVolatilePack(const ShadowSettings& settings, LogFn log) { return settings.volatilePack ? Install(Mode::Shadow, log) : 0; }
+UInt32 InstallRouteVolatilePack(const RouteSettings& settings, LogFn log) { return settings.volatilePack ? Install(Mode::Route, settings.volatilePack, log) : 0; }
+UInt32 InstallShadowVolatilePack(const ShadowSettings& settings, LogFn log) { return settings.volatilePack ? Install(Mode::Shadow, settings.volatilePack, log) : 0; }
 
 void LogVolatilePackSummary() {
 	if (g_mode == Mode::Off || g_log == nullptr) {
@@ -347,6 +473,10 @@ void LogVolatilePackSummary() {
 	}
 	const LONG64 bytes = InterlockedExchange64(&g_skippedBytes, 0);
 	const LONG64 moved = InterlockedExchange64(&g_moved, 0);
+	if (g_layouts) {
+		g_log("%s: volatile pack - %lld equivalent declarations among proposed skips", g_mode == Mode::Route ? "Route" : "Shadow",
+		      InterlockedExchange64(&g_equivalent, 0));
+	}
 	const UInt32 unshared = At<UInt32>(kUnsharedGroupGlobal);
 	g_log("%s: volatile pack - %lld records moved to the unshared group (%08X, device %08X)", g_mode == Mode::Route ? "Route" : "Shadow", moved, unshared,
 	      unshared != 0 ? At<UInt32>(unshared + kGroupDevice) : 0);

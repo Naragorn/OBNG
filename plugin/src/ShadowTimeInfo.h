@@ -62,7 +62,7 @@ struct ShadowSettings {
 	bool rangeWalk = false;      // the shadow-light range walk 0x007D59E0 against BatchedWalk (ShadowRangeWalk.cpp); off in play
 	RangeWalkOrder rangeWalkOrder = RangeWalkOrder::OriginalFirst;  // [Shadow] RangeWalkOrder
 	bool sqrt = false;           // the CRT square root _CIsqrt 0x00982C30 against the generated dispatch (FastSqrt.cpp); a gate run, off in play
-	bool volatilePack = false;   // a volatile geometry's pack that the route would skip, run and compared with the record's last (FastVolatilePack.cpp); a gate run, off in play
+	UInt32 volatilePack = 0;  // Verify proposed skips for the corresponding route mode using full packs.
 	bool gridUpdate = false;     // the cells' selected update 0x007073A0 from TESObjectCELL::UpdateSelectedNodes against the flat selected run (FastSceneUpdate.cpp); a gate run, off in play
 	bool actorUpdate = false;    // NiAVObject::Update 0x00707370 from ApplyAnimData against the flat subtree run (FastSceneUpdate.cpp); a gate run, off in play
 	bool fpuControlWord = true;  // log the x87 control word at the first Update
