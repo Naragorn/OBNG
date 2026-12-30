@@ -76,7 +76,8 @@ are kept under `artifacts/orpf-runs/` (not in Git). Runs 1 and 1b wrote no summa
   the longest step 4.11 / 3.94 ms, the longest final unload 5.05 / 3.74 ms, against a longest whole unload of 14.63 ms
   observed without it; every held cell ended with no actor left, none by a lookup or another unload) and the prison
   fight (no eviction). Not checked: what the AI did with a held cell's actors between the steps (B2) beyond "no
-  crash, none left with 3D", a save while a cell is held, and the look in the headset.
+  crash, none left with 3D", and the look in the headset. A save while a cell is held crashed until 2026-12-30
+  (`background-loading.md`, "a save while a cell is held").
 - **All fifteen on against all off at three places, 2026-12-08** (Linux, 90 Hz, OBNG.dll e026e7f6, `artifacts/orpf/
   places.sh`, runs in `artifacts/orpf/runs.txt`; every run PASS, no crash; fps / late beats / the work's 99th
   percentile between the marks placed and done):

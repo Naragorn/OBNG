@@ -1531,3 +1531,26 @@ unload now against their longest planned step) and B1's callers. If only QueueCe
 none on another thread) fall inside the split cells' frames, the split can finish at those two and be built; its own
 gate then: the ride's update steps over 20 ms that hold an unload fewer, no actor of a split cell made again (a count
 of Set3D with a node for them), a long session without a crash, the scenarios and Nadi's look (class B).
+
+### 2026-12-30: a save while a cell is held crashed; the held cells are finished before a save
+
+In 0.1.1 - 0.1.5 (`CellEvictSplit=2` in every player's INI) a save that fell into a held cell's frames could end the
+game and leave the save cut short. The game refuses such a save as damaged when it is loaded and goes on (seen, once).
+
+- **Why (read):** SaveGame 0x00465130 takes each changed form by its id (0x0046B250 at 0x00465473) and keeps the
+  pointer. CheckNewReference 0x004535A0 (called at 0x00465494) looks up the place of a reference that has moved (change flags
+  0xC), is not persistent and is not the player: GetCellFromCellCoord 0x004EFE80, return address 0x004538C8. The split
+  answered a main-thread lookup of a held cell with the game's whole unload, which deletes that reference; the save
+  then calls through its vtable (0x004654E8).
+- **Seen (measured, Linux, flat, 0.1.5 plus a trigger that saves at the start of a step while a cell is held):** three
+  runs of three with the split's real budget ended there, reading 0000004C with a vtable of 0, each at the held cell
+  0x000033DD (32,1); the reference in the first was 0x0006B14A, placed in that cell. The log of two of them has the
+  save's own lookup of that cell as its last line. Each left a save cut short. The saves before the crash (7, 7 and 9)
+  were whole. A fourth run, one actor a step, wrote its 8 saves without meeting such a reference.
+- **Fixed:** the split takes SaveGame's entry and finishes every held cell before the save starts (`End::kSave`, "before
+  a save" in the summary). When the entry is not the game's own, the split only observes. Measured with the same
+  trigger: two runs of two to their end, 10 cells held and finished before a save in each, 0x000033DD among them, all
+  22 saves whole. Without the trigger: seven fast travels round the Nibenay Basin, no crash (no cell was held there).
+- **Still open (derived):** any other caller that keeps a pointer to a held cell's reference across a lookup of that
+  cell's place meets the same (B1). None was seen: 0 lookups of a held cell's place in the fourth run (33 cells
+  held, 125 later steps) and in the runs of 2026-12-08.

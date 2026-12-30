@@ -29,7 +29,10 @@
 // what the split would gain (the game's unload by part and by actor, and the split's planned steps): measured
 // 2026-12-08 on the flight from Kvatch to Anvil, no lookup at all in about 100 evictions, the longest unload 14.6 ms.
 // The split answers B1 by finishing a held cell at once - the game's whole unload - when the main thread looks its
-// place up, and before any unload that is not an eviction (a load, a door, the buffers freed). B2 it leaves to the
+// place up, and before any unload that is not an eviction (a load, a door, the buffers freed). A save finishes every
+// held cell before it starts (TESSaveLoadGame::SaveGame 0x00465130, since 2026-12-30): the save itself looks up the
+// place of a moved reference (CheckNewReference 0x004535A0) while it holds that reference's pointer, so a cell finished
+// at that lookup took the reference away under the save. B2 it leaves to the
 // game: an actor the AI lowers or deletes meanwhile is simply gone from the cell's list at the next step, which walks
 // the list anew each time and keeps no pointer to a reference across frames.
 //
@@ -110,7 +113,12 @@ constexpr bool FinishNow(std::uint32_t eligibleLeft, std::uint32_t stepsTaken) {
 }
 
 // Why a held cell was finished.
-enum class End : std::uint8_t { kDone, kMaxSteps, kLookup, kOtherUnload, kCount };
+enum class End : std::uint8_t { kDone, kMaxSteps, kLookup, kOtherUnload, kSave, kCount };
+
+// Whether a save that begins now has held cells to finish first. Only the main thread holds and finishes cells.
+constexpr bool FinishBeforeSave(bool mainThread, std::uint32_t held) {
+	return mainThread && held != 0;
+}
 
 struct SplitCounts {
 	std::uint32_t evictions = 0;      // seen by the split (main thread or not)
@@ -128,9 +136,9 @@ inline int FormatSplitRun(const SplitCounts& c, std::uint32_t holding, char* out
 	return std::snprintf(out, size,
 	                     "Route: cell evict split (split) - %u evictions: %u held over frames, %u let go of at once, the rest the game's own; %u later "
 	                     "steps, %u actors let go of ahead, the longest step %.2f ms, the longest final unload %.2f ms; ended: %u done, %u at the step "
-	                     "limit, %u by a lookup of the place, %u before another unload; %u lookups on other threads; %u held now",
+	                     "limit, %u by a lookup of the place, %u before another unload, %u before a save; %u lookups on other threads; %u held now",
 	                     c.evictions, c.taken, c.atOnce, c.steps, c.actorsAhead, static_cast<double>(c.longestStepUs) / 1000.0,
-	                     static_cast<double>(c.longestFinalUs) / 1000.0, c.ends[0], c.ends[1], c.ends[2], c.ends[3], c.otherThreadLookups, holding);
+	                     static_cast<double>(c.longestFinalUs) / 1000.0, c.ends[0], c.ends[1], c.ends[2], c.ends[3], c.ends[4], c.otherThreadLookups, holding);
 }
 
 constexpr bool IsActor(std::uint32_t formType) {
