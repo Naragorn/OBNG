@@ -186,14 +186,14 @@ is inside AttachModels. Do not add these to the outer grid.
 | Dual | 131654 / 3 | C | 48.176 | 25.872 | 7.911 | 15.873 | 9.950 |
 | Dual | 132146 / 1 | B | 43.506 | 24.472 | 7.957 | 12.843 | 9.968 |
 | Dual | 133158 / 1 | B | 46.451 | 25.091 | 7.318 | 14.926 | 10.544 |
-| Dual | 133539 / 1 | C | 44.378 | 24.636 | 8.067 | 13.560 | 10.553 |
+| Dual | 133539 / 1 | C | 44.378 | 24.635 | 8.067 | 13.560 | 10.553 |
 
 **Measured.** Mean / worst ms over 14 transitions per arm.
 
 | Mode | Grid B | Grid C | Attach B | Attach C | Mean diagonal grid B → C |
 |---|---:|---:|---:|---:|---:|
 | Desktop | 3.738 / 7.733 | 3.867 / 8.123 | 2.022 / 4.765 | 2.131 / 5.122 | 7.615 → 7.851 |
-| Dual | 6.426 / 10.544 | 6.611 / 10.812 | 3.540 / 6.724 | 3.608 / 6.846 | 10.256 → 10.251 |
+| Dual | 6.426 / 10.544 | 6.611 / 10.812 | 3.540 / 6.724 | 3.608 / 6.847 | 10.256 → 10.251 |
 
 **Derived.** No grid speedup established. Desktop attachment
 regressed in both orders. The dual diagonal means were within
@@ -208,3 +208,69 @@ rounding direction. Stock 56.89 / 58.92, 9f5e908 arithmetic
 51.31 / 61.97, explicit four-column SSE2 51.46 / 65.02.
 These are warm synthetic timings, not frames. The explicit
 variant was discarded.
+
+## Early cell coverage
+
+**Measured.** Private diagnostic 18664445ce301977 built from
+9f5e908 with the two settings 2aa95650719312da (off) and
+ebf394ba01a59660 (on). Same diagnostic DLL for both so off
+uses the previous update path. Slot 1. No frame or function
+timers. The probe described above now held 2,048 queries.
+It sampled up to 192 draws per cell for about 1.6 s after a
+transition. No errors, dropped or pending queries in the
+seven measured groups. Exclude the initial world placement.
+
+| Mode | Run | AttachWorld | Cells with positive samples | Time to first positive submission, mean / max ms | Diagonal range ms |
+|---|---|---:|---:|---:|---:|
+| Desktop | 133815 | 0 | 32/39 | 4.997 / 8.252 | 7.864–8.252 |
+| Desktop | 134035 | 2 | 32/39 | 5.155 / 8.059 | 7.726–8.059 |
+| Dual | 134257 | 0 | 36/39 | 18.751 / 26.956 | 23.104–24.186 |
+| Dual | 134534 | 2 | 36/39 | 15.727 / 20.138 | 17.209–17.714 |
+
+**Measured.** The sets of positive (crossing, cell ID) pairs
+were equal within each mode. At 35 s all four runs had AB6F,
+AB8F, ABAF, ABCF, ABEF and ABF0. Delays start at the first
+AttachModels of the group and cover positive cells only.
+
+**Unverified.** Equal final eye images, exact presentation
+latency, visibility for the remaining cells and any speedup
+from this instrumented single pair. No visibility decision
+uses the probe in the plugin.
+
+## Frame results and decision
+
+**Measured.** A original without OBNG, B previous OBNG, C
+AttachWorld=2. A B C C B A. Slot 1 unless indicated.
+Desktop 134810, 135033, 135557 slot 4, 141820, 143706,
+150632 slot 2. Dual 135515, 135756, 140032, 140308, 141304,
+141540. The run IDs include waiting for the exclusive lock.
+Use only intervals in [1,55] s from the ride mark.
+
+**Measured.** Desktop exclusions. C 135254 had a 2.548 s
+host sampling gap inside the scenario before the ride.
+B 142041 and A 143926 had gaps of 2.814 and 3.980 s before
+the first mark. Retain the strict trace check. Repeated the
+affected arms. Omit otherwise valid A 142308 to keep the
+reverse order after replacing B. Other exclusive rides
+intervened. The repeats were not back to back.
+
+**Measured.** Pooled intervals. All times in ms. Peak mean
+averages the maxima from 14 bands. Diagonal lists both peaks
+at 35 s. GPU columns cover both scene passes together.
+
+| Mode | Arm | Frames | FPS | Mean | p99 | Worst | Peak mean | Diagonal | GPU mean / worst |
+|---|---|---:|---:|---:|---:|---:|---:|---|---:|
+| Desktop | A | 21,213 | 196.45 | 5.090 | 9.001 | 50.035 | 25.787 | 50.035 / 40.454 | — |
+| Desktop | B | 22,392 | 207.35 | 4.823 | 8.212 | 22.264 | 15.321 | 22.155 / 22.264 | — |
+| Desktop | C | 22,135 | 204.98 | 4.879 | 8.415 | 24.329 | 15.653 | 24.329 / 22.709 | — |
+| Dual | A | 3,894 | 36.07 | 27.724 | 55.554 | 122.213 | 60.315 | 88.887 / 122.213 | 23.140 / 60.843 |
+| Dual | B | 4,043 | 37.45 | 26.702 | 44.448 | 66.670 | 40.483 | 55.560 / 66.670 | 22.016 / 44.745 |
+| Dual | C | 4,037 | 37.40 | 26.739 | 44.448 | 66.674 | 43.652 | 66.670 / 66.674 | 22.053 / 45.558 |
+
+**Derived.** Keep AttachWorld disabled. The faster frames
+relative to A were already present in B. Relative to B,
+desktop mean and worst grew by 0.056 and 2.065 ms. The
+dual mean changed by 0.037 ms and the worst by 0.004 ms.
+Neither crossing peak mean improved. A subsequent
+[property array experiment](property-array-2026-12-30.md)
+starts from B again.
