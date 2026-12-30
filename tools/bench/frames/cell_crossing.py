@@ -83,25 +83,31 @@ def measured(log, start, hz):
     return result
 
 
-def preset(base, mode=2):
-    if mode not in (1, 2) or base.count(b'[Route]\n') != 1 or b'attachworld' in base.lower():
-        raise ValueError('expected one Route section and no prior AttachWorld')
-    return base.replace(b'[Route]\n', f'[Route]\nAttachWorld={mode}\n'.encode())
+def preset(base, mode=2, *, arrays=False):
+    key = 'PropertyArray' if arrays else 'AttachWorld'
+    if (mode not in (1, 2) or base.count(b'[Route]\n') != 1 or
+            any(name in base.lower() for name in (b'attachworld', b'propertyarray'))):
+        raise ValueError('expected one Route section without experimental settings')
+    return base.replace(b'[Route]\n', f'[Route]\n{key}={mode}\n'.encode())
 
 
-def evidence(log, mode=2):
-    lines = [line for line in log.splitlines() if line.startswith('AttachWorld:')]
-    if len(lines) < 2 or lines[0] != f'AttachWorld: mode {mode}':
+def evidence(log, mode=2, *, arrays=False):
+    route, other = ('PropertyArray', 'AttachWorld') if arrays else ('AttachWorld', 'PropertyArray')
+    lines = [line for line in log.splitlines() if line.startswith(route+':')]
+    if other + ':' in log or len(lines) < 2 or lines[0] != f'{route}: mode {mode}':
         raise ValueError('missing or wrong attachment mode')
-    previous = (0,) * 6
+    pattern = (r'PropertyArray: init (\d+) empty (\d+) fallback (\d+) mismatches (\d+)' if arrays else
+               r'AttachWorld: cells (\d+) composed (\d+) collisions (\d+) fallback (\d+) other (\d+) mismatches (\d+)')
+    previous = (0,) * (4 if arrays else 6)
     for line in lines[1:]:
-        match = re.fullmatch(r'AttachWorld: cells (\d+) composed (\d+) collisions (\d+) '
-                             r'fallback (\d+) other (\d+) mismatches (\d+)', line)
+        match = re.fullmatch(pattern, line)
         if not match:
             raise ValueError('invalid attachment counters')
         counts = tuple(map(int, match.groups()))
         if counts[-1] or any(b < a for a, b in zip(previous, counts, strict=True)):
             raise ValueError('mismatch or counter reset')
+        if arrays and mode == 2 and (max(counts[:2]) > 1 or counts[2]):
+            raise ValueError('unexpected per-object counters')
         previous = counts
     if not previous[0] or not previous[1]:
         raise ValueError('unused attachment route')
@@ -117,13 +123,14 @@ def plugin(path):
     return log
 
 
-def frame_series(paths, base, writer):
+def frame_series(paths, base, writer, *, arrays=False):
     windows = []
 
     def observe(path, log, desktop, values):
         windows.append(transitions(path, log, desktop, values))
 
-    rows, pooled = ride.check(paths, base, preset(base), evidence, observe=observe)
+    rows, pooled = ride.check(paths, base, preset(base, arrays=arrays),
+                              lambda log: evidence(log, arrays=arrays), observe=observe)
     fields = ['n', 'mean', 'p95', 'p99', 'worst']
     writer.writerow(['run', 'arm', 'dll', 'x', 'y', 'z', 'fps'] +
                     [kind+'_'+field for kind in ('frame', 'gpu') for field in fields] +
@@ -132,7 +139,9 @@ def frame_series(paths, base, writer):
     for path, row, high in zip(paths, rows, windows, strict=True):
         arm = row[1]
         if arm != 'A':
-            plugin(path)
+            check = plugin(path)
+            if arm == 'B' and ('AttachWorld:' in check or 'PropertyArray:' in check):
+                raise ValueError('unexpected experimental route')
         crossings[arm].extend(high)
         writer.writerow(row + summary(high))
     for arm, (frame, gpu) in pooled.items():
@@ -145,9 +154,9 @@ def summary(high):
     return [f'{v:.3f}' for values in (high, diagonal) for v in (statistics.fmean(values), max(values))]
 
 
-def profile(path, base, mode):
+def profile(path, base, mode, *, arrays=False):
     dll, ini, settings = ride.controls.read(path, True, None)
-    if not dll or ini.overrides or ini.digest != ride.grass_trim.digest(preset(base, mode) if mode else base):
+    if not dll or ini.overrides or ini.digest != ride.grass_trim.digest(preset(base, mode, arrays=arrays) if mode else base):
         raise ValueError('unexpected profile preset')
     script = 'obng-terrain-flat.txt' if 'Render.Enabled=0 ' in settings.mode else 'obng-terrain-vr.txt'
     expected = (Path(__file__).resolve().parents[2] / 'hand-scripts' / script).read_bytes()
@@ -159,19 +168,25 @@ def profile(path, base, mode):
     x = ride.course(obvr)[0]
     start, = [int(m[2]) for m in ride.controls.MARK.finditer(obvr) if m[1] == 'ride']
     log = plugin(path)
-    if log.count('Timed: 8 of 8 functions timed at entry and return') != 1:
+    n = 9 if arrays else 8
+    if log.count(f'Timed: {n} of {n} functions timed at entry and return') != 1:
         raise ValueError('incomplete timer installation')
     if mode:
-        evidence(log, mode)
-    elif 'AttachWorld:' in log:
+        evidence(log, mode, arrays=arrays)
+    elif 'AttachWorld:' in log or 'PropertyArray:' in log:
         raise ValueError('unexpected attachment route')
-    return (settings, ini.index, ride.inventory(path)), dll, x, measured(log, start, 10_000_000)
+    data = measured(log, start, 10_000_000)
+    if arrays:
+        counts = [row['property:Update'][0] for _, row in data]
+        if counts != [16, 16, 16, 16, 28, 16, 16]:
+            raise ValueError('changed number of property updates')
+    return (settings, ini.index, ride.inventory(path)), dll, x, data
 
 
-def compare(paths, base, writer):
+def compare(paths, base, writer, *, arrays=False):
     if len(paths) not in (2, 4) or len({p.name for p in paths}) != len(paths):
         raise ValueError('expected distinct B C or B C C B profiles')
-    rows = [profile(p, base, mode) for p, mode in zip(paths, (0, 2, 2, 0))]
+    rows = [profile(p, base, mode, arrays=arrays) for p, mode in zip(paths, (0, 2, 2, 0))]
     if any(c != rows[0][0] for c, _, _, _ in rows):
         raise ValueError('changed profile controls')
     dlls = [dll for _, dll, _, _ in rows]
@@ -181,6 +196,8 @@ def compare(paths, base, writer):
     if max(xs)-min(xs) > 128:
         raise ValueError('divergent profile paths')
     scopes = ('grid:Load', 'grid:LoadCell', 'slot:4D63A0', 'cell:Models', 'cell:Buffered', 'grid:Distant')
+    if arrays:
+        scopes += ('property:Update',)
     writer.writerow(['run', 'arm', 'seconds', *scopes])
     for path, arm, (_, _, _, samples) in zip(paths, 'BCCB', rows):
         for t, costs in samples:
@@ -190,11 +207,12 @@ def compare(paths, base, writer):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--base', required=True, type=Path, help='previous OBNG preset for this series')
+    parser.add_argument('--arrays', action='store_true', help='test PropertyArray instead of AttachWorld')
     parser.add_argument('--profile', action='store_true', help='timed CPU scopes from B C or B C C B')
     parser.add_argument('runs', nargs='+', type=Path, help='slot folders, default A B C or A B C C B A')
     args = parser.parse_args()
     action = compare if args.profile else frame_series
-    action(args.runs, args.base.read_bytes(), csv.writer(sys.stdout, lineterminator='\n'))
+    action(args.runs, args.base.read_bytes(), csv.writer(sys.stdout, lineterminator='\n'), arrays=args.arrays)
 
 
 if __name__ == '__main__':

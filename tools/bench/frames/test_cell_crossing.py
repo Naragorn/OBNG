@@ -49,3 +49,18 @@ class CellCrossingTest(unittest.TestCase):
         for bad in (cc.preset(base), base*2, b'[Shadow]\n', base + b'ATTACHWORLD=0'):
             with self.assertRaises(ValueError):
                 cc.preset(bad)
+
+    def test_handles(self):
+        base = b'[Route]\n'
+        self.assertEqual(cc.preset(base, arrays=True), base+b'PropertyArray=2\n')
+        with self.assertRaises(ValueError):
+            cc.preset(cc.preset(base), arrays=True)
+        row = 'PropertyArray: init 1 empty 1 fallback 0 mismatches 0'
+        log = 'PropertyArray: mode 2\n' + row
+        self.assertEqual(cc.evidence(log, arrays=True), (1, 1, 0, 0))
+        for bad in (log[:-1]+'1', log.replace('init 1', 'init 0'), log.replace('empty 1', 'empty 2'),
+                    log+'\nAttachWorld: mode 2', log.replace('fallback 0', 'fallback 1')):
+            with self.assertRaises(ValueError):
+                cc.evidence(bad, arrays=True)
+        proof = log.replace('mode 2', 'mode 1').replace('init 1', 'init 10')
+        self.assertEqual(cc.evidence(proof, 1, arrays=True), (10, 1, 0, 0))
