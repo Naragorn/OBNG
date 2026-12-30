@@ -1,0 +1,63 @@
+# GitHub release 0.1.6 (draft, open for more fixes)
+
+Not published, no tag. Branch `release-0.1.6`, based on `v0.1.5` (62f3728). Only fixes go in, none of
+the other new work on `main`. The player INI is byte-for-byte identical to 0.1.5.
+
+| Change | Release | Origin | Evidence |
+| --- | --- | --- | --- |
+| Crash and cut-short save when the game saves while a cell is being unloaded (since 0.1.1) | 87fa707 | 5c6503e, `claude/save-while-cell-held` | `knowledge/background-loading.md` on that branch, 2026-12-30 |
+| Low FPS near people with Reloaded E3 (since 0.1.5) | ccdc9c8, on a33cede | 0d95585 on `claude/reloaded-head-repack`, 32bdfe2 on `main` | `knowledge/other-plugins-code-patches.md` on that branch, "the managed head buffers" |
+| Distant grass missing or popping in when the camera turns | f8e08c7 | 5dd21fc, `main` | [Grass](subsystems/grass-fade.md#keeping-grass-in-place-through-a-turn) |
+
+The two origin branches of the first two rows are not on `main` yet. a33cede brings `VolatilePack=2`; the player INI
+keeps 1. `[Fix] GrassAllAround` is on without a line in the INI, so it also reaches players who keep theirs.
+
+## To add a fix
+
+1. Commit it on this branch by itself, naming the commit it comes from. Add a row above and a line to the text below.
+2. Run the unit tests and a run in the game for that fix.
+3. When the list is closed, repeat the package checks with the final DLL and record the checksums here.
+
+## Looked at, not in
+
+- Issue 4, the crash after Exit Game at Oblivion.exe+33A5E8. **Read:** the last of the 54 passes of
+  `Lighting30Shader` (0x00B473D0) is released by the C runtime's exit, after the pass pool (0x00B42044) is gone. Only
+  the shader's destructor (0x007FAF20) empties that array, so something still holds the shader when the game quits.
+  **Derived:** `Lighting30Kinds=1` puts far more geometry on that shader than the game does. **Measured:** a plain quit
+  (`qqq`) after a load ends cleanly with 0.1.5, with it and `Lighting30Kinds=0`, and without OBNG, one run each.
+  What holds the shader is not known, so there is no fix yet.
+- `TrackingBones` (ba14607) and `WavGuard` (2bcab56, 8cbba0a) on `codex/obng-engine-modernization`: guards for faults
+  of the game itself, in work there, their cases not seen in play.
+
+## Package checks
+
+Interim, 2026-12-30, at f8e08c7 (OBNG.dll SHA-256 prefix 291c51503d465650), Linux on the Steam Deck. 96 engine and 75
+plugin tests pass. `tools/release/package.py` builds the ZIP, its INI is 57f2f10b94718d7c as in 0.1.5.
+
+**Measured** in OBVR's harness, flat, the players' INI with a shorter summary interval, one run each:
+
+- Saving while a cell is held, with a test-only trigger on the same source: 11 held cells finished before a save, no
+  crash, all 12 saves whole. The same trigger on 0.1.5 crashed in three runs of three. Three more runs before the last
+  fix went in: 38 held cells, no crash.
+- Seven fast travels round the Nibenay Basin with an autosave each time: all seven returned, no crash.
+- Reloaded E3, Bruma's chapel with twelve people more (at ccdc9c8): 0 packs into managed buffers, 7,809 left to the
+  game in the last window. 0.1.5 had 6,652 in 5 s there.
+- Grass, `obng-grass-max` without its profiler, the same DLL with `GrassAllAround` 0 and 1: 27 to 76 patches while
+  turning against a steady 134.
+
+**Unverified.** Windows, SteamVR and a headset, the FPS gain with Reloaded E3 on Windows, and the cost of the grass
+with other mods' grass settings.
+
+## The text
+
+## OBNG 0.1.6
+
+If you're updating from 0.1.5, replace `OBSE/Plugins/OBNG.dll`. You can keep your existing `OBNG.ini`.
+
+- Fixed a rare crash while saving. It could happen when the game saved, for example with an autosave, just as OBNG was unloading an area with several people or creatures in it. The save being written was cut short. Older saves were not affected.
+- Fixed low FPS near people with Oblivion Reloaded E3. If you set `VolatilePack=0` because of it, you can set it back to 1.
+- Distant grass now stays in place when you turn the camera. Before, patches could be missing at the edge of the view and pop in. To turn this off, add `GrassAllAround=0` under `[Fix]` in `OBNG.ini`.
+
+For a new installation, use Oblivion 1.2.0.416 with [xOBSE](https://www.nexusmods.com/oblivion/mods/37952) 22.13 or newer. Install `OBNG-0.1.6.zip` with your mod manager or extract it into Oblivion's `Data` folder. Launch through xOBSE.
+
+Please include `OBNG.log` from the Oblivion folder when [reporting a problem](https://github.com/Naragorn/OBNG/issues).
