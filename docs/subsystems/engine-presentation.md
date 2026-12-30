@@ -31,6 +31,8 @@ holds the run configurations, limitations and the fork's load fixes.
 
 ### Phase 1 — establish the comparison
 
+[Deck Vulkan and OpenXR baseline, device loss and transfer audit](viblivion-audit-2026-12-30.md) · 2026-12-30
+
 - **Done for flat play.** [Gold Road](../../knowledge/viblivion.md#gold-road-combat-2026-12-20)
   covers 0.1.4 and native idle, default and stress with 10–150 requested
   actors. The player load on Classic exposes additional work. Keep
