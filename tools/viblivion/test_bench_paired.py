@@ -5,7 +5,7 @@ import unittest
 from merge_xr import resolve
 import paired_plan as pair
 from paired_checks import classic_script, native_script, position, render_thread
-from paired_report import score
+from paired_report import deliveries, score
 from paired_validation import validation
 
 
@@ -84,6 +84,18 @@ class Paired(unittest.TestCase):
         self.assertAlmostEqual(result['mean'], 8/3)
         with self.assertRaises(ValueError):
             score(rows, 0, 12000000)
+
+    def test_pair_edges(self):
+        events = [dict(present_id=i, start_tick=i*10-1, end_tick=i*10, status='0', event_type='present')
+                  for i in range(1, 8)]
+        records = [dict(present_id=i, delivered_mode='world_dual', status='0') for i in range(1, 8)]
+        self.assertEqual(deliveries(events, records, 20, 60)['n'], 4)
+        for incomplete in (events[:2]+events[3:], events[::-1], events[:2]+events[1:]):
+            with self.assertRaises(ValueError):
+                deliveries(incomplete, records, 20, 60)
+        records[5]['delivered_mode'] = 'mono'
+        with self.assertRaises(ValueError):
+            deliveries(events, records, 20, 60)
 
     def test_validation(self):
         clean = 'total: 0 errors, 0 warnings\n'

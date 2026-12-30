@@ -64,6 +64,30 @@ def native(run, meta):
     return dict(options=options, positions=positions, scenes=scenes, pairs=shown)
 
 
+def deliveries(cpu, records, lo, hi):
+    frames_by_id = {}
+    points = []
+    for frame in records:
+        pid = int(frame['present_id'])
+        require(pid not in frames_by_id, 'duplicate stereo frame')
+        frames_by_id[pid] = frame
+    previous = None
+    for event in cpu:
+        if event['event_type'] != 'present':
+            continue
+        tick = stereo.ticks(event)[1]
+        pid = int(event['present_id'])
+        require(not points or tick*100 > points[-1][0], 'unordered presents')
+        points.append((tick*100, pid))
+        if lo <= tick <= hi:
+            frame = frames_by_id.get(pid)
+            require(frame and event['status'] == frame['status'] == '0' and frame['delivered_mode'] == 'world_dual',
+                    'invalid delivered pair')
+            require(previous is None or pid == previous+1, 'missed stereo interval')
+            previous = pid
+    return score(points, lo*100, hi*100)
+
+
 def classic_vr(slot, log):
     summary = (slot/'summary.md').read_text(errors='replace')
     label, hz = stereo.headset(summary, log)
@@ -71,13 +95,12 @@ def classic_vr(slot, log):
             'unexpected headset')
     capture, cpu, records, _ = stereo.read_capture(slot, cpu_only=True)
     rate = capture['qpc_frequency']
-    series = [(stereo.ticks(x)[1]*100, int(x['present_id'])) for x in cpu if x['event_type'] == 'present']
     scenes = {}
     for name in pair.WINDOWS:
         lo, hi = stereo.bounds(capture, log, name+':'+name+'end', 4, 12)
         passes, totals = stereo.analyze(cpu, records, None, rate, lo, hi)
         require(passes == 2, 'expected a separate pass per eye')
-        pair_stats = score(series, lo*100, hi*100)
+        pair_stats = deliveries(cpu, records, lo, hi)
         require(abs(pair_stats['n']-len(totals['interval'])) <= 1, 'stereo interval mismatch')
         scenes[name] = dict(stereo=pair_stats, pose=metrics.describe(totals['interval']))
     return rate, scenes
