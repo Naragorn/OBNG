@@ -74,12 +74,23 @@ void Modes() {
 	counts.longestFinalUs = 2130;
 	counts.ends[static_cast<int>(ces::End::kDone)] = 8;
 	counts.ends[static_cast<int>(ces::End::kLookup)] = 1;
+	counts.ends[static_cast<int>(ces::End::kSave)] = 3;
+	counts.otherThreadLookups = 2;
 	char text[600];
 	ces::FormatSplitRun(counts, 0, text, sizeof(text));
 	Check(std::strstr(text, "100 evictions: 9 held over frames, 3 let go of at once") != nullptr, "the evictions");
 	Check(std::strstr(text, "14 later steps, 41 actors let go of ahead, the longest step 4.56 ms, the longest final unload 2.13 ms") != nullptr, "the steps");
-	Check(std::strstr(text, "ended: 8 done, 0 at the step limit, 1 by a lookup of the place, 0 before another unload") != nullptr, "the ends");
+	Check(std::strstr(text, "ended: 8 done, 0 at the step limit, 1 by a lookup of the place, 0 before another unload, 3 before a save; 2 lookups on "
+	                        "other threads; 0 held now") != nullptr,
+	      "the ends");
 	Check(ces::kMinActors == 2 && ces::kStepBudgetUs == 3000 && ces::kMaxSteps == 12 && ces::kMaxActors == 64, "two actors, 3 ms a step, 12 steps, 64 actors kept");
+}
+
+void Saves() {
+	Section("A save finishes the held cells first");
+	Check(ces::FinishBeforeSave(true, 1) && ces::FinishBeforeSave(true, ces::kMaxHeld), "a cell held: finished before the save");
+	Check(!ces::FinishBeforeSave(true, 0), "nothing held: the save as it is");
+	Check(!ces::FinishBeforeSave(false, 1), "another thread never touches the main thread's cells");
 }
 
 void Actors() {
@@ -258,6 +269,7 @@ void Lines() {
 
 int main() {
 	Modes();
+	Saves();
 	Actors();
 	PlanRefusals();
 	PlanSteps();
