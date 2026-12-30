@@ -11,8 +11,10 @@ SAVE = 'OBVRHarnessTall'
 SAVE_SHA = '0fec42bd053fec13c49a42e59d00072b7aad65ea12a7504743229966b6f32fac'
 INI_SHA = 'df5a213ff8c54f50b13a9cfe932492d3aeed086b09a4e6fde22ad7eec7051ac2'
 PLUGINS = HERE / 'official-plugins.txt'
-QUIT = 95
-WINDOWS = {'market': (20, 32), 'road': (52, 64), 'wave': (78, 90)}
+QUIT = 68
+STRESS_QUIT = 95
+WINDOWS = {'market': (20, 32), 'road': (52, 64)}
+STRESS_WINDOWS = {**WINDOWS, 'wave': (78, 90)}
 DESKTOP = (1280, 800)
 EYE = (4036, 3376)
 RATE = 90
@@ -24,9 +26,9 @@ def digest(path):
         return hashlib.file_digest(f, 'sha256').hexdigest()
 
 
-def events():
-    # Keep stock combat AI and the existing stress wave, including the
-    # raised participation limit. Never infer active fighters from spawns.
+def events(stress=False):
+    # The archived stress variant is for diagnosing December's captures.
+    # Do not schedule it on the Deck after the recorded Vulkan device loss.
     setup, world, wave, *_ = combat.fifty(False)
     daytime = world[2][:3] + ['player.setangle x 0']
     return [
@@ -36,25 +38,24 @@ def events():
         (18, ['Heading 0']),
         (34, ['Heading 0']),
         (36, [setup[2][1]]),
-        (48, daytime + world[2][5:]),
+        (48, daytime + (world[2][5:] if stress else [])),
         (50, ['Heading 0']),
         (66, ['Heading 0']),
-        (68, wave[2]),
-    ]
+    ] + ([(68, wave[2])] if stress else [])
 
 
-def commands():
-    return [(t, cmd) for t, group in events() for cmd in group]
+def commands(stress=False):
+    return [(t, cmd) for t, group in events(stress) for cmd in group]
 
 
-def settings(vr, profile):
+def settings(vr, profile, stress=False):
     width, height = DESKTOP
     return {
         'General': dict(SIntroSequence='', SMainMenuMovieIntro='', sHarnessLoadSave=SAVE,
-                        fHarnessQuitAfter=QUIT, bHarnessAlwaysActive=1, bHarnessGodMode=1,
+                        fHarnessQuitAfter=STRESS_QUIT if stress else QUIT, bHarnessAlwaysActive=1, bHarnessGodMode=1,
                         bDisplayMissingContentDialogue=0, bFPSLog=0, bFPSLogFrames=0,
                         bProfilePhases=int(profile), bHarnessConsoleLog=1,
-                        sHarnessConsole=';'.join(f'{t}:{cmd}' for t, cmd in commands())),
+                        sHarnessConsole=';'.join(f'{t}:{cmd}' for t, cmd in commands(stress))),
         'Display': {'bFull Screen': 0, 'iSize W': width, 'iSize H': height,
                     'bNativeResolution': 0, 'iSceneScale': 100, 'iPresentInterval': 0, 'iMaxFPS': 0,
                     'bDoSpecularPass': 1, 'iMultiSample': 0, 'iTexMipMapSkip': 0,
@@ -70,10 +71,10 @@ def settings(vr, profile):
     }
 
 
-def preset(source, vr, profile):
+def preset(source, vr, profile, stress=False):
     # Avoid a player INI and ambiguous duplicate keys. Preserve unrelated
     # bytes in the retail template, including comments and legacy text.
-    edits = settings(vr, profile)
+    edits = settings(vr, profile, stress)
     sections = {s.lower(): s for s in edits}
     result = []
     section = None

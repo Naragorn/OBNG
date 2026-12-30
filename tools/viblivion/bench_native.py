@@ -108,15 +108,28 @@ def lock(file):
             time.sleep(2)
 
 
+def check_device(log, offset):
+    if not log.is_file():
+        return offset
+    with log.open('rb') as f:
+        f.seek(offset)
+        if b'VK_ERROR' in f.read():
+            raise RuntimeError(f'Vulkan failure, stopped series: {log}')
+        # A partial line can straddle two host polls.
+        return max(0, f.tell()-16)
+
+
 def monitor(child, run):
     sensors = host.sensors()
-    deadline = time.monotonic() + 420
+    offset = 0
+    deadline = time.monotonic() + 240
     with (run/'host.csv').open('x') as out:
         writer = csv.writer(out)
         writer.writerow(host.HEADER)
         while child.poll() is None:
             if time.monotonic() > deadline:
                 raise TimeoutError('native harness timed out')
+            offset = check_device(run/'bin/RHI.log', offset)
             proc = games(run/'bin')
             if proc:
                 try:
@@ -130,6 +143,7 @@ def monitor(child, run):
                 child.wait(timeout=1)
             except subprocess.TimeoutExpired:
                 continue
+    check_device(run/'bin/RHI.log', offset)
     return child.wait()
 
 
@@ -152,7 +166,7 @@ def manifest(root, run, vr, profile):
     cpu = Path('/proc/cpuinfo').read_text()
     files = [Path(p) for p in (GAMESCOPE, BWRAP, ICD, '/usr/lib/libvulkan_radeon.so',
                                '/usr/lib/libopenxr_loader.so.1')]
-    return dict(fork=REVISION, obng=subprocess.check_output(['git', 'rev-parse', 'HEAD'],
+    return dict(scenario='market-road', fork=REVISION, obng=subprocess.check_output(['git', 'rev-parse', 'HEAD'],
                 cwd=plan.PROJECT, text=True).strip(), vr=vr, profile=profile,
                 kernel=platform.release(), cpu=re.search(r'model name\s+: (.*)', cpu)[1],
                 files={str(f): plan.digest(f) for f in files}, runtime=inventory(root/'xr'),
@@ -183,7 +197,7 @@ def measure(root, name, vr, profile):
     harness = run/'bin/Harness.log'
     if (meta['exit'] or not (run/'bin/game.bin').is_file() or not harness.is_file()
             or ' quit\n' not in harness.read_text(errors='replace')):
-        raise RuntimeError(f"exit {meta['exit']}, inspect {run}/stdout.log")
+        raise RuntimeError(f"missing game trace, quit or clean exit, inspect {run}/stdout.log")
     print('Finished', run.name, flush=True)
 
 
