@@ -39,7 +39,13 @@ def native(run, meta):
     command = align(bench_native.command(ROOT, Path('RUN'), vr), vr)
     command[-1:-1] = ['--setenv', 'VIBLIVION_OPT', options]
     require(meta['command'] == command and plan.digest(folder/'Oblivion') == meta['binary'], 'launcher or binary')
-    render_thread((run/'stdout.log').read_text(errors='replace'), options)
+    text = (run/'stdout.log').read_text(errors='replace')
+    render_thread(text, options)
+    release = meta.get('release', False)
+    require(text.count('Bench: stereo release after both eyes') == int(release), 'stereo release mismatch')
+    if release:
+        require(options == 'RenderThread=1' and vr, 'release requires the render thread and XR')
+        options += '+release'
     _, shown = bench_report.renderer(folder, vr, profile, mirror_size="4036x3376" if vr else "1280x800")
     t, positions = native_script((folder/'Harness.log').read_text(errors='replace'))
     game = metrics.trace(folder/'game.bin')
@@ -154,7 +160,7 @@ def report(run):
     vr, profile = meta['vr'], meta.get('profile', False)
     template = ROOT/'input/Oblivion_default.ini'
     require(plan.digest(template) == plan.INI_SHA, 'different retail template')
-    ini = pair.preset(template.read_bytes(), meta['engine'] == 'native', vr, profile)
+    ini = pair.preset(template.read_bytes(), meta['engine'] == 'native', vr, profile, meta.get('release', False))
     require((run/'start.ini').read_bytes() == ini, 'quality or schedule drift')
     data = {'classic': classic, 'native': native}[meta['engine']](run, meta)
     return dict(name=run.name, vr=vr, profile=profile, **data)

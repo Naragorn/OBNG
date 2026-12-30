@@ -47,6 +47,15 @@ class Paired(unittest.TestCase):
                         self.assertEqual(sum(r.startswith((key+'=').encode()) for r in ini.splitlines()), 1)
             self.assertNotIn(b'bFSR=1', a+b)
 
+    def test_stereo_switch(self):
+        for native, vr in [(False, False), (False, True), (True, False)]:
+            with self.assertRaises(ValueError):
+                pair.preset(b'', native, vr, release=True)
+        a = pair.preset(b'', True, True)
+        b = pair.preset(b'', True, True, release=True)
+        self.assertIn(b'bBenchStereoRelease=1', b)
+        self.assertEqual(a, b.replace(b'bBenchStereoRelease=1\r\n', b''))
+
     def test_brackets(self):
         lo, xyz = classic_script(example_classic())
         self.assertEqual(lo['market'], (22000000000, 34000000000))

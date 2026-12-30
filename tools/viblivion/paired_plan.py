@@ -43,11 +43,15 @@ def quality():
     return edits
 
 
-def preset(template, native, vr, profile=False):
+def preset(template, native, vr, profile=False, release=False):
+    if release and not (native and vr):
+        raise ValueError('stereo release requires native XR')
     edits = quality()
     if native:
         settings = plan.settings(vr, profile)
         edits['VR'] = settings['VR']
+        if release:
+            edits['VR']['bBenchStereoRelease'] = 1
         edits['General'].update(settings['General'])
         edits['Display']['bVkProfile'] = int(profile)
         edits['General']['fHarnessQuitAfter'] = QUIT

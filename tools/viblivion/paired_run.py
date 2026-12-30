@@ -69,12 +69,12 @@ def align(args, vr):
     return args
 
 
-def configure(run, meta, options):
+def configure(run, meta, options, release=False):
     align(meta['command'], meta['vr'])
-    ini = preset((run/'bin/Oblivion_default.ini').read_bytes(), True, meta['vr'], meta['profile'])
+    ini = preset((run/'bin/Oblivion_default.ini').read_bytes(), True, meta['vr'], meta['profile'], release)
     (run/'start.ini').write_bytes(ini)
     (run/'user/My Games/Oblivion/Oblivion.ini').write_bytes(ini)
-    meta.update(engine='native', scenario='paired', upstream=UPSTREAM, fork=FORK, options=options,
+    meta.update(engine='native', scenario='paired', upstream=UPSTREAM, fork=FORK, options=options, release=release,
                 paired_plan=plan.digest(plan.HERE/'paired_plan.py'), ini=plan.digest(run/'start.ini'))
     meta['command'][-1:-1] = ['--setenv', 'VIBLIVION_OPT', options]
 
@@ -85,7 +85,7 @@ def native_run(name, vr, variant):
     options = 'RenderThread='+('0' if variant == 'serial' else '1')
 
     def prepare(root, run, meta):
-        configure(run, meta, options)
+        configure(run, meta, options, variant == 'release')
         if validation:
             meta['validation'] = variant
             ini = plan.apply_settings((run/'start.ini').read_bytes(),
@@ -111,11 +111,11 @@ def native_run(name, vr, variant):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--exclusive', required=True, action='store_true')
-    parser.add_argument('specs', nargs='+', help='name:classic|native:desktop|xr[:profile|serial|core|sync]')
+    parser.add_argument('specs', nargs='+', help='name:classic|native:desktop|xr[:profile|serial|core|sync|release]')
     args = parser.parse_args()
     for spec in args.specs:
-        m = re.fullmatch(r'([A-Za-z0-9_-]+):(classic|native):(desktop|xr)(?::(profile|serial|core|sync))?', spec)
-        if not m or (m[2] == 'classic' and m[4]):
+        m = re.fullmatch(r'([A-Za-z0-9_-]+):(classic|native):(desktop|xr)(?::(profile|serial|core|sync|release))?', spec)
+        if not m or (m[2] == 'classic' and m[4]) or (m[4] == 'release' and m[3] != 'xr'):
             parser.error(spec)
         run, vr = ROOT/'runs'/m[1], m[3] == 'xr'
         require(run.resolve() == run and not run.exists(), 'fresh private directory required')
