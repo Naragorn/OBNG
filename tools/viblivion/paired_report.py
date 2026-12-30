@@ -1,0 +1,163 @@
+#!/usr/bin/env python3
+"""Compare isolated runs. Score complete loop or stereo intervals only."""
+
+import argparse
+import csv
+import json
+from pathlib import Path
+import sys
+
+import bench_frames as metrics
+from bench_frames import require
+import bench_native
+import bench_plan as plan
+import bench_report
+from merge_xr import FORK, ROOT, UPSTREAM
+from paired_checks import native_script, render_thread, classic_script
+import paired_plan as pair
+from paired_run import align, classic_args, gamescope, PLUGINS, OBSERVER
+import frames
+import stereo
+
+NS = 10**9
+
+
+def score(rows, start, end):
+    selected = metrics.window(rows, start, end)
+    if selected[0][0] < start:
+        selected = selected[1:]
+    require(len(selected) >= 3, 'short interval stream')
+    return metrics.frames(selected)
+
+
+def native(run, meta):
+    folder, vr, profile = run/'bin', meta['vr'], meta['profile']
+    require(meta['fork'] == FORK and meta['upstream'] == UPSTREAM and meta['scenario'] == 'paired',
+            'unreviewed merge')
+    require(meta.get('exit') == 0 and not meta.get('validation'), 'failed or diagnostic launch')
+    options = meta['options']
+    command = align(bench_native.command(ROOT, Path('RUN'), vr), vr)
+    command[-1:-1] = ['--setenv', 'VIBLIVION_OPT', options]
+    require(meta['command'] == command and plan.digest(folder/'Oblivion') == meta['binary'], 'launcher or binary')
+    render_thread((run/'stdout.log').read_text(errors='replace'), options)
+    _, shown = bench_report.renderer(folder, vr, profile, mirror_size="4036x3376" if vr else "1280x800")
+    t, positions = native_script((folder/'Harness.log').read_text(errors='replace'))
+    game = metrics.trace(folder/'game.bin')
+    require(meta['started'] < game[0][0] < t < game[-1][0] < meta['finished'], 'mismatched timeline')
+    eyes = metrics.trace(folder/'stereo.bin') if vr else None
+    if vr:
+        require(len(eyes) == shown and eyes[0][1] == 1, 'incomplete eye pairs')
+    profiles = metrics.read_profiles(folder) if profile else None
+    host = metrics.read_host(run, t+22*NS, t+68*NS)
+    scenes = {}
+    for name, (a, b) in pair.WINDOWS.items():
+        lo, hi = t+a*NS, t+b*NS
+        counts = metrics.participation(metrics.window(game, lo, hi))
+        require(counts['targets']['max'] == 0, 'unexpected combat')
+        row = dict(game=score(game, lo, hi), host=metrics.host_stats(host, lo, hi))
+        if vr:
+            row['stereo'] = score(eyes, lo, hi)
+            require(abs(row['stereo']['n']-row['game']['n']) <= 2, 'missing pairs')
+        if profile:
+            row.update(metrics.profile_stats(profiles, lo, hi))
+        scenes[name] = row
+    return dict(options=options, positions=positions, scenes=scenes, pairs=shown)
+
+
+def classic_vr(slot, log):
+    summary = (slot/'summary.md').read_text(errors='replace')
+    label, hz = stereo.headset(summary, log)
+    require('4036x3376 an eye' in label and hz == 90 and float(label.split('IPD ')[1].split()[0]) == 63,
+            'unexpected headset')
+    capture, cpu, records, _ = stereo.read_capture(slot, cpu_only=True)
+    rate = capture['qpc_frequency']
+    series = [(stereo.ticks(x)[1]*100, int(x['present_id'])) for x in cpu if x['event_type'] == 'present']
+    scenes = {}
+    for name in pair.WINDOWS:
+        lo, hi = stereo.bounds(capture, log, name+':'+name+'end', 4, 12)
+        passes, totals = stereo.analyze(cpu, records, None, rate, lo, hi)
+        require(passes == 2, 'expected a separate pass per eye')
+        pair_stats = score(series, lo*100, hi*100)
+        require(abs(pair_stats['n']-len(totals['interval'])) <= 1, 'stereo interval mismatch')
+        scenes[name] = dict(stereo=pair_stats, pose=metrics.describe(totals['interval']))
+    return rate, scenes
+
+
+def classic_desktop(slot, bounds):
+    rate, data, _, _ = frames.read_run(slot, True, '1280x800')
+    game = [(f.end*100, 1-f.menu, f.targeting, f.active) for f in data]
+    scenes = {}
+    for name, (lo, hi) in bounds.items():
+        rows = metrics.window(game, lo, hi)
+        require(all(r[1] and r[2] == 0 for r in rows), 'unexpected menu or combat')
+        scenes[name] = dict(game=score(game, lo, hi))
+    return rate, scenes
+
+
+def classic(run, meta):
+    slot, = run.glob('scenario/*-slot*')
+    vr = meta['vr']
+    require(meta['command'] == classic_args(run, vr) and
+            meta.get('wrapper') == plan.digest(plan.HERE/'paired_classic.py'), 'classic command drift')
+    args = (slot/'launch.txt').read_text().splitlines()[1].split()
+    require(args[1:args.index('--')+1] == gamescope(vr), 'unexpected nested display')
+    require(not list(slot.glob('*-game.png')), 'screenshot overhead')
+    require((run/'scenario.txt').read_text() == pair.hand_script(vr), 'changed hand script')
+    require(plan.digest(run/'loadorder.txt') == plan.digest(plan.PLUGINS), 'plugin order')
+    require(meta['files'] == {p.name: plan.digest(p) for p in PLUGINS+([] if vr else [OBSERVER])},
+            'different controls or OBNG binary')
+    log = (slot/'OBVR.log').read_text(errors='replace')
+    bounds, positions = classic_script(log)
+    if vr:
+        require(meta['exit'] == 0, 'classic VR exit')
+        rate, scenes = classic_vr(slot, log)
+    else:
+        require(meta['exit'] in (0, 1), 'classic desktop exit')
+        rate, scenes = classic_desktop(slot, bounds)
+    require(rate == 10**7, 'unexpected Proton QPC frequency')
+    host = metrics.read_host(run, bounds['market'][0], bounds['road'][1])
+    for name, (lo, hi) in bounds.items():
+        scenes[name]['host'] = metrics.host_stats(host, lo, hi)
+    return dict(options='OBNG', positions=positions, scenes=scenes)
+
+
+def report(run):
+    meta = json.loads((run/'meta.json').read_text())
+    require(meta['assets'] == plan.digest(ROOT/'assets.json'), 'different assets')
+    vr, profile = meta['vr'], meta.get('profile', False)
+    template = ROOT/'input/Oblivion_default.ini'
+    require(plan.digest(template) == plan.INI_SHA, 'different retail template')
+    ini = pair.preset(template.read_bytes(), meta['engine'] == 'native', vr, profile)
+    require((run/'start.ini').read_bytes() == ini, 'quality or schedule drift')
+    data = {'classic': classic, 'native': native}[meta['engine']](run, meta)
+    return dict(name=run.name, vr=vr, profile=profile, **data)
+
+
+def export(results, output):
+    writer = csv.writer(output, lineterminator='\n')
+    writer.writerow('run mode options profile scene n fps mean_ms p95_ms p99_ms worst_ms over90 over60 gpu_busy_pct rss_mib'.split())
+    for item in results:
+        vr = item['vr']
+        for name, row in item['scenes'].items():
+            stats, host = row['stereo' if vr else 'game'], row['host']
+            writer.writerow([item['name'], 'xr' if vr else 'desktop', item['options'], int(item['profile']),
+                             name, stats['n'], *(f'{stats[k]:.3f}' for k in ('fps', 'mean', 'p95', 'p99', 'worst')),
+                             stats['over90'], stats['over60'], round(host['gpu_busy_percent']['mean'], 1),
+                             round(host['VmRSS']['mean']/1024, 1)])
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--json', action='store_true')
+    parser.add_argument('names', nargs='+')
+    args = parser.parse_args()
+    require(len(set(args.names)) == len(args.names), 'duplicate runs')
+    results = [report(ROOT/'runs'/name) for name in args.names]
+    if args.json:
+        print(json.dumps(results, indent=2))
+    else:
+        export(results, sys.stdout)
+
+
+if __name__ == '__main__':
+    main()

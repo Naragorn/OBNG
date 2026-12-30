@@ -69,11 +69,11 @@ def validate_stereo(folder, text):
     return int(totals[0][0])
 
 
-def renderer(folder, vr, profile):
+def renderer(folder, vr, profile, mirror_size=None):
     text = (folder/'RHI.log').read_text(errors='replace')
     size, mirror = ('4036x3376', '956x800') if vr else ('1280x800', '1280x800')
     require(f'Vulkan: device created, back buffer {size} ' in text and
-            f'Vulkan: swapchain {mirror},' in text and 'RADV VANGOGH' in text, 'wrong renderer')
+            f'Vulkan: swapchain {mirror_size or mirror},' in text and 'RADV VANGOGH' in text, 'wrong renderer')
     require('VK_ERROR' not in text and 'VK_ERROR' not in (folder.parent/'stdout.log').read_text(errors='replace'),
             'Vulkan error')
     require('Vulkan: device and instance destroyed for exit' in text, 'incomplete Vulkan shutdown')

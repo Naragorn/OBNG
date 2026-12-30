@@ -176,7 +176,7 @@ def manifest(root, run, vr, profile):
                 runner=plan.digest(Path(__file__)), command=command(root, Path('RUN'), vr))
 
 
-def measure(root, name, vr, profile):
+def measure(root, name, vr, profile, configure=None):
     if not re.fullmatch('[a-zA-Z0-9][a-zA-Z0-9_-]*', name):
         raise ValueError('invalid name')
     run = root/'runs'/name
@@ -185,12 +185,15 @@ def measure(root, name, vr, profile):
     run.mkdir(parents=True)
     setup(root, run, vr, profile)
     meta = manifest(root, run, vr, profile)
+    if configure:
+        configure(root, run, meta)
     path = run/'meta.json'
     path.write_text(json.dumps(meta, indent=2)+'\n')
     games(None)
     print('Starting', run, flush=True)
     meta['started'] = time.monotonic_ns()
-    meta['exit'] = launch(run, command(root, run, vr))
+    args = [str(run) if value == 'RUN' else value for value in meta['command']]
+    meta['exit'] = launch(run, args)
     meta['finished'] = time.monotonic_ns()
     games(None)
     path.write_text(json.dumps(meta, indent=2)+'\n')

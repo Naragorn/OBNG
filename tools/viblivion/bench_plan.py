@@ -74,7 +74,10 @@ def settings(vr, profile, stress=False):
 def preset(source, vr, profile, stress=False):
     # Avoid a player INI and ambiguous duplicate keys. Preserve unrelated
     # bytes in the retail template, including comments and legacy text.
-    edits = settings(vr, profile, stress)
+    return apply_settings(source, settings(vr, profile, stress))
+
+
+def apply_settings(source, edits):
     sections = {s.lower(): s for s in edits}
     result = []
     section = None

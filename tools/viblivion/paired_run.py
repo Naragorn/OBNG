@@ -1,0 +1,128 @@
+#!/usr/bin/env python3
+"""Run pairs one at a time. Neither engine is deployed to the player."""
+
+import argparse
+import json
+import re
+import subprocess
+import sys
+import time
+
+import bench_native as native
+from bench_frames import require
+import bench_plan as plan
+from merge_xr import FORK, ROOT, UPSTREAM
+from paired_plan import hand_script, preset
+
+BASE = plan.PROJECT/'build-engine'
+OBNG = BASE/'cross30/base'
+OBVR = BASE/'land30/controls'
+FRAMES = plan.PROJECT/'tools/bench/frames'
+PLUGINS = [OBNG/'OBNG.dll', OBNG/'OBNG.ini', OBVR/'OBVR.dll', OBVR/'OBVR.ini', BASE/'assets29/OBNG-texconv.exe']
+OBSERVER = plan.PROJECT/'build-frames/OBNGFrames.dll'
+
+
+def classic_args(run, vr):
+    args = [sys.executable, '-B', FRAMES/'host.py', sys.executable, '-B', plan.HERE/'paired_classic.py',
+            run/'scenario.txt', '--headless', '--parallel', '--no-steamvr', '--exclusive', '--artifact-root', run,
+            '--headset', 'dreamair', '--eye', '4036x3376', '--hz', '90', '--ipd', '63',
+            '--save', plan.SAVE, '--start-timeout', '100', '--run-timeout', '260']
+    for src in PLUGINS:
+        args += ['--plugin', src]
+    if not vr:
+        args += ['--env', 'OBNG_FRAME_TRACE=1', '--plugin', OBSERVER]
+    return list(map(str, args))
+
+
+def classic(run, vr):
+    run.mkdir(parents=True)
+    (run/'scenario.txt').write_text(hand_script(vr))
+    args = classic_args(run, vr)
+    meta = dict(vr=vr, engine='classic', command=args, wrapper=plan.digest(plan.HERE/'paired_classic.py'), assets=plan.digest(native.ROOT/'assets.json'),
+                files={p.name: plan.digest(p) for p in PLUGINS+([] if vr else [OBSERVER])},
+                started=time.monotonic_ns())
+    with (run/'console.log').open('xb') as log:
+        proc = subprocess.run(args, cwd=plan.PROJECT, stdout=log, stderr=subprocess.STDOUT)
+    meta.update(exit=proc.returncode, finished=time.monotonic_ns())
+    (run/'meta.json').write_text(json.dumps(meta, indent=2)+'\n')
+    slots = list(run.glob('scenario/*-slot*'))
+    require(len(slots) == 1, f'slot launch failed: {run}/console.log')
+    log = (slots[0]/'OBVR.log').read_text(errors='replace')
+    require('HandScript: finished' in log and 'HandScript: WARNING' not in log, 'incomplete classic script')
+    if vr:
+        require(proc.returncode == 0, 'OBVR failed, inspect summary')
+    else:
+        import frames
+        frames.read_run(slots[0], True, '1280x800')
+
+
+def gamescope(vr):
+    w, h = map(str, plan.EYE if vr else plan.DESKTOP)
+    cursor = plan.PROJECT.parent/'OBVR/tools/harness-cursor.png'
+    return ['--backend', 'headless', '-W', w, '-H', h, '-w', w, '-h', h, '-r', '1000',
+            '--cursor', str(cursor), '--']
+
+
+def align(args, vr):
+    args[1:args.index('--')+1] = gamescope(vr)
+    return args
+
+
+def configure(run, meta, options):
+    align(meta['command'], meta['vr'])
+    ini = preset((run/'bin/Oblivion_default.ini').read_bytes(), True, meta['vr'], meta['profile'])
+    (run/'start.ini').write_bytes(ini)
+    (run/'user/My Games/Oblivion/Oblivion.ini').write_bytes(ini)
+    meta.update(engine='native', scenario='paired', upstream=UPSTREAM, fork=FORK, options=options,
+                paired_plan=plan.digest(plan.HERE/'paired_plan.py'), ini=plan.digest(run/'start.ini'))
+    meta['command'][-1:-1] = ['--setenv', 'VIBLIVION_OPT', options]
+
+
+def native_run(name, vr, variant):
+    validation = variant in ('core', 'sync')
+    profile = validation or variant == 'profile'
+    options = 'RenderThread='+('0' if variant == 'serial' else '1')
+
+    def prepare(root, run, meta):
+        configure(run, meta, options)
+        if validation:
+            meta['validation'] = variant
+            ini = plan.apply_settings((run/'start.ini').read_bytes(),
+                                      {'General': {'sHarnessShots': '18,52', 'iHarnessShotMethod': 1}})
+            (run/'start.ini').write_bytes(ini)
+            (run/'user/My Games/Oblivion/Oblivion.ini').write_bytes(ini)
+            meta['ini'] = plan.digest(run/'start.ini')
+            meta['command'][-1:-1] = ['--ro-bind', str(root/'layers'), '/home/layers',
+                                      '--setenv', 'VK_LAYER_PATH', '/home/layers/usr/share/vulkan/explicit_layer.d',
+                                      '--setenv', 'VK_RHI_VALIDATION', variant]
+
+    with (native.host.SLOTS/'exclusive-gate.lock').open('rb') as gate, (native.host.SLOTS/'runs.lock').open('rb') as lock:
+        native.lock(gate)
+        native.lock(lock)
+        native.measure(ROOT, name, vr, profile, prepare)
+        if validation:
+            text = (ROOT/'runs'/name/'bin/RHI.log').read_text(errors='replace')
+            require(f'validation layer enabled ({variant})' in text, 'missing validation layer')
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--exclusive', required=True, action='store_true')
+    parser.add_argument('specs', nargs='+', help='name:classic|native:desktop|xr[:profile|serial|core|sync]')
+    args = parser.parse_args()
+    for spec in args.specs:
+        m = re.fullmatch(r'([A-Za-z0-9_-]+):(classic|native):(desktop|xr)(?::(profile|serial|core|sync))?', spec)
+        if not m or (m[2] == 'classic' and m[4]):
+            parser.error(spec)
+        run, vr = ROOT/'runs'/m[1], m[3] == 'xr'
+        require(run.resolve() == run and not run.exists(), 'fresh private directory required')
+        print('Launching', spec, flush=True)
+        if m[2] == 'classic':
+            classic(run, vr)
+        else:
+            native_run(m[1], vr, m[4])
+        print('Complete', spec, flush=True)
+
+
+if __name__ == '__main__':
+    main()
