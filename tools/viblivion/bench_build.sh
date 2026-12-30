@@ -4,6 +4,15 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 work="$PWD/build-engine/native30"
 tools="$PWD/tools/viblivion"
+if ! command -v patchelf >/dev/null; then
+    candidates=(/nix/store/*-patchelf-0.19.3/bin/patchelf)
+    if [[ ${#candidates[@]} == 1 && -x ${candidates[0]} ]]; then
+        export PATH="${candidates[0]%/*}:$PATH"
+    fi
+fi
+for tool in clang++ clang cmake ninja pkg-config patchelf git curl bsdtar python3; do
+    command -v "$tool" >/dev/null || { echo "Missing $tool" >&2; exit 1; }
+done
 test ! -L build-engine
 mkdir -p build-engine
 mkdir "$work"

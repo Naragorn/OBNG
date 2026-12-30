@@ -113,6 +113,17 @@ class TestTimings(unittest.TestCase):
             with self.assertRaises(ValueError):
                 report.scene(game, None, host, None, 'road', 1, 4)
 
+    def test_export_preserves_streams_and_counts(self):
+        scope = dict(game=metrics.frames([(0,), (10**7,)]),
+                     stereo=metrics.frames([(0,), (2*10**7,)]),
+                     cpu=dict(ai=metrics.describe([1., 2., 3.])))
+        run = dict(name='example', vr=True, profile=True, scenes=dict(market=scope), pairs=25)
+        game, stereo, ai = report.csv_rows([run])
+        self.assertEqual(game[-3:], ['100.000000', 0, 0])
+        self.assertEqual(stereo[-3:], ['50.000000', 1, 1])
+        self.assertEqual(ai[6:9], ['cpu', 'ai', 3])
+        self.assertEqual(ai[-3:], ['', '', ''])
+
     def test_profile_join(self):
         phases = [(i, dict(ai='2', in_world='1')) for i in range(10)]
         presents = [(i, i+10) for i in range(10)]
@@ -168,6 +179,26 @@ class TestFiles(unittest.TestCase):
             log.write_text(bad)
             with self.assertRaises(ValueError):
                 report.validate_stereo(self.root, renderer)
+
+    def test_desktop_requires_clean_shutdown_and_no_xr(self):
+        folder = self.root/'bin'
+        folder.mkdir()
+        (self.root/'stdout.log').write_text('')
+        path = folder/'RHI.log'
+        gpu = 'Vulkan: GPU AMD Custom GPU 0932 (RADV VANGOGH)'
+        text = (gpu+'\nVulkan: device created, back buffer 1280x800 fmt 22\n'
+                'Vulkan: swapchain 1280x800, 3 images\n')
+        path.write_text(text)
+        with self.assertRaises(ValueError):
+            report.renderer(folder, False, False)
+        text += 'Vulkan: device and instance destroyed for exit\n'
+        path.write_text(text)
+        self.assertEqual(report.renderer(folder, False, False), (gpu, 0))
+        for bad in ('OpenXR: session focused', 'VR: fallback', 'VK_ERROR_DEVICE_LOST',
+                    'Vulkan: frame profiler on'):
+            path.write_text(text+bad)
+            with self.assertRaises(ValueError):
+                report.renderer(folder, False, False)
 
     def test_bad_trace(self):
         path = self.root/'stereo.bin'

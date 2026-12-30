@@ -2,6 +2,8 @@
 """Reject failed or mixed native runs before reporting any window."""
 
 import argparse
+import csv
+import sys
 import json
 from pathlib import Path
 import re
@@ -9,7 +11,7 @@ import re
 import bench_plan as plan
 from bench_frames import (frames, host_stats, participation, profile_stats, read_host, read_profiles,
                           require, trace, window)
-from bench_native import ROOT
+from bench_native import ROOT, command
 from combat_probe import REVISION
 
 
@@ -74,6 +76,7 @@ def renderer(folder, vr, profile):
             f'Vulkan: swapchain {mirror},' in text and 'RADV VANGOGH' in text, 'wrong renderer')
     require('VK_ERROR' not in text and 'VK_ERROR' not in (folder.parent/'stdout.log').read_text(errors='replace'),
             'Vulkan error')
+    require('Vulkan: device and instance destroyed for exit' in text, 'incomplete Vulkan shutdown')
     require(profile == ('Vulkan: frame profiler on' in text), 'profiler mode')
     for name in ('FPSPhases.csv', 'VkProfile.csv', 'present.bin'):
         require((folder/name).exists() == profile, name)
@@ -104,11 +107,12 @@ def scene(game, stereo, host, profiles, name, start, end):
 
 
 def report(run, meta):
-    require(meta['exit'] == 0 and meta['fork'] == REVISION, 'unverified binary or exit')
+    require(meta.get('exit') == 0 and meta['fork'] == REVISION, 'unverified binary or exit')
     folder = run/'bin'
     vr, profile = meta['vr'], meta['profile']
     stress = 'scenario' not in meta and meta['obng'].startswith('73131d0')
     require(stress or meta.get('scenario') == 'market-road', 'unknown scenario')
+    require(meta['command'] == command(ROOT, Path('RUN'), vr), 'launcher or XR settings drift')
     require(plan.digest(folder/'Oblivion') == meta['binary'] and plan.digest(run/'start.ini') == meta['ini'],
             'changed binary or INI')
     template = folder/'Oblivion_default.ini'
@@ -150,13 +154,44 @@ def series(runs, require_fifty=False):
     return results
 
 
+def csv_rows(runs):
+    # Keep one metric per line. A CPU phase and a GPU query need not have
+    # the same sample count. FPS and misses only apply to interval rows.
+    for run in runs:
+        mode = 'xr' if run['vr'] else 'desktop'
+        for scene_name, scene_row in run['scenes'].items():
+            evidence = [run['name'], mode, int(run['profile']), scene_name,
+                        scene_row.get('qualified_50', ''), run['pairs']]
+            for kind in ('game', 'stereo', 'host', 'cpu', 'vk'):
+                if kind not in scene_row:
+                    continue
+                group = scene_row[kind]
+                entries = {'interval_ms': group} if kind in ('game', 'stereo') else group
+                for metric, stats in entries.items():
+                    yield [*evidence, kind, metric, stats['n'],
+                           *(f"{stats[k]:.6f}" for k in ('mean', 'p95', 'p99', 'worst')),
+                           f"{stats['fps']:.6f}" if 'fps' in stats else '',
+                           stats.get('over60', ''), stats.get('over90', '')]
+
+
+def export_csv(results, stream):
+    writer = csv.writer(stream, lineterminator='\n')
+    writer.writerow(['run', 'mode', 'profile', 'scene', 'qualified_50', 'session_pairs', 'source',
+                     'metric', 'samples', 'mean', 'p95', 'p99', 'worst', 'fps', 'over60', 'over90'])
+    writer.writerows(csv_rows(results))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('names', nargs='+')
-    parser.add_argument('--json', action='store_true')
+    output = parser.add_mutually_exclusive_group()
+    output.add_argument('--json', action='store_true')
+    output.add_argument('--csv', action='store_true')
     parser.add_argument('--require-fifty', action='store_true', help='require at least 50 PC targets throughout')
     args = parser.parse_args()
     results = series([ROOT/'runs'/name for name in args.names], args.require_fifty)
+    if args.csv:
+        return export_csv(results, sys.stdout)
     if args.json:
         print(json.dumps(results, indent=2, allow_nan=False))
         return
