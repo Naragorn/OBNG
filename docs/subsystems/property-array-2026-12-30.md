@@ -127,3 +127,96 @@ in elapsed time, including the distant grid, so attributing
 the entire grid reduction to this patch is unwarranted.
 Dual property time went in opposite directions between
 pairs and increased on average.
+
+## Frame results
+
+**Measured.** Original A, previous OBNG B, PropertyArray C.
+A B C C B A. Slot 1. Desktop 150148, 150412, 151118, 152925,
+153145, 153406. Dual 151338, 151619, 151855, 152131, 152407,
+152644. Fresh series. The last summary of each
+C ride showed both activation bits set. No other experimental route
+active. Pooled times in ms. Peak mean covers 14 crossing
+maxima, diagonal shows the two maxima close to 35 s. GPU
+is both scene passes together.
+
+| Mode | Arm | Frames | FPS | Mean | p99 | Worst | Peak mean | Diagonal | GPU mean / worst |
+|---|---|---:|---:|---:|---:|---:|---:|---|---:|
+| Desktop | A | 21,562 | 199.67 | 5.008 | 8.829 | 53.388 | 26.023 | 37.828 / 38.056 | — |
+| Desktop | B | 22,519 | 208.54 | 4.795 | 8.091 | 23.683 | 15.864 | 23.683 / 23.087 | — |
+| Desktop | C | 21,994 | 203.67 | 4.910 | 8.422 | 24.907 | 15.498 | 22.516 / 24.907 | — |
+| Dual | A | 3,882 | 35.97 | 27.801 | 55.555 | 111.103 | 61.902 | 100.002 / 111.103 | 23.143 / 48.269 |
+| Dual | B | 4,039 | 37.41 | 26.728 | 44.448 | 66.671 | 40.479 | 66.665 / 66.666 | 22.069 / 45.749 |
+| Dual | C | 4,032 | 37.34 | 26.780 | 44.448 | 66.669 | 42.065 | 66.668 / 66.669 | 22.066 / 45.278 |
+
+**Derived.** The desktop mean of the 14 peaks fell by
+0.366 ms, but the worst peak grew by 1.224 ms. The two
+diagonal changes have opposite signs. The desktop mean
+frame interval increased by 0.115 ms vs B. Dual intervals
+cluster around 11.11 ms multiples and the longest remained
+near 66.67 ms. No consistent improvement to whole frames.
+
+## Paired cost of the two array calls
+
+**Measured.** Private diagnostic a8f3cd20a3894f84 based on
+0de1d6a, preset 36f0a2619116bdc8. 153653 desktop, 153913
+dual, slot 1. Separate from all frame runs. Every 128th
+copy sampled the two original helpers against the two new
+wrappers on scratch storage on the calling thread. Groups
+alternated original first and replacement first. Each batch
+made 32 calls through a function pointer with the same
+arguments including element callbacks, using a local array
+prefilled with 0x7F bytes before an init batch or all zeros
+before a release batch. Checked for all zeros after each
+batch. No live object or extra reference operation involved.
+
+**Measured.** Fenced RDTSC ticks per call, mean / median /
+largest batch average, including loop and timer overhead.
+Use the QPC stamp before the pair to select [1,55] s.
+No failed scratch checks.
+
+| Mode | Operation | Pairs | Original | Replacement | Lower replacement time |
+|---|---|---:|---:|---:|---:|
+| Desktop | Init | 904 | 103.40 / 101.94 / 158.38 | 95.96 / 93.62 / 1068.38 | 479 |
+| Desktop | Empty release | 904 | 105.02 / 101.94 / 171.50 | 56.18 / 55.12 / 87.50 | 904 |
+| Dual | Init | 928 | 156.59 / 131.25 / 2324.88 | 132.42 / 112.88 / 305.38 | 565 |
+| Dual | Empty release | 928 | 156.63 / 134.75 / 1802.50 | 79.51 / 67.38 / 1222.38 | 927 |
+
+**Derived.** The empty pass cost about 47% less on desktop
+and 49% less in dual in this warm test. Init was less clear,
+especially the desktop maximum. These costs exclude the first
+release walk, allocation, callbacks and all other state work.
+They do not predict frame time or prove the reason for the
+regression between different DLLs.
+
+## Same-DLL control and decision
+
+**Measured.** Separate desktop control, slot 1. B (154149),
+O (154410), C (154630), C (154851), O (155111), B (155331).
+B and O used the same B INI without either experimental
+setting. O and C used the same dd0c4b93c2cec901 DLL. The
+only INI change between O and C was PropertyArray=2.
+The same route, inventory, load order, AC cap and frame
+checks applied. Times in ms.
+
+| Arm | Frames | FPS | Mean | p99 | Worst | Peak mean | Diagonal |
+|---|---:|---:|---:|---:|---:|---:|---|
+| B previous | 22,254 | 206.07 | 4.853 | 8.468 | 26.381 | 16.388 | 25.425 / 22.424 |
+| O new, off | 22,446 | 207.87 | 4.811 | 8.455 | 22.874 | 15.401 | 21.834 / 22.874 |
+| C new, on | 22,096 | 204.61 | 4.887 | 8.709 | 25.458 | 15.913 | 23.149 / 25.458 |
+
+**Derived.** With the same DLL the enabled desktop path
+had a higher mean in both orders. The pooled difference
+was +0.076 ms per interval and the worst was +2.584 ms.
+B vs O reversed direction between pairs, so this is not
+evidence of an improvement from the disabled build.
+Keep PropertyArray=0 and AttachWorld=0. Neither experiment
+justifies a player default. No deployment.
+
+**Unverified.** Cause of the interval differences outside
+property updates, final eye-image equality, heavily modded
+scenes, actual headset pacing, SteamVR and reprojection.
+For further work isolate the changes in the first few
+frames after grid load before trying more per-object math.
+At 35 s the grid CPU scope and the longest frame are very
+different lengths. They come from separate rides and cannot
+be subtracted as if sampled on one frame.
