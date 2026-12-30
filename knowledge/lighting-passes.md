@@ -340,6 +340,10 @@ the probe leaves a geometry whose parent carries "tex %" to the game** (`IsLand`
 `KindFor(..., land)` in the logic header): in -085231 100 land blocks stayed the game's, 686 geometries moved,
 and the LAND passes are back with the game's counts.
 
+**Measured.** Pass 367 on the [exterior ride](../docs/subsystems/terrain-ride-2026-12-30.md)
+(20261230-104759, 105948 and 110807, d5a5bf8). Stock programs and
+weight selectors, differential results and frame costs for TerrainLayer.
+
 A first attempt missed, and its count is a finding: build d99a90ab left to the game every geometry that came to
 the chooser with a lighting property of kind 5 .. 9 (ShadowLightShader's attach 0x0080B190 keeps a property of
 kind 5 .. 10, Lighting30's 0x007FF350 only kind 10) - and met none in three scenes (0 of the 695, 769 and 783
