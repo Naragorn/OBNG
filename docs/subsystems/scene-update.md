@@ -172,6 +172,8 @@ use of the scratch buffer, compatibility with other plugins changing
 the scene code and real headset pacing. The paired results support
 the local change. The supplied INI enables it with AttachBoundBatch off.
 
+**Measured.** The [coastal ride](cell-attachment-2026-12-30.md) also tests immediate transforms at 0x004DC207 and the two cell roots.
+
 ## Leave actor statistics dormant when there is no consumer, 2026-12-28
 
 **Read.** ActorAnimData::ApplyAnimData (0x00471F20) reaches

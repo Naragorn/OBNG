@@ -996,5 +996,5 @@ selection, reading and buffer creation separately before changing sound caching.
 full mod list and real headset pacing. The probes do not locate the wait inside sound creation.
 
 **Measured** Follow-ups on [terrain queries](../docs/subsystems/grass-fade.md#mounted-test-on-2026-12-28) in daa59d5,
-[immediate bounds](../docs/subsystems/scene-update.md#deck-verification-on-2026-12-28) in 3322ee2 and
-[grass membership](../docs/subsystems/grass-fade.md#one-index-per-camera-update) in a901ecf.
+[immediate bounds](../docs/subsystems/scene-update.md#deck-verification-on-2026-12-28) in 3322ee2,
+[grass membership](../docs/subsystems/grass-fade.md#one-index-per-camera-update) in a901ecf and [cell transforms](../docs/subsystems/cell-attachment-2026-12-30.md) in 9f5e908.
