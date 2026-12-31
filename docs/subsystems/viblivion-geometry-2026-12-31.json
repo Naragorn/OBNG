@@ -1,0 +1,506 @@
+{
+  "positions": {
+    "e31rx": {
+      "market": [
+        32309,
+        69784,
+        3512
+      ],
+      "marketend": [
+        32309,
+        69784,
+        3512
+      ],
+      "road": [
+        -108136,
+        -8619,
+        7110
+      ],
+      "roadend": [
+        -108136,
+        -8619,
+        7110
+      ]
+    },
+    "e31bx": {
+      "market": [
+        32309,
+        69784,
+        3512
+      ],
+      "marketend": [
+        32309,
+        69784,
+        3512
+      ],
+      "road": [
+        -108136,
+        -8619,
+        7110
+      ],
+      "roadend": [
+        -108136,
+        -8619,
+        7110
+      ]
+    },
+    "e31gx": {
+      "market": [
+        32309,
+        69784,
+        3512
+      ],
+      "marketend": [
+        32309,
+        69784,
+        3512
+      ],
+      "road": [
+        -108139,
+        -8618,
+        7110
+      ],
+      "roadend": [
+        -108139,
+        -8618,
+        7110
+      ]
+    },
+    "e31lx": {
+      "market": [
+        32309,
+        69784,
+        3512
+      ],
+      "marketend": [
+        32309,
+        69784,
+        3512
+      ],
+      "road": [
+        -108136,
+        -8619,
+        7110
+      ],
+      "roadend": [
+        -108136,
+        -8619,
+        7110
+      ]
+    },
+    "e31rd": {
+      "market": [
+        32309,
+        69784,
+        3512
+      ],
+      "marketend": [
+        32309,
+        69784,
+        3512
+      ],
+      "road": [
+        -108139,
+        -8618,
+        7110
+      ],
+      "roadend": [
+        -108139,
+        -8618,
+        7110
+      ]
+    },
+    "e31bd": {
+      "market": [
+        32309,
+        69784,
+        3512
+      ],
+      "marketend": [
+        32309,
+        69784,
+        3512
+      ],
+      "road": [
+        -108139,
+        -8618,
+        7110
+      ],
+      "roadend": [
+        -108139,
+        -8618,
+        7110
+      ]
+    },
+    "e31gd": {
+      "market": [
+        32309,
+        69784,
+        3512
+      ],
+      "marketend": [
+        32309,
+        69784,
+        3512
+      ],
+      "road": [
+        -108139,
+        -8618,
+        7110
+      ],
+      "roadend": [
+        -108139,
+        -8618,
+        7110
+      ]
+    },
+    "e31ld": {
+      "market": [
+        32309,
+        69784,
+        3512
+      ],
+      "marketend": [
+        32309,
+        69784,
+        3512
+      ],
+      "road": [
+        -108139,
+        -8618,
+        7110
+      ],
+      "roadend": [
+        -108139,
+        -8618,
+        7110
+      ]
+    },
+    "e31cd": {
+      "market": [
+        32309.0,
+        69784.0,
+        3511.9
+      ],
+      "marketend": [
+        32309.0,
+        69784.0,
+        3511.9
+      ],
+      "road": [
+        -108139.4,
+        -8619.0,
+        7109.9
+      ],
+      "roadend": [
+        -108139.4,
+        -8619.0,
+        7109.9
+      ]
+    },
+    "e31cx": {
+      "market": [
+        32309.0,
+        69784.0,
+        3511.9
+      ],
+      "marketend": [
+        32309.0,
+        69784.0,
+        3511.9
+      ],
+      "road": [
+        -108139.0,
+        -8618.0,
+        7109.9
+      ],
+      "roadend": [
+        -108139.0,
+        -8618.0,
+        7109.9
+      ]
+    }
+  },
+  "gpu_mhz": {
+    "e31rx": {
+      "market": 1563.2,
+      "road": 1600.0
+    },
+    "e31bx": {
+      "market": 1503.6,
+      "road": 1600.0
+    },
+    "e31gx": {
+      "market": 1562.7,
+      "road": 1600.0
+    },
+    "e31lx": {
+      "market": 1589.0,
+      "road": 1600.0
+    },
+    "e31rd": {
+      "market": 1040.0,
+      "road": 1544.8
+    },
+    "e31bd": {
+      "market": 1040.0,
+      "road": 1510.6
+    },
+    "e31gd": {
+      "market": 1040.0,
+      "road": 1546.5
+    },
+    "e31ld": {
+      "market": 1040.0,
+      "road": 1552.8
+    },
+    "e31cd": {
+      "market": 830.0,
+      "road": 1040.0
+    },
+    "e31cx": {
+      "market": 1253.6,
+      "road": 1476.6
+    }
+  },
+  "power": "AC",
+  "power_limit_uw": 15000000,
+  "binaries": {
+    "port": "25589d0a38f2f27e5d503b2dbd39f6f551ab29c1aad5129f881d661ecd74701d",
+    "reference": "686dad101c672fa2dc46c80e11ca744e0f2b1b9c2a1ea13a6b21d2d480523f95"
+  },
+  "proofs": {
+    "m31pd2": {
+      "layer": {
+        "draws": 367745,
+        "changed": 367745,
+        "empty": 0,
+        "faces": 188285440,
+        "removed": 132355551,
+        "painted": [
+          156,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          32553,
+          0,
+          387
+        ]
+      },
+      "fused": {
+        "draws": 22822,
+        "changed": 22822,
+        "empty": 0,
+        "faces": 11684864,
+        "removed": 3987892,
+        "painted": [
+          0,
+          1073,
+          0,
+          0,
+          1014
+        ]
+      },
+      "grass": {
+        "draws": 176400,
+        "changed": 95645,
+        "empty": 15640,
+        "faces": 413832150,
+        "removed": 78107860,
+        "painted": [
+          0,
+          0,
+          0,
+          11905,
+          0,
+          59877
+        ]
+      }
+    },
+    "m31px2": {
+      "layer": {
+        "draws": 31538,
+        "changed": 31538,
+        "empty": 0,
+        "faces": 16147456,
+        "removed": 11214559,
+        "painted": [
+          1065,
+          0,
+          0,
+          183948,
+          0,
+          149
+        ]
+      },
+      "fused": {
+        "draws": 1612,
+        "changed": 1612,
+        "empty": 0,
+        "faces": 825344,
+        "removed": 285865,
+        "painted": [
+          7912,
+          10268
+        ]
+      },
+      "grass": {
+        "draws": 17806,
+        "changed": 11599,
+        "empty": 2478,
+        "faces": 53035010,
+        "removed": 19617210,
+        "painted": [
+          0,
+          0,
+          0,
+          13626617,
+          1055
+        ]
+      }
+    }
+  },
+  "submissions": {
+    "e31bx": {
+      "layer": {
+        "draws": 72888,
+        "changed": 72888,
+        "empty": 0,
+        "faces": 37318656,
+        "removed": 26811331
+      },
+      "fused": {
+        "draws": 6013,
+        "changed": 6013,
+        "empty": 0,
+        "faces": 3078656,
+        "removed": 1117873
+      },
+      "grass": {
+        "draws": 34825,
+        "changed": 23468,
+        "empty": 4621,
+        "faces": 98481050,
+        "removed": 37433320
+      }
+    },
+    "e31gx": {
+      "layer": {
+        "draws": 0,
+        "changed": 0,
+        "empty": 0,
+        "faces": 0,
+        "removed": 0
+      },
+      "fused": {
+        "draws": 0,
+        "changed": 0,
+        "empty": 0,
+        "faces": 0,
+        "removed": 0
+      },
+      "grass": {
+        "draws": 34908,
+        "changed": 22449,
+        "empty": 4645,
+        "faces": 98485040,
+        "removed": 36721240
+      }
+    },
+    "e31lx": {
+      "layer": {
+        "draws": 75943,
+        "changed": 75943,
+        "empty": 0,
+        "faces": 38882816,
+        "removed": 27902507
+      },
+      "fused": {
+        "draws": 6200,
+        "changed": 6200,
+        "empty": 0,
+        "faces": 3174400,
+        "removed": 1153218
+      },
+      "grass": {
+        "draws": 0,
+        "changed": 0,
+        "empty": 0,
+        "faces": 0,
+        "removed": 0
+      }
+    },
+    "e31bd": {
+      "layer": {
+        "draws": 377507,
+        "changed": 377507,
+        "empty": 0,
+        "faces": 193283584,
+        "removed": 136066912
+      },
+      "fused": {
+        "draws": 24363,
+        "changed": 24363,
+        "empty": 0,
+        "faces": 12473856,
+        "removed": 4238887
+      },
+      "grass": {
+        "draws": 171741,
+        "changed": 101863,
+        "empty": 22809,
+        "faces": 409743890,
+        "removed": 94481690
+      }
+    },
+    "e31gd": {
+      "layer": {
+        "draws": 0,
+        "changed": 0,
+        "empty": 0,
+        "faces": 0,
+        "removed": 0
+      },
+      "fused": {
+        "draws": 0,
+        "changed": 0,
+        "empty": 0,
+        "faces": 0,
+        "removed": 0
+      },
+      "grass": {
+        "draws": 180685,
+        "changed": 107005,
+        "empty": 16178,
+        "faces": 414907420,
+        "removed": 86981580
+      }
+    },
+    "e31ld": {
+      "layer": {
+        "draws": 381263,
+        "changed": 381263,
+        "empty": 0,
+        "faces": 195206656,
+        "removed": 137251217
+      },
+      "fused": {
+        "draws": 24230,
+        "changed": 24230,
+        "empty": 0,
+        "faces": 12405760,
+        "removed": 4221454
+      },
+      "grass": {
+        "draws": 0,
+        "changed": 0,
+        "empty": 0,
+        "faces": 0,
+        "removed": 0
+      }
+    }
+  }
+}

@@ -31,6 +31,8 @@ holds the run configurations, limitations and the fork's load fixes.
 
 ### Phase 1 — establish the comparison
 
+[Native terrain and grass filters, GPU comparisons and paired timings](viblivion-geometry-2026-12-31.md) · 2026-12-31
+
 [Merged render thread, paired OBNG comparisons and Vulkan diagnostics](viblivion-paired-2026-12-30.md) · 2026-12-30
 
 [Deck Vulkan and OpenXR baseline, device loss and transfer audit](viblivion-audit-2026-12-30.md) · 2026-12-30
