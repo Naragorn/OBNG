@@ -16,7 +16,7 @@ announce the next one. 0.1.5 and older have no such check, so 0.1.6 itself is an
 | Notice in the main menu when a newer OBNG is out | fec8e50 | 0bb8639, `main` | `plugin/src/UpdateNotice.cpp`, [the message box](../knowledge/main-menu-xml.md#a-message-box-over-the-main-menu) |
 | Water reflections at 1024x1024 instead of the game's 256x256 | b8f22e2 | made here, on `main` as 04b7457 | [the size on the flat screen](../knowledge/water-reflections.md#the-size-on-the-flat-screen-measured-obng-2026-12-31) |
 | A crash writes its address, registers and return addresses into `OBNG.log` | 2928e68 | made here, not on `main` yet | `plugin/src/CrashReport.h`, the checks below |
-| Light and shadow flicker on large surfaces in rooms with many lights, as the player walks or turns | 8ed1372 | made here, not on `main` yet | [the rule must not follow the view](../knowledge/lighting-passes.md#the-rule-must-not-follow-the-view-found-and-measured-2026-12-31) |
+| Light and shadow flicker on large surfaces in rooms with many lights, as the player walks or turns | 8ed1372 | made here, on `main` as c41af45 | [the rule must not follow the view](../knowledge/lighting-passes.md#the-rule-must-not-follow-the-view-found-and-measured-2026-12-31) |
 | Parallax walls flicker without their texture near people (since 0.1.1) | 6845697 | made here, not on `main` yet | [the depth bias left over](../knowledge/lighting-passes.md#the-depth-bias-left-over-probe-lighting30depthreset-built-and-measured-2026-12-31) |
 
 The first two rows are on `main` too since 2026-12-31 (0218808 and 1bdcf8b). a33cede brings `VolatilePack=2`; the player INI
