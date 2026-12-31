@@ -47,6 +47,14 @@ class Paired(unittest.TestCase):
                         self.assertEqual(sum(r.startswith((key+'=').encode()) for r in ini.splitlines()), 1)
             self.assertNotIn(b'bFSR=1', a+b)
 
+    def test_stationary_observer(self):
+        template = b'[Controls]\r\nbUse Joystick=1\r\n'
+        for native in (False, True):
+            for vr in (False, True):
+                ini = pair.preset(template, native, vr)
+                self.assertEqual(ini.count(b'bUse Joystick='), 1)
+                self.assertIn(b'bUse Joystick=0', ini.splitlines())
+
     def test_stereo_switch(self):
         for native, vr in [(False, False), (False, True), (True, False)]:
             with self.assertRaises(ValueError):

@@ -34,6 +34,8 @@ def quality():
     edits = deepcopy(plan.settings(False, False))
     for section in ('General', 'VR'):
         del edits[section]
+    # A physical stick can move the observer between the scripted marks.
+    edits['Controls'] = {'bUse Joystick': 0}
     edits['General'] = dict(SIntroSequence='', SMainMenuMovieIntro='', bDisplayMissingContentDialogue=0)
     edits['Display'].update(bDoActorShadows=1, bActorSelfShadowing=1, bEquippedTorchesCastShadows=1,
                             bDoCanopyShadowPass=1, iShadowFilter=2, fSpecularLOD1=1000, fSpecularLOD2=1300,
