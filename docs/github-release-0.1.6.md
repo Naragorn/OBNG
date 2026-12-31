@@ -1,7 +1,8 @@
 # GitHub release 0.1.6 (draft, open for more fixes)
 
-Not published, no tag. Branch `release-0.1.6`, based on `v0.1.5` (62f3728). Only fixes go in, and the notice about a
-new version, none of the other new work on `main`. The player INI is that of 0.1.5 plus `[Updates] CheckForUpdates=1`.
+Not published, no tag. Branch `release-0.1.6`, based on `v0.1.5` (62f3728). Only fixes go in, the notice about a
+new version and the sharper water reflections, none of the other new work on `main`. The player INI is that of 0.1.5
+plus `[Updates] CheckForUpdates=1` and `[Fix] WaterReflectionMapSize=1024`.
 
 Publish on Nexus first and on GitHub last. From this version on, the GitHub release is what makes the players' games
 announce the next one. 0.1.5 and older have no such check, so 0.1.6 itself is announced to nobody.
@@ -13,10 +14,11 @@ announce the next one. 0.1.5 and older have no such check, so 0.1.6 itself is an
 | Distant grass missing or popping in when the camera turns | f8e08c7 | 5dd21fc, `main` | [Grass](subsystems/grass-fade.md#keeping-grass-in-place-through-a-turn) |
 | Followers go on past the player after a mod teleports them (in every version since 0.1.1) | 4f432e7 | made here, 6b6bd49 on `main` | `docs/performance-backlog.md`, "A follower that a script puts beside the player" |
 | Notice in the main menu when a newer OBNG is out | fec8e50 | 0bb8639, `main` | `plugin/src/UpdateNotice.cpp`, [the message box](../knowledge/main-menu-xml.md#a-message-box-over-the-main-menu) |
+| Water reflections at 1024x1024 instead of the game's 256x256 | b8f22e2 | made here, not on `main` yet | [the size on the flat screen](../knowledge/water-reflections.md#the-size-on-the-flat-screen-measured-obng-2026-12-31) |
 
 The two origin branches of the first two rows are not on `main` yet. a33cede brings `VolatilePack=2`; the player INI
-keeps 1. `[Fix] GrassAllAround` is on without a line in the INI, so it also reaches players who keep theirs. So is
-the notice.
+keeps 1. `[Fix] GrassAllAround` is on without a line in the INI, so it also reaches players who keep theirs. So are
+the notice and the water reflections.
 
 ## To add a fix
 
@@ -63,6 +65,11 @@ this draft): 96 engine and 76 plugin tests pass. **Measured**, one run each:
 - With the new INI the real question to GitHub answered "latest release v0.1.5, running 0.1.6 - up to date".
 - Beside Engine Refinements 1.1.0-beta, Market District then Anvil: both installed, the script ran to its end.
 
+The water reflections, 2026-12-31, built on f89584a (OBNG.dll 5742cfc78e5dfd96): 96 engine and 77 plugin tests pass.
+**Measured** on the Deck, 29 runs with sizes from 256 to 4096, all but one flat, no crash; the 0.1.5 player INI gets 1024; OBVR's
+own 2048 stays. 1024 costs 0.1 ms of GPU time and under 0.1 ms a frame. Not tried: a lost device (Alt+Tab in full
+screen on Windows), and Oblivion Reloaded, which writes the same place.
+
 **Unverified.** Windows, SteamVR and a headset, the FPS gain with Reloaded E3 on Windows, the cost of the grass
 with other mods' grass settings, and the follower mods themselves (Vilja, CM Partners and the like).
 
@@ -77,6 +84,7 @@ If you're updating from 0.1.5, replace `OBSE/Plugins/OBNG.dll`. You can keep you
 - Distant grass now stays in place when you turn the camera. Before, patches could be missing at the edge of the view and pop in. To turn this off, add `GrassAllAround=0` under `[Fix]` in `OBNG.ini`.
 - Fixed followers overshooting you when a mod teleports them to you while they are running to catch up. Thanks to ElderScrollsFan001 for the report.
 - From now on a message box in the main menu tells you when a newer OBNG is out. OBNG asks GitHub once per game start and sends nothing about you or your game. To turn it off, add `CheckForUpdates=0` under `[Updates]` in `OBNG.ini`.
+- Reflections on water are sharper. The game renders them at 256x256 on every PC, OBNG now uses 1024x1024. On a 4K screen, try `WaterReflectionMapSize=2048` under `[Fix]` in `OBNG.ini`. 0 brings back the original. Thanks to TheDragonborn99 for the suggestion.
 
 For a new installation, use Oblivion 1.2.0.416 with [xOBSE](https://www.nexusmods.com/oblivion/mods/37952) 22.13 or newer. Install `OBNG-0.1.6.zip` with your mod manager or extract it into Oblivion's `Data` folder. Launch through xOBSE.
 
