@@ -1,0 +1,46 @@
+# The water reflections' size ([Fix] WaterReflectionMapSize) on the flat screen, for its pictures: close over calm
+# water at Lake Rumare, the bridge's arch and the Imperial City's wall mirrored (the pictures arch2 and city2; the
+# waves move, so two runs never match pixel for pixel). Oblivion.ini's bUseWaterReflectionsMisc, Statics, Trees and
+# Actors on, no --light. --eye is the frame's size here too (--eye 3840x2160 with iSize the same for a 4K picture).
+# OBVR's own size stays off (Render Enabled=0). Look at the wall's pillars and battlements; a finished script alone
+# says nothing about the picture. Findings: knowledge/water-reflections.md, "The size on the flat screen".
+ini Hands Enabled=1
+ini Hands ReachOpens=0
+ini Render Enabled=0
+ini Render Stereo=none
+ini Render SinglePassStereo=0
+ini Render StableWaterReflections=0
+ini Render WaterReflectionMode=0
+ini Render WaterReflectionMapSize=0
+ini Render WaterReflectionSamples=0
+console-at ready tgm
+console-at ready tai
+console-at ready tcl
+console-at ready SetNumericINISetting "fAutoVanityModeDelay:Camera" 100000
+console-at ready cow Tamriel 1 15
+console-at ready set gamehour to 12
+console-at place set timescale to 0
+console-at place fw 38EEE
+console-at place player.setpos x 5398
+console-at place player.setpos y 65500
+console-at place player.setpos z -70
+console-at place player.setangle x 3
+console-at place player.setangle z 205
+console-at arch2 player.setangle z 95
+
+expect HandScript: finished
+reject HandScript: WARNING
+
+wait 6
+mark ready
+wait 10
+mark place
+wait 6
+mark arch1
+wait 2.5
+mark arch2
+wait 5
+mark city1
+wait 2.5
+mark city2
+wait 2

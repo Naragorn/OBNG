@@ -1,0 +1,44 @@
+# What the water reflections' size costs on the flat screen: the view of obng-water-map-size.txt held for 14 s
+# (water to water-end), then the sky for 10 s (sky to sky-end: no water in the picture, the reflection is rendered all
+# the same). Run with --exclusive, without pictures, MangoHud's log beside it and [Probe] GpuPasses=1, [Log]
+# SummaryTimer=1, SummaryEverySeconds=5: the reflection is the finish with the square target.
+ini Hands Enabled=1
+ini Hands ReachOpens=0
+ini Render Enabled=0
+ini Render Stereo=none
+ini Render SinglePassStereo=0
+ini Render StableWaterReflections=0
+ini Render WaterReflectionMode=0
+ini Render WaterReflectionMapSize=0
+ini Render WaterReflectionSamples=0
+console-at ready tgm
+console-at ready tai
+console-at ready tcl
+console-at ready SetNumericINISetting "fAutoVanityModeDelay:Camera" 100000
+console-at ready cow Tamriel 1 15
+console-at ready set gamehour to 12
+console-at place set timescale to 0
+console-at place fw 38EEE
+console-at place player.setpos x 5398
+console-at place player.setpos y 65500
+console-at place player.setpos z -70
+console-at place player.setangle x 3
+console-at place player.setangle z 95
+console-at water-end player.setangle x -40
+
+expect HandScript: finished
+reject HandScript: WARNING
+
+wait 6
+mark ready
+wait 10
+mark place
+wait 7
+mark water
+wait 14
+mark water-end
+wait 3
+mark sky
+wait 10
+mark sky-end
+wait 1

@@ -412,6 +412,11 @@ target_include_directories(GrassAllAroundTest PRIVATE ../src ../../tests)
 target_compile_options(GrassAllAroundTest PRIVATE -Wall -Wextra -Werror)
 add_test(NAME GrassAllAroundTest COMMAND GrassAllAroundTest)
 
+add_executable(WaterReflectionMapLogicTest WaterReflectionMapLogicTest.cpp)
+target_include_directories(WaterReflectionMapLogicTest PRIVATE ../src ../../tests)
+target_compile_options(WaterReflectionMapLogicTest PRIVATE -Wall -Wextra -Werror)
+add_test(NAME WaterReflectionMapLogicTest COMMAND WaterReflectionMapLogicTest)
+
 add_executable(UpdateNoticeLogicTest UpdateNoticeLogicTest.cpp)
 target_include_directories(UpdateNoticeLogicTest PRIVATE ../src ../../tests)
 target_compile_options(UpdateNoticeLogicTest PRIVATE -Wall -Wextra -Werror)
