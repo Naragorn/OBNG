@@ -1,8 +1,9 @@
 # GitHub release 0.1.6 (draft, open for more fixes)
 
 Not published, no tag. Branch `release-0.1.6`, based on `v0.1.5` (62f3728). Only fixes go in, the notice about a
-new version, the sharper water reflections and the crash report, none of the other new work on `main`. The player INI
-is that of 0.1.5 plus `[Updates] CheckForUpdates=1`, `[Fix] WaterReflectionMapSize=1024` and `[Log] CrashReport=1`.
+new version, the sharper water reflections, the crash report and the frame limit, none of the other new work on
+`main`. The player INI is that of 0.1.5 plus `[Updates] CheckForUpdates=1`, `[Fix] WaterReflectionMapSize=1024`,
+`[Display] FrameLimit=0` and `[Log] CrashReport=1`.
 
 Publish on Nexus first and on GitHub last. From this version on, the GitHub release is what makes the players' games
 announce the next one. 0.1.5 and older have no such check, so 0.1.6 itself is announced to nobody.
@@ -18,6 +19,7 @@ announce the next one. 0.1.5 and older have no such check, so 0.1.6 itself is an
 | A crash writes its address, registers and return addresses into `OBNG.log` | 2928e68 | made here, on `main` as f16468e | `plugin/src/CrashReport.h`, the checks below |
 | Light and shadow flicker on large surfaces in rooms with many lights, as the player walks or turns | 8ed1372 | made here, on `main` as c41af45 | [the rule must not follow the view](../knowledge/lighting-passes.md#the-rule-must-not-follow-the-view-found-and-measured-2026-12-31) |
 | Parallax walls flicker without their texture near people (since 0.1.1) | 6845697 | made here, on `main` as f6badf7 | [the depth bias left over](../knowledge/lighting-passes.md#the-depth-bias-left-over-probe-lighting30depthreset-built-and-measured-2026-12-31) |
+| A frame limit, off by default | 87647c5 | made here, on `main` as 63270c8 | [a frame limit](../knowledge/frame-clock.md#a-frame-limit-built-in-obng-and-measured-2026-12-31) |
 
 The first two rows are on `main` too since 2026-12-31 (0218808 and 1bdcf8b). a33cede brings `VolatilePack=2`; the player INI
 keeps 1. `[Fix] GrassAllAround` is on without a line in the INI, so it also reaches players who keep theirs. So are
@@ -105,6 +107,12 @@ pass. **Measured** on the Deck, flat, the players' INI, the tutorial's cell besi
 twelve places and over six the walls keep their texture, the picture jumps only with the camera (41 and 21 times). Without
 the reset, on a build before the flickering light's fix, 458 times over the same six. Not tried: parallax mods.
 
+The frame limit, 2026-12-31, at 87647c5 (OBNG.dll 35fcd32c9c4ebb09): 97 engine and 79 plugin tests pass. **Measured** on
+the Deck, flat, one run each, no crash: 60 and 120 hold beside Oblivion Display Tweaks 1.3, with its default INI and with
+D3D9Ex, 60 also with Engine Refinements, Engine Tweaks and Reloaded E3 Extended on top. An earlier build held them alone,
+beside vertical sync and beside MangoHud's own limit, the lower of two counted. With OBVR's stand-in headset it stands
+aside. Not tried: Windows, a real headset, Oblivion Stutter Remover.
+
 **Unverified.** Windows, SteamVR and a headset, the FPS gain near people on Windows, with and without Reloaded E3, the
 cost of the grass with other mods' grass settings, and the follower mods themselves (Vilja, CM Partners and the like).
 
@@ -123,6 +131,7 @@ If you're updating from 0.1.5, replace `OBSE/Plugins/OBNG.dll`. You can keep you
 - Reflections on water are sharper. The game renders them at 256x256 on every PC, OBNG now uses 1024x1024. On a 4K screen, try `WaterReflectionMapSize=2048` under `[Fix]` in `OBNG.ini`. 0 brings back the original. If you use Oblivion Reloaded, its own `WaterReflectionMapSize` in `OblivionReloaded.ini` counts instead. Thanks to TheDragonborn99 for the suggestion.
 - If the game crashes, OBNG now writes where it happened into `OBNG.log`, so a report can be looked into without a crash logger. A crash logger still works as before. To turn it off, add `CrashReport=0` under `[Log]` in `OBNG.ini`.
 - Fixed light and shadow flickering on ceilings, walls and floors in rooms with many lights, for example in the dining room of Benirus Manor and at the fireplace in Rosethorn Hall. If you set `Lighting30Kinds=0` because of it, you can set it back to 1. Thanks to Tiwaz1992 for the report.
+- New: a frame limit. Set `FrameLimit=60` (or 72, 120, any number from 20 to 1000) under `[Display]` in `OBNG.ini`. If you keep your old `OBNG.ini`, add both lines at its end. It is off by default. In VR it does nothing, the headset sets the pace there. It works beside Oblivion Display Tweaks; for a limit above 140, set its `iMaxFPSTolerance` to your limit plus 60. Thanks to falloutnut194567 for the suggestion.
 
 For a new installation, use Oblivion 1.2.0.416 with [xOBSE](https://www.nexusmods.com/oblivion/mods/37952) 22.13 or newer. Install `OBNG-0.1.6.zip` with your mod manager or extract it into Oblivion's `Data` folder. Launch through xOBSE.
 
