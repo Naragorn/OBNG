@@ -167,7 +167,8 @@ def classic(run, meta, *, battery=False):
     return dict(options='OBNG', positions=positions, scenes=scenes)
 
 
-def report(run, *, battery=False):
+def report(run, *, battery=False, fragments=False):
+    require((run/'bin/fragments.bin').is_file() == fragments, 'keep depth replays out of timings')
     meta = json.loads((run/'meta.json').read_text())
     require(meta['assets'] == plan.digest(ROOT/'assets.json'), 'different assets')
     vr, profile = meta['vr'], meta.get('profile', False)
