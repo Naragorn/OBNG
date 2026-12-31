@@ -244,6 +244,99 @@ int main() {
 	s = Decide(far, false, 4, o, 0.02f);
 	Check(s.runs && s.summed && Near(s.seconds, 0.08), "and its next run stands for the four frames");
 
+	Section("NoteMoved: an actor something else put elsewhere while its calls were left out is owed nothing");
+	{
+		const float road[3] = {0.0f, -2000.0f, 100.0f};
+		const float beside[3] = {0.0f, -60.0f, 100.0f};  // beside the player
+		const float runStep[3] = {0.0f, 8.0f, 0.0f};     // a run, 400 units a second at 50 frames
+		Clock t;
+		Entry follower;
+		follower.actor = 0x1000;  // phase 0 of 16: runs in frames 16, 32, ..
+		Owed owed;
+		// One frame: the animation's step noted, the call, and where a run leaves it.
+		const auto frame = [&](const float at[3], std::uint32_t every, bool& moved) {
+			const bool first = t.frame == 0;
+			t.Tick(0.02f);
+			AddRootMotion(follower, 0x5000, runStep, t.frame);
+			NoteCall(follower, first, t, 0.02f);
+			moved = NoteMoved(follower, at, t, 0.02f, owed);
+			const Step step = Decide(follower, first, moved ? 1u : every, t, 0.02f);
+			if (step.runs) {
+				if (!step.summed) {
+					DropRootMotion(follower);
+				}
+				NoteStands(follower, at);
+			}
+			return step;
+		};
+		bool moved = false;
+		Check(frame(road, 16, moved).runs && !moved, "the first call: runs, nothing to compare with");
+		for (int i = 0; i < 10; ++i) {
+			Check(!frame(road, 16, moved).runs && !moved, "out of sight on the road: left out, not moved");
+		}
+		Step step = frame(beside, 1, moved);  // MoveTo: near the player now, so every call runs
+		Check(moved && step.runs && !step.summed, "put beside the player: runs at once with the frame's own time");
+		Check(owed.leftOut == 10 && Near(owed.seconds, 0.22) && Near(owed.steps[1], 88.0) && owed.from[1] == -2000.0f,
+		      "until 0.1.5 that call went 88 units on from beside the player");
+		Check(!follower.hasRootMotion && follower.leftOut == 0, "the steps of the way before are gone");
+		step = frame(beside, 1, moved);
+		Check(!moved && step.runs && !step.summed, "the next call is an ordinary one");
+
+		// Moved, and still far and out of sight: runs once, then it is left out as before.
+		const float elsewhere[3] = {5000.0f, -2000.0f, 100.0f};
+		while (frame(road, 16, moved).runs || follower.leftOut < 3) {
+		}
+		step = frame(elsewhere, 16, moved);
+		Check(moved && step.runs && !step.summed, "moved to another place out of sight: runs once at once");
+		bool summed = false;
+		for (int i = 0; i < 16 && !summed; ++i) {
+			step = frame(elsewhere, 16, moved);
+			Check(!moved, "it stands where its update left it: not moved again");
+			summed = step.runs && step.summed;
+		}
+		Check(summed && step.seconds > 0.02f, "and its next turn stands for the calls left out since, as before");
+
+		// What is not a move.
+		const float settled[3] = {5000.0f, -2000.0f, 115.0f};
+		const float lifted[3] = {5000.0f, -2000.0f, 117.0f};
+		while (frame(elsewhere, 16, moved).runs) {
+		}
+		Check(!frame(settled, 16, moved).runs && !moved, "15 units: not moved");
+		Check(frame(lifted, 16, moved).runs && moved, "17 units, by height alone: moved");
+		const float bad[3] = {std::numeric_limits<float>::quiet_NaN(), 0.0f, 0.0f};
+		while (frame(lifted, 16, moved).runs) {
+		}
+		Check(!frame(bad, 16, moved).runs && !moved, "a place that is not a number: not moved");
+		step = frame(road, 1, moved);
+		Check(moved && !step.summed, "a real move after it is still seen");
+		Check(!frame(elsewhere, 1, moved).summed && !moved, "a move when no call was left out: nothing was owed, nothing to say");
+	}
+	Section("NoteMoved: after frames without a call the place before them is forgotten");
+	{
+		const float before[3] = {0.0f, 0.0f, 0.0f};
+		const float after[3] = {3000.0f, 0.0f, 0.0f};  // ridden there
+		Clock t;
+		Entry horse;
+		horse.actor = 0x1000;
+		Owed owed;
+		t.Tick(0.02f);
+		NoteCall(horse, true, t, 0.02f);
+		Decide(horse, true, 16, t, 0.02f);
+		NoteStands(horse, before);
+		for (int i = 0; i < 50; ++i) {
+			t.Tick(0.02f);
+		}
+		Check(NoteCall(horse, false, t, 0.02f) && !NoteMoved(horse, after, t, 0.02f, owed), "back after a gap: the gap says it, not a move");
+		Check(!Decide(horse, false, 16, t, 0.02f).runs, "left out");
+		t.Tick(0.02f);
+		NoteCall(horse, false, t, 0.02f);
+		Check(!NoteMoved(horse, after, t, 0.02f, owed), "the next call: the place is taken, not compared with the one before the ride");
+		Decide(horse, false, 16, t, 0.02f);
+		t.Tick(0.02f);
+		NoteCall(horse, false, t, 0.02f);
+		Check(NoteMoved(horse, before, t, 0.02f, owed), "and a move from there is seen");
+	}
+
 	Section("Table: an actor keeps its entry; a new one is said to be new");
 	auto table = std::make_unique<Table>();
 	bool isNew = false;

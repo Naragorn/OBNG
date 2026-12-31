@@ -81,6 +81,8 @@ struct Entry {
 	bool hasRootMotion = false;
 	std::uint32_t rootFrame = 0;  // the clock at the last step noted
 	actor_far_glide::State glide; // the actor shown on its way between its updates (ActorFarGlideLogic.h)
+	float leftAt[3] = {};         // where its last update that ran left it standing (NoteMoved)
+	bool hasLeftAt = false;
 };
 
 // One call's verdict.
@@ -91,6 +93,18 @@ struct Step {
 };
 
 constexpr void DropRootMotion(Entry& entry);
+
+// Nothing is owed to the actor: the entry starts again at the frame before, without the time and the animation
+// steps noted so far. Its next update runs with the frame's own time and the animation's own step, as the game's.
+constexpr void OweNothing(Entry& entry, const Clock& clock, float frameSeconds) {
+	const bool counts = frameSeconds > 0.0f && frameSeconds <= kMaxFrameSeconds;  // as Clock::Tick counts it
+	entry.leftOut = 0;
+	entry.lastFrame = clock.frame - 1;
+	entry.lastSeconds = clock.seconds - (counts ? static_cast<double>(frameSeconds) : 0.0);
+	entry.hasPosition = false;
+	entry.hasLeftAt = false;
+	DropRootMotion(entry);
+}
 
 // A call of an actor's update comes by, before Decide. True when the frame before had none: the engine updated the
 // actor another way meanwhile, or not at all. A ridden horse is the case (read, tes4decomp: the rider's update -
@@ -103,18 +117,62 @@ constexpr bool NoteCall(Entry& entry, bool isNew, const Clock& clock, float fram
 	const bool gap = !isNew && clock.frame - entry.seenFrame > 1;
 	entry.seenFrame = clock.frame;
 	if (gap) {
-		const bool counts = frameSeconds > 0.0f && frameSeconds <= kMaxFrameSeconds;  // as Clock::Tick counts it
-		entry.leftOut = 0;
-		entry.lastFrame = clock.frame - 1;
-		entry.lastSeconds = clock.seconds - (counts ? static_cast<double>(frameSeconds) : 0.0);
-		entry.hasPosition = false;
-		DropRootMotion(entry);
+		OweNothing(entry, clock, frameSeconds);
 	}
 	return gap;
 }
 
-// One call of an actor's update, after NoteCall. isNew: the entry was made for this call.
-// every: 1 for a near actor or with the route off (actor_far_rate::EveryFor).
+// Where an update that ran left the actor standing.
+constexpr void NoteStands(Entry& entry, const float here[3]) {
+	for (int i = 0; i < 3; ++i) {
+		entry.leftAt[i] = here[i];
+	}
+	entry.hasLeftAt = true;
+}
+
+// What an actor that was moved is no longer owed (for the log).
+struct Owed {
+	std::uint32_t leftOut = 0;
+	double seconds = 0.0;
+	float steps[3] = {};
+	float from[3] = {};
+};
+
+inline constexpr float kMovedUnits = 16.0f;  // farther than this from where its update left it: moved (about 23 cm)
+
+// A call of an actor's update comes by, after NoteCall. True when calls were left out and the actor stands somewhere
+// else than its last update left it. That update is what walks an actor (read, tes4decomp: Actor::Update ->
+// EndMovement -> the process's Move -> the character controller), so something else put it there: a script's MoveTo
+// or SetPos, a door, the path's own snap to a point. The time and the steps owed belong to the way it was on before,
+// and MoveTo gives it its target's heading too, so nothing is owed: the caller runs this call at once, as the game
+// would. Until 0.1.5 a follower that a script put beside the player from out of sight then went on by up to sixteen
+// frames of its run in one step, past the player (a player's report, 2026-12-30).
+constexpr bool NoteMoved(Entry& entry, const float here[3], const Clock& clock, float frameSeconds, Owed& owed) {
+	if (entry.leftOut == 0) {
+		return false;
+	}
+	if (!entry.hasLeftAt) {  // the first call left out after a gap: nothing to compare with yet
+		NoteStands(entry, here);
+		return false;
+	}
+	const float x = here[0] - entry.leftAt[0];
+	const float y = here[1] - entry.leftAt[1];
+	const float z = here[2] - entry.leftAt[2];
+	if (!(x * x + y * y + z * z > kMovedUnits * kMovedUnits)) {  // a NaN compares false: not moved
+		return false;
+	}
+	owed.leftOut = entry.leftOut;
+	owed.seconds = clock.seconds - entry.lastSeconds;
+	for (int i = 0; i < 3; ++i) {
+		owed.steps[i] = entry.rootMotion[i];
+		owed.from[i] = entry.leftAt[i];
+	}
+	OweNothing(entry, clock, frameSeconds);
+	return true;
+}
+
+// One call of an actor's update, after NoteCall and NoteMoved. isNew: the entry was made for this call.
+// every: 1 for a near actor, for one moved by something else, or with the route off (actor_far_rate::EveryFor).
 // Summed time goes only to a call that follows calls this route left out.
 constexpr Step Decide(Entry& entry, bool isNew, std::uint32_t every, const Clock& clock, float frameSeconds) {
 	Step step;
