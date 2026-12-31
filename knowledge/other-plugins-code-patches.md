@@ -889,11 +889,16 @@ took 100 ms and every full second contained at least 36 frames. One pair
 per view cannot establish a small speed change. **Unverified.** Travel,
 other presets, Windows and the reporting player's mod list and save.
 
+**Measured 2026-12-31** in the same MangoHud logs: the market runs had the GPU
+at 91 to 93 %. So they do not show what OBNG gains where the main thread is
+the limit: [two towns](#towns-beside-reloaded-e3-with-the-main-thread-as-the-limit-2026-12-31).
+
 ### Why Reloaded E3 was slow near people: the managed head buffers (2026-12-28)
 
 **Reported** (KillerHell on Nexus, Windows, RTX 2070, no DXVK, OBNG 0.1.5, E3 3.6.0mc): 70 FPS without OBNG, often under
 10 with it, everywhere people are; three people in Bruma's chapel took it from 70 to 25. With `[Route] VolatilePack=0`
-the chapel holds 70 with and without people. Bruma itself stays at 35 FPS; what it has without OBNG is not known yet.
+the chapel holds 70 with and without people. Bruma itself stays at 35 FPS, and that is not OBNG:
+[the answer and a measurement](#towns-beside-reloaded-e3-with-the-main-thread-as-the-limit-2026-12-31).
 
 **Read.** The game packs a head into its dynamic group's ring, locked with DISCARD (0x0077E430). VolatilePack moved every
 head to NiUnsharedGeometryGroup, whose buffer is D3DPOOL_MANAGED and write-only (0x0077DE40) and is locked without flags.
@@ -951,3 +956,44 @@ with three people, with two other games running beside it; the runs above say th
 `UseVanillaShaders = 1` and `VolumetricLight = 1`: 23,310 packs into managed buffers before (20,117 for the declaration), 254
 and 1,013 with the fix (two test builds that only add counters); no stretching in the 26 orbit pictures. The parts of a face
 went there too until the same day: [the parts' credit](skinned-vertex-streams.md#a-part-earns-its-buffers-as-a-head-does-2026-12-31).
+
+### Towns beside Reloaded E3, with the main thread as the limit (2026-12-31)
+
+**Reported** (KillerHell, the same save and view in Bruma, now with DXVK 3.2.1 beside E3): 40 FPS with OBNG and without it,
+the graphics card never above 70 %. So Bruma's low FPS is not OBNG's doing, and they see no gain from it there either.
+
+**Measured.** [Bruma and Chorrol](../tools/hand-scripts/obng-reloaded-city.txt) with Better Cities 6.6.0 and Unique
+Landscapes at noon, everybody's AI on, four views a town, the first 1.5 s after each turn left out, on Steam Deck (Proton
+11.0, DXVK, 640 x 480, HDR on, VSync off, `--exclusive`). OBNG is `release-0.1.6` at 5ace612 (DLL 17b10dac04071e0f) with the
+players' INI, Reloaded the E3 base package of the sections above. OBVR's DLL was loaded on every side, its picture off. The
+sides took turns, 16 runs, no crash. In brackets the mean of each run:
+
+| Reloaded | OBNG | Bruma, mean ms | FPS | Chorrol, mean ms | FPS |
+|---|---|---:|---:|---:|---:|
+| none | no | 15.29 (15.28, 15.46, 15.13) | 65.4 | 13.77 (14.00, 13.64, 13.67) | 72.6 |
+| none | yes | 12.35 (12.40, 12.05, 12.58) | 81.0 | 12.43 (12.41, 12.58, 12.31) | 80.4 |
+| E3, its default settings | no | 31.03 (30.98, 30.73, 31.37) | 32.2 | 31.35 (31.73, 31.29, 31.03) | 31.9 |
+| E3, its default settings | yes | 28.56 (29.22, 28.01, 28.46) | 35.0 | 28.86 (28.47, 28.73, 29.39) | 34.6 |
+| E3 without its outdoor shadows | no | 18.69 (19.18, 18.20) | 53.5 | 16.69 (16.78, 16.60) | 59.9 |
+| E3 without its outdoor shadows | yes | 16.06 (16.02, 16.10) | 62.3 | 16.18 (16.28, 16.08) | 61.8 |
+
+- Beside E3 with its default settings OBNG takes 2.5 ms off a frame in both towns, 8 %. Each of the eight views gains, 4 to
+  13 %, and in none of them does a run of one side reach into the other's. Without Reloaded it is 2.9 and 1.3 ms, 19 and 10 %.
+- The main thread was busy 92 to 98 % of the time on every side. The GPU stood at 79 to 90 % with Reloaded and at 30 to 45 %
+  without.
+- E3's outdoor shadows are the largest part of the frame: 12.3 of 31.0 ms in Bruma and 14.7 of 31.4 ms in Chorrol, without
+  OBNG. The rest of E3 costs about 3 ms. Off means `Enabled=0` in the five `[Exteriors...]` sections of its `Shadows.ini` and
+  `bEnabled=0` under `[DefaultExterior]` in its `ShadowPointLights.ini`.
+- In Bruma with the shadows the busiest core ran at 2.97 GHz, on the other sides at 3.2 to 3.5. So a part of those 12.3 ms is
+  the Deck's lower clock and not work. In Chorrol it was no lower with the shadows (3.44 GHz) than without (3.27).
+
+**Derived.** Reloaded does not take OBNG's gain away, it makes the frame around it longer. At 40 FPS, 8 % is about 3 FPS.
+
+**Read** in KillerHell's log of 2026-12-26 (0.1.5): every address OBNG patched on the Deck was patched there too, except
+0x00465130, which is new in 0.1.6, and its 13 step hooks were in. So no part that ran on the Deck was missing there, and
+[Stutter Remover at the main loop's call](frame-clock.md#beside-oblivion-stutter-remover-4137-and-other-limits-read-and-measured-2026-12-31)
+is not the reason.
+
+**Unverified.** Why KillerHell sees none of the gain: their game is on Windows, with other plugins beside OBNG (the same log
+lists Oblivion Stutter Remover, Proto Engine Refinements and OblivionPerformanceRuntime). Which of E3's outdoor shadow maps
+costs the most, and how much they cost on a desktop PC.

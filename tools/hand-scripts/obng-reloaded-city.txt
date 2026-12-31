@@ -1,0 +1,74 @@
+# Two cities with Better Cities, for whether OBNG gains anything in a town beside Reloaded E3 when the processor sets the
+# frame time (KillerHell on Nexus, 2026-12-31: Bruma at 40 FPS with and without OBNG, the graphics card at 70 % at most).
+# Noon, clear, everybody's AI on, four views a city, 5 s each. Flat game. Use --parallel --exclusive --headless --no-steamvr
+# --save OBVRHarnessTall, HDR on, bloom and VSync off, and a small picture (640x480), so that the graphics unit has time to
+# spare. Better Cities and Unique Landscapes lie in the game copy of the run, not in this script.
+ini Render Enabled=0
+ini Render Stereo=none
+ini Render SinglePassStereo=0
+ini SelfCheck ShowPanel=0
+ini Hands Enabled=0
+expect HandScript: finished
+reject HandScript: WARNING
+reject CRASH:
+console-at ready tgm
+console-at ready setgs fVanityModeAutoDelay 100000
+console-at ready set timescale to 0
+console-at go-bruma coc BrumaExterior
+console-at in-bruma CloseAllMenus
+console-at in-bruma set gamehour to 12
+console-at in-bruma fw 00038EEE
+console-at bruma0 CloseAllMenus
+console-at bruma0 player.setangle z 0
+console-at bruma1 CloseAllMenus
+console-at bruma1 player.setangle z 90
+console-at bruma2 CloseAllMenus
+console-at bruma2 player.setangle z 180
+console-at bruma3 CloseAllMenus
+console-at bruma3 player.setangle z 270
+console-at go-chorrol coc ChorrolExterior
+console-at in-chorrol CloseAllMenus
+console-at in-chorrol set gamehour to 12
+console-at in-chorrol fw 00038EEE
+console-at chorrol0 CloseAllMenus
+console-at chorrol0 player.setangle z 0
+console-at chorrol1 CloseAllMenus
+console-at chorrol1 player.setangle z 90
+console-at chorrol2 CloseAllMenus
+console-at chorrol2 player.setangle z 180
+console-at chorrol3 CloseAllMenus
+console-at chorrol3 player.setangle z 270
+
+wait 8
+mark ready
+wait 1
+key 0x52 1
+wait 0.2
+key 0x52 0
+wait 1.8
+mark go-bruma
+wait 12
+mark in-bruma
+wait 4
+mark bruma0
+wait 5
+mark bruma1
+wait 5
+mark bruma2
+wait 5
+mark bruma3
+wait 5
+mark go-chorrol
+wait 12
+mark in-chorrol
+wait 4
+mark chorrol0
+wait 5
+mark chorrol1
+wait 5
+mark chorrol2
+wait 5
+mark chorrol3
+wait 5
+mark end
+wait 1
