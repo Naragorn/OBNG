@@ -4,10 +4,10 @@
 
 #include <atomic>
 #include <cstdint>
-#include <cstring>
 #include <string>
 
 #include "Memory.h"
+#include "NewsLogic.h"
 #include "StepHooks.h"
 #include "UpdateFetch.h"
 #include "UpdateNoticeLogic.h"
@@ -38,44 +38,61 @@ using PressedButtonFn = char(__cdecl*)();
 using TopMenuFn = UInt32(__thiscall*)(void* manager);
 
 constexpr const char* kSkipFile = "OBNG-update-skip.txt";  // beside Oblivion.exe, as OBNG.log
+constexpr const char* kSeenFile = "OBNG-news-seen.txt";    // too
 constexpr const char* kRunning = OBNG_VERSION;
 
 LogFn g_log = nullptr;
-std::string g_latest;  // [Updates] PretendLatest at first; the thread's until g_newer is set, the main thread's after
-std::atomic<bool> g_newer{false};
+// [Updates] PretendLatest and PretendNews, for a test: with either set nobody is asked.
+std::string g_pretendLatest;
+std::string g_pretendNews;
+// The thread's until g_ready is set, the main thread's after.
+std::string g_latest;
+news::News g_news;
+news::Seen g_seen;
+news::Box g_box = news::Box::None;
+std::atomic<bool> g_ready{false};
 un::Opening g_opening;
 
-std::string ReadSkipped() {
-	const HANDLE file = CreateFileA(kSkipFile, GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+std::string ReadFileText(const char* name, std::size_t most) {
+	const HANDLE file = CreateFileA(name, GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
 	if (file == INVALID_HANDLE_VALUE) {
 		return {};
 	}
-	char text[32] = {};
+	std::string text(most, '\0');
 	DWORD read = 0;
-	ReadFile(file, text, sizeof(text) - 1, &read, nullptr);
+	ReadFile(file, text.data(), static_cast<DWORD>(text.size()), &read, nullptr);
 	CloseHandle(file);
-	return std::string(text, std::strcspn(text, "\r\n"));
+	text.resize(read);
+	return text;
 }
 
-bool WriteSkipped(const std::string& version) {
-	const HANDLE file = CreateFileA(kSkipFile, GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+std::string ReadLine(const char* name) {
+	const std::string text = ReadFileText(name, 31);
+	return text.substr(0, text.find_first_of("\r\n"));
+}
+
+bool WriteLine(const char* name, const std::string& text) {
+	const HANDLE file = CreateFileA(name, GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
 	if (file == INVALID_HANDLE_VALUE) {
 		return false;
 	}
-	const std::string line = version + "\r\n";
+	const std::string line = text + "\r\n";
 	DWORD written = 0;
 	const bool ok = WriteFile(file, line.data(), static_cast<DWORD>(line.size()), &written, nullptr) && written == line.size();
 	CloseHandle(file);
 	return ok;
 }
 
-DWORD WINAPI Check(void*) {
-	const LatestRelease latest = g_latest.empty() ? FetchLatestRelease() : LatestRelease{g_latest, "PretendLatest"};
+bool Pretending() { return !g_pretendLatest.empty() || !g_pretendNews.empty(); }
+
+// True when there is a newer release the player has not skipped; g_latest is it then.
+bool CheckRelease() {
+	const LatestRelease latest = Pretending() ? LatestRelease{g_pretendLatest, "only PretendNews is set"} : FetchLatestRelease();
 	if (latest.tag.empty()) {
 		g_log("Update check: %s - no notice", latest.problem.c_str());
-		return 0;
+		return false;
 	}
-	switch (un::Judge(latest.tag, kRunning, ReadSkipped())) {
+	switch (un::Judge(latest.tag, kRunning, ReadLine(kSkipFile))) {
 		case un::Verdict::Unreadable:
 			g_log("Update check: the latest release's tag is not a version - no notice");
 			break;
@@ -88,36 +105,89 @@ DWORD WINAPI Check(void*) {
 		case un::Verdict::Newer:
 			g_log("Update check: latest release %s, running %s - the main menu will say so", latest.tag.c_str(), kRunning);
 			g_latest = latest.tag;
-			g_newer.store(true, std::memory_order_release);
-			break;
+			return true;
 	}
+	return false;
+}
+
+// Fills g_news when there are any, read before or not.
+void CheckNews() {
+	const NewsFile file = Pretending() ? NewsFile{g_pretendNews.empty() ? "" : ReadFileText(g_pretendNews.c_str(), 32768), {}} : FetchNews();
+	if (!file.problem.empty()) {
+		g_log("News check: %s", file.problem.c_str());
+		return;
+	}
+	if (news::IsBlank(file.text)) {
+		g_log("News check: none");
+		return;
+	}
+	const auto read = news::Parse(file.text);
+	if (!read) {
+		g_log("News check: %u bytes that are no news (docs/news.md)", static_cast<unsigned>(file.text.size()));
+		return;
+	}
+	g_news = *read;
+	g_log("News check: news %u, %s", g_news.number, g_news.number > g_seen.closed ? "not seen yet" : "seen before");
+}
+
+DWORD WINAPI Check(void*) {
+	g_seen = news::ParseSeen(ReadLine(kSeenFile));
+	const bool newer = CheckRelease();
+	CheckNews();
+	g_box = news::Choose(newer, g_news.number, g_seen);
+	g_ready.store(g_box != news::Box::None, std::memory_order_release);
 	return 0;
 }
 
-// The game calls it once the box is closed, on the main thread.
-void __cdecl Closed() {
-	const int pressed = reinterpret_cast<PressedButtonFn>(static_cast<std::uintptr_t>(kPressedButton))();
+int PressedButton() { return reinterpret_cast<PressedButtonFn>(static_cast<std::uintptr_t>(kPressedButton))(); }
+
+// The game calls these two once their box is closed, on the main thread.
+void __cdecl UpdateClosed() {
+	const int pressed = PressedButton();
 	if (pressed != un::kSkipIndex) {
 		g_log("Update notice: closed (button %d)", pressed);
 		return;
 	}
-	const bool kept = WriteSkipped(un::Text(*un::ParseVersion(g_latest)));
+	const bool kept = WriteLine(kSkipFile, un::Text(*un::ParseVersion(g_latest)));
 	g_log("Update notice: %s skipped%s", g_latest.c_str(), kept ? "" : " - but the file could not be written, it will be said again");
 }
 
+void __cdecl NewsClosed() {
+	PressedButton();  // sets the game's result back
+	const bool kept = WriteLine(kSeenFile, news::Text({g_news.number, 0}));
+	g_log("News: %u closed%s", g_news.number, kept ? "" : " - but the file could not be written, it will be said again");
+}
+
+void OpenUpdate(ShowMessageBoxFn show) {
+	const std::string text = un::BoxText(*un::ParseVersion(g_latest), *un::ParseVersion(kRunning));
+	const bool shown = show(text.c_str(), &UpdateClosed, 0, un::kButtonOk, un::kButtonSkip, static_cast<const char*>(nullptr));
+	g_log("Update notice: %s", shown ? "shown over the main menu" : "the game did not open the message box");
+	if (shown && g_news.number > g_seen.closed) {
+		const bool kept = WriteLine(kSeenFile, news::Text({g_seen.closed, g_news.number}));
+		g_log("News: %u waits for the next start%s", g_news.number, kept ? "" : " - but the file could not be written, the update stays ahead of it");
+	}
+}
+
+void OpenNews(ShowMessageBoxFn show) {
+	const bool shown = show(g_news.text.c_str(), &NewsClosed, 0, un::kButtonOk, static_cast<const char*>(nullptr));
+	g_log("News: %u %s", g_news.number, shown ? "shown over the main menu" : "not shown, the game did not open the message box");
+}
+
 void Step() {
-	if (!g_newer.load(std::memory_order_acquire)) {
+	if (!g_ready.load(std::memory_order_acquire)) {
 		return;
 	}
 	void* const manager = *reinterpret_cast<void* const*>(static_cast<std::uintptr_t>(kInterfaceManager));
 	if (manager == nullptr || !g_opening.Step(reinterpret_cast<TopMenuFn>(static_cast<std::uintptr_t>(kTopMenu))(manager))) {
 		return;
 	}
-	g_newer.store(false, std::memory_order_relaxed);  // once a start
-	const std::string text = un::BoxText(*un::ParseVersion(g_latest), *un::ParseVersion(kRunning));
-	const bool shown = reinterpret_cast<ShowMessageBoxFn>(static_cast<std::uintptr_t>(kShowMessageBox))(
-	    text.c_str(), &Closed, 0, un::kButtonOk, un::kButtonSkip, static_cast<const char*>(nullptr));
-	g_log("Update notice: %s", shown ? "shown over the main menu" : "the game did not open the message box");
+	g_ready.store(false, std::memory_order_relaxed);  // once a start
+	const auto show = reinterpret_cast<ShowMessageBoxFn>(static_cast<std::uintptr_t>(kShowMessageBox));
+	if (g_box == news::Box::News) {
+		OpenNews(show);
+	} else {
+		OpenUpdate(show);
+	}
 }
 
 }  // namespace
@@ -142,9 +212,11 @@ void InstallUpdateNotice(const char* iniPath, LogFn log) {
 		log("Update check: no step hook - off");
 		return;
 	}
-	char pretended[32] = {};
+	char pretended[MAX_PATH] = {};
 	GetPrivateProfileStringA("Updates", "PretendLatest", "", pretended, sizeof(pretended), iniPath);
-	g_latest = pretended;
+	g_pretendLatest = pretended;
+	GetPrivateProfileStringA("Updates", "PretendNews", "", pretended, sizeof(pretended), iniPath);
+	g_pretendNews = pretended;
 	const HANDLE thread = CreateThread(nullptr, 0, &Check, nullptr, 0, nullptr);
 	if (thread == nullptr) {
 		log("Update check: no thread - off");

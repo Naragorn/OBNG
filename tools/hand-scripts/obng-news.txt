@@ -1,0 +1,21 @@
+# A box of OBNG's over the main menu (plugin/src/UpdateNotice.cpp): it opens, OK closes it, the menu goes on. Which box it
+# is stands in OBNG.log. Give the news as --game-file FILE with --plugin-set OBNG.ini:Updates:PretendNews=FILE's name, an
+# update with OBNG.ini:Updates:PretendLatest=9.9.9; for a second start put the slot's OBNG-news-seen.txt back with --game-file.
+# The click has a mark of its own: at the picture's mark it can be faster than the picture.
+start main-menu
+ini Hands Enabled=1
+ini Hands ReachOpens=0
+ini Render Enabled=0
+ini Render Stereo=none
+ini Render SinglePassStereo=0
+console-at ok ClickMenuButton "#4" 1001
+expect HandScript: finished
+reject CRASH:
+
+wait 14
+mark box
+wait 4
+mark ok
+wait 5
+mark closed
+wait 2

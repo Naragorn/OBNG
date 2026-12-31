@@ -427,6 +427,11 @@ target_include_directories(UpdateNoticeLogicTest PRIVATE ../src ../../tests)
 target_compile_options(UpdateNoticeLogicTest PRIVATE -Wall -Wextra -Werror)
 add_test(NAME UpdateNoticeLogicTest COMMAND UpdateNoticeLogicTest)
 
+add_executable(NewsLogicTest NewsLogicTest.cpp)
+target_include_directories(NewsLogicTest PRIVATE ../src ../../tests)
+target_compile_options(NewsLogicTest PRIVATE -Wall -Wextra -Werror)
+add_test(NAME NewsLogicTest COMMAND NewsLogicTest)
+
 add_executable(FrameLimitLogicTest FrameLimitLogicTest.cpp)
 target_include_directories(FrameLimitLogicTest PRIVATE ../src ../../tests)
 target_compile_options(FrameLimitLogicTest PRIVATE -Wall -Wextra -Werror)
