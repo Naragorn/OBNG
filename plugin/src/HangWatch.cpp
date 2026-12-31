@@ -137,8 +137,37 @@ void LogThread(const Captured& thread) {
 
 void WriteLocksAndThreads(Captured& capture);
 
-void Dump(unsigned long long steps) {
-	g_log("Probe: hang watch - no update step for %u seconds (the count stands at %llu); the locks' holders, then every thread", hw::kStallMs / 1000, steps);
+// The clock on the wall, to set beside what a player writes about when it froze.
+struct ClockText {
+	char text[24];
+	ClockText() {
+		SYSTEMTIME t{};
+		GetLocalTime(&t);
+		std::snprintf(text, sizeof(text), "%04u-%02u-%02u %02u:%02u:%02u", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond);
+	}
+};
+
+bool ReadGameWord(UInt32 at, UInt32& out) {
+	MEMORY_BASIC_INFORMATION info;
+	const void* const place = reinterpret_cast<const void*>(static_cast<std::uintptr_t>(at));
+	if ((at & 3) != 0 || VirtualQuery(place, &info, sizeof(info)) == 0 || info.State != MEM_COMMIT || (info.Protect & (PAGE_NOACCESS | PAGE_GUARD)) != 0) {
+		return false;
+	}
+	out = *static_cast<const volatile UInt32*>(place);
+	return true;
+}
+
+// Read beside the main thread, which stands still meanwhile: it is asked only when no step has come for the limit.
+hw::Place PlaceNow() {
+	const bool paused = Capture(g_mainThread.load(std::memory_order_relaxed), g_capture) && hw::InLoopPause(g_capture.words, g_capture.count);
+	UInt32 tiles = 0, loading = 0;
+	const bool loadingMenu = ReadGameWord(hw::kMenuTiles, tiles) && tiles != 0 && ReadGameWord(tiles + hw::kLoadingTile, loading) && loading != 0;
+	return hw::PlaceOf(paused, loadingMenu);
+}
+
+void Dump(hw::Entry entry, unsigned long long steps, unsigned long long standsMs) {
+	g_log("Probe: hang watch - %s: no update step for %llu seconds, %s (the count stands at %llu); the locks' holders, then every thread",
+	      ClockText().text, standsMs / 1000, entry == hw::Entry::Load ? "in a loading screen" : "no loading screen", steps);
 	WriteLocksAndThreads(g_capture);
 }
 
@@ -320,9 +349,15 @@ DWORD WINAPI Watch(void*) {
 	hw::State state;
 	for (;;) {
 		Sleep(1000);
-		const unsigned long long steps = g_steps.load(std::memory_order_relaxed);
-		if (hw::Decide(state, steps, GetTickCount64())) {
-			Dump(steps);
+		const unsigned long long steps = g_steps.load(std::memory_order_relaxed), now = GetTickCount64();
+		const hw::Seen seen = hw::See(state, steps, now);
+		if (seen == hw::Seen::WentOn) {
+			g_log("Probe: hang watch - %s: the game went on after %llu seconds", ClockText().text, state.lastedMs / 1000);
+		} else if (seen == hw::Seen::Stands) {
+			const hw::Entry entry = hw::Take(state, now, PlaceNow());
+			if (entry != hw::Entry::None) {
+				Dump(entry, steps, now - state.sinceMs);
+			}
 		}
 	}
 }
@@ -379,8 +414,9 @@ void InstallHangWatch(const char* iniPath, LogFn log) {
 		return;
 	}
 	CloseHandle(thread);
-	log("Probe: hang watch - after %u seconds without an update step every thread's place and the known locks' holders are written, at most %u times",
-	    hw::kStallMs / 1000, hw::kMaxDumps);
+	log("Probe: hang watch - after %u seconds without an update step the time, every thread's place and the known locks' holders are written: at most "
+	    "%u times in play, %u in a loading screen and %u more in one of %u seconds; not while the game pauses behind another window",
+	    hw::kStallMs / 1000, hw::kMaxDumps, hw::kMaxDumps, hw::kMaxDumps, hw::kLongLoadMs / 1000);
 }
 
 }  // namespace obng::plugin

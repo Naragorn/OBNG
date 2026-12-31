@@ -10,34 +10,96 @@
 
 namespace obng::engine::diagnostics::hang_watch {
 
-constexpr std::uint32_t kStallMs = 10000;  // no update step for this long is a stall (a loading screen can be one too)
-constexpr unsigned kMaxDumps = 3;          // a run's log holds at most this many dumps
+constexpr std::uint32_t kStallMs = 10000;     // no update step for this long is a stall
+constexpr std::uint32_t kLongLoadMs = 60000;  // a loading screen this long is written even after the loads' first entries
+constexpr unsigned kMaxDumps = 3;             // entries a run: this many freezes, this many loads, this many long loads
 
-struct State {
-	std::uint64_t steps = 0;       // the step count seen last
-	std::uint64_t sinceMs = 0;     // when it was first seen
-	bool started = false;
-	bool dumped = false;           // this stall has its dump
-	unsigned dumps = 0;
+// Where the game stands while no update step comes. Until 0.1.6 every stall counted alike: a player's log of
+// 2026-12-22 had its three entries used up by three slow loading screens, so a freeze after them would not be in it.
+enum class Place {
+	Playing,  // none of the two below: a freeze
+	Loading,  // the loading menu is up. Many mods and a slow disk take a load past the limit again and again
+	Paused,   // the player is in another program and the main loop sleeps, for as long as that lasts
 };
 
-// Called about once a second with the main thread's step count: true when the threads should be dumped now.
-constexpr bool Decide(State& state, std::uint64_t steps, std::uint64_t nowMs) {
+enum class Seen { Fine, Stands, WentOn };
+enum class Entry { None, Freeze, Load };
+
+struct State {
+	std::uint64_t steps = 0;     // the step count seen last
+	std::uint64_t sinceMs = 0;   // when it was first seen, or the last pause
+	std::uint64_t lastedMs = 0;  // after WentOn: how long no step came
+	bool started = false;
+	bool written = false;        // this stall has its entry
+	unsigned freezes = 0;
+	unsigned loads = 0;
+};
+
+// Called about once a second with the main thread's step count. Stands: no step for the limit and no entry for this
+// stall yet, so the caller looks where the game stands and asks Take. WentOn: a step came after an entry.
+constexpr Seen See(State& state, std::uint64_t steps, std::uint64_t nowMs) {
 	if (!state.started || steps != state.steps) {
+		const bool wentOn = state.written;
+		state.lastedMs = nowMs - state.sinceMs;
 		state.started = true;
 		state.steps = steps;
 		state.sinceMs = nowMs;
-		state.dumped = false;
-		return false;
+		state.written = false;
+		return wentOn ? Seen::WentOn : Seen::Fine;
 	}
 	// Before the first step there is no game yet: the plugins load, the main menu waits (Nadi's Windows logs of
 	// 2026-11-28 / 29: eight of nine dumps stood at count 0 and used up the run's three).
-	if (steps == 0 || state.dumped || state.dumps >= kMaxDumps || nowMs - state.sinceMs < kStallMs) {
-		return false;
+	if (steps == 0 || state.written || nowMs - state.sinceMs < kStallMs) {
+		return Seen::Fine;
 	}
-	state.dumped = true;
-	++state.dumps;
-	return true;
+	return Seen::Stands;
+}
+
+// The pause is asked first: a player who leaves during a loading screen may still have its menu up when the load is over
+// and the loop pauses.
+constexpr Place PlaceOf(bool inLoopPause, bool loadingMenuUp) {
+	return inLoopPause ? Place::Paused : loadingMenuUp ? Place::Loading : Place::Playing;
+}
+
+// The entry to write for a stall that stands at `place`. A pause is no stall: the clock starts again, so a freeze after
+// the player's return is timed from there. Loads have entries of their own; once the first ones are used up only a load
+// that may never end gets one, since a loading screen can hang as well.
+constexpr Entry Take(State& state, std::uint64_t nowMs, Place place) {
+	if (place == Place::Paused) {
+		state.sinceMs = nowMs;
+		return Entry::None;
+	}
+	const bool load = place == Place::Loading;
+	const bool longLoad = load && nowMs - state.sinceMs >= kLongLoadMs;
+	unsigned& taken = load ? state.loads : state.freezes;
+	if (taken >= (longLoad ? 2 * kMaxDumps : kMaxDumps)) {
+		return Entry::None;
+	}
+	++taken;
+	state.written = true;
+	return load ? Entry::Load : Entry::Freeze;
+}
+
+// The loading menu is up while its place in the game's list of menu tiles is not 0. Read 2026-12-31: the lookup
+// 0x00589B70 takes the list's data at 0x00B13974 and the tile at (class - 0x3E9) * 4, and the loading menu is made
+// (0x00578E10) only while class 0x3EF has none. The second source is xOBSE's g_TileMenuArray 0x00B13970, data at +4.
+inline constexpr std::uint32_t kMenuTiles = 0x00B13974;
+inline constexpr std::uint32_t kLoadingTile = (0x3EF - 0x3E9) * 4;
+
+// The main loop's pause (read 2026-12-31): while the thread's active window is not the game's (GetActiveWindow at
+// 0x0040F164) the loop calls Sleep(50) at 0x0040F18C in place of the update step at 0x0040F270 and goes round. The
+// second source is tes4decomp's main loop. A thread in that Sleep has the return address and the 50 side by side on its
+// stack; every other call of the loop writes over the 50, the update step with its own return address. So a freeze
+// inside a step is never taken for the pause, whatever window is in front meanwhile.
+inline constexpr std::uint32_t kPauseReturn = 0x0040F192, kPauseMs = 50;
+
+constexpr bool InLoopPause(const std::uint32_t* words, unsigned count) {
+	for (unsigned i = 0; i + 1 < count; ++i) {
+		if (words[i] == kPauseReturn && words[i + 1] == kPauseMs) {
+			return true;
+		}
+	}
+	return false;
 }
 
 // Whether a stack word is worth a place in the dump: inside the game's code, or inside another module's image.
