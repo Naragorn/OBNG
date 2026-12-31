@@ -57,8 +57,11 @@ static bool compare(VulkanDevice& d, const Plan& result, D3DPRIMITIVETYPE type, 
     auto& successes = painted[late][kind];
     if (successes >= 2 || now > std::chrono::seconds(65)) return false;
     const auto sample = ++seen[late][kind];
-    if (late ? (sample > 12*43 || sample % 43 != 3) : (sample != 3 && sample != 143 && sample != 951))
-        return false;
+    // Fused colour draws can disappear after the initial cell. At desktop
+    // resolution the first three sparse samples were all behind other geometry.
+    const bool nearStart = kind == 1 && d.m_kApi.vp.Width == 1280 && sample <= 48;
+    const bool early = nearStart || sample == 3 || sample == 143 || sample == 951;
+    if (late ? (sample > 12*43 || sample % 43 != 3) : !early) return false;
     const char* label = kind == 2 ? "grass" : kind ? "fused" : "layer";
     Snapshot colour, depth;
     if (!colour.save(d, d.m_kApi.rt[0], false) || (kind == 2 && !depth.save(d, d.m_kApi.ds, true))) {
