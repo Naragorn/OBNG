@@ -17,6 +17,7 @@ announce the next one. 0.1.5 and older have no such check, so 0.1.6 itself is an
 | Water reflections at 1024x1024 instead of the game's 256x256 | b8f22e2 | made here, on `main` as 04b7457 | [the size on the flat screen](../knowledge/water-reflections.md#the-size-on-the-flat-screen-measured-obng-2026-12-31) |
 | A crash writes its address, registers and return addresses into `OBNG.log` | 2928e68 | made here, not on `main` yet | `plugin/src/CrashReport.h`, the checks below |
 | Light and shadow flicker on large surfaces in rooms with many lights, as the player walks or turns | 8ed1372 | made here, not on `main` yet | [the rule must not follow the view](../knowledge/lighting-passes.md#the-rule-must-not-follow-the-view-found-and-measured-2026-12-31) |
+| Parallax walls flicker without their texture near people (since 0.1.1) | 6845697 | made here, not on `main` yet | [the depth bias left over](../knowledge/lighting-passes.md#the-depth-bias-left-over-probe-lighting30depthreset-built-and-measured-2026-12-31) |
 
 The first two rows are on `main` too since 2026-12-31 (0218808 and 1bdcf8b). a33cede brings `VolatilePack=2`; the player INI
 keeps 1. `[Fix] GrassAllAround` is on without a line in the INI, so it also reaches players who keep theirs. So are
@@ -99,6 +100,11 @@ the Deck, flat, filmed walks through Benirus Manor and Rosethorn Hall, no crash:
   the walk there ran with `Lighting30MostLights=7`. Not seen on a card that gets such a package.
 - The cost in rooms with many lights is not measured.
 
+The parallax walls, 2026-12-31, at 6845697 (OBNG.dll 038f3bff013cca7d, with every fix above): 97 engine and 78 plugin tests
+pass. **Measured** on the Deck, flat, the players' INI, the tutorial's cell beside a guard, one run each, no crash: over
+twelve places and over six the walls keep their texture, the picture jumps only with the camera (41 and 21 times). Without
+the reset, on a build before the flickering light's fix, 458 times over the same six. Not tried: parallax mods.
+
 **Unverified.** Windows, SteamVR and a headset, the FPS gain near people on Windows, with and without Reloaded E3, the
 cost of the grass with other mods' grass settings, and the follower mods themselves (Vilja, CM Partners and the like).
 
@@ -112,6 +118,7 @@ If you're updating from 0.1.5, replace `OBSE/Plugins/OBNG.dll`. You can keep you
 - Fixed low FPS near people, with or without Oblivion Reloaded E3 (since 0.1.5). If you set `VolatilePack=0` because of it, you can set it back to 1.
 - Distant grass now stays in place when you turn the camera. Before, patches could be missing at the edge of the view and pop in. To turn this off, add `GrassAllAround=0` under `[Fix]` in `OBNG.ini`.
 - Fixed followers overshooting you when a mod teleports them to you while they are running to catch up. Thanks to ElderScrollsFan001 for the report.
+- Fixed walls and other surfaces with parallax textures flickering and losing their texture up close when a person or creature was nearby. If you set `Lighting30Kinds=0` because of it, you can set it back to 1. Thanks to papayoyos for the report.
 - From now on a message box in the main menu tells you when a newer OBNG is out. OBNG asks GitHub once per game start and sends nothing about you or your game. To turn it off, add `CheckForUpdates=0` under `[Updates]` in `OBNG.ini`.
 - Reflections on water are sharper. The game renders them at 256x256 on every PC, OBNG now uses 1024x1024. On a 4K screen, try `WaterReflectionMapSize=2048` under `[Fix]` in `OBNG.ini`. 0 brings back the original. If you use Oblivion Reloaded, its own `WaterReflectionMapSize` in `OblivionReloaded.ini` counts instead. Thanks to TheDragonborn99 for the suggestion.
 - If the game crashes, OBNG now writes where it happened into `OBNG.log`, so a report can be looked into without a crash logger. A crash logger still works as before. To turn it off, add `CrashReport=0` under `[Log]` in `OBNG.ini`.
