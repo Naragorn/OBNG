@@ -31,6 +31,8 @@ holds the run configurations, limitations and the fork's load fixes.
 
 ### Phase 1 — establish the comparison
 
+[Fragment shader invocation counters and depth controls](viblivion-fragments-2026-12-31.md) · 2026-12-31
+
 [Alpha comparison trial, colour and depth checks and reversed runs](viblivion-alpha-2026-12-31.md) · 2026-12-31
 
 [Vulkan grass, leaf and scene pass measurements](viblivion-scene-2026-12-31.md) · 2026-12-31
