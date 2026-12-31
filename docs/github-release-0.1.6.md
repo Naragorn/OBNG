@@ -20,7 +20,8 @@ announce the next one. 0.1.5 and older have no such check, so 0.1.6 itself is an
 | Light and shadow flicker on large surfaces in rooms with many lights, as the player walks or turns | 8ed1372 | made here, on `main` as c41af45 | [the rule must not follow the view](../knowledge/lighting-passes.md#the-rule-must-not-follow-the-view-found-and-measured-2026-12-31) |
 | Parallax walls flicker without their texture near people (since 0.1.1) | 6845697 | made here, on `main` as f6badf7 | [the depth bias left over](../knowledge/lighting-passes.md#the-depth-bias-left-over-probe-lighting30depthreset-built-and-measured-2026-12-31) |
 | A frame limit, off by default | 87647c5 | made here, on `main` as 63270c8 | [a frame limit](../knowledge/frame-clock.md#a-frame-limit-built-in-obng-and-measured-2026-12-31) |
-| A freeze after slow loading screens or Alt+Tab was missing from `OBNG.log`, and no entry said when it was (since 0.1.1) | e4d5e8b | made here, not on `main` yet | [a pause, a loading screen or a freeze](../knowledge/frame-clock.md#when-no-update-step-comes-a-pause-a-loading-screen-or-a-freeze-read-and-measured-obng-2026-12-31) |
+| A freeze after slow loading screens or Alt+Tab was missing from `OBNG.log`, and no entry said when it was (since 0.1.1) | e4d5e8b | made here, on `main` as 6c7e6ba | [a pause, a loading screen or a freeze](../knowledge/frame-clock.md#when-no-update-step-comes-a-pause-a-loading-screen-or-a-freeze-read-and-measured-obng-2026-12-31) |
+| With Self Shadows on, an actor's armour and eyes lost the shadow of what lies close above them (since 0.1.1) | 6129b29 | made here, on `main` as b568def | [the one-pass shadow's distance](../knowledge/lighting-passes.md#the-one-pass-shadows-distance-probe-lighting30shadowbias-built-and-measured-2026-12-31) |
 
 The first two rows are on `main` too since 2026-12-31 (0218808 and 1bdcf8b). a33cede brings `VolatilePack=2`; the player INI
 keeps 1. `[Fix] GrassAllAround` is on without a line in the INI, so it also reaches players who keep theirs. So are
@@ -119,6 +120,13 @@ the players' INI, one run each, no crash: a freeze after three slow loading scre
 another window, are in the log with their time and length; with 0.1.5 both are missing. A loading screen held for 66 s is
 in it as well, after three slow ones, and leaving the game during a loading screen makes no entry. Not tried: Windows.
 
+The self shadows, 2026-12-31, at 6129b29 (OBNG.dll afb194c41bc6e7ab, with every fix above): 98 engine and 79 plugin tests
+pass. **Measured** on the Deck, flat, the players' INI, one run each, no crash: with Self Shadows on, a shoulder plate's
+shadow on the mail and the eyelid's on the eye are there as in the game, with Shadow Filtering off and at its highest,
+their edges as soft as with the highest. What the sun lights stays within 0.6 % of the game, and an actor's shadow on a
+table, the floor and the wall is as before. The hard patches on faces come with the option, without OBNG too. Not tried:
+Windows, a headset.
+
 **Unverified.** Windows, SteamVR and a headset, the FPS gain near people on Windows, with and without Reloaded E3, the
 cost of the grass with other mods' grass settings, and the follower mods themselves (Vilja, CM Partners and the like).
 
@@ -137,6 +145,7 @@ If you're updating from 0.1.5, replace `OBSE/Plugins/OBNG.dll`. You can keep you
 - Reflections on water are sharper. The game renders them at 256x256 on every PC, OBNG now uses 1024x1024. On a 4K screen, try `WaterReflectionMapSize=2048` under `[Fix]` in `OBNG.ini`. 0 brings back the original. If you use Oblivion Reloaded, its own `WaterReflectionMapSize` in `OblivionReloaded.ini` counts instead. Thanks to TheDragonborn99 for the suggestion.
 - If the game crashes, OBNG now writes where it happened into `OBNG.log`, so a report can be looked into without a crash logger. A crash logger still works as before. To turn it off, add `CrashReport=0` under `[Log]` in `OBNG.ini`.
 - If the game freezes for more than ten seconds, `OBNG.log` now says when it was and, if the game went on, for how long. Slow loading screens and switching to another program no longer use up the three freezes OBNG writes down per game start. Thanks to ElderScrollsFan001 for the log that showed this.
+- Fixed shadows with the video option Self Shadows. On armor, clothes and eyes, the shadow of something close above was missing, for example a shoulder plate's shadow on the chest. If you set `Lighting30Kinds=0` because of it, you can set it back to 1. The hard dark patches this option puts on faces are Oblivion's own.
 - Fixed light and shadow flickering on ceilings, walls and floors in rooms with many lights, for example in the dining room of Benirus Manor and at the fireplace in Rosethorn Hall. If you set `Lighting30Kinds=0` because of it, you can set it back to 1. Thanks to Tiwaz1992 for the report.
 - New: a frame limit. Set `FrameLimit=60` (or 72, 120, any number from 20 to 1000) under `[Display]` in `OBNG.ini`. If you keep your old `OBNG.ini`, add both lines at its end. It is off by default. In VR it does nothing, the headset sets the pace there. It works beside Oblivion Display Tweaks; for a limit above 140, set its `iMaxFPSTolerance` to your limit plus 60. Thanks to falloutnut194567 for the suggestion.
 
