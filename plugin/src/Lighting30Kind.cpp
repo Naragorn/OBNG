@@ -7,6 +7,7 @@
 #include <cstring>
 
 #include "Lighting30Clip.h"
+#include "Lighting30Depth.h"
 #include "Lighting30List.h"
 #include "Lighting30Reflection.h"
 #include "Lighting30Specular.h"
@@ -184,6 +185,7 @@ void InstallLighting30Kind(const char* iniPath, LogFn log) {
 	InstallLighting30Clip(iniPath, log, l30::On(g_bits));
 	InstallLighting30List(iniPath, log, l30::On(g_bits));
 	InstallLighting30Specular(iniPath, log, l30::On(g_bits));
+	InstallLighting30Depth(iniPath, log, l30::On(g_bits));
 	// The record's call is taken for the list rule and the counts as well; the key decides the shadow records alone.
 	const bool wanted = shadow::On(static_cast<int>(GetPrivateProfileIntA("Probe", "Lighting30Shadows", shadow::Shipped(), iniPath)));
 	const bool taken = RedirectCall(shadow::kLightingRecordAdd, shadow::kAddHead, reinterpret_cast<std::uintptr_t>(&LightingRecordAdded));
@@ -234,6 +236,7 @@ void LogLighting30KindSummary() {
 	LogLighting30ListSummary();
 	LogLighting30ClipSummary();
 	LogLighting30SpecularSummary();
+	LogLighting30DepthSummary();
 }
 
 }  // namespace obng::plugin
