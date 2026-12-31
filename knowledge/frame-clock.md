@@ -128,9 +128,7 @@ the update step (see Display Tweaks below):
   timer woke up to 0.8 ms late, twice later. What MangoHud still shows as scatter (0.8 to 1.3 ms in most stretches) is
   the frames' own work before Present (derived). The single frames of 54 to 91 ms over the water come without a limit
   too (69 ms).
-- **Unverified**: Windows, a real headset, and Oblivion Stutter Remover, which has a limit of its own (`fMaximumFPS`)
-  and was not on this machine. If another plugin has replaced the call at 0x0040F270 before OBNG, the limit stays off
-  with a line in `OBNG.log`.
+- **Unverified**: Windows and a real headset.
 
 ### Beside Oblivion Display Tweaks 1.3 (Nexus 50348; read in its DLL and measured, 2026-12-31)
 
@@ -165,6 +163,34 @@ So it stands behind the step. Without Display Tweaks both places are even (0.001
 | 60 | the same and Oblivion Reloaded E3 3.6.0mc with E3 Extended 1.0.0-beta | 60.0 | 60.1 |
 
 Engine Refinements knows the call at 0x0040F270 (read, a table in its DLL) and said nothing about it in its log.
+
+### Beside Oblivion Stutter Remover 4.1.37 and other limits (read and measured, 2026-12-31)
+
+Oblivion Stutter Remover (Nexus 23208, its source comes with it) is the one plugin found with a limit at OBNG's own
+place. Its `iMainHookPoint` 1, the default, replaces the call at 0x0040F270 by its own function, which waits
+(`bManageFPS`, `fMaximumFPS`, 0 = no limit), writes the frame's length into the fixed step 0x00B33E94
+(`bInject_iFPSClamp`) and jumps to what the call went to before (read in `initialize_main_hook`, main.cpp).
+
+- Loaded behind OBNG, as the folder's order has it, it calls OBNG on. Loaded before OBNG it was what OBNG found at the
+  call, and OBNG gave up all its work there: with the players' INI 15 hooks and the limit, with a line each in
+  `OBNG.log` (measured, the DLL renamed so that it loads first).
+- Since then OBNG keeps a call it finds there and calls it in the step's place (`StepCallLogic.h`). A jump or anything
+  else at 0x0040F270 is still left alone.
+
+**Measured**, the same scene, `FrameLimit` 60, one run each, no crash:
+
+| Stutter Remover | Room, fps | Water, fps |
+| --- | --- | --- |
+| its own INI, loaded behind OBNG | 60.0 | 60.0 |
+| its own INI, loaded before OBNG, OBNG as before | 244 (limit off) | 107 (limit off) |
+| its own INI, loaded before OBNG, OBNG calling it on | 60.0 | 60.0 |
+| `fMaximumFPS` 45, loaded behind OBNG | 45.4 | 45.5 |
+| `bReplaceGetTickCount` 0 and Display Tweaks 1.3 beside it, as that one's INI asks | 60.0 | 59.8 |
+
+Other limits: DXVK's `d3d9.maxFrameRate` 45 beside `FrameLimit` 60 gave 45.0 in both places (measured; the variable
+`DXVK_FRAME_RATE` had no effect in these runs). Oblivion Reloaded's older versions wait inside the step, at 0x0040D8AB
+(`SmartControl`, read in TESReloaded10's source); Reloaded E3 3.6.0mc and E3 Extended have no such setting (read in
+their INIs). ENB, RTSS and the drivers' limits were not tried.
 
 ## When no update step comes: a pause, a loading screen or a freeze (read and measured, OBNG 2026-12-31)
 
