@@ -8,6 +8,7 @@ the other new work on `main`. The player INI is byte-for-byte identical to 0.1.5
 | Crash and cut-short save when the game saves while a cell is being unloaded (since 0.1.1) | 87fa707 | 5c6503e, `claude/save-while-cell-held` | `knowledge/background-loading.md` on that branch, 2026-12-30 |
 | Low FPS near people with Reloaded E3 (since 0.1.5) | ccdc9c8, on a33cede | 0d95585 on `claude/reloaded-head-repack`, 32bdfe2 on `main` | `knowledge/other-plugins-code-patches.md` on that branch, "the managed head buffers" |
 | Distant grass missing or popping in when the camera turns | f8e08c7 | 5dd21fc, `main` | [Grass](subsystems/grass-fade.md#keeping-grass-in-place-through-a-turn) |
+| Followers go on past the player after a mod teleports them (in every version since 0.1.1) | 4f432e7 | made here, not on `main` yet | `docs/performance-backlog.md`, "A follower that a script puts beside the player" |
 
 The two origin branches of the first two rows are not on `main` yet. a33cede brings `VolatilePack=2`; the player INI
 keeps 1. `[Fix] GrassAllAround` is on without a line in the INI, so it also reaches players who keep theirs.
@@ -31,10 +32,12 @@ keeps 1. `[Fix] GrassAllAround` is on without a line in the INI, so it also reac
 
 ## Package checks
 
-Interim, 2026-12-30, at f8e08c7 (OBNG.dll SHA-256 prefix 291c51503d465650), Linux on the Steam Deck. 96 engine and 75
+Interim, 2026-12-31, at 4f432e7 (OBNG.dll SHA-256 prefix d4a4e214a695f7f7), Linux on the Steam Deck. 96 engine and 75
 plugin tests pass. `tools/release/package.py` builds the ZIP, its INI is 57f2f10b94718d7c as in 0.1.5.
 
-**Measured** in OBVR's harness, flat, the players' INI with a shorter summary interval, one run each:
+**Measured** in OBVR's harness, flat, the players' INI with a shorter summary interval, one run each. Only the
+followers' runs are with this DLL; the others are of 2026-12-30, at f8e08c7 (291c51503d465650) or before, and not
+repeated:
 
 - Saving while a cell is held, with a test-only trigger on the same source: 11 held cells finished before a save, no
   crash, all 12 saves whole. The same trigger on 0.1.5 crashed in three runs of three. Three more runs before the last
@@ -44,9 +47,11 @@ plugin tests pass. `tools/release/package.py` builds the ZIP, its INI is 57f2f10
   game in the last window. 0.1.5 had 6,652 in 5 s there.
 - Grass, `obng-grass-max` without its profiler, the same DLL with `GrassAllAround` 0 and 1: 27 to 76 patches while
   turning against a steady 134.
+- A running actor put beside the player from out of sight, eight times a run: it went on by up to 57 units at once
+  before the fix and by 5.5 to 7.4 with it. This DLL ran the same scenario to its end without a crash.
 
-**Unverified.** Windows, SteamVR and a headset, the FPS gain with Reloaded E3 on Windows, and the cost of the grass
-with other mods' grass settings.
+**Unverified.** Windows, SteamVR and a headset, the FPS gain with Reloaded E3 on Windows, the cost of the grass
+with other mods' grass settings, and the follower mods themselves (Vilja, CM Partners and the like).
 
 ## The text
 
@@ -57,6 +62,7 @@ If you're updating from 0.1.5, replace `OBSE/Plugins/OBNG.dll`. You can keep you
 - Fixed a rare crash while saving. It could happen when the game saved, for example with an autosave, just as OBNG was unloading an area with several people or creatures in it. The save being written was cut short. Older saves were not affected.
 - Fixed low FPS near people with Oblivion Reloaded E3. If you set `VolatilePack=0` because of it, you can set it back to 1.
 - Distant grass now stays in place when you turn the camera. Before, patches could be missing at the edge of the view and pop in. To turn this off, add `GrassAllAround=0` under `[Fix]` in `OBNG.ini`.
+- Fixed followers overshooting you when a mod teleports them to you while they are running to catch up. Thanks to ElderScrollsFan001 for the report.
 
 For a new installation, use Oblivion 1.2.0.416 with [xOBSE](https://www.nexusmods.com/oblivion/mods/37952) 22.13 or newer. Install `OBNG-0.1.6.zip` with your mod manager or extract it into Oblivion's `Data` folder. Launch through xOBSE.
 
