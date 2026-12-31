@@ -166,6 +166,38 @@ So it stands behind the step. Without Display Tweaks both places are even (0.001
 
 Engine Refinements knows the call at 0x0040F270 (read, a table in its DLL) and said nothing about it in its log.
 
+## When no update step comes: a pause, a loading screen or a freeze (read and measured, OBNG 2026-12-31)
+
+`[Probe] HangWatch` writes every thread's place into `OBNG.log` when no update step has come for ten seconds, three
+times a run. A player's log of 2026-12-22 (0.1.5) had all three used up by slow loading screens, so a freeze after them
+would not have been in it. What stands behind a missing step:
+
+- **The pause behind another window.** Read (0x0040F130 to 0x0040F275, and tes4decomp's main loop): after the messages
+  the loop asks GetActiveWindow at 0x0040F164. While that is not the game's window, no cell test runs (TES +0x51,
+  +0x52) and there is no camera path (0x00B333F0), it calls Sleep(50) at 0x0040F18C in place of the update step at
+  0x0040F270 and goes round, for as long as the player is in another program. A thread in that Sleep has the return
+  address 0x0040F192 and the 50 beside it on its stack; the step's call writes its own return address 0x0040F275 where
+  the 50 was, so a freeze inside a step does not look like the pause. The loop's other Sleep(50), return address
+  0x0040F268, waits for a lost graphics device and is not counted as the pause.
+- **A loading screen.** Read: a load runs inside one update step, and the loading menu (class 0x3EF) is up while its
+  place in the list of menu tiles is not 0 (the lookup 0x00589B70: the data at 0x00B13974, a word a class from 0x3E9;
+  xOBSE's g_TileMenuArray). The pause is asked first, for the player who leaves during a load.
+- **A freeze**: neither of the two.
+
+Since 0.1.6 the pause has no entry, loading screens have three of their own, and once these are used up a loading screen
+of over a minute has one of three more, since a load can hang as well. An entry says when it was, and a line after it
+when the game went on. **Measured** on the Deck, flat, the players' INI, one run each, the game's thread held by OBVR's
+`hitch` and a test plugin's window put in front (`artifacts/hang-watch`, not in Git):
+
+| What happened, in this order | 0.1.5 wrote | 0.1.6 (OBNG.dll 31ee4461bcc7600e) wrote |
+| --- | --- | --- |
+| three loads held for 12 s, a freeze of 13 s, a fourth load held for 12 s | the three loads | the three loads and the freeze |
+| three loads held for 12 s, a fourth held for 66 s | not run | the three loads, and the fourth after 60 s |
+| 25 s behind a window, a freeze of 14 s, 15 s behind a window, a freeze of 13 s | the two pauses and the first freeze | the two freezes |
+| the same, and before the last freeze 25 s behind a window that came up during a loading screen | not run | the two freezes |
+
+Not tried: Windows, and another program brought to the front while the game stands frozen (derived from the stack only).
+
 ## From the frame-clock slice (2026-10-26, run wf_b24db2af-f80)
 
 Seven functions mapped from the Ghidra export, each tried by three skeptics;
