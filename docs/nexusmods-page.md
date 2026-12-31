@@ -7,6 +7,7 @@ is BBCode in `docs/nexus-description.bbcode`. Written 2026-11-30 for the first r
 flight's work of 2026-12-09 that evening (the stutters, the new parts, the files OBNG leaves, 109 plugins - the
 Linux runs load the Windows list's 101 and 8 more). The checklist at the end records the first release work.
 The [live page](https://www.nexusmods.com/oblivion/mods/56922) has since been edited separately.
+On Nexus the maintainer is dzzjj, on GitHub Naragorn: a comment there that addresses dzzjj is meant for this project.
 
 The full-plugin benchmarks come from `tools/release/` (below). The Lighting 3.0 comparison uses separate
 [runs with OBNG active on both sides](../knowledge/lighting-passes.md#lighting-30-comparison).
