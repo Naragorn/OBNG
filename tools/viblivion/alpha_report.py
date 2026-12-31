@@ -42,6 +42,8 @@ def proof(run, meta):
             'proof quality drift')
     text = (run/'stdout.log').read_text(errors='replace')
     render_thread(text, 'RenderThread=1')
+    log = (run/'bin/Harness.log').read_text(errors='replace')
+    require(' quit\n' in log and 'RT watchdog:' not in text, 'incomplete alpha proof')
     return differential(text, plan.EYE if meta['vr'] else plan.DESKTOP)
 
 
