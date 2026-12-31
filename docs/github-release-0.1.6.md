@@ -1,7 +1,10 @@
 # GitHub release 0.1.6 (draft, open for more fixes)
 
-Not published, no tag. Branch `release-0.1.6`, based on `v0.1.5` (62f3728). Only fixes go in, none of
-the other new work on `main`. The player INI is byte-for-byte identical to 0.1.5.
+Not published, no tag. Branch `release-0.1.6`, based on `v0.1.5` (62f3728). Only fixes go in, and the notice about a
+new version, none of the other new work on `main`. The player INI is that of 0.1.5 plus `[Updates] CheckForUpdates=1`.
+
+Publish on Nexus first and on GitHub last. From this version on, the GitHub release is what makes the players' games
+announce the next one. 0.1.5 and older have no such check, so 0.1.6 itself is announced to nobody.
 
 | Change | Release | Origin | Evidence |
 | --- | --- | --- | --- |
@@ -9,9 +12,11 @@ the other new work on `main`. The player INI is byte-for-byte identical to 0.1.5
 | Low FPS near people with Reloaded E3 (since 0.1.5) | ccdc9c8, on a33cede | 0d95585 on `claude/reloaded-head-repack`, 32bdfe2 on `main` | `knowledge/other-plugins-code-patches.md` on that branch, "the managed head buffers" |
 | Distant grass missing or popping in when the camera turns | f8e08c7 | 5dd21fc, `main` | [Grass](subsystems/grass-fade.md#keeping-grass-in-place-through-a-turn) |
 | Followers go on past the player after a mod teleports them (in every version since 0.1.1) | 4f432e7 | made here, 6b6bd49 on `main` | `docs/performance-backlog.md`, "A follower that a script puts beside the player" |
+| Notice in the main menu when a newer OBNG is out | fec8e50 | 0bb8639, `main` | `plugin/src/UpdateNotice.cpp`, [the message box](../knowledge/main-menu-xml.md#a-message-box-over-the-main-menu) |
 
 The two origin branches of the first two rows are not on `main` yet. a33cede brings `VolatilePack=2`; the player INI
-keeps 1. `[Fix] GrassAllAround` is on without a line in the INI, so it also reaches players who keep theirs.
+keeps 1. `[Fix] GrassAllAround` is on without a line in the INI, so it also reaches players who keep theirs. So is
+the notice.
 
 ## To add a fix
 
@@ -33,7 +38,7 @@ keeps 1. `[Fix] GrassAllAround` is on without a line in the INI, so it also reac
 ## Package checks
 
 Interim, 2026-12-31, at 4f432e7 (OBNG.dll SHA-256 prefix d4a4e214a695f7f7), Linux on the Steam Deck. 96 engine and 75
-plugin tests pass. `tools/release/package.py` builds the ZIP, its INI is 57f2f10b94718d7c as in 0.1.5.
+plugin tests pass. `tools/release/package.py` builds the ZIP, its INI was 57f2f10b94718d7c as in 0.1.5 then.
 
 **Measured** in OBVR's harness, flat, the players' INI with a shorter summary interval, one run each. Only the
 followers' runs are with this DLL; the others are of 2026-12-30, at f8e08c7 (291c51503d465650) or before, and not
@@ -50,6 +55,14 @@ repeated:
 - A running actor put beside the player from out of sight, eight times a run: it went on by up to 57 units at once
   before the fix and by 5.5 to 7.4 with it. This DLL ran the same scenario to its end without a crash.
 
+The update notice, 2026-12-31, at fec8e50 (bf1960906bf0639f, a build before the rebase over e4fef97, which changed only
+this draft): 96 engine and 76 plugin tests pass. **Measured**, one run each:
+
+- With the 0.1.5 player INI and `PretendLatest=0.2.0` the box opened over the main menu. OK closed it (button 0), Skip
+  this version wrote `0.2.0` to `OBNG-update-skip.txt`. A start with a version skipped was checked on `main` only.
+- With the new INI the real question to GitHub answered "latest release v0.1.5, running 0.1.6 - up to date".
+- Beside Engine Refinements 1.1.0-beta, Market District then Anvil: both installed, the script ran to its end.
+
 **Unverified.** Windows, SteamVR and a headset, the FPS gain with Reloaded E3 on Windows, the cost of the grass
 with other mods' grass settings, and the follower mods themselves (Vilja, CM Partners and the like).
 
@@ -63,6 +76,7 @@ If you're updating from 0.1.5, replace `OBSE/Plugins/OBNG.dll`. You can keep you
 - Fixed low FPS near people with Oblivion Reloaded E3. If you set `VolatilePack=0` because of it, you can set it back to 1.
 - Distant grass now stays in place when you turn the camera. Before, patches could be missing at the edge of the view and pop in. To turn this off, add `GrassAllAround=0` under `[Fix]` in `OBNG.ini`.
 - Fixed followers overshooting you when a mod teleports them to you while they are running to catch up. Thanks to ElderScrollsFan001 for the report.
+- From now on a message box in the main menu tells you when a newer OBNG is out. OBNG asks GitHub once per game start and sends nothing about you or your game. To turn it off, add `CheckForUpdates=0` under `[Updates]` in `OBNG.ini`.
 
 For a new installation, use Oblivion 1.2.0.416 with [xOBSE](https://www.nexusmods.com/oblivion/mods/37952) 22.13 or newer. Install `OBNG-0.1.6.zip` with your mod manager or extract it into Oblivion's `Data` folder. Launch through xOBSE.
 
