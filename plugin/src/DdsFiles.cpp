@@ -62,10 +62,6 @@ bool Verified(const File& file, unsigned length, const char* expected) {
 }
 }  // namespace
 
-bool MatchesFile(const Path& file, unsigned length, const char* sha256) {
-	return Verified(File(file), length, sha256);
-}
-
 std::optional<Digest> Hash(View first, View second) {
 	static const auto provider = Provider();
 	BCRYPT_HASH_HANDLE hash = nullptr;

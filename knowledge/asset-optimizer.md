@@ -4,9 +4,10 @@
 
 **Read, OBNG `9dd1bf2`.** The player INI enables `AssetOptimizer=1` under
 `[Route]`. Set it to 0 to turn off the scanner, converter and hook. A missing
-`OBNG-texconv.exe` next to OBNG.dll leaves the original path intact. From
-`e90ed6e` onwards an unrecognized owner or a modified import also disables
-the route. The verified Engine Refinements beta can share the texture path.
+`OBNG-texconv.exe` next to OBNG.dll leaves the original path intact. A modified
+thunk or import also disables the route. Since 2026-12-31 the hook sits on the
+import alone, so [any build of Engine Refinements](other-plugins-code-patches.md#engine-refinements-110-beta-2026-12-31)
+or another plugin may own the call before it.
 No separate OBSE plugin, ESP or change of mod priority is required.
 Only the lower levels go into `%LOCALAPPDATA%\OBNG\DDS-v1`, inside the game's
 prefix on Proton. To clear the cache, close the game and remove that folder.
@@ -36,7 +37,7 @@ At 0x007610D3, `E8 F0 09 24 00` calls 0x009A1AC8. Its `FF 25 64 83 A2 00`
 jumps through import 0x00A28364, D3DXCreateTextureFromFileInMemory. Independent
 checks include NiDX9SourceTextureData.cpp line 491 in the matching decompilation
 and [ResampleCache.cpp](https://gitlab.com/arafuse/protopluginobse/-/blob/1.0.0b/ProtoPlugin/Refinements/ResampleCache.cpp).
-The installer checks both instruction sequences. See the [overlap report](other-plugins-code-patches.md#engine-refinements-alongside-obng-2026-12-20).
+The installer checks the thunk and its import (until 2026-12-31 the call too). See the [overlap report](other-plugins-code-patches.md#engine-refinements-alongside-obng-2026-12-20).
 
 **Read.** The hook matches actual source bytes on a texture creation event,
 including data from archives or virtual folders. On a hit it attaches the tail

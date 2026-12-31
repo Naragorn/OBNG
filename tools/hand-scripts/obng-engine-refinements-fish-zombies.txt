@@ -1,0 +1,66 @@
+# Engine Refinements 1.1.0's bAttachCreaturePartsOnce (0x004E1734) beside JoinBodies (its call at 0x004E172F, the
+# instruction before): five slaughterfish (no walk forward animation, so a load gives them a second body without the
+# fix) and four zombies whose parts OBNG joins, saved, another save loaded, the first loaded again, then all killed.
+# Read "already has" in ProtoEngineRefinements.log (fish, never a zombie's joined model) and "BodyJoin: since" in
+# OBNG.log. The fish lie on land: what counts is the load, not the swimming.
+
+ini SelfCheck ShowPanel=0
+ini Render SinglePassStereo=1
+console-at ready tgm
+console-at ready SetNumericINISetting "fAutoVanityModeDelay:Camera" 100000
+console-at ready cow Tamriel -27 -3
+console-at there CloseAllMenus
+console-at there set gamehour to 12
+console-at there set timescale to 0
+console-at there fw 00038EEE
+console-at there tcai
+expect HandScript: finished
+expect Single-pass stereo: OBNG took the eyes ok (0)
+reject HandScript: WARNING
+reject CRASH:
+console-at a0 player.setangle z 340
+console-at ap0 player.placeatme 0004895F 3 260 0
+console-at ap0 player.placeatme 00068827 2 320 0
+console-at a1 player.setangle z 20
+console-at ap1 player.placeatme 0009851B 1 260 0
+console-at ap1 player.placeatme 0009F955 1 300 0
+console-at ap1 player.placeatme 0009F957 1 340 0
+console-at ap1 player.placeatme 00051445 1 380 0
+console-at a2 player.setangle z 0
+console-at save save ERFishTest
+console-at away load OBVRHarnessTall
+console-at again load ERFishTest
+console-at dead killall
+wait 12
+mark ready
+wait 13
+mark there
+wait 5
+mark a0
+wait 0.6
+mark ap0
+wait 1
+mark a1
+wait 0.6
+mark ap1
+wait 1
+mark a2
+wait 8
+mark seen
+wait 3
+mark save
+wait 5
+mark away
+wait 22
+mark awayend
+wait 1
+mark again
+wait 25
+mark there2
+wait 6
+mark seen2
+wait 3
+mark dead
+wait 8
+mark end
+wait 2

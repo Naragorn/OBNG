@@ -349,10 +349,8 @@ taken. VoiceCache and LODFileIndex log a hook at the enclosing function's entry
 (0x006A9E00, 0x0042C1D0, 0x00431800). Its INI advises `bCacheVoiceAudio=0`
 beside VoiceDecode. TopicSort still redirects 0x0044F8F6.
 
-OBNG's shared texture route accepts the DLLs listed in
-`src/engine/io/TextureRoute.h` (`kCompanions`), by length and SHA-256. Every
-other build still switches AssetOptimizer off. A new release needs its source
-read and a paired run before it goes into the list.
+OBNG's shared texture route accepted listed DLLs only, by length and SHA-256,
+until [2026-12-31](#engine-refinements-110-beta-2026-12-31).
 
 **Measured, OBVR stand-in 90 Hz, Proton, single pass, the 107-entry profile,
 Market District then Anvil, OBNG-player.ini and the peer's packaged INI.** All
@@ -382,6 +380,53 @@ site A and stream cleanup still yield to OBNG.
 **Unverified.** The BudgetGovernor claim: its cycle calibration fails under
 Proton before it matters. Native Windows, a reversed load order, long play, and
 frame times with 1.0.1 (these runs shared the machine and were not timed).
+
+### Engine Refinements 1.1.0-beta, 2026-12-31
+
+**Read.** The release/1.1.0b source (DLL `c23d33f14e4d6f38`, 728,576 bytes)
+leaves ResampleCache as it was in 1.0.1b and adds five fixes, all on by
+default: `bStopActorListSpin`, `bAttachCreaturePartsOnce`, `bClimbShortStairs`,
+`bGetUpWhereBodyLies` and `bFindGroundUnderHugeActors`. None of them changes a
+frame time on purpose. `bAttachCreaturePartsOnce` patches 0x004E1734, the
+instruction after JoinBodies' call at 0x004E172F; no byte is shared.
+
+**OBNG's version list is gone.** Until this day `kCompanions` named the DLLs
+with which OBNG shared the texture path, and every new release switched
+AssetOptimizer off until OBNG had an update of its own (measured with 1.1.0:
+"unknown companion", base-er110-dds). The route now takes only the import
+0x00A28364, with or without a peer, and never the call at 0x007610D3. It checks
+what it depends on: the thunk's bytes and the import's original value.
+
+- **Derived.** A peer that forwards to the thunk reaches OBNG, in either load
+  order. One that creates the texture itself does not, and OBNG then adds
+  nothing there. Reloaded E3 is such a peer: its MemoryManagement hook
+  replaces the call with D3DXCreateTextureFromFileInMemoryEx (read).
+- **Read.** A peer that makes mipmaps of its own gets no second set:
+  `Candidate` refuses a source with more than one level.
+
+**Measured, OBVR stand-in 90 Hz, Proton, single pass, the players' INI with a
+5 s summary, the peer's packaged INI, runs of 2026-12-31**
+(`artifacts/er-110-check`, `obng-dds-cache.txt`: Market District, then Anvil).
+All PASS. The scene's textures come from a DDS cache that was already warm.
+
+| OBNG | Peer | Run | AssetOptimizer |
+| --- | --- | --- | --- |
+| `9611453a`, before the change | 1.1.0 | 085034-slot1 | off, unknown companion |
+| `f3aec95955e59274`, import alone | 1.1.0 | 090528-slot2 | 102 cached uploads in the first window, 0 retries, 0 errors |
+| `f3aec95955e59274`, import alone | none | 090658-slot2 | 103 cached uploads in the first window, 0 retries, 0 errors |
+
+The peer logged "texture create 007610D3 chained to 009A1AC8" beside the new
+route. It still yields 0x0066C162 (GrassRetain) and 0x0077ACB8 to OBNG.
+
+**Measured, JoinBodies beside `bAttachCreaturePartsOnce`**
+(`obng-engine-refinements-fish-zombies.txt`, a build of 685c9c3 that took the
+texture call as before). Five slaughterfish and four zombies, saved, another save
+loaded, the first loaded again. The peer skipped five second bodies, all fish,
+none of a joined model. OBNG joined the same 68 shapes to 12 with the peer
+(085747-slot1) and without (085521-slot1). No crash.
+
+**Unverified.** A build of the peer that creates textures another way, a load
+order with the peer first, native Windows, long play and frame times.
 
 ### Flight over cell borders with and without Engine Refinements 1.0.1-beta, 2026-12-22
 

@@ -10,7 +10,6 @@
 
 #include "DdsCache.h"
 #include "Memory.h"
-#include "engine/io/TextureRoute.h"
 
 namespace obng::plugin {
 namespace {
@@ -19,11 +18,9 @@ namespace {
 // E8 F0 09 24 00 calls 0x009A1AC8, FF 25 64 83 A2 00 goes to the PE import
 // D3DXCreateTextureFromFileInMemory. Independent sites in Proto's
 // ResampleCache.cpp and NiDX9SourceTextureData's reconstructed 2D branch.
-constexpr UInt32 kCall = 0x007610D3, kThunk = 0x009A1AC8;
-constexpr UInt8 kOriginal[] = {0xE8, 0xF0, 0x09, 0x24, 0x00};
+constexpr UInt32 kThunk = 0x009A1AC8, kImportSlot = 0x00A28364;
 constexpr UInt8 kImport[] = {0xFF, 0x25, 0x64, 0x83, 0xA2, 0x00};
 using Create = HRESULT(WINAPI*)(void*, const void*, UINT, void**);
-namespace tx = obng::engine::textures;
 Create g_create = nullptr;
 using namespace mips;
 std::atomic<DdsCache*> g_cache{nullptr};
@@ -97,69 +94,25 @@ bool LocateTool() {
 	return attrs != INVALID_FILE_ATTRIBUTES && !(attrs & FILE_ATTRIBUTE_DIRECTORY);
 }
 
-// The version is set only for Known.
-tx::Peer FindCompanion(HMODULE loaded, const char*& version) {
-	wchar_t path[MAX_PATH]{};
-	try {
-		if (loaded) {
-			const auto len = GetModuleFileNameW(loaded, path, MAX_PATH);
-			if (!len || len >= MAX_PATH) return tx::Peer::Unknown;
-		}
-		const Path file = loaded ? Path(path) : Path(g_tool).parent_path() / "ProtoEngineRefinements.dll";
-		if (!loaded && GetFileAttributesW(file.c_str()) == INVALID_FILE_ATTRIBUTES && GetLastError() == ERROR_FILE_NOT_FOUND)
-			return tx::Peer::Absent;
-		for (const auto& build : tx::kCompanions) {
-			if (!MatchesFile(file, build.length, build.sha256)) continue;
-			version = build.version;
-			return tx::Peer::Known;
-		}
-		return tx::Peer::Unknown;
-	} catch (...) {
-		return tx::Peer::Unknown;
-	}
-}
-
-tx::Owner CallOwner(HMODULE module) {
-	if (Verify(kCall, kOriginal, sizeof(kOriginal))) return tx::Owner::Game;
-	if (!module || *reinterpret_cast<const UInt8*>(kCall) != 0xe8) return tx::Owner::Other;
-	UInt32 relative;
-	std::memcpy(&relative, reinterpret_cast<const void*>(kCall + 1), 4);
-	const auto target = reinterpret_cast<const void*>(kCall + 5 + relative);
-	MEMORY_BASIC_INFORMATION info{};
-	return VirtualQuery(target, &info, sizeof(info)) && info.AllocationBase == module ? tx::Owner::Peer : tx::Owner::Other;
-}
-
-// PE import RVA 0x00628364, independently the operand of the sole thunk
-// at 0x009A1AC8. ResampleCache.cpp forwards to that thunk. Keep the engine
-// call unchanged so the outer handler can also install after OBNG.
+// PE import RVA 0x00628364, independently the operand of the sole thunk at 0x009A1AC8. Only the import is taken.
+// The call at 0x007610D3 stays free for another plugin (Engine Refinements' ResampleCache, Reloaded E3), whichever
+// build it is and whenever it installs: what it hands on to the thunk arrives here, the rest never does. A texture
+// that already has its mipmaps passes through unchanged.
 bool InstallTextureRoute(LogFn log) {
-	auto* slot = reinterpret_cast<void* volatile*>(0x00A28364);
+	auto* slot = reinterpret_cast<void* volatile*>(static_cast<std::uintptr_t>(kImportSlot));
 	auto module = GetModuleHandleW(L"d3dx9_27.dll");
-	auto original = module ? GetProcAddress(module, "D3DXCreateTextureFromFileInMemory") : nullptr;
-	auto peer = GetModuleHandleW(L"ProtoEngineRefinements.dll");
-	const char* version = "";
-	const auto policy = tx::Select(CallOwner(peer), FindCompanion(peer, version), Verify(kThunk, kImport, sizeof(kImport)),
-	                               original && *slot == reinterpret_cast<void*>(original));
-	if (policy == tx::Route::Skip) {
-		log("AssetOptimizer: unknown companion or occupied texture call, thunk or import. Left unchanged");
+	auto original = module ? reinterpret_cast<void*>(GetProcAddress(module, "D3DXCreateTextureFromFileInMemory")) : nullptr;
+	if (!original || !Verify(kThunk, kImport, sizeof(kImport)) || *slot != original) {
+		log("AssetOptimizer: another plugin holds the texture thunk 009A1AC8 or its import 00A28364. Left unchanged");
 		return false;
-	}
-	if (policy == tx::Route::Direct) {
-		g_create = reinterpret_cast<Create>(kThunk);
-		UInt8 bytes[5] = {0xE8};
-		const UInt32 relative = reinterpret_cast<UInt32>(&CreateTexture) - (kCall + 5);
-		std::memcpy(bytes + 1, &relative, sizeof(relative));
-		return SafeWrite(kCall, bytes, sizeof(bytes));
 	}
 	g_create = reinterpret_cast<Create>(original);
 	DWORD old = 0, ignored = 0;
 	if (!VirtualProtect(const_cast<void**>(slot), sizeof(*slot), PAGE_READWRITE, &old)) return false;
-	auto previous = InterlockedCompareExchangePointer(slot, reinterpret_cast<void*>(&CreateTexture), reinterpret_cast<void*>(original));
+	auto previous = InterlockedCompareExchangePointer(slot, reinterpret_cast<void*>(&CreateTexture), original);
 	if (!VirtualProtect(const_cast<void**>(slot), sizeof(*slot), old, &ignored))
 		log("AssetOptimizer: failed to restore import page protection (%lu)", GetLastError());
-	if (previous != reinterpret_cast<void*>(original)) return false;
-	log("AssetOptimizer: Engine Refinements %s detected. Shared D3DX import 00A28364, leaving 007610D3 to ResampleCache", version);
-	return true;
+	return previous == original;
 }
 
 }  // namespace
