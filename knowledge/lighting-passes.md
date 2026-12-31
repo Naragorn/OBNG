@@ -1075,3 +1075,56 @@ there and gone in turn. SkinShader 1,011 of 20,013. The wall flickered at the sa
 A tour of twelve places in the same cell with the guard, before the fix: with `Lighting30Kinds=1` the wall flickers at one
 place (20261231-140859-slot2), with 0 at none (20261231-140917-slot3). The cell without the guard, sixteen places: no
 flicker with either - no actor, no shadow pass, no bias.
+
+## The one-pass shadow's distance: `[Probe] Lighting30ShadowBias` (built and measured 2026-12-31)
+
+`src/engine/render/Lighting30ShadowBiasLogic.h`, tests/Lighting30ShadowBiasLogicTest.cpp,
+plugin/src/Lighting30ShadowBias.{h,cpp}, called where plugin/src/Lighting30Clip.cpp takes the programs as the game makes
+them. Found while looking into a player's report on 0.1.5 ("the shadowing on some npc faces was odd").
+
+**Read** (the nineteen shader packages): SM3023.pso, the program of the one-pass actor shadow (0x14E .. 0x151, given to
+moved geometry by `Lighting30Shadows`), compares the depth with the shadow map under a bias of -1/256 of the light's
+radius. SLS2076 .. SLS2081, the game's programs for the same shadow (0x177 .. 0x17A), take -1/5120. The section "The
+picture gate" above has the two numbers since 2026-11-24, as a reason for a floor a little darker. The other difference
+is the samples: seventeen in SM3023.pso; two, five or nine in the game's, by the video option "Shadow Filtering"
+(BSShaderManager::iShadowFilter 0x00B430B0, asked at every draw).
+
+**What it does.** What stands closer to a surface than twenty times the game's bias casts no shadow on it. A room's floor
+hardly shows it. The caster itself does, with the video option "Self Shadows" (`bActorSelfShadowing`, off by default):
+its light then falls on its own armour, eyes and clothes as well.
+
+**The faces are the game's.** Measured: with "Self Shadows" on, a face lit from the side has hard dark patches at the
+eye, the cheek and the jaw, alike with OBNG and without it; with the option off there are none. Their edges are those of
+the two-sample program (seen, not read: which list gives a head that pass).
+
+**The fix.** The one value of exactly -1/256 among the constants a program defines, in a program that reads the sampler
+ShadowMap, becomes -1/5120 in the package's bytecode before the program is made. Over all 10,978 programs of the nineteen
+packages the rule finds nine: SM3023.pso in each package that has one-pass programs (004, 007, 009, 012, 013, 016 ..
+019). The samples stay as they are: the edges are as soft as with the option at its highest, and the shadow a little
+darker than the game's.
+
+**Measured** (Deck, flat, 1920x1080, the players' INI, HDR and bloom off, one run each): Teekeeus in mithril on the road
+at -36311, 79784, noon, the camera at the side the sun comes from, time and AI stopped; how much darker three spots are
+than in the game with the option off (20261231-162022-slot2), each spot found again by the part of the figure it is on.
+The eye moves, so its number scatters by about ten points.
+
+| Run | Setting | the head's shadow on the collar | the shoulder plate's on the mail | the eyelid's on the right eye |
+| --- | --- | --- | --- | --- |
+| 20261231-161350-slot3 | the game, "Shadow Filtering" off | -57 % | -26 % | -20 % |
+| 20261231-161354-slot4 | OBNG 0.1.5 | -56 % | +1 % | -7 % |
+| 20261231-161726-slot2 | OBNG before the fix (5ace612) | -57 % | 0 % | -14 % |
+| 20261231-161722-slot1 | OBNG 0.1.5, `Lighting30Kinds=0` | -57 % | -27 % | -21 % |
+| 20261231-163546-slot1 | with the fix (OBNG.dll afb194c41bc6e7ab) | -58 % | -36 % | -36 % |
+| 20261231-163811-slot4 | the game, "Shadow Filtering" high | -56 % | -28 % | -21 % |
+| 20261231-163627-slot4 | with the fix, "Shadow Filtering" high | -56 % | -33 % | -24 % |
+
+The same on `main` (20261231-171525-slot1): -56 %, -34 %, -24 %. What the sun lights stays: seven spots of the armour
+and the nose within 0.6 % of the game (the two runs with the filter high), no dots or stripes from the smaller bias.
+
+An actor's shadow on other things is as before: in the Weynon Priory house an NPC's shadow falls on the same place of a
+table, the floor and the wall in the game (20261231-172025-slot1), before the fix (20261231-172319-slot1) and with it
+(20261231-172025-slot2). Between the last two 0.2 % of the table's pixels and 0.3 % of the floor's differ by more than 6
+of 255 (after a 4x reduction); against the game 2 to 3 %, along the edge, which the game draws hard with the filter off.
+
+All of it with shader package 017 (RendererInfo.txt: BSSM_SV_2_B). Not looked at: the feet of a figure on a floor,
+Windows, a headset, another package in the game.

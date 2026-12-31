@@ -10,6 +10,7 @@
 #include "Lighting30Depth.h"
 #include "Lighting30List.h"
 #include "Lighting30Reflection.h"
+#include "Lighting30ShadowBias.h"
 #include "Lighting30Specular.h"
 #include "Memory.h"
 #include "ShaderReplacer.h"
@@ -182,6 +183,7 @@ void InstallLighting30Kind(const char* iniPath, LogFn log) {
 	}
 	g_log = log;
 	g_on = true;
+	InstallLighting30ShadowBias(iniPath, log, l30::On(g_bits));  // before the clip, whose calls hand it the programs
 	InstallLighting30Clip(iniPath, log, l30::On(g_bits));
 	InstallLighting30List(iniPath, log, l30::On(g_bits));
 	InstallLighting30Specular(iniPath, log, l30::On(g_bits));

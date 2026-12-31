@@ -148,10 +148,12 @@ constexpr bool TableNameIs(const std::uint32_t* tokens, std::size_t table, std::
 	}
 }
 
-// The float register of the constant `name` in a constant table of `bytes` bytes, or kNone. The table's header
+// The register of the constant `name` in a constant table of `bytes` bytes - a float constant's unless another
+// register set is asked for - or kNone. The table's header
 // has the count of constants at +12 and the offset of their records at +16; a record is 20 bytes: the name's
 // offset, the register set (a word), the register (a word), then what the rule does not need.
-constexpr std::uint32_t RegisterInTable(const std::uint32_t* tokens, std::size_t table, std::uint32_t bytes, const char* name) {
+constexpr std::uint32_t RegisterInTable(const std::uint32_t* tokens, std::size_t table, std::uint32_t bytes, const char* name,
+                                        std::uint32_t set = kFloatSet) {
 	if (bytes < 28) {
 		return kNone;
 	}
@@ -162,7 +164,7 @@ constexpr std::uint32_t RegisterInTable(const std::uint32_t* tokens, std::size_t
 	}
 	for (std::uint32_t i = 0; i < constants; ++i) {
 		const std::uint32_t record = records + i * 20;
-		if (TableWord(tokens, table, record + 4) == kFloatSet && TableNameIs(tokens, table, bytes, TableDword(tokens, table, record), name)) {
+		if (TableWord(tokens, table, record + 4) == set && TableNameIs(tokens, table, bytes, TableDword(tokens, table, record), name)) {
 			return TableWord(tokens, table, record + 6);
 		}
 	}
