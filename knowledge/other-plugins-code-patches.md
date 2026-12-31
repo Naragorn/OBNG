@@ -117,6 +117,33 @@ game (OBVR drawing nothing), HDR on and bloom off as its readme asks, the player
 - **Open**: ENB, Oblivion Reloaded Combined (same DLL name assumed, not checked), and a
   general test instead of a name (compare the bound pixel program's inputs with the vertex outputs).
 
+### Oblivion Reloaded E3 Extended 1.0.0-beta beside OBNG (2026-12-31, measured and read)
+
+[Nexus 56962](https://www.nexusmods.com/oblivion/mods/56962), by the author of Engine Refinements. It goes over E3
+3.6.0mc and replaces OblivionReloaded.dll (`c449cc9848056332`, 869,888 bytes), its INI and its shaders. New for
+OBNG: an occlusion culler of its own (`OcclusionCulling=1`).
+
+**Measured.** Proton on the Steam Deck, flat 1280x800, HDR on, the players' INIs with a 5 s summary, one run each, runs
+of 2026-12-31 in `artifacts/er-110-check`. OBNG 0.1.6 is `bf1960906bf0639f`, main is `f3aec95955e59274`.
+
+| Beside E3 Extended | Weynon Priory, Market, Talos Plaza | Vilverin fire, third person |
+| --- | --- | --- |
+| nothing | 090829-slot2 | 091053-slot1 |
+| OBNG 0.1.6 | 091137-slot2 | 091323-slot1 |
+| OBNG main | 091446-slot2 | 091544-slot1 |
+| OBNG main and Engine Refinements 1.1.0-beta | 091756-slot2 | not run |
+
+All scripts ran to their end without a crash. The pictures show no missing or wrong surfaces and no streaks at the 26
+marks of each orbit. Weather and heading differ between runs, so this is no pixel comparison. The runner's FAIL is the
+missing eye textures and IPD of a flat run, nothing else.
+
+OBNG leaves E3's places alone, as with 3.6.0mc: 0x007C78D0 (the culler's node walk), 0x007ACF40 (the alpha geometry
+index) and 0x0040C91B (actor shadows at rest) are E3's, and draw instancing and the one-pass lighting are off
+because OblivionReloaded.dll is loaded. AssetOptimizer installs on `main` and gets no texture to complete: E3 creates
+them itself (`MemoryManagement=1`). With Engine Refinements as well, its ResampleCache chains to E3's function.
+
+**Unverified.** Windows, frame times, long play, HDR10 output and E3 Extended's other presets.
+
 ### Stretched faces at the Vilverin fire with Reloaded E3 (2026-12-20)
 
 **Read, Oblivion.esm.** The player described the fire before Vilverin Canosel.
