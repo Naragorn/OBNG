@@ -1,0 +1,121 @@
+# A script puts a running follower beside the player from out of sight, eight times; then it runs up from 5000 units
+# without a teleport, then the Anvil docks for the counts. Flat, without other mods. Run it with --headless
+# --no-steamvr --parallel, the players' INI and [Log] SummaryTimer=1: OBNG.log then says for each of the first
+# teleports how many calls were left out and what the actor is no longer handed. 0002A2A8 is TestIMMale, 0002AC61 a
+# package that follows the player at a run. What was measured with it: docs/performance-backlog.md, "A follower that a
+# script puts beside the player".
+ini Render Enabled=0
+ini Render Stereo=none
+ini Render SinglePassStereo=0
+ini SelfCheck ShowPanel=0
+ini Hands Enabled=0
+expect HandScript: finished
+reject HandScript: WARNING
+reject CRASH:
+console-at ready tgm
+console-at ready tcai
+console-at ready setgs fVanityModeAutoDelay 100000
+console-at ready set timescale to 0
+console-at go cow Tamriel -27 -3
+console-at in CloseAllMenus
+console-at in set gamehour to 12
+console-at in fw 00038EEE
+console-at in player.setangle z 90
+console-at far0 0002A2A8.moveto player -3200 0 200
+console-at pkg0 0002A2A8.addscriptpackage 0002AC61
+console-at tele0 0002A2A8.moveto player
+console-at far1 0002A2A8.moveto player -3200 0 200
+console-at pkg1 0002A2A8.addscriptpackage 0002AC61
+console-at tele1 0002A2A8.moveto player
+console-at far2 0002A2A8.moveto player -3200 0 200
+console-at pkg2 0002A2A8.addscriptpackage 0002AC61
+console-at tele2 0002A2A8.moveto player
+console-at far3 0002A2A8.moveto player -3200 0 200
+console-at pkg3 0002A2A8.addscriptpackage 0002AC61
+console-at tele3 0002A2A8.moveto player
+console-at far4 0002A2A8.moveto player -3200 0 200
+console-at pkg4 0002A2A8.addscriptpackage 0002AC61
+console-at tele4 0002A2A8.moveto player
+console-at far5 0002A2A8.moveto player -3200 0 200
+console-at pkg5 0002A2A8.addscriptpackage 0002AC61
+console-at tele5 0002A2A8.moveto player
+console-at far6 0002A2A8.moveto player -3200 0 200
+console-at pkg6 0002A2A8.addscriptpackage 0002AC61
+console-at tele6 0002A2A8.moveto player
+console-at far7 0002A2A8.moveto player -3200 0 200
+console-at pkg7 0002A2A8.addscriptpackage 0002AC61
+console-at tele7 0002A2A8.moveto player
+console-at chase 0002A2A8.moveto player -5000 0 200
+console-at chasepkg 0002A2A8.addscriptpackage 0002AC61
+console-at docks coc AnvilDockGate
+
+wait 12
+mark ready
+wait 1
+key 0x52 1
+wait 0.2
+key 0x52 0
+wait 1.8
+mark go
+wait 14
+mark in
+wait 3
+load 8
+wait 2
+mark far0
+wait 1.5
+mark pkg0
+wait 3.0
+mark tele0
+wait 2.5
+mark far1
+wait 1.5
+mark pkg1
+wait 3.1
+mark tele1
+wait 2.5
+mark far2
+wait 1.5
+mark pkg2
+wait 3.2
+mark tele2
+wait 2.5
+mark far3
+wait 1.5
+mark pkg3
+wait 3.3
+mark tele3
+wait 2.5
+mark far4
+wait 1.5
+mark pkg4
+wait 3.4
+mark tele4
+wait 2.5
+mark far5
+wait 1.5
+mark pkg5
+wait 3.5
+mark tele5
+wait 2.5
+mark far6
+wait 1.5
+mark pkg6
+wait 3.6
+mark tele6
+wait 2.5
+mark far7
+wait 1.5
+mark pkg7
+wait 3.7
+mark tele7
+wait 2.5
+mark chase
+wait 1.5
+mark chasepkg
+wait 24
+load 0
+mark docks
+wait 40
+mark end
+wait 1

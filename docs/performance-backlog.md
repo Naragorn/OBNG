@@ -1374,6 +1374,40 @@ actor that flees or is attacked without a combat package (not read).
 
 Put into the Windows game on 2026-11-12 with `ActorViewRule=1` (Nadi's go), cone 75 degrees, from 1000 units.
 
+### A follower that a script puts beside the player (fixed 2026-12-31, in 0.1.6)
+
+A player's report (Nexus, 2026-12-30): followers that teleport to the player (Vilja, Fergus, CM Partners, DK Follower)
+overshoot the player, sometimes land above, and seem to teleport from a shorter distance.
+
+- **Read** (tes4decomp): the scripts run before the actors' updates of the same frame (`TES::RunScripts`, then
+  `UpdateProcessLists`), and `MoveTo` gives the actor its target's heading. **Derived:** a follower running up out of
+  sight is at the view rule's rate. Put beside the player it is near, so its next update runs in that same frame -
+  with the time and the animation steps of the calls left out on the road before, along the player's heading: past the
+  player. The same kind of fault as the horse's leap after a dismount (0.1.2).
+- **The fix** (`ActorFarUpdateLogic.h` NoteMoved): the update is what walks an actor. When calls were left out and the
+  actor stands more than 16 units from where its last update left it, something else put it there; nothing is owed and
+  the call runs at once with the frame's own time and step. No setting of its own; `ActorFarWhole=0` turns the route off.
+- **Measured** with `tools/hand-scripts/obng-follower-teleport.txt` (flat, no other mods, about 18 ms a frame, one run
+  each, eight teleports a run), the way of the first update after the teleport:
+
+  | Run | Calls left out before | First update | From the player 60 calls later |
+  | --- | --- | --- | --- |
+  | Before the fix | 0 - 11 | 5.8 - 56.7 units | 28 - 59 units |
+  | With the fix | 0 - 13 | 5.5 - 7.4 units | 26 - 43 units |
+  | Before the fix, `ActorViewRule=0` | 0 | 5.5 - 7.8 units | 26 - 38 units |
+
+  Before the fix the step mostly grew with the calls left out: 26 units after 3, 37 after 5, 50 after 10, 57 after 11.
+- **The shorter distance: not seen.** From 5000 units behind, without a teleport, the actor was within 200 units after
+  19.2 s before the fix, 17.1 s with it and 17.7 s with `ActorViewRule=0`. The fix does nothing on that way, so the
+  2 s between the first two are the spread between runs.
+- **Landing above: not seen.** At most 10.6 units above the place of the teleport before the fix and 3.9 with it, on a
+  slope. Not run: the mods named in the report, a town or an interior.
+- **What the rule saves is kept.** The release build's log in a run of its own: all eight teleports recognised, after 1 to
+  15 calls left out (after 15 the call would have been handed 107 units); an actor moved away out of sight runs once
+  and is then left out again. At the Anvil docks no actor counted as moved. There 3 070 - 4 331 calls were left out in
+  a 10 s window, against 4 019 - 5 640 in the run before the fix: fewer near actors stood outside the cone (1 259 -
+  2 252 calls against 2 145 - 3 383), and in both runs the calls left out are what the rates give, 3 of 4 inside the
+  cone and 15 of 16 outside.
 ### The view rule's hidden part (`[Route] ActorViewHidden`, built 2026-11-12, off by default; class C)
 
 An actor inside the cone whose scene node (the reference's +0x3C) the occlusion culler left out of the walk in one

@@ -84,6 +84,7 @@ volatile LONG64 g_skipped = 0;     // of them left out
 volatile LONG64 g_summed = 0;      // calls run with summed time
 unsigned g_gapLogLeft = 0;         // sample lines of such calls left in this summary window (0 without summaries)
 volatile LONG64 g_gaps = 0;        // calls after frames without one (a ridden horse's first after the dismount): nothing owed
+volatile LONG64 g_moved = 0;       // calls of actors something else had moved since their last update (a script's MoveTo): nothing owed
 // The travel measurement: the far actors' way between their updates that ran
 // and the game seconds between them, in thousandths of a unit and microseconds.
 volatile LONG64 g_travelUnits = 0;
@@ -280,6 +281,75 @@ far_update::Entry& EntryFor(UInt32 actor, bool isFar, bool& isNew, float frameSe
 	return entry;
 }
 
+// Whether something else than its update moved the actor since that update (a script's MoveTo): then nothing is owed
+// and this call runs at once (ActorFarUpdateLogic.h NoteMoved).
+bool MovedElsewhere(far_update::Entry& entry, UInt32 actor, float frameSeconds) {
+	float here[3];
+	std::memcpy(here, reinterpret_cast<const void*>(actor + kRefPosition), sizeof(here));
+	far_update::Owed owed;
+	if (!far_update::NoteMoved(entry, here, g_clock, frameSeconds, owed)) {
+		return false;
+	}
+	InterlockedIncrement64(&g_moved);
+	if (g_gapLogLeft != 0) {  // with the summaries only: what the rule until 0.1.5 would have handed this call
+		--g_gapLogLeft;
+		g_log("Route: far actors' whole update - actor %08X (form %08X) was moved from %.0f %.0f %.0f to %.0f %.0f %.0f by something else after %u "
+		      "calls left out; it runs with the frame's %.4f s. Until 0.1.5: %.3f s and the animation's steps since, %.1f %.1f %.1f",
+		      actor, Dword(actor + kFormId), static_cast<double>(owed.from[0]), static_cast<double>(owed.from[1]),
+		      static_cast<double>(owed.from[2]), static_cast<double>(here[0]), static_cast<double>(here[1]), static_cast<double>(here[2]),
+		      owed.leftOut, static_cast<double>(frameSeconds), owed.seconds, static_cast<double>(owed.steps[0]),
+		      static_cast<double>(owed.steps[1]), static_cast<double>(owed.steps[2]));
+	}
+	ActorFarGlideRelease(entry, actor);
+	entry.glide = {};
+	return true;
+}
+
+// The actor's own update, and where it leaves the actor standing. The entry is asked for its actor: an update inside
+// this one could have given it away.
+void Run(far_update::Entry& entry, UInt32 actor, float time) {
+	Original(reinterpret_cast<void*>(actor), time);
+	if (entry.actor == actor) {
+		float here[3];
+		std::memcpy(here, reinterpret_cast<const void*>(actor + kRefPosition), sizeof(here));
+		far_update::NoteStands(entry, here);
+	}
+}
+
+// An update that stands for the calls left out before it: with their summed time and the animation's summed step.
+void RunSummed(far_update::Entry& entry, UInt32 actor, float time, float seconds, double since, bool isFar, bool counted) {
+	InterlockedIncrement64(&g_summed);
+	// The way to go: the animation's steps of the frames this update stands for.
+	// Written only into the animation data the actor has now (its virtual +0x164, read 0x00603CA0): the noted
+	// pointer is a frame old and its object can be freed or replaced since.
+	const UInt32 live = reinterpret_cast<AnimDataFn>(Dword(Dword(actor) + kActorAnimDataSlot))(reinterpret_cast<void*>(actor));
+	if (far_update::RootMotionStale(entry, g_clock.frame, live)) {
+		InterlockedIncrement64(&g_rootStale);
+	}
+	const UInt32 animData = far_update::RootMotionTarget(entry, g_clock.frame, live);
+	float way[3];
+	const bool took = far_update::TakeRootMotion(entry, animData, way);
+	if (isFar) {
+		ActorFarGlideAtUpdate(entry, actor, took ? way : nullptr, seconds);
+	}
+	NoteTravel(entry, actor, counted, since);
+	if (took) {
+		std::memcpy(reinterpret_cast<void*>(animData + kAnimRootMotion), way, sizeof(way));
+		InterlockedIncrement64(&g_rootTaken);
+	} else {
+		InterlockedIncrement64(&g_rootMissing);
+	}
+	auto* frameSeconds = reinterpret_cast<float*>(kFrameSeconds);
+	const float frame = *frameSeconds;
+	*frameSeconds = seconds;
+	g_inSummed = seconds;
+	g_inFar = true;
+	Run(entry, actor, time);
+	g_inFar = false;
+	g_inSummed = 0.0f;
+	*frameSeconds = frame;
+}
+
 // The entry's replacement: __fastcall with an unused second register takes a
 // __thiscall's this and cleans the one stack argument as the original does.
 void __fastcall Update(void* self, void*, float time) {
@@ -395,8 +465,9 @@ void __fastcall Update(void* self, void*, float time) {
 	const bool lower = isFar || taken;
 	bool isNew = false;
 	far_update::Entry& entry = EntryFor(actor, isFar, isNew, *frameSeconds);
+	const bool moved = MovedElsewhere(entry, actor, *frameSeconds);
 	const double since = g_clock.seconds - entry.lastSeconds;
-	const far_update::Step step = far_update::Decide(entry, isNew, every, g_clock, *frameSeconds);
+	const far_update::Step step = far_update::Decide(entry, isNew, moved ? 1u : every, g_clock, *frameSeconds);
 	if (!step.runs) {
 		InterlockedIncrement64(&g_skipped);
 		if (isFar) {
@@ -415,39 +486,11 @@ void __fastcall Update(void* self, void*, float time) {
 		NoteTravel(entry, actor, lower && !isNew, since);
 		far_update::DropRootMotion(entry);
 		g_inFar = lower;
-		Original(self, time);
+		Run(entry, actor, time);
 		g_inFar = false;
 		return;
 	}
-	InterlockedIncrement64(&g_summed);
-	// The way to go: the animation's steps of the frames this update stands for.
-	// Written only into the animation data the actor has now (its virtual +0x164, read 0x00603CA0): the noted
-	// pointer is a frame old and its object can be freed or replaced since.
-	const UInt32 live = reinterpret_cast<AnimDataFn>(Dword(Dword(actor) + kActorAnimDataSlot))(reinterpret_cast<void*>(actor));
-	if (far_update::RootMotionStale(entry, g_clock.frame, live)) {
-		InterlockedIncrement64(&g_rootStale);
-	}
-	const UInt32 animData = far_update::RootMotionTarget(entry, g_clock.frame, live);
-	float way[3];
-	const bool took = far_update::TakeRootMotion(entry, animData, way);
-	if (isFar) {
-		ActorFarGlideAtUpdate(entry, actor, took ? way : nullptr, step.seconds);
-	}
-	NoteTravel(entry, actor, lower && !isNew, since);
-	if (took) {
-		std::memcpy(reinterpret_cast<void*>(animData + kAnimRootMotion), way, sizeof(way));
-		InterlockedIncrement64(&g_rootTaken);
-	} else {
-		InterlockedIncrement64(&g_rootMissing);
-	}
-	const float frame = *frameSeconds;
-	*frameSeconds = step.seconds;
-	g_inSummed = step.seconds;
-	g_inFar = true;
-	Original(self, time);
-	g_inFar = false;
-	g_inSummed = 0.0f;
-	*frameSeconds = frame;
+	RunSummed(entry, actor, time, step.seconds, since, isFar, lower && !isNew);
 }
 
 }  // namespace
@@ -526,10 +569,11 @@ void LogActorFarUpdateSummary() {
 	}
 	g_log("Route: far actors' whole update (every %u. call beyond %.0f units, %s in this window) - %lld calls of far actors (%lld of them in combat, at the "
 	      "full rate), %lld left out, %lld run with summed time; %lld calls of far actors inside the view cone, at every %u. call; %lld calls "
-	      "after frames in which the actor was updated another way or not at all, run with the frame's own time",
+	      "after frames in which the actor was updated another way or not at all and %lld of actors something else had moved, run with the frame's "
+	      "own time",
 	      g_every, static_cast<double>(g_distance), wasOn ? "on" : "off", farCalls, InterlockedExchange64(&g_farCombat, 0), skipped, summed,
 	      InterlockedExchange64(&g_farSeen, 0), g_seenEvery != 0 && g_seenEvery < g_every ? g_seenEvery : g_every,
-	      InterlockedExchange64(&g_gaps, 0));
+	      InterlockedExchange64(&g_gaps, 0), InterlockedExchange64(&g_moved, 0));
 	const double travelUnits = static_cast<double>(InterlockedExchange64(&g_travelUnits, 0)) / 1000.0;
 	const double travelSeconds = static_cast<double>(InterlockedExchange64(&g_travelMicros, 0)) / 1000000.0;
 	const double movingUnits = static_cast<double>(InterlockedExchange64(&g_movingUnits, 0)) / 1000.0;
