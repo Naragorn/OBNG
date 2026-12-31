@@ -55,6 +55,8 @@ loaded main menu). Marks: **read** = seen in the file or the EXE's data;
 - **Measured** (OBNG's update notice, `plugin/src/UpdateNotice.cpp`, four headless runs beside OBVR): called from the
   update step with the main menu (0x414) on top, the box opens, takes the click and calls the callback after closing;
   the first button reads 0, the second 1, and the main menu is usable again.
+- **Read** (tes4decomp, `MessageMenu::Create`): the text goes into the tile's string as it is, without a format or a
+  fixed buffer. OBNG's news (`plugin/src/NewsLogic.h`) are the first text there that comes from outside the DLL.
 
 ## Modern engines
 
