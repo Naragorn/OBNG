@@ -4,6 +4,8 @@
 // main thread's update steps still come; after ten seconds without one it writes, once a stall, every thread's
 // instruction pointer with the code addresses on its stack, and the holder of each lock made known to it.
 
+#include <cstddef>
+
 #include "ShadowTimeInfo.h"
 
 namespace obng::plugin {
@@ -17,5 +19,8 @@ void InstallHangWatch(const char* iniPath, LogFn log);
 // A critical section whose holder a dump should name (the engine's by address, OBNG's own). Up to 48; before or
 // after the install.
 void HangWatchLock(const char* name, const void* criticalSection);
+
+// A code address as "module+offset", the game's own as the plain address; false for a word that is no module's code.
+bool DescribeCodeAddress(UInt32 word, char* out, std::size_t size);
 
 }  // namespace obng::plugin
