@@ -124,6 +124,10 @@ main source of measured engine facts; it stays a separate project.
 - `tools/ghidra/` - the headless scripts that seed names and export slices;
   `tools/workflows/` - the agent workflow that works a slice
   (`docs/re-workflow.md` is its contract).
+- `docs/news.md` - how to tell every player something in the main menu without
+  a release (from 0.1.6 on): `news.txt` on the branch `main`. Once pushed, all
+  of them see it at their next start. It also says why another product's
+  release here (Viblivion) must never be marked as the latest.
 
 ## Findings from the other projects
 

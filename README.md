@@ -146,6 +146,7 @@ game through it. Nothing modifies the EXE on disk. OBVR is the VR mod and stays 
 - `tools/release/` - a release: `measure.sh` runs the places without and with OBNG.dll, `charts.py` makes the
   numbers and charts, `make-video.py` the side-by-side films, `package.py` the archive `dist/OBNG-<version>.zip`
   (`plugin/OBNG-player.ini` shipped as `OBNG.ini`). `docs/nexusmods-page.md` is the release page's text and checklist.
+- [News in the main menu](docs/news.md) - how to show every player a text once, without a release: `news.txt` on `main`.
 - `AGENTS.md` - the rules: evidence marks, two sources per address, what
   stays out of Git.
 
