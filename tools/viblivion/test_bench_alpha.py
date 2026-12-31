@@ -1,13 +1,22 @@
 """Class A replay and timing separation for the alpha specialization."""
+import io
 import unittest
 
-from alpha_report import differential
+from alpha_report import conditions, differential
 from alpha_overlay import shader
 from paired_plan import preset
 from paired_report import plan
 
 
 class Alpha(unittest.TestCase):
+    def test_conditions(self):
+        out = io.StringIO()
+        host = dict(freq1_input=dict(mean=1500e6, worst=1600e6), VmSwap=dict(mean=512, worst=2048),
+                    temp1_input=dict(mean=61000), power1_average=dict(mean=14e6))
+        conditions([dict(name='trial', vr=True, positions={'road': (1, 2, 3)},
+                         scenes={'road': dict(host=host)})], out)
+        self.assertEqual(out.getvalue().splitlines()[-1], 'trial,xr,road,1,2,3,1500.0,1600.0,61.0,14.0,0.5,2.0')
+
     def test_isolation(self):
         for vr in (True, False):
             for flag in ('alpha', 'alpha-proof'):

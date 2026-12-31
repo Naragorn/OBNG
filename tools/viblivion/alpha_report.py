@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Reject mixed builds, incomplete trials and empty alpha-test proofs."""
 import argparse
+import csv
 from collections import Counter
 import json
 import re
@@ -87,15 +88,32 @@ def check(names, profile=False):
     return results, diagnostics
 
 
+def conditions(results, output):
+    out = csv.writer(output, lineterminator='\n')
+    out.writerow('run,mode,window,x,y,z,gpu_mhz,gpu_peak_mhz,temp_c,power_w,swap_mib,peak_swap_mib'.split(','))
+    for trial in results:
+        for name, row in trial['scenes'].items():
+            host = row['host']
+            freq, swap = host['freq1_input'], host['VmSwap']
+            out.writerow([trial['name'], 'xr' if trial['vr'] else 'desktop', name, *trial['positions'][name],
+                          round(freq['mean']/1e6, 1), round(freq['worst']/1e6, 1),
+                          round(host['temp1_input']['mean']/1e3, 1),
+                          round(host['power1_average']['mean']/1e6, 2),
+                          round(swap['mean']/1024, 2), round(swap['worst']/1024, 2)])
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument('--gpu-profile', action='store_true')
     modes.add_argument('--details', action='store_true')
+    modes.add_argument('--conditions', action='store_true')
     parser.add_argument('names', nargs='+')
     args = parser.parse_args()
     results, proofs = check(args.names, args.gpu_profile)
-    if args.details:
+    if args.conditions:
+        conditions(results, sys.stdout)
+    elif args.details:
         print(json.dumps(proofs, indent=2))
     else:
         (gpu_export if args.gpu_profile else export)(results, sys.stdout)
