@@ -92,6 +92,80 @@ The clock is coarse in two ways.
   smallest correct change. A fixed simulation step with interpolation is the
   larger one, and it touches every time-driven system.
 
+## A frame limit (built in OBNG and measured, 2026-12-31)
+
+`[Display] FrameLimit=<fps>` (0 = off, the default; `plugin/src/FrameLimitLogic.h`), asked for on Nexus by
+falloutnut194567.
+
+- **Where** (read): the wait stands right behind the update step, at the main loop's call of it, 0x0040F270
+  (`StepHooks.cpp`). The step ends with Present, so all of the next frame comes after the wait: the loop's top, OBNG's
+  other work before the step, the input and the tick at 0x0040D89F. Loading screens drawn while the step does not
+  return are not held.
+- **What it leaves alone**: `GetTickCount`, the time info, the physics step, Present and the device. It reads the
+  performance counter only.
+- **How**: frames begin on a beat. A late frame begins at once and starts the beat anew, none is made shorter to catch
+  up. A high-resolution timer sleeps until 1 ms before the beat, the rest is waited out awake; without that timer
+  (Windows before 10 1803) `Sleep` at 1 ms resolution and 2 ms awake.
+- **In VR** it stands aside while `openvr_api.dll` is loaded: OBVR frees it when there is no headset (read in OBVR's
+  `OpenVRBackend.cpp`).
+
+**Measured** on the Steam Deck, flat, 1280x800, one run each, `tools/hand-scripts/obng-frame-limit.txt` with
+`--exclusive`, MangoHud's frame log; the room and the view over water, 8 s each. These runs still had the wait before
+the update step (see Display Tweaks below):
+
+| FrameLimit | Beside it | Room, fps | Water, fps | Median frame, ms |
+| --- | --- | --- | --- | --- |
+| 0 | nothing | 363.7 | 139.2 | 2.36 / 6.93 |
+| 60 | nothing | 59.6 | 60.0 | 16.66 / 16.65 |
+| 120 | nothing | 120.0 | 117.5 | 8.34 / 8.31 |
+| 60 | MangoHud's limit at 60 | 60.0 | 60.0 | 16.65 / 16.63 |
+| 60 | MangoHud's limit at 45 | 45.0 | 44.7 | 22.22 / 22.22 |
+| 60 | vertical sync (gamescope, 60 Hz) | 60.0 | 59.5 | 16.68 / 16.65 |
+| 60 | OBVR with the stand-in headset at 90 Hz | 89.9 | 45.4 (OBVR's own pace) | 11.11 / 22.20 |
+
+- The beat itself, from a build that timed it over 54 s at 60: the frames that waited began 0.01 ms late on average
+  and under 0.002 ms in 16 of 18 stretches of 3 s; the longest miss was 28 ms, once (its cause was not looked at). The
+  timer woke up to 0.8 ms late, twice later. What MangoHud still shows as scatter (0.8 to 1.3 ms in most stretches) is
+  the frames' own work before Present (derived). The single frames of 54 to 91 ms over the water come without a limit
+  too (69 ms).
+- **Unverified**: Windows, a real headset, and Oblivion Stutter Remover, which has a limit of its own (`fMaximumFPS`)
+  and was not on this machine. If another plugin has replaced the call at 0x0040F270 before OBNG, the limit stays off
+  with a line in `OBNG.log`.
+
+### Beside Oblivion Display Tweaks 1.3 (Nexus 50348; read in its DLL and measured, 2026-12-31)
+
+It has no limit of its own. What it does to the clock (read, addresses in the EXE):
+
+- `iTickFix` replaces the import of `GetTickCount` at 0x00A280D0, 1 by a function on the performance counter, 2 by
+  `timeGetTime` with a 1 ms period.
+- `bFPSFix` puts a jump at the main loop's top, 0x0040F1A3. There it measures the time since its last call and writes
+  it, held to `iMaxFPSTolerance` and `iMinFPSTolerance`, into the time info's fixed step 0x00B33E94 (below the minimum
+  rate 0) and into `fMaxTime` 0x00B2E2E8. In play the game's clock is then this measure, not the tick; the fixed step's
+  third writer beside the two in the slice below.
+- So a rate above `iMaxFPSTolerance` (200) makes the game run fast; its INI asks for the cap plus 60 there.
+
+The wait stood before the update step at first, between that measure and the rest of the frame. **Measured**,
+`FrameLimit` 60 with its default INI, one run, the wait's place changed every 3 s, the stretches with a load left out:
+
+| The wait | The clock's change from frame to frame, mean | Physics steps in 3 s (180 frames) |
+| --- | --- | --- |
+| before the step | 0.47 to 2.20 ms | 184 to 198 |
+| behind the step | 0.03 to 0.47 ms | 181 to 183 |
+
+So it stands behind the step. Without Display Tweaks both places are even (0.001 and 0.01 ms, OBVR's precise clock on).
+
+**Measured** with the wait there, one run each, the same scene, no crash, every plugin loaded:
+
+| FrameLimit | Mods | Room, fps | Water, fps |
+| --- | --- | --- | --- |
+| 60 | Display Tweaks, its default INI | 60.0 | 60.0 |
+| 120 | Display Tweaks, `iMaxFPSTolerance` 180 | 119.8 | 119.5 |
+| 120 | the same with `iTickFix` 2, `bUseD3D9Ex` and `bUseFlipExSwapMode` on (126 over the water without a limit) | 120.0 | 118.5 |
+| 60 | Display Tweaks, Engine Refinements and Engine Tweaks 1.1.0-beta | 60.0 | 60.0 |
+| 60 | the same and Oblivion Reloaded E3 3.6.0mc with E3 Extended 1.0.0-beta | 60.0 | 60.1 |
+
+Engine Refinements knows the call at 0x0040F270 (read, a table in its DLL) and said nothing about it in its log.
+
 ## From the frame-clock slice (2026-10-26, run wf_b24db2af-f80)
 
 Seven functions mapped from the Ghidra export, each tried by three skeptics;

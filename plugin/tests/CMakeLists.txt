@@ -426,3 +426,8 @@ add_executable(UpdateNoticeLogicTest UpdateNoticeLogicTest.cpp)
 target_include_directories(UpdateNoticeLogicTest PRIVATE ../src ../../tests)
 target_compile_options(UpdateNoticeLogicTest PRIVATE -Wall -Wextra -Werror)
 add_test(NAME UpdateNoticeLogicTest COMMAND UpdateNoticeLogicTest)
+
+add_executable(FrameLimitLogicTest FrameLimitLogicTest.cpp)
+target_include_directories(FrameLimitLogicTest PRIVATE ../src ../../tests)
+target_compile_options(FrameLimitLogicTest PRIVATE -Wall -Wextra -Werror)
+add_test(NAME FrameLimitLogicTest COMMAND FrameLimitLogicTest)
