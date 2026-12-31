@@ -954,3 +954,45 @@ Standing, ms a frame (inclusive):
   that run the culler sent about 40 tests a pass against about 300 and found 1 000 - 2 000 hidden a window against
   about 100 000. Why it tested so little there was not read; a culler that left out 240 a pass in every run would
   take about 0.7 ms off the scene (240 draws at 2.8 us).
+
+## The depth bias left over: `[Probe] Lighting30DepthReset` (built and measured 2026-12-31)
+
+`src/engine/render/Lighting30DepthLogic.h` (the addresses with their sources), tests/Lighting30DepthLogicTest.cpp,
+plugin/src/Lighting30Depth.{h,cpp}. From a player's report on 0.1.5: parallax walls lose their texture, flickering, when
+one stands close to them, "good example is the chargen dungeon wall", gone with `Lighting30Kinds=0`.
+
+**Read.** Only two functions of the EXE write D3DRS_SLOPESCALEDEPTHBIAS and D3DRS_DEPTHBIAS: ShadowLightShader's setup
+0x007C9F30 and Lighting30Shader's 0x007FF4A0. Both write them for every pass, 0 for most, -0.0001 for the actor shadow
+passes (0x177 .. 0x17A, 0x14E .. 0x151), and nothing puts the old value back. ParallaxShader's setup 0x008067F0,
+SkinShader's 0x008098E0 and SpeedTreeBranchShader's 0x0080F280 write neither for the passes they set up themselves. A
+parallax wall under several lights is drawn in several passes; the later ones, the one with the texture among them
+(BSSM_TEXTURE_Px 0x10D), test the depth for EQUAL.
+
+**Derived.** In the game's own frame ShadowLightShader passes stand all along the pass ids and each puts the bias back to
+0. `Lighting30Kinds=1` takes nearly all of them away. An actor shadow's -0.0001 then stays into the next frame; when one
+of the few passes left puts it back between the wall's first pass and its texture pass, the depth is another and the
+texture pass draws nothing. Close to the wall its fog pass goes too (the specular fade at 1, one light at most beside the
+scene's: the combined passes 0xB0 .., read), which would have been the last to put the bias back.
+
+**The fix.** The passes get the bias of 0 they find in the game's own frame (derived, above). The setup slots of the three
+shaders are taken; before the game's setup runs, a bias that is not 0 is put back to 0 through the game's own render state (0x0077B000,
+which compares with its copy first, so a bias that is 0 costs two reads and no call). The shadow passes the shaders hand
+on to 0x007C9F30 are left alone. Only with `Lighting30Kinds`; `Lighting30DepthReset=0` turns it off, 2 counts only.
+
+**Measured** (Deck, flat, 1280x800, the players' INI, OBNG.dll cbadced4e9c778cf, one run each): ImperialDungeon01, the
+player's cell, the guard Baurus (00032A17) put before the wall with the window, the player behind him, time and AI
+stopped, filmed. Counted: frames in which more than 40 of the picture's 4000 blocks change by more than 14 of 255 (most of
+the wall's jumps are 2000 to 2600 blocks).
+
+| Run | Setting | Jumps in 34 s |
+| --- | --- | --- |
+| 20261231-141542-slot2 | `Lighting30DepthReset=2` (as 0.1.5 draws) | 458: the wall and its side lose the texture and stand there in the light alone, in most frames |
+| 20261231-141458-slot4 | `Lighting30DepthReset=1` | 18, the camera's own moves from place to place; the wall keeps its texture |
+
+The tour of twelve places below again, with the counters (20261231-141717-slot1, `Lighting30DepthReset=2`): of 219,748
+setups of ParallaxShader 2,735 found a bias left over, -0.0001 with the slope at 0, the actor shadow's; 1,862 times it was
+there and gone in turn. SkinShader 1,011 of 20,013. The wall flickered at the same place; with the reset (20261231-141726-slot2) it did not.
+
+A tour of twelve places in the same cell with the guard, before the fix: with `Lighting30Kinds=1` the wall flickers at one
+place (20261231-140859-slot2), with 0 at none (20261231-140917-slot3). The cell without the guard, sixteen places: no
+flicker with either - no actor, no shadow pass, no bias.
