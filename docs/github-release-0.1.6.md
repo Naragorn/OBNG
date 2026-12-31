@@ -143,7 +143,7 @@ cost of the grass with other mods' grass settings, and the follower mods themsel
 If you're updating from 0.1.5, replace `OBSE/Plugins/OBNG.dll`. You can keep your existing `OBNG.ini`.
 
 - Fixed a rare crash while saving. It could happen when the game saved, for example with an autosave, just as OBNG was unloading an area with several people or creatures in it. The save being written was cut short. Older saves were not affected.
-- Fixed low FPS near people, with or without Oblivion Reloaded E3 (since 0.1.5). If you set `VolatilePack=0` because of it, you can set it back to 1.
+- Fixed low FPS near people, with or without Oblivion Reloaded E3 (since 0.1.5). If you set `VolatilePack=0` because of it, you can set it back to 1. Thanks to KillerHell for the report.
 - Distant grass now stays in place when you turn the camera. Before, patches could be missing at the edge of the view and pop in. To turn this off, add `GrassAllAround=0` under `[Fix]` in `OBNG.ini`.
 - Fixed followers overshooting you when a mod teleports them to you while they are running to catch up. Thanks to ElderScrollsFan001 for the report.
 - Fixed walls and other surfaces with parallax textures flickering and losing their texture up close when a person or creature was nearby. If you set `Lighting30Kinds=0` because of it, you can set it back to 1. Thanks to papayoyos for the report.
