@@ -7,6 +7,8 @@ Usage: as-played-ini.py <out file> [Section.Key=Value ...]
 import re, sys
 WINDOWS = '/run/media/nadi/Programs/Steam/steamapps/common/Oblivion/Data/OBSE/Plugins/OBNG.ini'
 out, sets = sys.argv[1], sys.argv[2:]
+if not any(s.startswith('Updates.CheckForUpdates=') for s in sets):
+    sets.append('Updates.CheckForUpdates=0')  # a message box over the main menu would hold the run up
 text = open(WINDOWS, errors='replace').read().replace('\r\n', '\n')
 for item in sets:
     where, value = item.split('=', 1)

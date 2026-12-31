@@ -46,6 +46,16 @@ loaded main menu). Marks: **read** = seen in the file or the EXE's data;
   `string`, `x` and `y` after the include draws as the menu's own buttons
   do, with their highlight under the cursor.
 
+## A message box over the main menu
+
+- **Read** (objdump, 2026-12-22; the names agree in xOBSE's `GameAPI.cpp` and tes4decomp): `ShowMessageBox`
+  0x00579C10 is cdecl (text, callback, the first button's result, the button labels, a null at the end). In menu mode it
+  calls the builder 0x005BC8B0. `GetMessageMenuResult` 0x00578D70 returns the pressed button (InterfaceManager +0xB0)
+  and sets it back to -1.
+- **Measured** (OBNG's update notice, `plugin/src/UpdateNotice.cpp`, four headless runs beside OBVR): called from the
+  update step with the main menu (0x414) on top, the box opens, takes the click and calls the callback after closing;
+  the first button reads 0, the second 1, and the main menu is usable again.
+
 ## Modern engines
 
 A menu is a tree of widgets with named slots that mods extend through an
