@@ -9,6 +9,7 @@ import sys
 
 import bench_frames as metrics
 from bench_frames import require
+from vegetation_checks import activation
 import bench_native
 import bench_plan as plan
 import bench_report
@@ -45,10 +46,21 @@ def native(run, meta, *, battery=False):
     release = meta.get('release', False)
     require(text.count('Bench: stereo release after both eyes') == int(release), 'stereo release mismatch')
     geometry = {}
+    if meta.get('early'):
+        require(meta['early'] != 'early-proof' and not meta.get('reference') and options == 'RenderThread=1',
+                'diagnostic or mixed vegetation run')
+        activation(text, meta['early'])
+        options += '+' + meta['early']
+    else:
+        require('EarlyStage ' not in text, 'unexpected active vegetation shader')
     if meta.get('alpha'):
         require(meta['alpha'] == 'alpha' and not meta.get('reference') and options == 'RenderThread=1',
                 'diagnostic or mixed alpha run')
         options += '+alpha'
+    if meta.get('previous'):
+        require(meta['binary'] == plan.digest(ROOT/'Oblivion.alpha') and options == 'RenderThread=1'
+                and not (profile or meta.get('reference') or meta.get('geometry')), 'previous binary drift')
+        options += '+previous'
     if meta.get('reference'):
         require(meta['binary'] == plan.digest(ROOT/'Oblivion.preport') and not meta.get('geometry'), 'reference drift')
         options += '+reference'
@@ -175,7 +187,7 @@ def report(run, *, battery=False, fragments=False):
     template = ROOT/'input/Oblivion_default.ini'
     require(plan.digest(template) == plan.INI_SHA, 'different retail template')
     ini = pair.preset(template.read_bytes(), meta['engine'] == 'native', vr, profile, meta.get('release', False),
-                      meta.get('geometry'), meta.get('alpha'))
+                      meta.get('geometry'), meta.get('alpha'), meta.get('early'))
     require((run/'start.ini').read_bytes() == ini, 'quality or schedule drift')
     data = {'classic': classic, 'native': native}[meta['engine']](run, meta, battery=battery)
     return dict(name=run.name, vr=vr, profile=profile, **data)

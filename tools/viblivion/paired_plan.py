@@ -45,11 +45,16 @@ def quality():
     return edits
 
 
+EARLY = ('early', 'early-grass', 'early-leaves', 'early-proof')
 ALPHA = ('alpha', 'alpha-proof')
 GEOMETRY = ('land', 'grass', 'both', 'proof')
 
 
-def preset(template, native, vr, profile=False, release=False, geometry=None, alpha=None):
+def preset(template, native, vr, profile=False, release=False, geometry=None, alpha=None, early=None):
+    if early is not None and (early not in EARLY or not native or geometry or alpha or release):
+        raise ValueError('vegetation requires a standalone native run')
+    if early == 'early-proof' and profile:
+        raise ValueError('vegetation readbacks invalidate GPU timings')
     if alpha is not None and (alpha not in ALPHA or not native or geometry or release):
         raise ValueError('alpha requires a standalone native run')
     if alpha == 'alpha-proof' and profile:
@@ -64,6 +69,10 @@ def preset(template, native, vr, profile=False, release=False, geometry=None, al
     if native:
         settings = plan.settings(vr, profile)
         edits['VR'] = settings['VR']
+        if early:
+            edits['Display'].update(bBenchEarlyGrass=int(early != 'early-leaves'),
+                                    bBenchEarlyLeaves=int(early != 'early-grass'),
+                                    bBenchEarlyProof=int(early == 'early-proof'))
         if alpha:
             edits['Display'].update(bBenchAlpha=1, bBenchAlphaProof=int(alpha == 'alpha-proof'))
         if geometry:
