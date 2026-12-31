@@ -185,6 +185,9 @@ place. Its `iMainHookPoint` 1, the default, replaces the call at 0x0040F270 by i
 | its own INI, loaded before OBNG, OBNG as before | 244 (limit off) | 107 (limit off) |
 | its own INI, loaded before OBNG, OBNG calling it on | 60.0 | 60.0 |
 | `fMaximumFPS` 45, loaded behind OBNG | 45.4 | 45.5 |
+| `fMaximumFPS` 45, loaded before OBNG | 45.4 | 45.3 |
+| `fMaximumFPS` 60, the same as OBNG's, loaded behind OBNG | 60.0 | 59.7 |
+| `fMaximumFPS` 60, the same as OBNG's, loaded before OBNG | 60.0 | 60.0 |
 | `bReplaceGetTickCount` 0 and Display Tweaks 1.3 beside it, as that one's INI asks | 60.0 | 59.8 |
 
 Other limits: DXVK's `d3d9.maxFrameRate` 45 beside `FrameLimit` 60 gave 45.0 in both places (measured; the variable
