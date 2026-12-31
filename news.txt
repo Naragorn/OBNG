@@ -1,4 +1,0 @@
-OBNG news 1
-This is a test of the news.
-
-You can close it with OK.
