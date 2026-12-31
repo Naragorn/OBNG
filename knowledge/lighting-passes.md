@@ -610,7 +610,8 @@ tests/Lighting30ListLogicTest.cpp, plugin/src/Lighting30List.{h,cpp}.
 list is to be built anew (the key 0) it counts the lights as the builder will put them in, and a geometry under
 more lights than its record's program draws - or with a glow the bloom is to take ("With bloom" below) - has its
 lists emptied, is given ShadowLightShader (the definition's object, its reference count kept as the game's smart
-pointer keeps it) and gets the chain's list; when the count falls again it goes back. A list built by the one pass
+pointer keeps it) and gets the chain's list, and since 2026-12-31 it stays there ("The rule must not follow the view"
+below; before, it went back when the count fell). A list built by the one pass
 is looked at after the build: the record's pass id and specular flag name its program, the program's light count
 (its `LightData` registers / 2, read from its constant table as the loader makes it) goes into the mark's low four
 bits for the next decision, and a record with more lights than that has its list built by the chain after all.
@@ -649,6 +650,56 @@ list over seven lights to the chain (6425b5d2), -140124 the rule as shipped, eac
   eight-light programs, and no light was left out in the fight. Scene pass 3.2 ms (p90 3.8), 686 records a frame
   (median), as without the rule. The first build's limit of seven for every program sent 774 lists and 25
   geometries to the chain for nothing: 3.6 ms (-133235).
+
+## The rule must not follow the view (found and measured 2026-12-31)
+
+A player's report on 0.1.5 (Tiwaz1992): in Benirus Manor the dining room's ceiling flickers on the way in from the main
+door, in Rosethorn Hall the shadows on the ground at the fireplace go on and off on the way to the staircase door; gone
+with `Lighting30Kinds=0`.
+
+**Read.**
+- Both list builders walk a property's lights by 0x007ED1A0 / 0x007ED3B0, which leave out a light whose word +0x118 is
+  0xFF. 0x007D6390 writes it, once a frame a light: 0xFF when the light's reach lies outside one of the view's planes, or
+  beyond fLightLOD2. At every change it writes the key 0 to all geometry the light reaches, so their lists are built anew.
+- 0x007ED160 / 0x007ED180 walk the same list and leave none out.
+- The rule counted by the first pair, and gave the geometry back when the count fell. So a light that left the view while
+  the player walked or turned took large meshes from ShadowLightShader to the one pass, and one that came in took them
+  back. The two light a large polygon differently ("The picture gate" above).
+- How many lights a program draws depends on the shader package, which the game picks by the graphics card. `LightData`
+  registers / 2 in the packages of the Steam build, then the setup's cap of eight on top:
+
+| shaderpackage | SM3000 (plain) | SM3001 (with specular) | most others | the plain program draws |
+|---|---:|---:|---:|---:|
+| 004, 012, 013 | 7 | 8 | 7 | 7 |
+| 007, 016, 017 (the Deck has one of these) | 9 | 8 | 8 (SM3003, SM3013: 7) | 8 |
+| 009, 018, 019 | 15 | 10 | 8 to 15 | 8 |
+
+  The other packages have no one-pass lighting programs. So the same room may switch for one player and not for another.
+
+**The fix.** The rule counts every light attached to the property, in the view or not, and a geometry handed to the chain
+stays with it. The most lights the list can ever hold decide, and those do not change with the view.
+
+**Measured** on the Deck, flat, 1280x800, one run each, the walks filmed, time and AI stopped. 0.1.5's rule is OBNG.dll
+5742cfc78e5dfd96 (the rule as in 0.1.5), the fix dab114dceea6e664; every run ended without a crash.
+
+| Walk | Rule | Geometries handed over / back | The picture against the game's (`Lighting30Kinds=0`) |
+|---|---|---:|---|
+| Benirus Manor, main door to dining room and back | 0.1.5 | 20 / 10 | the ceiling: 550 to 3,900 of 16,000 blocks more than 8 of 255 apart, up to 100; the chandelier's glow in another place |
+| the same | the fix | 11 / 0 | the ceiling: 0 to 30 blocks at most places |
+| Rosethorn Hall, all upgrades, the way to the fire and the staircase door, twice; `Lighting30MostLights=7` | 0.1.5 | 28 / 28 | the slab under the fire dark as the game's at first, then lit |
+| the same | the fix | 14 / 0 | the slab dark all the way, as the game's |
+| the same, the Deck's own limit | 0.1.5 | 0 / 0 | the slab lit at the four places looked at: no flicker, but not the game's picture |
+
+- Rosethorn Hall has eight lights with the scene's own once every upgrade is bought, which the Deck's programs draw; the
+  limit of 7 stands in for the packages 004, 012 and 013. **Derived**, not seen: that the reporter's card gets one of them.
+- Single pictures of Benirus Manor differ from the game's by up to 3,600 blocks with the fix as well. Those are the
+  lamps' own flicker: with the camera still, 23 % of the pictures of the game's own film lie more than 200 blocks from
+  their place's median (the worst 7,851), 25 % with the fix (the worst 7,623).
+- The build that went in (bdc45309defb0ddb, on f346179) repeated both walks with the fix: 11 and 14 over, none back.
+- The depth bias left over (a fix of its own) is not the cause: 0 of 58,496 setups in Rosethorn Hall found one, the
+  servant Eyja in the room included, and ParallaxShader draws nothing there.
+- The cost is not measured: a geometry with more lights attached than its program draws is now drawn by the game's own
+  passes all the time, not only while those lights are in the view.
 
 ## SkinShader's and ParallaxShader's geometry through the one pass (measured 2026-11-25)
 

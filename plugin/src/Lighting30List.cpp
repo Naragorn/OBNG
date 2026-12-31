@@ -27,7 +27,6 @@ using DeleteFn = void(__thiscall*)(UInt32 object, UInt32 free);
 struct Built {
 	UInt32 property = 0;
 	UInt16 pass = 0;
-	UInt8 lights = 0;
 };
 
 LogFn g_log = nullptr;
@@ -67,15 +66,16 @@ UInt32 ShaderOfKind(int kind) {
 	return definition != 0 ? At<UInt32>(definition, list::kShaderOfDefinition) : 0;
 }
 
-// The lights the one-pass builder would put behind the scene's first: the same walk, the same test.
-std::uint32_t OtherLights(UInt32 property) {
+// The most lights a one-pass record of this property can hold: every attached light that is no actor's shadow, in the
+// view or not (the builder's own walk leaves out those outside it, and so its count changes as the player turns).
+std::uint32_t AttachedLights(UInt32 property) {
 	std::uint32_t count = 0;
-	for (UInt32 light = Game<LightFn>(shadow::kFirstLight)(property); light != 0; light = Game<LightFn>(shadow::kNextLight)(property)) {
+	for (UInt32 light = Game<LightFn>(list::kFirstAttachedLight)(property); light != 0; light = Game<LightFn>(list::kNextAttachedLight)(property)) {
 		if (At<UInt8>(light, shadow::kLightIsActorShadow) == 0) {
 			++count;
 		}
 	}
-	return count;
+	return list::RecordLights(count);
 }
 
 // Whether the chain would give this geometry the pass that writes its glow into the frame's alpha. Without bloom
@@ -115,13 +115,14 @@ void GiveShader(UInt32 geometry, UInt32 shader) {
 	}
 }
 
-void HandOver(UInt32 property, UInt32 geometry, bool toChain) {
+// To the chain, for as long as the geometry lives.
+void HandOver(UInt32 property, UInt32 geometry) {
 	Game<ClearFn>(list::kClearLists)(property);
-	GiveShader(geometry, toChain ? g_chainShader : g_onePassShader);
+	GiveShader(geometry, g_chainShader);
 }
 
 // The one-pass getter for a marked property, and what its build tells: the lights its record's program draws go
-// into the mark, and a record with more lights than that has its list built by the chain after all.
+// into the mark, and a property with more attached lights than that has its list built by the chain after all.
 UInt32 OnePassList(UInt32 property, UInt32 geometry, UInt32 mask, UInt32 count, UInt32 build) {
 	g_built.property = 0;
 	const UInt32 answer = Game<GetterFn>(list::kOnePassGetter)(property, geometry, mask, count, build);
@@ -130,11 +131,11 @@ UInt32 OnePassList(UInt32 property, UInt32 geometry, UInt32 mask, UInt32 count, 
 	}
 	const std::uint32_t drawn = DrawnWith(property, g_built.pass);
 	Put<UInt32>(property, shadow::kMarkOfProperty, shadow::MarkWith(drawn));
-	if (!list::Overflows(g_built.lights, g_most, drawn)) {
+	if (!list::Overflows(AttachedLights(property), g_most, drawn)) {
 		return answer;
 	}
 	list::CountOverflow(g_counts);
-	HandOver(property, geometry, true);
+	HandOver(property, geometry);
 	return Game<GetterFn>(list::kChainGetter)(property, geometry, mask, count, build);
 }
 
@@ -152,13 +153,13 @@ UInt32 __fastcall PassList(UInt32 property, void*, UInt32 geometry, UInt32 mask,
 	const list::Carries carries = list::CarriesFor(At<UInt32>(geometry, list::kShaderOfGeometry), g_onePassShader, g_chainShader);
 	const UInt32 key = At<UInt32>(property, list::kKeyOfProperty);
 	const bool decides = list::Decides(true, carries, key);
-	const list::Seen seen = {decides ? list::RecordLights(OtherLights(property)) : 0,
+	const list::Seen seen = {decides ? AttachedLights(property) : 0,
 	                         list::LimitFor(g_most, shadow::LightsKnown(mark), At<UInt32>(list::kSetupCap, 0)), decides && GlowsInBloom(geometry, mask)};
 	const list::Step step = list::StepFor(true, carries, key, seen.recordLights, seen.limit, seen.glowsInBloom);
 	list::Count(g_counts, true, carries, key, seen, step);
 	const bool chain = step.builder == list::Builder::kChain;
 	if (step.change) {
-		HandOver(property, geometry, chain);
+		HandOver(property, geometry);
 	}
 	if (chain) {
 		return Game<GetterFn>(list::kChainGetter)(property, geometry, mask, count, build);
@@ -169,8 +170,8 @@ UInt32 __fastcall PassList(UInt32 property, void*, UInt32 geometry, UInt32 mask,
 
 }  // namespace
 
-void NoteOnePassRecord(UInt32 property, UInt16 pass, UInt8 lights) {
-	g_built = {property, pass, lights};
+void NoteOnePassRecord(UInt32 property, UInt16 pass) {
+	g_built = {property, pass};
 }
 
 std::uint32_t Lighting30LightsDrawn(UInt32 property, UInt16 pass) {
@@ -204,8 +205,8 @@ void InstallLighting30List(const char* iniPath, LogFn log, bool kindsOn) {
 	}
 	g_log = log;
 	g_on = true;
-	log("Probe: Lighting30 lists - on at %08X (the key %u): a moved geometry under more lights than its one-pass program draws, or with a "
-	    "glow the bloom takes, has its pass list built by the game's chain (%08X) and is drawn by ShadowLightShader for as long as that holds",
+	log("Probe: Lighting30 lists - on at %08X (the key %u): a moved geometry with more lights attached than its one-pass program draws, or with "
+	    "a glow the bloom takes, has its pass list built by the game's chain (%08X) and is drawn by ShadowLightShader from then on",
 	    list::kGetterSlot, g_most, list::kChainGetter);
 }
 
@@ -223,10 +224,10 @@ void LogLighting30ListSummary() {
 	programs[used] = 0;
 	g_log("Probe: Lighting30 lists (the key %u; more lights than the program draws, or a glow under bloom: the chain) - since the start %llu "
 	      "stale lists of moved geometry decided on, %llu of them built by the game's chain (%llu for their lights - %llu of those found "
-	      "by the record built -, %llu for a glow); %llu geometries handed to ShadowLightShader, %llu back; the most lights on one list "
+	      "by the record built -, %llu for a glow); %llu geometries handed to ShadowLightShader; the most lights attached to one "
 	      "%u; the lights of the programs as made (number:lights) %s; bloom %s; %llu calls for a moved geometry under another shader",
 	      g_most, g_counts.decided, g_counts.chain, g_counts.manyLights, g_counts.overflowed, g_counts.glow, g_counts.toChain,
-	      g_counts.toOnePass, g_counts.mostLights, used != 0 ? programs : "none", At<UInt8>(list::kBloom, 0) != 0 ? "on" : "off", g_counts.other);
+	      g_counts.mostLights, used != 0 ? programs : "none", At<UInt8>(list::kBloom, 0) != 0 ? "on" : "off", g_counts.other);
 }
 
 }  // namespace obng::plugin

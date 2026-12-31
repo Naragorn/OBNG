@@ -1,7 +1,7 @@
 #pragma once
 // Which builder makes the pass list of a geometry [Probe] Lighting30Kinds moved to the one-pass shader: the one-pass
 // property's own, or - when the one pass cannot draw what the geometry needs - the game's multi-pass builder, with
-// the geometry drawn by ShadowLightShader for as long as that holds (the plugin's Lighting30List.cpp;
+// the geometry drawn by ShadowLightShader from then on (the plugin's Lighting30List.cpp;
 // knowledge/lighting-passes.md, "More lights than the one pass draws").
 //
 // Read 2026-11-25 in Oblivion.exe 1.2.0.416:
@@ -54,9 +54,19 @@
 //   no alpha pass: a moved geometry's glow never reaches the bloom, and neither do its highlights. The first is
 //   handed to the chain here; the second is not built (knowledge/lighting-passes.md, "With bloom").
 //
+// Read 2026-12-31: how many lights a list gets changes with the view. Both builders walk the property's lights by
+// 0x007ED1A0 / 0x007ED3B0, which leave out a light whose word +0x118 is 0xFF - its reach lies outside the camera's
+// view, or beyond fLightLOD2 (0x007D6390, once a frame a light; at every change it writes the key 0 to all the
+// geometry the light reaches). A rule that counts what those two answer hands a large mesh back and forth as the
+// player walks or turns, and the two paths do not light a large polygon alike: the ceiling of Benirus Manor and the
+// stone under Rosethorn Hall's fire flickered (knowledge/lighting-passes.md, "The rule must not follow the view"). So
+// the rule counts every light attached to the property, by 0x007ED160 / 0x007ED180, in the view or not, and a geometry handed
+// to the chain stays there: no light that comes and goes changes its look twice.
+//
 // The two sources for each address: the two vtables side by side (the slots named above), and the instructions of
 // the function each slot leads to; 0x007E24C0 is called by both getters before a rebuild; the emissive colour is
-// read at the same offsets by the one-pass setup 0x007FF4A0 and by 0x00854FF0.
+// read at the same offsets by the one-pass setup 0x007FF4A0 and by 0x00854FF0; the four light walks by their
+// instructions and tes4decomp's GetFirstActiveLight, GetNextActiveLight, GetFirstLight and GetNextLight.
 //
 // 64-bit clean: plain values; engine objects are 32-bit handles in the plugin.
 
@@ -73,6 +83,8 @@ inline constexpr std::uint32_t kShaderDefinition = 0x007B4290;  // definition* _
 inline constexpr std::uint32_t kShaderOfDefinition = 0x04, kShaderOfGeometry = 0xBC, kKeyOfProperty = 0x24;
 inline constexpr std::uint32_t kReferencesOfObject = 0x04;   // NiRefObject: the count
 inline constexpr int kChainKind = 0x01, kOnePassKind = 0x1A;
+inline constexpr std::uint32_t kFirstAttachedLight = 0x007ED160;  // light* __thiscall (property): in the view or not
+inline constexpr std::uint32_t kNextAttachedLight = 0x007ED180;   // light* __thiscall (property)
 inline constexpr std::uint32_t kBloom = 0x00B43073;             // byte: the game renders with bloom
 inline constexpr std::uint32_t kBlack = 0x00B3FA90;             // three floats: the colour an emissive is compared with
 inline constexpr std::uint32_t kStateOfGeometry = 0xAC;         // NiGeometry: its property state
@@ -105,7 +117,7 @@ constexpr std::uint32_t MostOf(int ini) {
 }
 
 // The lights of the one-pass record: the scene's first light and every light of the property that is no actor's
-// shadow.
+// shadow. With the attached lights it is the most the record can hold, whatever the view.
 constexpr std::uint32_t RecordLights(std::uint32_t otherLights) {
 	return 1 + otherLights;
 }
@@ -162,8 +174,8 @@ constexpr std::uint32_t LimitFor(std::uint32_t most, std::uint32_t known, std::u
 	return most < drawn ? most : drawn;
 }
 
-// Whether a record the one-pass builder just made holds more lights than it will be drawn with (or than the key
-// allows): its list goes to the chain after all.
+// Whether the record the one-pass builder just made can hold more lights than it will be drawn with (or than the key
+// allows), `recordLights` counted over the attached lights: its list goes to the chain after all.
 constexpr bool Overflows(std::uint32_t recordLights, std::uint32_t most, std::uint32_t drawn) {
 	return recordLights > LimitFor(most, drawn, drawn);
 }
@@ -210,25 +222,26 @@ struct Step {
 };
 
 // What a call of the getter does. `recordLights`, `limit` and `glowsInBloom` are read only when Decides() says so.
+// A geometry the chain draws stays with it: its picture is the game's under any lights, and going back and forth is
+// what shows.
 constexpr Step StepFor(bool marked, Carries carries, std::uint32_t key, std::uint32_t recordLights, std::uint32_t limit, bool glowsInBloom) {
 	const Builder now = carries == Carries::kChain ? Builder::kChain : Builder::kOnePass;
 	if (!Decides(marked, carries, key)) {
 		return {marked ? now : Builder::kOnePass, false};
 	}
-	const Builder wanted = BuilderFor(recordLights, limit, glowsInBloom);
+	const Builder wanted = now == Builder::kChain ? now : BuilderFor(recordLights, limit, glowsInBloom);
 	return {wanted, wanted != now};
 }
 
 struct Counts {
 	std::uint64_t decided = 0;      // stale lists of marked properties decided on
 	std::uint64_t chain = 0;        // of them, built by the chain
-	std::uint64_t manyLights = 0;   // chain lists with more lights than the limit
+	std::uint64_t manyLights = 0;   // chain lists with more attached lights than the limit
 	std::uint64_t glow = 0;         // chain lists with a glow for the bloom
 	std::uint64_t overflowed = 0;   // one-pass lists built and then handed to the chain: the record's program draws fewer
-	std::uint64_t toChain = 0;      // geometries handed to ShadowLightShader
-	std::uint64_t toOnePass = 0;    // and back
+	std::uint64_t toChain = 0;      // geometries handed to ShadowLightShader, each once
 	std::uint64_t other = 0;        // calls for a marked property whose geometry carried neither shader
-	std::uint32_t mostLights = 0;   // the most lights a decided list had
+	std::uint32_t mostLights = 0;   // the most lights attached where a list was decided on
 };
 
 struct Seen {
@@ -258,7 +271,7 @@ constexpr void Count(Counts& counts, bool marked, Carries carries, std::uint32_t
 		}
 	}
 	if (step.change) {
-		++(step.builder == Builder::kChain ? counts.toChain : counts.toOnePass);
+		++counts.toChain;
 	}
 }
 
