@@ -1554,3 +1554,7 @@ game and leave the save cut short. The game refuses such a save as damaged when 
 - **Still open (derived):** any other caller that keeps a pointer to a held cell's reference across a lookup of that
   cell's place meets the same (B1). None was seen: 0 lookups of a held cell's place in the fourth run (33 cells
   held, 125 later steps) and in the runs of 2026-12-08.
+- **On `main` (measured 2026-12-31, Linux, flat, the same trigger on 5bd26d1 with this fix and the heads', one DLL):** with the guard left
+  out the eighth save ended the game at 0x004654E8, reading 0000004C, at the held cell 0x000033DD (32,1); the seven saves
+  before it were whole, the eighth was cut short. With the guard two runs of two came to their end: 11 and 10 cells
+  finished before a save, 0x000033DD among them in both, all 23 saves whole.

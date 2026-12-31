@@ -936,3 +936,18 @@ proved by the count of managed packs and by the player's own comparison, not by 
 **Derived.** Reading a write-only managed buffer back, or waiting for the GPU to finish with it, is dear in Windows' own D3D9
 and cheap where DXVK keeps the buffer in cached memory. **Unverified.** Which of the two it is, the gain on Windows, and the
 credit's price of sixteen.
+
+**On `main` with `GeometryPackSkip` beside it (measured 2026-12-31, Deck, DLL f3aec95955e59274 before, fad5569aa0d16559
+with the fix).** The two routes share the move to the unshared group and nothing else. The chapel as above, each run
+`--exclusive`, order fixed, before, before, fixed:
+
+| | Packs into managed buffers, whole run | Packs left to the game | Empty, mean ms | Three people | Twelve |
+|---|---:|---:|---:|---:|---:|
+| before | 4,252 and 4,228 | 0 | 9.51, 9.52 | 12.32, 12.05 | 18.48, 18.34 |
+| fixed | 1,036 and 997 | 23,024 and 22,596 | 9.57, 9.50 | 12.08, 12.10 | 19.20, 18.02 |
+
+No frame time differs beyond the spread. A first pair that was not exclusive had the fixed build at 24.63 ms against 12.22
+with three people, with two other games running beside it; the runs above say that was the load. Vilverin's fire with
+`UseVanillaShaders = 1` and `VolumetricLight = 1`: 23,310 packs into managed buffers before (20,117 for the declaration), 254
+and 1,013 with the fix (two test builds that only add counters); no stretching in the 26 orbit pictures. The parts of a face
+still go there: [open](skinned-vertex-streams.md#the-parts-of-a-face-without-a-skin-packed-at-every-draw-and-left-out-2026-12-28).

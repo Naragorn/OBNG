@@ -26,6 +26,7 @@ fixes of 0.1.5 are on `main` too. All measurements are from Linux; Windows and S
 | Fights near lamps, torches and spells | `LightListIndex` | [Light list](../knowledge/combat-tail.md) |
 | Faces of named people | `VolatilePack=2` (was 1) | [Head layouts](../knowledge/skinned-vertex-streams.md) |
 | Low FPS near people with Oblivion Reloaded E3 (added 2026-12-28) | none, both `VolatilePack` modes | [Managed head buffers](../knowledge/other-plugins-code-patches.md#why-reloaded-e3-was-slow-near-people-the-managed-head-buffers-2026-12-28) |
+| Crash and cut-short save when the game saves while a cell is being unloaded (since 0.1.1, added 2026-12-31) | none, `CellEvictSplit=2` | [Held cells before a save](../knowledge/background-loading.md#2026-12-30-a-save-while-a-cell-is-held-crashed-the-held-cells-are-finished-before-a-save) |
 | Models joined and cleaned up at load | `MeshMerge`, `MeshTidy`, `MeshCollision` | [Mesh merge and tidy](../knowledge/asset-optimizer.md#pyffis-optimize-at-load-for-every-mod-2026-12-22) |
 | Crowds of zombies (added 2026-12-27) | `JoinBodies` | [Body parts joined](../knowledge/asset-optimizer.md#body-parts-joined-at-load-2026-12-27) |
 | Distant view without a LOD generator | `LodLists`, `LodMerge` | [Distant view](../knowledge/distant-view.md) |
@@ -58,7 +59,6 @@ New on `main` but off for players, so not in the release text: `BetterCitiesShap
   zombies in view a frame took about 2 ms less on a Steam Deck.
 - Many people close together run smoother, because their faces are prepared less often. In a fight with 50 people this
   alone saved 4 to 6 ms a frame.
-
 - With Oblivion Reloaded E3, OBNG no longer prepares the faces of people near you again and again for every shadow. A
   player on Windows lost most of the frame rate to it. If you set `VolatilePack=0` because of it, set it to 2.
 
@@ -68,6 +68,12 @@ New on `main` but off for players, so not in the release text: `BetterCitiesShap
 - Trees and buildings in the distance now match the mods you have active, also without a LOD pack.
 - Textures from mods that shimmer in the distance because they have no smaller versions (mipmaps) get them. OBNG makes
   them in the background and keeps them in a folder of its own. Your files stay as they are.
+
+**Fixed**
+
+- Fixed a rare crash while saving. It could happen when the game saved, for example with an autosave, just as OBNG was
+  unloading an area with several people or creatures in it. The save being written was cut short. Older saves were not
+  affected.
 
 **Easier**
 

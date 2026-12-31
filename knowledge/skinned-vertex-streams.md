@@ -588,5 +588,16 @@ tests/GeometryPackLogicTest.cpp). Chorrol with Better Cities and Unique Landscap
 So the function is 0.6 ms a fight's frame shorter; **the whole frame does not show it**, the fights differ by more than that from run to run.
 Runs: fightCp/20261228-182142, -182825, -183040 (on), -182357, -182611, -183254 (off), DLL f7d9133449ea. None with a crash.
 
+**Open: with Reloaded E3 the parts are packed again for every change of layout (2026-12-31).** What
+[made E3 slow near people](other-plugins-code-patches.md#why-reloaded-e3-was-slow-near-people-the-managed-head-buffers-2026-12-28)
+holds for these parts too: a part that has buffers of its own keeps them, whatever it costs. **Measured**, Vilverin's fire on
+the E3 base package with `UseVanillaShaders = 1` and `VolumetricLight = 1`, counters in a test build, whole run: 542,685 packs
+left out and 23,123 made into managed buffers - 12,478 because the declaration was another one, 4,615 with the same
+declaration and other bytes, 5,888 while resting after eight changes in a row, 92 first. The same place with E3 as it comes:
+20,229 (10,942, 2,803, 6,336 and 99). In Bruma's chapel with E3 as it comes it hardly happens: 1,557 to 1,873 packs were
+made because something had changed, of 355,000 to 528,000. **Derived.** The heads'
+credit (`VolatilePackCredit.h`) would keep such a part in the ring; a part is 11 KB, a head about 107 KB. **Unverified.** What
+these packs cost on Windows; the Deck does not show it for the heads either. `GeometryPackSkip=0` turns the route off.
+
 **A dead end before it:** taking back the mark after a face update that changed nothing (0x0055D1B0 resets each part to its base and sets
 bit 0). It saves no pack, because volatile data is packed whatever the mark says.
