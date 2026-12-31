@@ -78,6 +78,7 @@
 #include "TaskEndBudget.h"
 #include "TaskEndProbe.h"
 #include "SceneOrderCheck.h"
+#include "CrashReport.h"
 #include "CreatureAnimPreload.h"
 #include "DeferredSleep.h"
 #include "PowerAttackAnimKeep.h"
@@ -545,6 +546,7 @@ uint32_t InstallProbesSideEffect(const obng::plugin::ShadowSettings& settings) {
 	char path[MAX_PATH] = {};
 	const bool havePath = ActiveIniPath(path, sizeof(path));
 	if (havePath) {
+		obng::plugin::InstallCrashReport(path, &Log);  // [Log] CrashReport: the process's filter for unhandled exceptions and a step hook (no patch)
 		obng::plugin::InstallVoiceDecode(path, &Log);  // before the probe: both want the voice player's entry, the route has it first
 		obng::plugin::InstallVoiceProbe(path, &Log);
 		obng::plugin::InstallCodePatchProbe(path, &Log);

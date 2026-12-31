@@ -437,6 +437,11 @@ target_include_directories(WaterReflectionMapLogicTest PRIVATE ../src ../../test
 target_compile_options(WaterReflectionMapLogicTest PRIVATE -Wall -Wextra -Werror)
 add_test(NAME WaterReflectionMapLogicTest COMMAND WaterReflectionMapLogicTest)
 
+add_executable(CrashReportLogicTest CrashReportLogicTest.cpp)
+target_include_directories(CrashReportLogicTest PRIVATE ../src ../../tests)
+target_compile_options(CrashReportLogicTest PRIVATE -Wall -Wextra -Werror)
+add_test(NAME CrashReportLogicTest COMMAND CrashReportLogicTest)
+
 add_executable(UpdateNoticeLogicTest UpdateNoticeLogicTest.cpp)
 target_include_directories(UpdateNoticeLogicTest PRIVATE ../src ../../tests)
 target_compile_options(UpdateNoticeLogicTest PRIVATE -Wall -Wextra -Werror)

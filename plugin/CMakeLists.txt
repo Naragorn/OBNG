@@ -29,12 +29,12 @@ target_sources(shadow PRIVATE src/DetectionProbe.cpp src/DetectionCache.cpp src/
                               src/CombatEventTrial.cpp src/CombatEvents.cpp src/CombatStop.cpp)
 target_sources(shadow PRIVATE src/DdsFiles.cpp src/DdsCache.cpp src/AssetOptimizer.cpp)
 target_sources(shadow PRIVATE src/BetterCitiesShapes.cpp src/MeshMerge.cpp src/BodyJoin.cpp src/CollisionTree.cpp src/ArchiveInflate.cpp src/UnusedBones.cpp)
-target_sources(shadow PRIVATE src/UpdateFetch.cpp src/UpdateNotice.cpp src/WaterReflectionMap.cpp)
+target_sources(shadow PRIVATE src/CrashReport.cpp src/UpdateFetch.cpp src/UpdateNotice.cpp src/WaterReflectionMap.cpp)
 target_sources(shadow PRIVATE src/SweepCache.cpp src/GeometryPackSkip.cpp)
-# The update notice compares plugin/VERSION's one line with the latest release.
+# The update notice compares plugin/VERSION's one line with the latest release; the crash report names it.
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS VERSION)
 file(STRINGS VERSION OBNG_VERSION LIMIT_COUNT 1)
-set_source_files_properties(src/UpdateNotice.cpp PROPERTIES COMPILE_DEFINITIONS "OBNG_VERSION=\"${OBNG_VERSION}\"")
+set_source_files_properties(src/CrashReport.cpp src/UpdateNotice.cpp PROPERTIES COMPILE_DEFINITIONS "OBNG_VERSION=\"${OBNG_VERSION}\"")
 target_sources(shadow PRIVATE src/NativeCaches.cpp src/HavokStripCache.cpp src/EnableChildIndex.cpp src/StripJoin.cpp)
 target_include_directories(shadow PUBLIC src ${CMAKE_CURRENT_SOURCE_DIR}/../src)
 target_link_libraries(shadow PUBLIC detour bcrypt)

@@ -359,6 +359,10 @@ DWORD WINAPI Watch(void*) {
 
 }  // namespace
 
+bool DescribeCodeAddress(UInt32 word, char* out, std::size_t size) {
+	return Describe(word, out, size);
+}
+
 void HangWatchLock(const char* name, const void* criticalSection) {
 	const unsigned at = g_lockCount.load(std::memory_order_relaxed);
 	if (at >= kLocks || criticalSection == nullptr) {
