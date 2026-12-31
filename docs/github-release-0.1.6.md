@@ -16,6 +16,7 @@ announce the next one. 0.1.5 and older have no such check, so 0.1.6 itself is an
 | Notice in the main menu when a newer OBNG is out | fec8e50 | 0bb8639, `main` | `plugin/src/UpdateNotice.cpp`, [the message box](../knowledge/main-menu-xml.md#a-message-box-over-the-main-menu) |
 | Water reflections at 1024x1024 instead of the game's 256x256 | b8f22e2 | made here, on `main` as 04b7457 | [the size on the flat screen](../knowledge/water-reflections.md#the-size-on-the-flat-screen-measured-obng-2026-12-31) |
 | A crash writes its address, registers and return addresses into `OBNG.log` | 2928e68 | made here, not on `main` yet | `plugin/src/CrashReport.h`, the checks below |
+| Light and shadow flicker on large surfaces in rooms with many lights, as the player walks or turns | 8ed1372 | made here, not on `main` yet | [the rule must not follow the view](../knowledge/lighting-passes.md#the-rule-must-not-follow-the-view-found-and-measured-2026-12-31) |
 
 The first two rows are on `main` too since 2026-12-31 (0218808 and 1bdcf8b). a33cede brings `VolatilePack=2`; the player INI
 keeps 1. `[Fix] GrassAllAround` is on without a line in the INI, so it also reaches players who keep theirs. So are
@@ -89,6 +90,15 @@ engine and 78 plugin tests pass. **Measured** on the Deck, flat, one run each, w
 - The free addresses in it are too low under Wine; on Windows they are not checked.
 - The build at 2928e68 (2f0234b917b797d0) repeated the crash in the game's code without OBVR and the ordinary run.
 
+The flickering light, 2026-12-31, at 8ed1372 (OBNG.dll bdc45309defb0ddb): 96 engine and 78 plugin tests pass. **Measured** on
+the Deck, flat, filmed walks through Benirus Manor and Rosethorn Hall, no crash:
+
+- 0.1.5's rule hands 20 and 28 geometries to the game's own passes and takes 10 and 28 back. This build hands 11 and 14
+  over, each once, and takes none back. The ceiling and the stone under the fire look as with the game's own lighting.
+- Rosethorn Hall flickers only with a shader package whose plain program draws seven lights. The Deck's draws eight, so
+  the walk there ran with `Lighting30MostLights=7`. Not seen on a card that gets such a package.
+- The cost in rooms with many lights is not measured.
+
 **Unverified.** Windows, SteamVR and a headset, the FPS gain near people on Windows, with and without Reloaded E3, the
 cost of the grass with other mods' grass settings, and the follower mods themselves (Vilja, CM Partners and the like).
 
@@ -105,6 +115,7 @@ If you're updating from 0.1.5, replace `OBSE/Plugins/OBNG.dll`. You can keep you
 - From now on a message box in the main menu tells you when a newer OBNG is out. OBNG asks GitHub once per game start and sends nothing about you or your game. To turn it off, add `CheckForUpdates=0` under `[Updates]` in `OBNG.ini`.
 - Reflections on water are sharper. The game renders them at 256x256 on every PC, OBNG now uses 1024x1024. On a 4K screen, try `WaterReflectionMapSize=2048` under `[Fix]` in `OBNG.ini`. 0 brings back the original. If you use Oblivion Reloaded, its own `WaterReflectionMapSize` in `OblivionReloaded.ini` counts instead. Thanks to TheDragonborn99 for the suggestion.
 - If the game crashes, OBNG now writes where it happened into `OBNG.log`, so a report can be looked into without a crash logger. A crash logger still works as before. To turn it off, add `CrashReport=0` under `[Log]` in `OBNG.ini`.
+- Fixed light and shadow flickering on ceilings, walls and floors in rooms with many lights, for example in the dining room of Benirus Manor and at the fireplace in Rosethorn Hall. If you set `Lighting30Kinds=0` because of it, you can set it back to 1. Thanks to Tiwaz1992 for the report.
 
 For a new installation, use Oblivion 1.2.0.416 with [xOBSE](https://www.nexusmods.com/oblivion/mods/37952) 22.13 or newer. Install `OBNG-0.1.6.zip` with your mod manager or extract it into Oblivion's `Data` folder. Launch through xOBSE.
 
