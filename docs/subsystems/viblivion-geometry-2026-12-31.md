@@ -2,6 +2,11 @@
 
 [Workload](viblivion-paired-2026-12-30.md) · [Timings and tails](viblivion-geometry-2026-12-31.csv) · [Submission counters, hashes and GPU checks](viblivion-geometry-2026-12-31.json)
 
+**Derived.** Keep both filters off by default. In two unprofiled desktop
+road runs, Landscape increased mean FPS by 4.0% and 2.8% but worsened
+p99 intervals. The VR gain reversed in the repeat. See the [GPU timings](#vulkan-timestamps)
+and [reverse-order comparison](#repeat-without-profiling).
+
 ## Scope
 
 **Read.** Both filters are class A experiments, off by default. They run
@@ -197,6 +202,104 @@ the API side. They do not measure screen coverage or GPU execution time.
 | VR Grass `e31gx` | off | off | 37.29% | 4,645 |
 | VR Both `e31bx` | 71.84% | 36.31% | 38.01% | 4,621 |
 
+## Vulkan timestamps
+
+**Read.** `29f4632` adds an opt-in paired profiler for the same two
+binaries. Its trials repeat all four native variants in reverse order
+within each mode. They turn on CPU phases and GPU timestamps. They run
+separately because event boundaries can affect render passes. The
+[profile CSV](viblivion-geometry-2026-12-31-gpu.csv) matches each
+Present ID to its Vulkan row. A Present can end in a window even when
+the complete interval starts before it. This count can differ from
+the delivery count in the timing series. GPU scene time includes
+other work alongside terrain and grass. Fence time can overlap GPU
+work and must not be added to it.
+
+**Measured.** The VR profile produced the following road times with
+automatic clocks averaging 1600 MHz in all four trials.
+
+| Run | GPU mean / worst ms | Scene mean / worst ms | Draws / Present |
+| --- | ---: | ---: | ---: |
+| `v31rx` baseline | 113.319 / 124.066 | 82.355 / 90.891 | 3669.8 |
+| `v31lx` Landscape | 113.275 / 114.108 | 82.223 / 82.757 | 3694.9 |
+| `v31gx` Grass | 119.543 / 128.708 | 88.612 / 95.668 | 3660.8 |
+| `v31bx` Both | 115.689 / 117.193 | 84.763 / 85.382 | 3719.8 |
+
+**Derived.** The difference in mean VR road GPU time between baseline
+and Landscape was 0.044 ms, far smaller than the first delivery result.
+No isolated savings of several milliseconds can be attributed to
+terrain from these timings. The baseline had 30.964 ms outside the
+scene, including 15.987 ms of post-processing and 8.780 ms of water.
+Those passes alone exceed a 90 Hz budget of 11.111 ms if their costs
+stay fixed. The scene itself includes many other draws. Variation in
+total submitted draws between launches is another reason to avoid
+equating whole-scene differences with the cost of one shader.
+
+**Measured.** The desktop road profile also shows why the time series
+are reported separately. Desktop GPU frequency samples fluctuated
+even on mains power. The profile includes the cost of instrumentation.
+
+| Run | GPU MHz | GPU mean / worst ms | Scene mean / worst ms | Draws / Present |
+| --- | ---: | ---: | ---: | ---: |
+| `v31rd` baseline | 1470 | 7.958 / 9.328 | 5.788 / 6.887 | 1574.1 |
+| `v31ld` Landscape | 1486 | 8.210 / 9.263 | 6.044 / 6.907 | 1578.1 |
+| `v31gd` Grass | 1277 | 8.236 / 9.658 | 6.072 / 7.153 | 1572.1 |
+| `v31bd` Both | 1404 | 7.912 / 9.586 | 5.694 / 6.983 | 1577.0 |
+
+## Repeat without profiling
+
+**Measured.** The extra [unprofiled trials](viblivion-geometry-2026-12-31-repeat.csv)
+reverse the order of the baseline and Landscape launches within each mode.
+These four additional tests target the most promising single route from
+the first series. The native harness gained an optional profiling flag
+in between. Each repeat used the same executable hash, byte-identical
+startup INI, inputs, runtime, shader inventory, launch command and
+disabled profiler as its original arm. All four passed the same
+host and camera gates. These values are independent of the timestamp
+trials above.
+
+**Measured.** The rejected first VR reference repeat `t31rx` held
+(−108143, −8625, 7110), outside the Y tolerance. Its replacement
+uses the same script and gates. It followed the two desktop repeats.
+
+| Run | Market FPS | Mean / worst ms | Road FPS | Mean / worst ms |
+| --- | ---: | ---: | ---: | ---: |
+| `t31rd` desktop baseline | 163.37 | 6.121 / 14.995 | 125.89 | 7.943 / 16.232 |
+| `t31ld` desktop Landscape | 162.85 | 6.141 / 14.348 | 129.47 | 7.724 / 16.178 |
+| `t31rx2` VR baseline | 17.89 | 55.903 / 58.392 | 8.38 | 119.309 / 119.897 |
+| `t31lx` VR Landscape | 17.84 | 56.070 / 60.835 | 8.30 | 120.526 / 129.557 |
+
+**Derived.** The desktop Landscape road mean was lower by 0.311 ms
+and 0.219 ms in the two runs, equivalent to 4.0% and 2.8% higher FPS.
+The respective road p99 values rose from 11.144 to 12.145 ms and from
+11.151 to 11.811 ms. The worst frame improved in each case, though
+the second difference was only 0.054 ms. On the repeat the mean sampled
+clock was 1531.5 MHz for the baseline and 1493.9 MHz for Landscape.
+The market gain did not repeat. These are endpoint observations.
+The separate timestamp runs do not establish lower GPU cost on desktop.
+
+**Measured and derived.** Both unprofiled VR road pairs held the same
+(−108136, −8619, 7110) anchor and 1600 MHz sampled GPU frequency.
+Landscape went from 5.408 ms faster to 1.217 ms slower than its
+reference. Its own mean varied by 8.519 ms between launches, exceeding
+the initial difference. The separate VR timestamp trials had slightly
+different anchors for baseline and Landscape (three units in X, one in Y).
+No repeatable VR improvement is established.
+
+## Decision
+
+**Derived.** Keep both controls opt-in. The Landscape-only route merits
+further desktop testing at the road stop. Neither the grass filter nor
+the combination warrants a general performance claim. The GPU measurements
+and repeats do not establish a VR gain. Smaller submission counts did
+not close the gap to OBNG on the full-resolution stereo workload.
+
+**Unverified.** Isolate opaque shading, vegetation and shadow work inside
+the scene with finer GPU timestamps before changing more geometry.
+A deterministic capture of the same view and draw list would separate
+the cost of each filter from changes in scene content. No production
+setting has been changed.
+
 ## Reproduce
 
 Follow the [private build procedure](viblivion-paired-2026-12-30.md#reproduce)
@@ -226,4 +329,8 @@ python3 -B tools/viblivion/paired_run.py --exclusive --gpu-profile \
   v31bd:native:desktop:both v31rd:native:desktop:reference
 python3 -B tools/viblivion/geometry_report.py --gpu-profile \
   v31lx v31gx v31bx v31rx v31ld v31gd v31bd v31rd
+python3 -B tools/viblivion/paired_run.py --exclusive \
+  t31lx:native:xr:land t31ld:native:desktop:land \
+  t31rd:native:desktop:reference t31rx2:native:xr:reference
+python3 -B tools/viblivion/paired_report.py t31lx t31rx2 t31ld t31rd
 ```

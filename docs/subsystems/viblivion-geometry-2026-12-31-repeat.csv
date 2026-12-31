@@ -1,0 +1,9 @@
+run,mode,options,profile,scene,n,fps,mean_ms,p95_ms,p99_ms,worst_ms,over90,over60,gpu_busy_pct,rss_mib
+t31lx,xr,RenderThread=1+land,0,market,213,17.835,56.070,58.729,60.236,60.835,213,213,99.7,509.9
+t31lx,xr,RenderThread=1+land,0,road,98,8.297,120.526,123.543,129.557,129.557,98,98,99.8,560.8
+t31rx2,xr,RenderThread=1+reference,0,market,214,17.888,55.903,56.733,57.534,58.392,214,214,99.2,550.0
+t31rx2,xr,RenderThread=1+reference,0,road,100,8.382,119.309,119.804,119.872,119.897,100,100,99.8,568.5
+t31ld,desktop,RenderThread=1+land,0,market,1954,162.849,6.141,7.167,8.011,14.348,9,0,76.2,562.7
+t31ld,desktop,RenderThread=1+land,0,road,1552,129.466,7.724,9.263,11.811,16.178,20,0,84.0,572.1
+t31rd,desktop,RenderThread=1+reference,0,market,1959,163.372,6.121,7.139,7.903,14.995,10,0,87.2,558.2
+t31rd,desktop,RenderThread=1+reference,0,road,1509,125.892,7.943,9.708,11.151,16.232,18,0,99.3,566.3
