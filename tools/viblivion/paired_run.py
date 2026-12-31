@@ -13,7 +13,7 @@ import bench_native as native
 from bench_frames import require
 import bench_plan as plan
 from merge_xr import FORK, ROOT, UPSTREAM
-from paired_plan import GEOMETRY, hand_script, preset
+from paired_plan import ALPHA, GEOMETRY, hand_script, preset
 from paired_validation import validation as validate
 
 BASE = plan.PROJECT/'build-engine'
@@ -70,9 +70,11 @@ def align(args, vr):
     return args
 
 
-def configure(run, meta, options, release=False, geometry=None):
+def configure(run, meta, options, release=False, geometry=None, alpha=None):
     align(meta['command'], meta['vr'])
-    ini = preset((run/'bin/Oblivion_default.ini').read_bytes(), True, meta['vr'], meta['profile'], release, geometry)
+    ini = preset((run/'bin/Oblivion_default.ini').read_bytes(), True, meta['vr'], meta['profile'], release, geometry, alpha)
+    if alpha:
+        meta['alpha'] = alpha
     (run/'start.ini').write_bytes(ini)
     (run/'user/My Games/Oblivion/Oblivion.ini').write_bytes(ini)
     meta.update(engine='native', scenario='paired', upstream=UPSTREAM, fork=FORK, options=options, release=release, geometry=geometry,
@@ -91,7 +93,8 @@ def native_run(name, vr, variant, gpu_profile=False):
             require(reference.is_file() and not reference.is_symlink(), 'missing reference binary')
             shutil.copy2(reference, run/'bin/Oblivion')
             meta.update(binary=plan.digest(run/'bin/Oblivion'), reference=True)
-        configure(run, meta, options, variant == 'release', variant if variant in GEOMETRY else None)
+        configure(run, meta, options, variant == 'release', variant if variant in GEOMETRY else None,
+                  variant if variant in ALPHA else None)
         if validation:
             meta['validation'] = variant
             ini = plan.apply_settings((run/'start.ini').read_bytes(),
@@ -119,14 +122,14 @@ def main():
     parser.add_argument('--exclusive', required=True, action='store_true')
     parser.add_argument('--gpu-profile', action='store_true',
                         help='collect Vulkan timestamps for native reference or filter trials only')
-    parser.add_argument('specs', nargs='+', help='name:classic|native:desktop|xr[:profile|serial|core|sync|release|reference|land|grass|both|proof]')
+    parser.add_argument('specs', nargs='+', help='name:classic|native:desktop|xr[:profile|serial|core|sync|release|reference|land|grass|both|proof|alpha|alpha-proof]')
     args = parser.parse_args()
     for spec in args.specs:
-        m = re.fullmatch(r'([A-Za-z0-9_-]+):(classic|native):(desktop|xr)(?::(profile|serial|core|sync|release|reference|land|grass|both|proof))?', spec)
+        m = re.fullmatch(r'([A-Za-z0-9_-]+):(classic|native):(desktop|xr)(?::(profile|serial|core|sync|release|reference|land|grass|both|proof|alpha|alpha-proof))?', spec)
         if not m or (m[2] == 'classic' and m[4]) or (m[4] == 'release' and m[3] != 'xr'):
             parser.error(spec)
-        if args.gpu_profile and (m[2] != 'native' or m[4] not in ('reference', 'land', 'grass', 'both')):
-            parser.error('profiling requires a native reference, land, grass or both trial')
+        if args.gpu_profile and (m[2] != 'native' or m[4] not in ('reference', 'land', 'grass', 'both', 'alpha')):
+            parser.error('profiling requires a native reference, land, grass, both or alpha trial')
         run, vr = ROOT/'runs'/m[1], m[3] == 'xr'
         require(run.resolve() == run and not run.exists(), 'fresh private directory required')
         print('Launching', spec, flush=True)

@@ -45,10 +45,15 @@ def quality():
     return edits
 
 
+ALPHA = ('alpha', 'alpha-proof')
 GEOMETRY = ('land', 'grass', 'both', 'proof')
 
 
-def preset(template, native, vr, profile=False, release=False, geometry=None):
+def preset(template, native, vr, profile=False, release=False, geometry=None, alpha=None):
+    if alpha is not None and (alpha not in ALPHA or not native or geometry or release):
+        raise ValueError('alpha requires a standalone native run')
+    if alpha == 'alpha-proof' and profile:
+        raise ValueError('alpha readbacks invalidate GPU timings')
     if geometry is not None and (geometry not in GEOMETRY or not native or release):
         raise ValueError('geometry requires a standalone native run')
     if geometry == 'proof' and profile:
@@ -59,6 +64,8 @@ def preset(template, native, vr, profile=False, release=False, geometry=None):
     if native:
         settings = plan.settings(vr, profile)
         edits['VR'] = settings['VR']
+        if alpha:
+            edits['Display'].update(bBenchAlpha=1, bBenchAlphaProof=int(alpha == 'alpha-proof'))
         if geometry:
             edits['Display'].update(bBenchLand=int(geometry != 'grass'), bBenchGrass=int(geometry != 'land'),
                                     bBenchGeometryProof=int(geometry == 'proof'))
