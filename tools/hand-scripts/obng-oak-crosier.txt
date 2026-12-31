@@ -1,0 +1,28 @@
+# The Oak and Crosier in Chorrol without Reloaded E3, for a report on Nexus of 0.1.5 falling from 60 FPS to the teens
+# there (nemesis200767, 2026-12-24): the room with nobody in view, then three Blades in front of the player.
+# Flat game. Use --parallel --exclusive --headless --no-steamvr --eye 1280x800, HDR on, bloom and VSync off,
+# [Log] SummaryTimer=1 and SummaryEverySeconds=5 in OBNG.ini. The packs are in OBNG.log's "volatile pack" lines.
+ini Render GameResolutionWidth=1280
+ini Render GameResolutionHeight=800
+ini Hands Enabled=1
+ini Hands ReachOpens=0
+ini Render Enabled=0
+ini Render Stereo=none
+ini Render SinglePassStereo=0
+console-at ready tgm
+console-at ready SetNumericINISetting "fAutoVanityModeDelay:Camera" 100000
+console-at ready set gamehour to 20
+console-at ready coc ChorrolTheOakandCrosierTavern
+console-at guests player.placeatme 00023F2A 3 200 0
+expect HandScript: finished
+reject HandScript: WARNING
+
+wait 12
+mark ready
+wait 25
+mark inn
+wait 20
+mark guests
+wait 25
+mark end
+wait 3

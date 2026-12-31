@@ -10,7 +10,7 @@ announce the next one. 0.1.5 and older have no such check, so 0.1.6 itself is an
 | Change | Release | Origin | Evidence |
 | --- | --- | --- | --- |
 | Crash and cut-short save when the game saves while a cell is being unloaded (since 0.1.1) | 87fa707 | 5c6503e, `claude/save-while-cell-held` | `knowledge/background-loading.md` on that branch, 2026-12-30 |
-| Low FPS near people with Reloaded E3 (since 0.1.5) | ccdc9c8, on a33cede | 0d95585 on `claude/reloaded-head-repack`, 32bdfe2 on `main` | `knowledge/other-plugins-code-patches.md` on that branch, "the managed head buffers" |
+| Low FPS near people, with or without Reloaded E3 (since 0.1.5) | ccdc9c8, on a33cede | 0d95585 on `claude/reloaded-head-repack`, 32bdfe2 on `main` | `knowledge/other-plugins-code-patches.md` on that branch, "the managed head buffers"; without E3: [the Oak and Crosier](../knowledge/skinned-vertex-streams.md#heads-packed-again-in-015-without-reloaded-e3-2026-12-31) |
 | Distant grass missing or popping in when the camera turns | f8e08c7 | 5dd21fc, `main` | [Grass](subsystems/grass-fade.md#keeping-grass-in-place-through-a-turn) |
 | Followers go on past the player after a mod teleports them (in every version since 0.1.1) | 4f432e7 | made here, 6b6bd49 on `main` | `docs/performance-backlog.md`, "A follower that a script puts beside the player" |
 | Notice in the main menu when a newer OBNG is out | fec8e50 | 0bb8639, `main` | `plugin/src/UpdateNotice.cpp`, [the message box](../knowledge/main-menu-xml.md#a-message-box-over-the-main-menu) |
@@ -52,6 +52,8 @@ repeated:
 - Seven fast travels round the Nibenay Basin with an autosave each time: all seven returned, no crash.
 - Reloaded E3, Bruma's chapel with twelve people more (at ccdc9c8): 0 packs into managed buffers, 7,809 left to the
   game in the last window. 0.1.5 had 6,652 in 5 s there.
+- Without E3, the Oak and Crosier with three people in view (2026-12-31, OBNG.dll 5742cfc78e5dfd96): 0 packs into
+  managed buffers, about 7,200 left to the game in 5 s. 0.1.5 had about 6,000 there.
 - Grass, `obng-grass-max` without its profiler, the same DLL with `GrassAllAround` 0 and 1: 27 to 76 patches while
   turning against a steady 134.
 - A running actor put beside the player from out of sight, eight times a run: it went on by up to 57 units at once
@@ -71,8 +73,8 @@ own 2048 stays. 1024 costs 0.1 ms of GPU time and under 0.1 ms a frame. Beside O
 Reloaded E3 3.6.0mc and E3 Extended 1.0.0-beta its own size stays (512 and 1024), no crash. Not tried: a lost device
 (Alt+Tab in full screen on Windows).
 
-**Unverified.** Windows, SteamVR and a headset, the FPS gain with Reloaded E3 on Windows, the cost of the grass
-with other mods' grass settings, and the follower mods themselves (Vilja, CM Partners and the like).
+**Unverified.** Windows, SteamVR and a headset, the FPS gain near people on Windows, with and without Reloaded E3, the
+cost of the grass with other mods' grass settings, and the follower mods themselves (Vilja, CM Partners and the like).
 
 ## The text
 
@@ -81,7 +83,7 @@ with other mods' grass settings, and the follower mods themselves (Vilja, CM Par
 If you're updating from 0.1.5, replace `OBSE/Plugins/OBNG.dll`. You can keep your existing `OBNG.ini`.
 
 - Fixed a rare crash while saving. It could happen when the game saved, for example with an autosave, just as OBNG was unloading an area with several people or creatures in it. The save being written was cut short. Older saves were not affected.
-- Fixed low FPS near people with Oblivion Reloaded E3. If you set `VolatilePack=0` because of it, you can set it back to 1.
+- Fixed low FPS near people, with or without Oblivion Reloaded E3 (since 0.1.5). If you set `VolatilePack=0` because of it, you can set it back to 1.
 - Distant grass now stays in place when you turn the camera. Before, patches could be missing at the edge of the view and pop in. To turn this off, add `GrassAllAround=0` under `[Fix]` in `OBNG.ini`.
 - Fixed followers overshooting you when a mod teleports them to you while they are running to catch up. Thanks to ElderScrollsFan001 for the report.
 - From now on a message box in the main menu tells you when a newer OBNG is out. OBNG asks GitHub once per game start and sends nothing about you or your game. To turn it off, add `CheckForUpdates=0` under `[Updates]` in `OBNG.ini`.

@@ -402,3 +402,26 @@ equality only; `SameSource` uses it. No key: the answer is memcmp's.
 
 About 0.13 ms a frame in this place (by the sampler's shares; the pass's own time differs by more than that from
 run to run). The share grows with the heads in view. OBNG.dll 7a21897b in both games.
+
+## Heads packed again in 0.1.5 without Reloaded E3 (2026-12-31)
+
+**Reported** (nemesis200767 on Nexus, 2026-12-24): 0.1.5 falls from 60 FPS to the teens in places like the Oak and
+Crosier, 0.1.4 does not. Whether Reloaded E3 is installed there is not known.
+
+**Measured** on the Steam Deck, flat, no E3, the players' INI (`VolatilePack=1`), one run each of
+[the inn](../tools/hand-scripts/obng-oak-crosier.txt), the last five 5 s windows, with three Blades in view:
+
+| Build | Skipped | Packed for the source | Packed for the declaration | Left to the game |
+|---|---:|---:|---:|---:|
+| 0.1.5 release (OBNG.dll 75457489b06cf933) | 1,102-1,200 | 221-373 | 5,740-5,955 | - |
+| 0.1.6 branch (OBNG.dll 5742cfc78e5dfd96) | 0 | 0 | 0 | 7,031-7,281 |
+
+In the inn with nobody in view both builds packed nothing.
+
+**Derived.** The game itself draws a head in turn under two declarations of one layout. 0.1.5 (4eed031) packs at every
+change, and into the managed buffer VolatilePack gave the head, so E3 is not needed for the slow packs. 0.1.4 did not
+compare the declaration and skipped them. ccdc9c8 leaves such a head in the game's ring. In this scene `VolatilePack=1`
+therefore saves nothing in 0.1.6.
+
+**Unverified.** That this is the reporting player's cause, and the gain on Windows: frame times on the Deck do not show the
+slowness (measured with E3, `knowledge/other-plugins-code-patches.md` on `main`, "the managed head buffers").
