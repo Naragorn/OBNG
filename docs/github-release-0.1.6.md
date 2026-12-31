@@ -14,7 +14,7 @@ announce the next one. 0.1.5 and older have no such check, so 0.1.6 itself is an
 | Distant grass missing or popping in when the camera turns | f8e08c7 | 5dd21fc, `main` | [Grass](subsystems/grass-fade.md#keeping-grass-in-place-through-a-turn) |
 | Followers go on past the player after a mod teleports them (in every version since 0.1.1) | 4f432e7 | made here, 6b6bd49 on `main` | `docs/performance-backlog.md`, "A follower that a script puts beside the player" |
 | Notice in the main menu when a newer OBNG is out | fec8e50 | 0bb8639, `main` | `plugin/src/UpdateNotice.cpp`, [the message box](../knowledge/main-menu-xml.md#a-message-box-over-the-main-menu) |
-| Water reflections at 1024x1024 instead of the game's 256x256 | b8f22e2 | made here, not on `main` yet | [the size on the flat screen](../knowledge/water-reflections.md#the-size-on-the-flat-screen-measured-obng-2026-12-31) |
+| Water reflections at 1024x1024 instead of the game's 256x256 | b8f22e2 | made here, on `main` as 04b7457 | [the size on the flat screen](../knowledge/water-reflections.md#the-size-on-the-flat-screen-measured-obng-2026-12-31) |
 
 The first two rows are on `main` too since 2026-12-31 (0218808 and 1bdcf8b). a33cede brings `VolatilePack=2`; the player INI
 keeps 1. `[Fix] GrassAllAround` is on without a line in the INI, so it also reaches players who keep theirs. So are
