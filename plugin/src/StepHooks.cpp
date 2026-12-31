@@ -20,6 +20,7 @@ using StepFn = void(__thiscall*)(void* main);
 
 StepHook g_hooks[kMaxHooks] = {};
 unsigned g_count = 0;
+StepHook g_pacer = nullptr;
 bool g_patched = false;
 
 void __fastcall Step(void* main, void*) {
@@ -27,6 +28,9 @@ void __fastcall Step(void* main, void*) {
 		g_hooks[i]();
 	}
 	reinterpret_cast<StepFn>(kUpdateStep)(main);
+	if (g_pacer != nullptr) {
+		g_pacer();
+	}
 }
 
 bool Patch(LogFn log) {
@@ -41,23 +45,27 @@ bool Patch(LogFn log) {
 		log("Step hooks: the call at %08X could not be written; no per-step work", kStepSite);
 		return false;
 	}
+	g_patched = true;
 	return true;
 }
 
 }  // namespace
 
 bool AddStepHook(StepHook hook, const char* name, LogFn log) {
-	if (hook == nullptr || g_count >= kMaxHooks) {
+	if (hook == nullptr || g_count >= kMaxHooks || (!g_patched && !Patch(log))) {
 		return false;
-	}
-	if (!g_patched) {
-		if (!Patch(log)) {
-			return false;
-		}
-		g_patched = true;
 	}
 	g_hooks[g_count++] = hook;  // installs run before the game's first step, on the loading thread: no step reads this yet
 	log("Step hooks: %s runs before every update step (hook %u)", name, g_count);
+	return true;
+}
+
+bool SetStepPacer(StepHook pacer, const char* name, LogFn log) {
+	if (pacer == nullptr || g_pacer != nullptr || (!g_patched && !Patch(log))) {
+		return false;
+	}
+	g_pacer = pacer;
+	log("Step hooks: %s runs after every update step", name);
 	return true;
 }
 

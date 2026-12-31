@@ -450,3 +450,8 @@ add_executable(GrassAllAroundTest GrassAllAroundTest.cpp)
 target_include_directories(GrassAllAroundTest PRIVATE ../src ../../tests)
 target_compile_options(GrassAllAroundTest PRIVATE -Wall -Wextra -Werror)
 add_test(NAME GrassAllAroundTest COMMAND GrassAllAroundTest)
+
+add_executable(FrameLimitLogicTest FrameLimitLogicTest.cpp)
+target_include_directories(FrameLimitLogicTest PRIVATE ../src ../../tests)
+target_compile_options(FrameLimitLogicTest PRIVATE -Wall -Wextra -Werror)
+add_test(NAME FrameLimitLogicTest COMMAND FrameLimitLogicTest)

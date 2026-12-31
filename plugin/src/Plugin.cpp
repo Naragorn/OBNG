@@ -83,6 +83,7 @@
 #include "DeferredSleep.h"
 #include "PowerAttackAnimKeep.h"
 #include "FormCastCache.h"
+#include "FrameLimit.h"
 #include "OwnerScanHint.h"
 #include "TopicSort.h"
 #include "LoadingBarWait.h"
@@ -637,6 +638,7 @@ uint32_t InstallProbesSideEffect(const obng::plugin::ShadowSettings& settings) {
 		obng::plugin::InstallWanderGiveUp(path, &Log);  // HighProcess's path setup slot: a furniture choice that never gets its path, dropped
 		InstallLateProbes(path);
 		obng::plugin::InstallUpdateNotice(path, &Log);  // [Updates] a request on a thread of its own and a step hook (no patch)
+		obng::plugin::InstallFrameLimit(path, &Log);  // [Display] FrameLimit: the wait behind the update step (StepHooks, no patch of its own)
 	}
 	obng::plugin::InstallActorCensus(settings, &Log);
 	obng::plugin::InstallLockProbe(settings, &Log);  // its two detours are not among the counted ones
