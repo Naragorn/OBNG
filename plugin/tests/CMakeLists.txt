@@ -431,3 +431,8 @@ add_executable(FrameLimitLogicTest FrameLimitLogicTest.cpp)
 target_include_directories(FrameLimitLogicTest PRIVATE ../src ../../tests)
 target_compile_options(FrameLimitLogicTest PRIVATE -Wall -Wextra -Werror)
 add_test(NAME FrameLimitLogicTest COMMAND FrameLimitLogicTest)
+
+add_executable(StepCallLogicTest StepCallLogicTest.cpp)
+target_include_directories(StepCallLogicTest PRIVATE ../src ../../tests)
+target_compile_options(StepCallLogicTest PRIVATE -Wall -Wextra -Werror)
+add_test(NAME StepCallLogicTest COMMAND StepCallLogicTest)
