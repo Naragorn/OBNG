@@ -40,8 +40,9 @@ UInt32 InstallShadowVolatilePack(const ShadowSettings& settings, LogFn log);
 void LogVolatilePackSummary();
 
 // Shared with GeometryPackSkip.cpp. A buffer record (NiGeometryBufferData) whose owner is the unshared group has vertex
-// and index buffers that no other record writes; the move releases what it has, so the next pack must write everything.
+// and index buffers that no other record writes; either move releases what it has, so the next pack must write everything.
 bool MoveToUnsharedBuffers(UInt32 record);
+bool MoveToSharedRing(UInt32 record);  // back to the game's dynamic group
 bool IsUnsharedRecord(UInt32 record);
 // Called at every unlock of a vertex buffer, before the packed bytes leave the manager's staging block; false when
 // neither VolatilePack is installed, which owns that hook.

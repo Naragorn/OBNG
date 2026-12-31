@@ -11,6 +11,10 @@
 // own, and a pack that would write what they hold is left out. What a pack reads is listed from the declaration it
 // packs by, and kept: a source that is not understood means the engine's own pack.
 //
+// A pack that still has to run is dearer in buffers of its own than in the ring, so a geometry has to earn them and
+// loses them again, by the heads' credit (VolatilePackCredit.h). A part that Reloaded E3 draws in turn with two
+// declarations is packed at every change and stays in the ring.
+//
 // Comparing all of it costs nearly as much as the pack it saves (measured: 11 KB a part; 1.60 -> 1.54 ms a frame early
 // in a fight). So a part in its own buffers is asked in short: the same arrays and counts (Header), no mark on anything
 // but the positions, and the same positions byte by byte. The positions are always compared, because something writes
@@ -27,6 +31,7 @@
 #include <vector>
 
 #include "engine/memory/EqualBytesLogic.h"
+#include "engine/render/VolatilePackCredit.h"
 
 namespace obng::engine::render::geometry_pack {
 
@@ -40,7 +45,6 @@ inline constexpr std::uint32_t kStreamsAtMost = 4;
 inline constexpr std::uint32_t kEntriesAtMost = 16;
 inline constexpr std::uint32_t kSpansAtMost = kEntriesAtMost + 2;  // and the two arrays of indices
 inline constexpr std::uint32_t kRecordBytes = 0x50;
-inline constexpr std::uint32_t kSameForOwn = 2;       // packs with the same sources in a row before a geometry gets its own buffers
 inline constexpr std::uint32_t kChangesForRest = 8;   // packs with other sources in a row before it is left alone
 inline constexpr std::uint32_t kRest = 64;            // for so many packs
 
@@ -260,7 +264,7 @@ public:
 	void Drop() { valid_ = false; }
 
 	Record record;            // as the last pack left it
-	std::uint32_t same = 0;   // packs with the same sources in a row
+	volatile_pack::Credit credit;  // whether the geometry has, or gets, buffers of its own
 	std::uint32_t changed = 0;
 	std::uint32_t rest = 0;   // packs still left alone
 	std::uint32_t used = 0;   // the store's count at its last pack
@@ -337,39 +341,54 @@ enum class Verdict : std::uint8_t {
 	First,          // pack and keep
 	Changed,        // pack and keep
 	Repeats,        // the same sources, still in the shared ring: pack
-	MoveToOwn,      // the same sources often enough: own buffers from this pack on
+	MoveToOwn,      // the same sources often enough: buffers of its own from this pack on
 	RecordChanged,  // the same sources, but the record is not as the last pack left it: pack
 	Skip,           // its own buffers hold this pack
 	Count,
 };
 
+// One more pack with the same sources of a geometry in the ring. The short question is enough to call for it: the
+// engine packs in either case. Only with every vertex in use (`whole`) can it move: the unshared buffers are made for
+// all of them.
+inline Verdict RepeatInRing(Kept& kept, bool whole) {
+	kept.changed = 0;
+	kept.credit.Count(true);
+	if (!whole || !kept.credit.Earned()) {
+		return Verdict::Repeats;
+	}
+	kept.credit.Count(false);  // the pack that fills the new buffers
+	return Verdict::MoveToOwn;
+}
+
 // `own`: the geometry's buffers are its own. `record`: as it is now.
 inline Verdict Decide(Kept& kept, const Sources& now, bool own, const Record& record) {
+	if (kept.Same(now)) {
+		if (!own) {
+			return RepeatInRing(kept, now.shape.activeVertices == now.shape.vertices);
+		}
+		kept.changed = 0;
+		const bool held = Allocated(record, now.shape.streams) && record == kept.record;
+		kept.credit.Count(held);
+		return held ? Verdict::Skip : Verdict::RecordChanged;
+	}
+	kept.credit.Count(false);
 	if (!now.understood) {
 		kept.Drop();
 		return Verdict::NotUnderstood;
 	}
 	if (!kept.Valid()) {
-		kept.same = 0;
 		return Verdict::First;
 	}
-	if (!kept.Same(now)) {
-		kept.same = 0;
-		if (++kept.changed >= kChangesForRest) {
-			kept.changed = 0;
-			kept.rest = kRest;
-			kept.Drop();
-		}
-		return Verdict::Changed;
+	if (++kept.changed >= kChangesForRest) {
+		kept.changed = 0;
+		kept.rest = kRest;
+		kept.Drop();
 	}
-	kept.changed = 0;
-	++kept.same;
-	if (own) {
-		return Allocated(record, now.shape.streams) && record == kept.record ? Verdict::Skip : Verdict::RecordChanged;
-	}
-	// Only with every vertex in use: the unshared buffers are made for all of them.
-	return kept.same >= kSameForOwn && now.shape.activeVertices == now.shape.vertices ? Verdict::MoveToOwn : Verdict::Repeats;
+	return Verdict::Changed;
 }
+
+// After a verdict: whether the geometry's own buffers no longer pay. The pack then goes to the ring again.
+inline bool BackToRing(const Kept& kept, bool own) { return own && kept.credit.Spent(); }
 
 // Whether the short question is enough to leave the pack out. It then counts as one with the same sources, as in Decide.
 inline bool SkipInShort(Kept& kept, bool sameInShort, const Record& record) {
@@ -377,7 +396,7 @@ inline bool SkipInShort(Kept& kept, bool sameInShort, const Record& record) {
 		return false;
 	}
 	kept.changed = 0;
-	++kept.same;
+	kept.credit.Count(true);
 	return true;
 }
 
@@ -418,6 +437,8 @@ struct Counts {
 	std::uint64_t vertices = 0;    // not packed
 	std::uint64_t inShort = 0;     // of the packs left out: by the short question alone
 	std::uint64_t skinned = 0;     // volatile with a skin and no partition: the engine's
+	std::uint64_t ownPacks = 0;    // of the packs made: into buffers of their own
+	std::uint64_t returned = 0;    // geometries that went back to the ring
 	std::uint64_t compared = 0;    // the check: streams
 	std::uint64_t shortSame = 0;   // the check: packs the short question calls the same
 	std::uint64_t shortWrong = 0;  // of them with another array changed
@@ -431,9 +452,10 @@ inline void FormatSummary(const Counts& c, bool check, char* line, std::size_t s
 	const auto n = [&c](Verdict v) { return static_cast<unsigned long long>(c.Of(v)); };
 	const int length = std::snprintf(line, size,
 	                                 "Route: geometry pack - %llu packs left out (%llu in short, %llu vertices); packed: %llu changed, %llu first, %llu repeating in the ring, %llu moved to "
-	                                 "buffers of their own, %llu with another record, %llu resting, %llu not understood, %llu skinned",
+	                                 "buffers of their own, %llu with another record, %llu resting, %llu not understood, %llu skinned; %llu packs into buffers of their own, %llu back to the ring",
 	                                 n(Verdict::Skip), static_cast<unsigned long long>(c.inShort), static_cast<unsigned long long>(c.vertices), n(Verdict::Changed), n(Verdict::First), n(Verdict::Repeats), n(Verdict::MoveToOwn),
-	                                 n(Verdict::RecordChanged), n(Verdict::Resting), n(Verdict::NotUnderstood), static_cast<unsigned long long>(c.skinned));
+	                                 n(Verdict::RecordChanged), n(Verdict::Resting), n(Verdict::NotUnderstood), static_cast<unsigned long long>(c.skinned),
+	                                 static_cast<unsigned long long>(c.ownPacks), static_cast<unsigned long long>(c.returned));
 	if (check && length > 0 && static_cast<std::size_t>(length) < size) {
 		std::snprintf(line + length, size - static_cast<std::size_t>(length), "; check: %llu streams with the same sources compared, %llu differ; %llu packs the same in short, %llu wrongly",
 		              static_cast<unsigned long long>(c.compared), static_cast<unsigned long long>(c.mismatches), static_cast<unsigned long long>(c.shortSame),

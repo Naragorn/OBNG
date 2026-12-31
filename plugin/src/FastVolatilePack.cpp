@@ -536,6 +536,10 @@ bool MoveToUnsharedBuffers(UInt32 record) {
 	return IsUnsharedRecord(record) || (OwnedBy(record, kDynamicGroupVtable) && MoveRecord(record, kUnsharedGroupGlobal, kUnsharedGroupVtable, g_moved));
 }
 
+bool MoveToSharedRing(UInt32 record) {
+	return OwnedBy(record, kUnsharedGroupVtable) && MoveRecord(record, kDynamicGroupGlobal, kDynamicGroupVtable, g_returned);
+}
+
 bool ListenToUnlocks(UnlockListener listener) {
 	if (g_unlock == nullptr) {
 		return false;

@@ -279,6 +279,7 @@ UInt32 PackChecked(void* self, UInt32 record, UInt32 data, UInt32 declaration, U
 
 // Packs everything into the record's own buffers: as a mutable geometry with every dirty bit (VolatilePackLogic.h AsMutableAllDirty).
 UInt32 PackOwn(void* self, UInt32 record, UInt32 data, UInt32 declaration, UInt32 force) {
+	++g_counts.ownPacks;
 	auto& word = At<volatile UInt16>(data + kDataWord);
 	word = gp::kMutableAllDirty;
 	const UInt32 eax = g_original(self, nullptr, record, data, 0, declaration, force);
@@ -328,14 +329,19 @@ UInt32 PackVolatile(void* self, UInt32 record, UInt32 data, UInt32 declaration, 
 	if (g_mode == Mode::kCheck) {
 		return CheckVolatile(self, record, data, declaration, force, kept, sameInShort);
 	}
-	const gp::Record now = ReadRecord(record);
+	const gp::Record now = own ? ReadRecord(record) : gp::Record{};
 	if (own && gp::SkipInShort(kept, sameInShort, now)) {
 		++g_counts.inShort;
 		return LeaveOut(data, header);
 	}
 	gp::Sources sources;
-	ReadSources(data, declaration, sources);
-	Verdict verdict = gp::Decide(kept, sources, own, now);
+	Verdict verdict;
+	if (sameInShort && !own) {
+		verdict = gp::RepeatInRing(kept, header.activeVertices == header.vertices);
+	} else {
+		ReadSources(data, declaration, sources);
+		verdict = gp::Decide(kept, sources, own, now);
+	}
 	if (verdict == Verdict::Skip) {
 		return LeaveOut(data, header);
 	}
@@ -343,7 +349,9 @@ UInt32 PackVolatile(void* self, UInt32 record, UInt32 data, UInt32 declaration, 
 		verdict = Verdict::Repeats;
 	}
 	++g_counts.Of(verdict);
-	const bool toOwn = own || verdict == Verdict::MoveToOwn;
+	const bool returned = gp::BackToRing(kept, own) && MoveToSharedRing(record);
+	g_counts.returned += returned ? 1 : 0;
+	const bool toOwn = (own && !returned) || verdict == Verdict::MoveToOwn;
 	const UInt32 eax = toOwn ? PackOwn(self, record, data, declaration, force) : g_original(self, nullptr, record, data, 0, declaration, force);
 	if ((eax & 0xFFu) == 0) {
 		kept.Drop();

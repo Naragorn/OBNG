@@ -588,16 +588,53 @@ tests/GeometryPackLogicTest.cpp). Chorrol with Better Cities and Unique Landscap
 So the function is 0.6 ms a fight's frame shorter; **the whole frame does not show it**, the fights differ by more than that from run to run.
 Runs: fightCp/20261228-182142, -182825, -183040 (on), -182357, -182611, -183254 (off), DLL f7d9133449ea. None with a crash.
 
-**Open: with Reloaded E3 the parts are packed again for every change of layout (2026-12-31).** What
-[made E3 slow near people](other-plugins-code-patches.md#why-reloaded-e3-was-slow-near-people-the-managed-head-buffers-2026-12-28)
-holds for these parts too: a part that has buffers of its own keeps them, whatever it costs. **Measured**, Vilverin's fire on
-the E3 base package with `UseVanillaShaders = 1` and `VolumetricLight = 1`, counters in a test build, whole run: 542,685 packs
-left out and 23,123 made into managed buffers - 12,478 because the declaration was another one, 4,615 with the same
-declaration and other bytes, 5,888 while resting after eight changes in a row, 92 first. The same place with E3 as it comes:
-20,229 (10,942, 2,803, 6,336 and 99). In Bruma's chapel with E3 as it comes it hardly happens: 1,557 to 1,873 packs were
-made because something had changed, of 355,000 to 528,000. **Derived.** The heads'
-credit (`VolatilePackCredit.h`) would keep such a part in the ring; a part is 11 KB, a head about 107 KB. **Unverified.** What
-these packs cost on Windows; the Deck does not show it for the heads either. `GeometryPackSkip=0` turns the route off.
+### A part earns its buffers, as a head does (2026-12-31)
+
+Class A. What [made E3 slow near people](other-plugins-code-patches.md#why-reloaded-e3-was-slow-near-people-the-managed-head-buffers-2026-12-28)
+held for these parts too: a part got buffers of its own after two equal packs and kept them, whatever it cost. Reloaded E3
+draws a part in turn with two declarations, and every change was packed into a managed buffer.
+
+- **The rule** is the heads' (`src/engine/render/VolatilePackCredit.h`): a part starts in the ring, packed by the engine; 64
+  packs that repeat move it out; a pack that must run costs sixteen of them, and at nothing it goes back to the dynamic
+  group. In the ring the short question is enough to count a repeat. A part that changes at every pack is back in the ring
+  before it rests (four packs, against eight).
+- **Going back is safe.** A record in the ring must stay volatile, or the engine would draw what others wrote there since.
+  **Read.** The only code that turns a face's geometry static, BSFaceGenManager::PrecacheGeometry 0x00551140, asks the byte
+  0x00B39D80 first, which is zero at the start (behind .data's initialised part) and named nowhere else in the EXE. The other
+  calls of SetConsistency in tes4decomp set a new geometry's or make it volatile. **Derived.** Volatile stays volatile.
+- **Measured**, the summary line's new counters, Steam Deck, E3 base package, DLL d0c5777a5a942d46 (main 2cb2bb4) before and
+  3b1d398c0f32f0e9 after; the first two rows before are a build of 5bd26d1 with the heads' fix and a counter:
+
+| Whole run | Packs into managed buffers, before | after | Left out, before | after |
+|---|---:|---:|---:|---:|
+| Vilverin's fire, E3 as it comes | 20,229 | 1,060 | 94.7 % | 87.4 % |
+| the same, `UseVanillaShaders = 1`, `VolumetricLight = 1` | 17,591 and 28,896 | 797 | 95.1 and 95.8 % | 89.1 % |
+| Bruma's chapel, E3 as it comes, two runs | 1,952 and 1,912 (changed and moved) | 1,612 and 1,540 | 99.6 % | 98.5 and 97.9 % |
+
+  Before, 10,942 (E3 as it comes) and 15,476 (the run of 28,896) had another declaration, 2,803 and 5,700 other bytes,
+  6,336 and 7,552 were resting. An earlier version of this note gave 23,123 for the second row: read before that run had
+  ended. The packs that are neither left out nor managed go to the ring. No stretching in the 26 orbit pictures of either run.
+- **Measured**, the fight of the section above without E3, two runs a side in turn, `--exclusive`, a frame:
+
+| | before | after | before, the runs | after, the runs |
+|---|---:|---:|---|---|
+| managed packs, early / late | 7.3 / 3.7 | 0.5 / 0.3 | 8.4 6.3 / 3.3 4.2 | 0.5 0.5 / 0.3 0.2 |
+| PrepareGeometryForRendering, early, ms | 1.38 | 1.44 | 1.40 1.36 | 1.42 1.46 |
+| the same, late | 1.03 | 1.14 | 1.01 1.05 | 1.28 1.00 |
+| the whole frame, early | 20.67 | 20.03 | 20.88 20.45 | 20.48 19.57 |
+| the whole frame, late | 16.45 | 16.45 | 16.58 16.31 | 16.90 15.99 |
+| nobody fighting | 12.20 | 12.18 | 12.11 12.28 | 12.06 12.30 |
+
+  The chapel with E3, `--exclusive`, two runs before (fad5569aa0d16559, the same code without the smaller water) and after:
+  empty 9.57, 9.50 / 9.41, 9.47 ms; three people 12.08, 12.10 / 12.11, 12.06; twelve 19.20, 18.02 / 17.64, 18.95.
+  About 16 packs a frame go to the ring early in the fight that were left out or managed before. On the Deck that costs up to
+  0.1 ms of PrepareGeometryForRendering, within the runs' spread; the whole frame shows nothing.
+- **Unverified.** What a managed pack costs on Windows, so the gain there, and the price of sixteen; the Deck shows neither.
+- **Measured**, the check (`GeometryPackSkip=2`) in the same fight: 347,074 streams with the same sources, 0 differ; the short
+  question 0 wrong in as many. The check packs in the ring only; the way out and back is in the test's model
+  (`GeometryPackLogicTest`) and in the pictures: a face up close in Chorrol, 60 parts back in the ring in that run.
+
+`GeometryPackSkip=0` still turns the route off.
 
 **A dead end before it:** taking back the mark after a face update that changed nothing (0x0055D1B0 resets each part to its base and sets
 bit 0). It saves no pack, because volatile data is packed whatever the mark says.

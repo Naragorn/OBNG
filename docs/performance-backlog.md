@@ -3476,7 +3476,8 @@ matrices 0.34, the shader's constants 0.39 and 0.33, the object lights 0.28 and 
 The engine packs eyes, mouth, teeth, tongue and ears at every draw, about 110 packs a frame in this fight, nine in ten times with the same
 bytes. **Measured**, three runs a side: PrepareGeometryForRendering 1.71 -> 1.10 ms a frame early in the fight, 1.89 -> 1.31 late. The whole
 frame does not show it (21.00 / 20.70 early, 17.52 / 17.72 late): the fights differ by more from run to run. Nothing to gain without people
-in view. 0 differences in the check, faces looked at side by side: knowledge/skinned-vertex-streams.md.
+in view. 0 differences in the check, faces looked at side by side: knowledge/skinned-vertex-streams.md. Since 2026-12-31 a part keeps buffers of
+its own only while they pay (Reloaded E3 had it packed into them about 20,000 times a run).
 
 ### Looked at, not built or left off
 

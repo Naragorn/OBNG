@@ -950,4 +950,4 @@ No frame time differs beyond the spread. A first pair that was not exclusive had
 with three people, with two other games running beside it; the runs above say that was the load. Vilverin's fire with
 `UseVanillaShaders = 1` and `VolumetricLight = 1`: 23,310 packs into managed buffers before (20,117 for the declaration), 254
 and 1,013 with the fix (two test builds that only add counters); no stretching in the 26 orbit pictures. The parts of a face
-still go there: [open](skinned-vertex-streams.md#the-parts-of-a-face-without-a-skin-packed-at-every-draw-and-left-out-2026-12-28).
+went there too until the same day: [the parts' credit](skinned-vertex-streams.md#a-part-earns-its-buffers-as-a-head-does-2026-12-31).

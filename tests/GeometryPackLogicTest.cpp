@@ -13,6 +13,8 @@
 
 namespace gp = obng::engine::render::geometry_pack;
 using gp::Verdict;
+using obng::engine::render::volatile_pack::kCreditToOwn;
+using obng::engine::render::volatile_pack::kRepackPrice;
 
 namespace {
 
@@ -236,10 +238,10 @@ void Decisions() {
 	gp::Kept kept;
 	Need(gp::Decide(kept, g.Read(), false, ring) == Verdict::First);
 	kept.Keep(g.Read(), g.Head());
-	for (std::uint32_t i = 1; i < gp::kSameForOwn; ++i) {
+	for (int i = 1; i < kCreditToOwn; ++i) {
 		Need(gp::Decide(kept, g.Read(), false, ring) == Verdict::Repeats);
 	}
-	Need(gp::Decide(kept, g.Read(), false, ring) == Verdict::MoveToOwn);
+	Need(gp::Decide(kept, g.Read(), false, ring) == Verdict::MoveToOwn && !gp::BackToRing(kept, true));
 	kept.record = own;
 	Need(gp::Decide(kept, g.Read(), true, own) == Verdict::Skip);
 	gp::Record other = own;
@@ -260,8 +262,9 @@ void Decisions() {
 	part.active = 5;
 	gp::Kept keptPart;
 	keptPart.Keep(part.Read(), part.Head());
-	for (int i = 0; i < 10; ++i) {
+	for (int i = 0; i < 3 * kCreditToOwn; ++i) {
 		Need(gp::Decide(keptPart, part.Read(), false, ring) == Verdict::Repeats);
+		Need(gp::RepeatInRing(keptPart, false) == Verdict::Repeats);
 	}
 	// Changing at every pack: left alone for a while, then looked at again.
 	kept = {};
@@ -280,6 +283,68 @@ void Decisions() {
 	}
 	Need(!gp::Rests(kept));
 	Need(gp::Decide(kept, g.Read(), false, ring) == Verdict::First);
+}
+
+// A geometry with buffers of its own, and its credit full.
+gp::Kept Settled(const Geometry& g) {
+	gp::Kept kept;
+	kept.Keep(g.Read(), g.Head());
+	kept.record = Own(9);
+	for (int i = 0; i < kCreditToOwn; ++i) {
+		Need(gp::SkipInShort(kept, true, Own(9)) && !gp::BackToRing(kept, true));
+	}
+	return kept;
+}
+
+// Buffers of its own are earned by packs that repeat, whichever question finds that, and lost by packs that must run.
+void Credits() {
+	std::mt19937 random(7);
+	Geometry g = Random(random, 100);
+	const gp::Record ring;
+	gp::Kept kept;
+	Need(gp::Decide(kept, g.Read(), false, ring) == Verdict::First && !gp::BackToRing(kept, false));
+	kept.Keep(g.Read(), g.Head());
+	for (int i = 1; i < kCreditToOwn; ++i) {
+		kept.changed = 5;
+		Need((i % 2 != 0 ? gp::RepeatInRing(kept, true) : gp::Decide(kept, g.Read(), false, ring)) == Verdict::Repeats && kept.changed == 0);
+	}
+	Need(gp::RepeatInRing(kept, true) == Verdict::MoveToOwn);
+	// The move could not be made: it is asked again, but not at every pack.
+	Need(gp::RepeatInRing(kept, true) == Verdict::Repeats);
+
+	const auto runsOut = [](gp::Kept& of, auto&& pack) {
+		int packs = 1;
+		for (pack(); !gp::BackToRing(of, true) && packs < 100; ++packs) {
+			pack();
+		}
+		return packs;
+	};
+	const int price = kCreditToOwn / kRepackPrice;
+	Need(price * kRepackPrice == kCreditToOwn && static_cast<std::uint32_t>(price) < gp::kChangesForRest);  // it rests in the ring
+	kept = Settled(g);
+	Need(runsOut(kept, [&] {
+		     g.declaration ^= 2;
+		     Need(gp::Decide(kept, g.Read(), true, Own(9)) == Verdict::Changed);
+		     kept.Keep(g.Read(), g.Head());
+	     }) == price);
+	Need(!gp::BackToRing(kept, false));
+	kept = Settled(g);
+	Need(runsOut(kept, [&] { Need(gp::Decide(kept, g.Read(), true, Own(11)) == Verdict::RecordChanged); }) == price);
+	kept = Settled(g);
+	gp::Sources strange = g.Read();
+	strange.understood = false;
+	Need(runsOut(kept, [&] { Need(gp::Decide(kept, strange, true, Own(9)) == Verdict::NotUnderstood); }) == price);
+	// Its own buffers, but the store has forgotten it.
+	kept = {};
+	Need(gp::Decide(kept, g.Read(), true, Own(9)) == Verdict::First && gp::BackToRing(kept, true));
+	// The short question alone, and the full one, pay the same.
+	kept = Settled(g);
+	kept.credit.Count(false);
+	for (std::uint32_t i = 0; i < kRepackPrice; ++i) {
+		Need(!kept.credit.Earned());
+		Need(i % 2 != 0 ? gp::SkipInShort(kept, true, Own(9)) : gp::Decide(kept, g.Read(), true, Own(9)) == Verdict::Skip);
+	}
+	Need(kept.credit.Earned());
 }
 
 void Room() {
@@ -356,65 +421,86 @@ void CheckComparison() {
 	}
 }
 
+enum class Habit { Calm, Restless, TwoLayouts, TwoLayoutsTwice, Lively, Count };
+
+struct Model {
+	Geometry g;
+	gp::Kept kept;
+	gp::Record record;
+	bool own = false;
+	std::vector<unsigned char> buffer;
+	Habit habit = Habit::Calm;
+	std::uint16_t word = 0x8000;
+	unsigned drawn = 0;
+	unsigned ownPacks = 0;
+	unsigned skipped = 0;
+	unsigned returned = 0;
+};
+
+// What happens to a geometry between two draws.
+void Live(Model& m, std::mt19937& random) {
+	const auto now = [&random](unsigned one) { return random() % one == 0; };
+	if (m.habit == Habit::Restless || (m.habit == Habit::Lively && now(20)) || now(200)) {
+		m.g.positions[random() % m.g.positions.size()] = static_cast<unsigned char>(random());
+	}
+	if (now(400)) {
+		m.g.colours[random() % m.g.colours.size()] = static_cast<unsigned char>(random());
+		m.word |= 0x0004;  // whoever writes another array marks it
+	}
+	if (now(2)) {
+		m.word |= gp::kPositionsMark;
+	}
+	const unsigned drawsEach = m.habit == Habit::TwoLayouts ? 1 : m.habit == Habit::TwoLayoutsTwice ? 2 : 1000;
+	if (m.drawn++ % drawsEach == 0) {
+		m.g.declaration ^= 2;
+	}
+	if (now(1000)) {
+		m.record.bytes[random() % gp::kRecordBytes] ^= 1;  // someone else's hand in the record
+	}
+}
+
 // Many geometries, one ring: each draw decides as the plugin does and must find its own bytes in the buffer it draws from.
 void Draws() {
 	std::mt19937 random(20261228);
-	struct Model {
-		Geometry g;
-		gp::Kept kept;
-		gp::Record record;
-		bool own = false;
-		std::vector<unsigned char> buffer;
-		bool restless = false;
-		std::uint16_t word = 0x8000;
-	};
-	std::vector<Model> all(12);
+	std::vector<Model> all(2 * static_cast<std::size_t>(Habit::Count));
 	for (std::size_t i = 0; i < all.size(); ++i) {
 		all[i].g = Random(random, static_cast<gp::Handle>(1000 * (i + 1)));
-		all[i].restless = i % 6 == 0;
+		all[i].habit = static_cast<Habit>(i % static_cast<std::size_t>(Habit::Count));
 	}
 	std::vector<unsigned char> ring;
 	gp::Handle chips = 50000;
-	unsigned draws = 0, packs = 0, rests = 0, inShort = 0;
+	unsigned rests = 0, inShort = 0, repeats = 0;
 	for (int step = 0; step < 60000; ++step) {
 		Model& m = all[random() % all.size()];
-		if (m.restless || random() % 20 == 0) {
-			m.g.positions[random() % m.g.positions.size()] = static_cast<unsigned char>(random());
-		}
-		if (random() % 60 == 0) {
-			m.g.colours[random() % m.g.colours.size()] = static_cast<unsigned char>(random());
-			m.word |= 0x0004;  // whoever writes another array marks it
-		}
-		if (random() % 2 == 0) {
-			m.word |= gp::kPositionsMark;
-		}
-		if (random() % 200 == 0) {
-			m.g.declaration = 7 + 2 * (random() % 2);
-		}
-		if (random() % 500 == 0) {
-			m.record.bytes[random() % gp::kRecordBytes] ^= 1;  // someone else's hand in the record
-		}
-		++draws;
+		Live(m, random);
 		const auto pack = [&] {
-			++packs;
+			m.ownPacks += m.own ? 1 : 0;
 			(m.own ? m.buffer : ring) = PackBytes(m.g, static_cast<unsigned char>(random()));
 			if (!m.own || m.record.chips[0] == 0) {
 				m.record = Own(chips += 2);
 			}
 		};
+		const bool same = m.kept.SameInShort(m.g.Head(), m.word, m.g.positions.data());
 		if (gp::Rests(m.kept)) {
 			++rests;
+			Need(!m.own);
 			pack();
-		} else if (m.own && gp::SkipInShort(m.kept, m.kept.SameInShort(m.g.Head(), m.word, m.g.positions.data()), m.record)) {
+		} else if (m.own && gp::SkipInShort(m.kept, same, m.record)) {
 			++inShort;
+			++m.skipped;
 		} else {
 			const gp::Sources sources = m.g.Read();
-			const Verdict verdict = gp::Decide(m.kept, sources, m.own, m.record);
-			if (verdict == Verdict::MoveToOwn) {
-				m.own = true;
+			const Verdict verdict = same && !m.own ? gp::RepeatInRing(m.kept, true) : gp::Decide(m.kept, sources, m.own, m.record);
+			if (verdict == Verdict::MoveToOwn || gp::BackToRing(m.kept, m.own)) {
+				m.returned += m.own ? 1 : 0;
+				m.own = !m.own;
 				m.record = {};
+				m.buffer.clear();
 			}
-			if (verdict != Verdict::Skip) {
+			repeats += verdict == Verdict::Repeats ? 1 : 0;
+			if (verdict == Verdict::Skip) {
+				++m.skipped;
+			} else {
 				pack();
 			}
 			if (verdict == Verdict::First || (verdict == Verdict::Changed && m.kept.Valid())) {
@@ -429,10 +515,20 @@ void Draws() {
 		const auto right = PackBytes(m.g, 0);
 		Need(drawn.size() == right.size() && gp::SameWhereWritten(m.g.Read(), 0, drawn.data(), right.data(), right.size(), 32));
 	}
-	Need(packs * 3 < draws);
+	unsigned returned = 0;
+	for (const Model& m : all) {
+		if (m.habit == Habit::Calm) {
+			Need(m.skipped * 10 > m.drawn * 9 && m.ownPacks * 40 < m.drawn);
+		} else if (m.habit != Habit::Lively) {
+			Need(m.ownPacks == 0 && m.skipped == 0);  // changing at every draw or every other: never out of the ring
+		}
+		returned += m.returned;
+	}
 	Need(rests > 1000);
-	Need(inShort * 2 > draws);
-	std::printf("%u draws, %u packs, %u of them not compared, %u left out in short\n", draws, packs, rests, inShort);
+	Need(inShort > 9000);
+	Need(repeats > 1000);
+	Need(returned > 0);
+	std::printf("%u left out in short, %u not compared, %u repeats in the ring, %u back to it\n", inShort, rests, repeats, returned);
 }
 
 void Summary() {
@@ -441,9 +537,12 @@ void Summary() {
 	c.Of(Verdict::Changed) = 3;
 	c.mismatches = 2;
 	c.shortWrong = 4;
-	char line[640];
+	c.ownPacks = 5;
+	c.returned = 6;
+	char line[800];
 	gp::FormatSummary(c, false, line, sizeof(line));
 	Need(std::string(line).find("11 packs left out") != std::string::npos && std::string(line).find("3 changed") != std::string::npos);
+	Need(std::string(line).find("5 packs into buffers of their own, 6 back to the ring") != std::string::npos);
 	Need(std::string(line).find("check") == std::string::npos);
 	gp::FormatSummary(c, true, line, sizeof(line));
 	Need(std::string(line).find("2 differ") != std::string::npos && std::string(line).find("4 wrongly") != std::string::npos);
@@ -470,6 +569,8 @@ int main() {
 	Section("The decision");
 	Decisions();
 	Done("every verdict, own buffers only for a geometry in full use, rest after many changes");
+	Credits();
+	Done("buffers of its own: earned by repeats, lost by each reason to pack, before it rests");
 	Room();
 	Done("the store keeps what is drawn and stays within its limits");
 	Section("The check");
@@ -477,7 +578,7 @@ int main() {
 	Done("every written byte is seen, the ones nobody writes are not");
 	Section("Many geometries, one ring");
 	Draws();
-	Done("every draw finds the bytes the engine's pack makes, with a third of the packs");
+	Done("every draw finds the bytes the engine's pack makes; two layouts in turn never leave the ring");
 	Summary();
 	Done("the summary's line, also cut short");
 	return Failures();
