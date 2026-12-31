@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Add diagnostic scene timestamps to the private Vulkan geometry build."""
 
+import re
 import shutil
 
 from bench_frames import require
@@ -34,23 +35,35 @@ def front(text):
     return text
 
 
+def compact(text, function):
+    # Both original functions exceed the size budget. Keep their wrappers
+    # smaller by putting two existing opening braces on the control line.
+    start = text.index(function)
+    end = text.index('\n}', start)
+    body, count = re.subn(r'(?m)^( +(?:if|while) \(.*\))\n +\{\n', r'\1 {\n', text[start:end], count=2)
+    require(count == 2, 'unexpected pass body')
+    return text[:start]+body+text[end:]
+
+
 def accumulator(text):
     site = '    if (!(akPassLists[usIndex].Allocator.m_uiCount > 0))\n        return;'
     text = replace(text, site, '    if (!akPassLists[usIndex].Allocator.m_uiCount) return;\n'
                    '    ::scenetrace::Scope benchPass(aiPassEnum);')
     site = '    UInt16 usPass = ausPass;'
-    return replace(text, site, '    ::scenetrace::Scope benchPass(ausPass);\n'+site)
+    text = replace(text, site, '    ::scenetrace::Scope benchPass(ausPass);\n'+site)
+    return compact(text, 'void BSShaderAccumulator::RenderPassList(')
 
 
 def distant(text):
     start = text.index('void BSBatchRenderer::RenderDistantLODPassList(')
     site = text.index('\n{\n', start)+3
-    return text[:site]+'    ::scenetrace::Scope benchPass(ausPass);\n'+text[site:]
+    text = text[:site]+'    ::scenetrace::Scope benchPass(ausPass);\n'+text[site:]
+    return compact(text, 'void BSBatchRenderer::RenderDistantLODPassList(')
 
 
 def shaders(text, apply):
     result = '#include "RHI/Vulkan/SceneScope.h"\n'+apply(text)
-    result = result.replace('\n\n', '\n', 3)
+    result = result.replace('\n\n', '\n', 1)
     require(result.count('\n') < text.count('\n'), 'oversize shader adapter')
     return result
 

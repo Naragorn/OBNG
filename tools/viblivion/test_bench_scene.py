@@ -2,6 +2,7 @@
 import io
 import unittest
 
+from scene_overlay import compact
 from scene_report import CAPACITY, ROW, intervals, summarize
 
 
@@ -20,6 +21,16 @@ class Scene(unittest.TestCase):
         self.assertEqual(grass[:5], (405, 2, 1, 1.5, 3.))
         self.assertEqual(tail[0], 418)
         self.assertAlmostEqual(other[-1]+grass[-1]+tail[-1], 100.)
+
+    def test_compact_only_inside_scope(self):
+        block = 'void run()\n{\n    if (ok)\n    {\n    }\n    while (more)\n    {\n    }\n}'
+        text = block.replace('run', 'skip')+'\n'+block
+        result = compact(text, 'void run(')
+        self.assertEqual(result.split(), text.split())
+        self.assertEqual(result.count('\n'), text.count('\n')-2)
+        self.assertTrue(result.startswith(block.replace('run', 'skip')))
+        with self.assertRaises(ValueError):
+            compact(result, 'void run(')
 
     def test_bad_trace(self):
         cases = [io.BytesIO(ROW.pack(n, 0, 0, flag)) for n, flag in

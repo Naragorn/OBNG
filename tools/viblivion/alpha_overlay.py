@@ -11,7 +11,10 @@ def draw(text):
     text = replace(text, '#include <algorithm>', '#include <algorithm>\n#include "AlphaMode.h"')
     site = 'm_adwRS[D3DRS_ALPHATESTENABLE] && m_adwRS[D3DRS_ALPHAFUNC] != D3DCMP_ALWAYS'
     new = '::benchalpha::key(m_adwRS[D3DRS_ALPHATESTENABLE], m_adwRS[D3DRS_ALPHAFUNC])'
-    return replace(text, site, new).replace('\n\n', '\n', 2)
+    text = replace(text, site, new)
+    start = text.index('bool VulkanDevice::PrepareDraw(')
+    end = text.index('\n}', start)
+    return text[:start]+text[start:end].replace('\n\n', '\n', 2)+text[end:]
 
 
 def shader(text):

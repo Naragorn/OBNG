@@ -9,6 +9,8 @@ if [[ ! -e "$q/Oblivion.geometry" ]]; then
     test ! -e "$q/fork/src/RHI/Vulkan/SceneScope.h"
     cp "$q/build/Oblivion" "$q/Oblivion.geometry"
 fi
+clang++ -O2 -Wall -Wextra -std=c++14 tools/viblivion/test_scene.cpp -o "$q/test_scene"
+"$q/test_scene"
 python3 tools/viblivion/scene_overlay.py
 ninja -C "$q/build" -j4 Oblivion
 patchelf --set-interpreter /usr/lib/ld-linux-x86-64.so.2 --remove-rpath "$q/build/Oblivion"
