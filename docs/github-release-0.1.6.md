@@ -1,7 +1,7 @@
 # GitHub release 0.1.6 (draft, open for more fixes)
 
 Not published, no tag. Branch `release-0.1.6`, based on `v0.1.5` (62f3728). Only fixes go in, the notice about a
-new version, the sharper water reflections, the crash report and the frame limit, none of the other new work on
+new version, the news, the sharper water reflections, the crash report and the frame limit, none of the other new work on
 `main`. The player INI is that of 0.1.5 plus `[Updates] CheckForUpdates=1`, `[Fix] WaterReflectionMapSize=1024`,
 `[Display] FrameLimit=0` and `[Log] CrashReport=1`.
 
@@ -15,6 +15,7 @@ announce the next one. 0.1.5 and older have no such check, so 0.1.6 itself is an
 | Distant grass missing or popping in when the camera turns | f8e08c7 | 5dd21fc, `main` | [Grass](subsystems/grass-fade.md#keeping-grass-in-place-through-a-turn) |
 | Followers go on past the player after a mod teleports them (in every version since 0.1.1) | 4f432e7 | made here, 6b6bd49 on `main` | `docs/performance-backlog.md`, "A follower that a script puts beside the player" |
 | Notice in the main menu when a newer OBNG is out | fec8e50 | 0bb8639, `main` | `plugin/src/UpdateNotice.cpp`, [the message box](../knowledge/main-menu-xml.md#a-message-box-over-the-main-menu) |
+| Our news in the main menu, each shown once | f169fc3 | made here, on `main` as 146bec6 | [how to write one](news.md), `plugin/src/NewsLogic.h`, the checks below |
 | Water reflections at 1024x1024 instead of the game's 256x256 | b8f22e2 | made here, on `main` as 04b7457 | [the size on the flat screen](../knowledge/water-reflections.md#the-size-on-the-flat-screen-measured-obng-2026-12-31) |
 | A crash writes its address, registers and return addresses into `OBNG.log` | 2928e68 | made here, on `main` as f16468e | `plugin/src/CrashReport.h`, the checks below |
 | Light and shadow flicker on large surfaces in rooms with many lights, as the player walks or turns | 8ed1372 | made here, on `main` as c41af45 | [the rule must not follow the view](../knowledge/lighting-passes.md#the-rule-must-not-follow-the-view-found-and-measured-2026-12-31) |
@@ -133,6 +134,21 @@ their edges as soft as with the highest. What the sun lights stays within 0.6 % 
 table, the floor and the wall is as before. The hard patches on faces come with the option, without OBNG too. Not tried:
 Windows, a headset.
 
+The news, 2026-12-31, at f169fc3 (OBNG.dll 058619e90075530a, with every fix above): 98 engine and 81 plugin tests pass.
+**Measured** on the Deck, flat, the players' INI, one run each, no crash:
+
+- News alone: the box opened, OK closed it, and the next start with the kept `OBNG-news-seen.txt` had none.
+- News and an update: the update, at the next start the news, at the third the update again.
+- The longest text (600 characters) with the 0.1.5 player INI fits the screen at 1280x720. `CheckForUpdates=0` asked
+  for nothing.
+- The real GitHub: "up to date" and no news, because there is no `news.txt` yet. A test build with a wrong address for
+  the release and this repository's README as the news: the first failed (12007), the second still arrived whole (11,532
+  bytes) and was turned down.
+
+The files out of `dist/OBNG-0.1.6.zip` (11b76931a41244bb) repeated the news alone and the real GitHub.
+
+Not tried: Windows, a headset, a `news.txt` on GitHub itself.
+
 **Unverified.** Windows, SteamVR and a headset, the FPS gain near people on Windows, with and without Reloaded E3, the
 cost of the grass with other mods' grass settings, and the follower mods themselves (Vilja, CM Partners and the like).
 
@@ -147,7 +163,7 @@ If you're updating from 0.1.5, replace `OBSE/Plugins/OBNG.dll`. You can keep you
 - Distant grass now stays in place when you turn the camera. Before, patches could be missing at the edge of the view and pop in. To turn this off, add `GrassAllAround=0` under `[Fix]` in `OBNG.ini`.
 - Fixed followers overshooting you when a mod teleports them to you while they are running to catch up. Thanks to ElderScrollsFan001 for the report.
 - Fixed walls and other surfaces with parallax textures flickering and losing their texture up close when a person or creature was nearby. If you set `Lighting30Kinds=0` because of it, you can set it back to 1. Thanks to papayoyos for the report.
-- From now on a message box in the main menu tells you when a newer OBNG is out. OBNG asks GitHub once per game start and sends nothing about you or your game. To turn it off, add `CheckForUpdates=0` under `[Updates]` in `OBNG.ini`.
+- From now on a message box in the main menu tells you when a newer OBNG is out. If there is other news about OBNG, it is shown there too, each only once. OBNG asks GitHub when the game starts and sends nothing about you or your game. To turn both off, add `CheckForUpdates=0` under `[Updates]` in `OBNG.ini`.
 - Reflections on water are sharper. The game renders them at 256x256 on every PC, OBNG now uses 1024x1024. On a 4K screen, try `WaterReflectionMapSize=2048` under `[Fix]` in `OBNG.ini`. 0 brings back the original. If you use Oblivion Reloaded, its own `WaterReflectionMapSize` in `OblivionReloaded.ini` counts instead. Thanks to TheDragonborn99 for the suggestion.
 - If the game crashes, OBNG now writes where it happened into `OBNG.log`, so a report can be looked into without a crash logger. A crash logger still works as before. To turn it off, add `CrashReport=0` under `[Log]` in `OBNG.ini`.
 - If the game freezes for more than ten seconds, `OBNG.log` now says when it was and, if the game went on, for how long. Slow loading screens and switching to another program no longer use up the three freezes OBNG writes down per game start. Thanks to ElderScrollsFan001 for the log that showed this.
