@@ -888,3 +888,51 @@ The market screenshots show sunshine in both runs but different NPC placement.
 took 100 ms and every full second contained at least 36 frames. One pair
 per view cannot establish a small speed change. **Unverified.** Travel,
 other presets, Windows and the reporting player's mod list and save.
+
+### Why Reloaded E3 was slow near people: the managed head buffers (2026-12-28)
+
+**Reported** (KillerHell on Nexus, Windows, RTX 2070, no DXVK, OBNG 0.1.5, E3 3.6.0mc): 70 FPS without OBNG, often under
+10 with it, everywhere people are; three people in Bruma's chapel took it from 70 to 25. With `[Route] VolatilePack=0`
+the chapel holds 70 with and without people. Bruma itself stays at 35 FPS; what it has without OBNG is not known yet.
+
+**Read.** The game packs a head into its dynamic group's ring, locked with DISCARD (0x0077E430). VolatilePack moved every
+head to NiUnsharedGeometryGroup, whose buffer is D3DPOOL_MANAGED and write-only (0x0077DE40) and is locked without flags.
+0x00776C90 then copies the whole buffer back into its staging block before the pack, and 0x00776D80 writes it again. So a
+skipped pack is free, and a pack that runs is dearer than the game's own.
+
+**Measured.** [Bruma's chapel](../tools/hand-scripts/obng-reloaded-chapel.txt), nobody added, then three Blades, then
+twelve, on Steam Deck (Proton 11.0, DXVK, 1280 x 800, `--exclusive`, the E3 base package and game settings of the section
+above). `[Log] SummaryTimer=1`, `SummaryEverySeconds=5`; the packs are the last 5 s window with twelve people.
+
+| Build and mode | E3 skin shaders | Packs into managed buffers in 5 s | Three people, mean ms | Twelve, mean ms |
+|---|---|---:|---:|---:|
+| no OBNG | E3 | - | 12.14 | 19.17 |
+| 0.1.5, `VolatilePack=1` | E3 | 6,652 | 12.39 | 19.00 |
+| 0.1.5, `VolatilePack=0` | E3 | 0 | 12.20 | 19.65 |
+| main 0274ae8, mode 2 | E3 | 379 | 12.16 | 18.92 |
+| fixed, mode 2 | E3 | 104 | 12.13 | 17.77 |
+| fixed, mode 1 | E3 | 0 | 12.40 (marks) | 18.83 (marks) |
+| main 0274ae8, mode 2, two runs | game's | 436 (first) | 12.10, 12.36 | 17.79, 18.10 |
+| fixed, mode 2, three runs | game's | 95 (first) | 11.95, 12.36, 12.23 | 17.96, 18.30, 18.53 |
+
+With three people 0.1.5 packed about 2,550 times in 5 s, six times a frame; about 95 % of them because the declaration had
+changed. Mode 2's equivalent layouts (`32bdfe2`, not in 0.1.5) already remove those in this scene.
+
+**Measured.** They do not remove the change between 88 and 72 bytes. [Vilverin's fire](../tools/hand-scripts/obng-vilverin-faces.txt)
+with `UseVanillaShaders = 1` and `VolumetricLight = 1` on the base package, whole run: main 21,403 packs into managed buffers
+(19,673 for the declaration, 1,723 for the source, 7 first), fixed 245 (51, 141, 53), and 37,350 packs left to the game.
+None of the 26 orbit pictures of the fixed run shows stretching.
+
+**Fixed, class A.** A head earns its buffers (`src/engine/render/VolatilePackCredit.h`): it starts in the ring, packed by the
+original; 64 packs that would have been skipped move it out; a pack that must run costs sixteen of them, and at nothing it
+goes back through the engine's own unregister and register to the dynamic group (singleton 0x00B428A4: read at 0x0077EA10,
+and tes4decomp's NiDynamicGeometryGroup.h). A head whose layout keeps changing never leaves the ring. The shadow run
+(`[Shadow] VolatilePack=2`, chapel, game's skin shaders) compared 83,832 packs, zero mismatches.
+
+**The Deck does not show the slowness.** Every row above is within the noise of its neighbours, also for 0.1.5; so was a
+WineD3D pair (`PROTON_USE_WINED3D=1`, 0.1.5 with mode 1 and 0: 19.72 and 20.05 ms with twelve, by the marks). The fix is
+proved by the count of managed packs and by the player's own comparison, not by a frame time here. One fixed run had an
+81.5 ms frame 5.2 s after a mark; two repeats did not (worst 29.6 and 37.1 ms), and 0.1.5 had 47.8 ms at the same place.
+**Derived.** Reading a write-only managed buffer back, or waiting for the GPU to finish with it, is dear in Windows' own D3D9
+and cheap where DXVK keeps the buffer in cached memory. **Unverified.** Which of the two it is, the gain on Windows, and the
+credit's price of sixteen.
