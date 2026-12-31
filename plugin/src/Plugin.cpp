@@ -141,6 +141,7 @@
 #include "ShadowRecorder.h"
 #include "ShadowTimeInfo.h"
 #include "UpdateNotice.h"
+#include "WaterReflectionMap.h"
 
 #include <windows.h>
 
@@ -524,6 +525,7 @@ void InstallLateProbes(const char* path) {
 	obng::plugin::InstallOcclusionCullDepthTrace(path, &Log);  // [Probe] OcclusionCullDepthTrace: which device call writes the depth the culler reads
 	obng::plugin::InstallTrapListener(path, &Log);  // [Fix] TrapListener: the trap listener's constructor and destructor (entries) and ~TESObjectREFR's end (ReferenceTeardown)
 	obng::plugin::InstallGrassAllAround(path, &Log);
+	obng::plugin::InstallWaterReflectionMap(path, &Log);  // [Fix] WaterReflectionMapSize: the size pushed at 0x0049BFAE, written before the first step
 	obng::plugin::InstallHorseFade(path, &Log);  // [Fix] HorseFade: the horse fade pointer, on ~TESObjectREFR's end (ReferenceTeardown, no patch of its own)
 	obng::plugin::InstallInventoryScriptWalk(path, &Log);  // [Fix] InventoryScriptWalk: the item script call at 0x0048E89B (no entry)
 	obng::plugin::InstallRiderBlend(path, &Log);  // [Fix] RiderBlend: the rider rebind, the sequence's and the multi-target controller's ends, ClearInterpolators (entries)

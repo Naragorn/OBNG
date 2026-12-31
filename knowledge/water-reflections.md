@@ -271,6 +271,39 @@ Derived, not measured: the reflection pass draws the scene once more for those t
 cost grows with the map's area; a modern engine would filter the reflection read or keep the map's
 content steady in world space instead of buying texels.
 
+## The size on the flat screen (measured, OBNG 2026-12-31)
+
+OBNG's `[Fix] WaterReflectionMapSize` (1024, on without a line in the INI) replaces the same immediate before the
+first update step, when every plugin has loaded. OBVR loads after OBNG and refuses to write over a size that is not
+256, so a write at OBNG's load would have taken OBVR's setting away. **Measured**: with OBVR at 2048 OBNG leaves it.
+
+**Read** (the target's constructor 0x007D6BD0, the EXE and tes4decomp-public): it compares the shared depth buffer's
+width (0x007D6CB7) and height (0x007D6CC7) with the target's and makes a buffer of its own through 0x0070BE00 when the
+shared one is smaller, so a map larger than the screen is fine (**measured** at 1280x800 with 1024 to 4096). In
+tes4decomp-public the loss of the device releases those buffers and makes them again
+(NiDX9AdditionalDepthStencilBufferData::ShutdownAll, RecreateAll); **unverified** in the EXE and in the game.
+
+**Measured** on the Steam Deck, flat, 1280x800, HDR, all four bUseWaterReflections* options on, Lake Rumare
+(`tools/hand-scripts/obng-water-map-cost.txt`), exclusive, two runs a size in mixed order, `[Probe] GpuPasses`:
+
+| size | reflection, GPU ms | frame, ms (water in view) | frame, ms (sky only) | GPU load |
+|---:|---:|---:|---:|---:|
+| 256 | 0.28 | 7.31 | 7.35 | 55 % |
+| 512 | 0.30 | 7.32 | 7.29 | 56 % |
+| 1024 | 0.40 | 7.39 | 7.38 | 59 % |
+| 2048 | 0.98 | 7.56 | 7.55 | 72 % |
+| 4096 | 2.49 | 10.70 | 10.56 | 89 % |
+
+Up to 2048 the processor sets the frame time there; the GPU clock moved between 860 and 1010 MHz (1400 at 4096). The
+map is rendered outdoors whether water is in view or not, hence the same cost for the sky.
+These are runs of the 0.1.6 build (OBNG.dll 5742cfc7), which has no `[Route] WaterReflectionEvery`; where that is on, the
+reflection rests while no water is in the picture. The cost with it was not measured.
+
+The pictures (`obng-water-map-size.txt`, looked at, one run a size): at 1280x800 the mirrored city wall is a blur with
+stairs at 256, better at 512 and clear at 1024; 2048 adds little, and 4096 makes the water at the shore grainy (more
+texels than pixels, and the map has no mipmaps - derived). At 3840x2160 256 is worse, 1024 still shows small stairs,
+2048 is clean and 4096 adds little. So 1024 for everybody, 2048 for a 4K screen. Sizes between were not looked at.
+
 ## The reflection map has one sample a texel (OBVR 2026-12-02)
 
 Read: the map is a rendered texture (0x007C2420 from 0x0049BFAE), and a Direct3D 9 texture cannot be

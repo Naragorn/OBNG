@@ -29,7 +29,7 @@ target_sources(shadow PRIVATE src/DetectionProbe.cpp src/DetectionCache.cpp src/
                               src/CombatEventTrial.cpp src/CombatEvents.cpp src/CombatStop.cpp)
 target_sources(shadow PRIVATE src/DdsFiles.cpp src/DdsCache.cpp src/AssetOptimizer.cpp)
 target_sources(shadow PRIVATE src/BetterCitiesShapes.cpp src/MeshMerge.cpp src/BodyJoin.cpp src/CollisionTree.cpp src/ArchiveInflate.cpp src/UnusedBones.cpp)
-target_sources(shadow PRIVATE src/UpdateFetch.cpp src/UpdateNotice.cpp)
+target_sources(shadow PRIVATE src/UpdateFetch.cpp src/UpdateNotice.cpp src/WaterReflectionMap.cpp)
 target_sources(shadow PRIVATE src/SweepCache.cpp src/GeometryPackSkip.cpp)
 # The update notice compares plugin/VERSION's one line with the latest release.
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS VERSION)

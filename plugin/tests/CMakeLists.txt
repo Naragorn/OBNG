@@ -432,6 +432,11 @@ target_include_directories(LodMergeLogicTest PRIVATE ../src ../../tests)
 target_compile_options(LodMergeLogicTest PRIVATE -Wall -Wextra -Werror)
 add_test(NAME LodMergeLogicTest COMMAND LodMergeLogicTest)
 
+add_executable(WaterReflectionMapLogicTest WaterReflectionMapLogicTest.cpp)
+target_include_directories(WaterReflectionMapLogicTest PRIVATE ../src ../../tests)
+target_compile_options(WaterReflectionMapLogicTest PRIVATE -Wall -Wextra -Werror)
+add_test(NAME WaterReflectionMapLogicTest COMMAND WaterReflectionMapLogicTest)
+
 add_executable(UpdateNoticeLogicTest UpdateNoticeLogicTest.cpp)
 target_include_directories(UpdateNoticeLogicTest PRIVATE ../src ../../tests)
 target_compile_options(UpdateNoticeLogicTest PRIVATE -Wall -Wextra -Werror)
