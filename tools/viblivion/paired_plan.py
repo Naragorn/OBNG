@@ -49,8 +49,10 @@ GEOMETRY = ('land', 'grass', 'both', 'proof')
 
 
 def preset(template, native, vr, profile=False, release=False, geometry=None):
-    if geometry is not None and (geometry not in GEOMETRY or not native or release or profile):
+    if geometry is not None and (geometry not in GEOMETRY or not native or release):
         raise ValueError('geometry requires a standalone native run')
+    if geometry == 'proof' and profile:
+        raise ValueError('readbacks invalidate GPU timings')
     if release and not (native and vr):
         raise ValueError('stereo release requires native XR')
     edits = quality()

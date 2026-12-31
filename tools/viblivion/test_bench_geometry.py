@@ -1,6 +1,9 @@
 """The variant must be exclusive, active, and distinguishable from a proof run."""
 
+import csv
+import io
 import unittest
+from geometry_report import gpu_export
 from geometry_checks import counters, differential
 from paired_plan import preset
 
@@ -24,13 +27,38 @@ class Geometry(unittest.TestCase):
                     self.assertEqual(trial.count(setting), 1)
                     trial = trial.replace(setting, b'')
                 self.assertEqual(trial, original)
-        for kwargs in (dict(profile=True), dict(release=True)):
-            with self.assertRaises(ValueError):
-                preset(b'', True, True, geometry='both', **kwargs)
+        with self.assertRaises(ValueError):
+            preset(b'', True, True, geometry='both', release=True)
+        with self.assertRaises(ValueError):
+            preset(b'', True, True, geometry='proof', profile=True)
         with self.assertRaises(ValueError):
             preset(b'', False, False, geometry='land')
         with self.assertRaises(ValueError):
             preset(b'', True, False, geometry='lands')
+
+    def test_profile_only_adds_timestamps(self):
+        for vr in (True, False):
+            for name in (None, 'land', 'grass', 'both'):
+                plain = preset(b'', True, vr, geometry=name)
+                profile = preset(b'', True, vr, profile=True, geometry=name)
+                for key in (b'bProfilePhases', b'bVkProfile'):
+                    self.assertIn(key+b'=1', profile.splitlines())
+                    profile = profile.replace(key+b'=1', key+b'=0')
+                self.assertEqual(profile, plain)
+
+    def test_gpu_export_separates_present_and_game_counters(self):
+        sink = io.StringIO()
+        with self.assertRaises(ValueError):
+            gpu_export([dict(profile=False)], sink)
+        keys = ('gpu_ms', 'gpu_scene', 'gpu_water', 'gpu_offscreen', 'gpu_post', 'gpu_other',
+                'draws', 'fence_ms', 'ring_kb', 'ring_overflows')
+        vk = {k: dict(n=99, mean=2.1, worst=5.3) for k in keys}
+        scene = dict(vk=vk, host={'freq1_input': {'mean': 1500000000}}, game={'n': 100})
+        sink = io.StringIO()
+        gpu_export([dict(name='trial', profile=True, vr=True, options='test', scenes={'road': scene})], sink)
+        row, = csv.DictReader(io.StringIO(sink.getvalue()))
+        self.assertEqual((row['mode'], row['presents'], row['gpu_mhz']), ('xr', '99', '1500.0'))
+        self.assertEqual((row['gpu_scene_mean'], row['gpu_scene_worst']), ('2.100', '5.300'))
 
     def test_gates(self):
         land, grass = totals('layer', 'fused'), totals('grass')

@@ -80,9 +80,9 @@ def configure(run, meta, options, release=False, geometry=None):
     meta['command'][-1:-1] = ['--setenv', 'VIBLIVION_OPT', options]
 
 
-def native_run(name, vr, variant):
+def native_run(name, vr, variant, gpu_profile=False):
     validation = variant in ('core', 'sync')
-    profile = validation or variant == 'profile'
+    profile = gpu_profile or validation or variant == 'profile'
     options = 'RenderThread='+('0' if variant == 'serial' else '1')
 
     def prepare(root, run, meta):
@@ -117,19 +117,23 @@ def native_run(name, vr, variant):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--exclusive', required=True, action='store_true')
+    parser.add_argument('--gpu-profile', action='store_true',
+                        help='collect Vulkan timestamps for native reference or filter trials only')
     parser.add_argument('specs', nargs='+', help='name:classic|native:desktop|xr[:profile|serial|core|sync|release|reference|land|grass|both|proof]')
     args = parser.parse_args()
     for spec in args.specs:
         m = re.fullmatch(r'([A-Za-z0-9_-]+):(classic|native):(desktop|xr)(?::(profile|serial|core|sync|release|reference|land|grass|both|proof))?', spec)
         if not m or (m[2] == 'classic' and m[4]) or (m[4] == 'release' and m[3] != 'xr'):
             parser.error(spec)
+        if args.gpu_profile and (m[2] != 'native' or m[4] not in ('reference', 'land', 'grass', 'both')):
+            parser.error('profiling requires a native reference, land, grass or both trial')
         run, vr = ROOT/'runs'/m[1], m[3] == 'xr'
         require(run.resolve() == run and not run.exists(), 'fresh private directory required')
         print('Launching', spec, flush=True)
         if m[2] == 'classic':
             classic(run, vr)
         else:
-            native_run(m[1], vr, m[4])
+            native_run(m[1], vr, m[4], args.gpu_profile)
         print('Complete', spec, flush=True)
 
 
