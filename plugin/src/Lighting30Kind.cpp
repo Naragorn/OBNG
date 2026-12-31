@@ -140,7 +140,7 @@ void __fastcall LightingRecordAdded(UInt32 list, void*, UInt32* slot) {
 	const UInt32 record = *slot;
 	const UInt16 lighting = At<UInt16>(record, shadow::kRecordPass);
 	const UInt8 lights = At<UInt8>(record, shadow::kRecordLights);
-	NoteOnePassRecord(property, lighting, lights);
+	NoteOnePassRecord(property, lighting);
 	const bool drawn = shadow::ShadowPassesOn(At<UInt32>(shadow::kRenderPath, 0), At<UInt32>(shadow::kPassMask, 0));
 	const UInt16 pass = shadow::Receives(g_shadows, mark, drawn, lighting);
 	const UInt32 added = pass != 0 ? AddShadowRecords(property, At<UInt32>(record, shadow::kRecordGeometry), pass) : 0;

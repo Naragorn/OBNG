@@ -30,7 +30,7 @@ int main() {
 
 	Section("The lights of a one-pass record");
 	Check(RecordLights(0) == 1, "the scene's first light is always in it");
-	Check(RecordLights(6) == 7 && RecordLights(7) == 8, "and every light of the property that is no actor's shadow");
+	Check(RecordLights(6) == 7 && RecordLights(7) == 8, "and every attached light that is no actor's shadow");
 
 	Section("The pixel program of a lighting record");
 	Check(ProgramOf(0x12D, false) == 0 && ProgramOf(0x12D, true) == 1, "plain: SM3000, with specular SM3001");
@@ -146,12 +146,25 @@ int main() {
 	Check(Same(StepFor(true, Carries::kOnePass, 0, 7, 7, false), Builder::kOnePass, false), "exactly the limit: stays");
 	Check(Same(StepFor(true, Carries::kOnePass, 0, 8, 7, false), Builder::kChain, true), "one light more: handed to the chain");
 	Check(Same(StepFor(true, Carries::kChain, 0, 9, 7, false), Builder::kChain, false), "still too many: stays with the chain");
-	Check(Same(StepFor(true, Carries::kChain, 0, 7, 7, false), Builder::kOnePass, true), "a light gone: back to the one pass");
+	Check(Same(StepFor(true, Carries::kChain, 0, 7, 7, false), Builder::kChain, false), "a light gone: stays with the chain, or a light that comes and goes would show");
+	Check(Same(StepFor(true, Carries::kChain, 0, 1, 7, false), Builder::kChain, false), "every light gone: the same");
 	Check(Same(StepFor(true, Carries::kOnePass, 0, 1, 0, false), Builder::kChain, true), "the limit 0: the first list already goes to the chain");
 	Check(Same(StepFor(true, Carries::kOnePass, 0, 40, kNoLimit, false), Builder::kOnePass, false), "no limit: never for its lights");
 	Check(Same(StepFor(true, Carries::kOnePass, 0, 2, 7, true), Builder::kChain, true), "a glow for the bloom: handed to the chain");
 	Check(Same(StepFor(true, Carries::kChain, 0, 2, 7, true), Builder::kChain, false), "and kept there while it glows");
-	Check(Same(StepFor(true, Carries::kChain, 0, 2, 7, false), Builder::kOnePass, true), "the glow gone (the bloom off, the colour black): back");
+	Check(Same(StepFor(true, Carries::kChain, 0, 2, 7, false), Builder::kChain, false), "the glow gone (the bloom off, the colour black): the same");
+	{
+		// Rosethorn Hall's floor: eight lights in reach for a program of seven, one of them leaving the view at every
+		// other step. By the lights in the view the geometry changed its shader every time.
+		Carries carries = Carries::kOnePass;
+		int changes = 0;
+		for (int step = 0; step < 20; ++step) {
+			const Step next = StepFor(true, carries, 0, step % 2 == 0 ? 8u : 7u, 7, false);
+			changes += next.change ? 1 : 0;
+			carries = next.builder == Builder::kChain ? Carries::kChain : Carries::kOnePass;
+		}
+		Check(changes == 1 && carries == Carries::kChain, "a light that comes and goes changes a geometry's shader once at most");
+	}
 
 	Section("What a call does: a moved geometry under another shader");
 	Check(Same(StepFor(true, Carries::kOther, 0, 12, 7, true), Builder::kOnePass, false), "left as it is: the property's own getter, nothing changed");
@@ -170,17 +183,18 @@ int main() {
 	Count(counts, true, Carries::kChain, 0, {10, 7, false}, StepFor(true, Carries::kChain, 0, 10, 7, false));
 	Check(counts.decided == 3 && counts.chain == 2 && counts.manyLights == 2 && counts.toChain == 1 && counts.mostLights == 10, "one that stays there: a chain list, no change");
 	Count(counts, true, Carries::kChain, 0, {6, 7, false}, StepFor(true, Carries::kChain, 0, 6, 7, false));
-	Check(counts.decided == 4 && counts.chain == 2 && counts.toOnePass == 1 && counts.mostLights == 10, "and one back");
+	Check(counts.decided == 4 && counts.chain == 3 && counts.manyLights == 2 && counts.toChain == 1 && counts.mostLights == 10,
+	      "one whose lights became few: still a chain list, for no reason of its own");
 	Count(counts, true, Carries::kOnePass, 0, {3, 7, true}, StepFor(true, Carries::kOnePass, 0, 3, 7, true));
-	Check(counts.decided == 5 && counts.chain == 3 && counts.glow == 1 && counts.manyLights == 2 && counts.toChain == 2, "one handed over for its glow alone");
+	Check(counts.decided == 5 && counts.chain == 4 && counts.glow == 1 && counts.manyLights == 2 && counts.toChain == 2, "one handed over for its glow alone");
 	Count(counts, true, Carries::kChain, 0, {9, 7, true}, StepFor(true, Carries::kChain, 0, 9, 7, true));
-	Check(counts.chain == 4 && counts.glow == 2 && counts.manyLights == 3, "a chain list for both reasons counts under both");
+	Check(counts.chain == 5 && counts.glow == 2 && counts.manyLights == 3, "a chain list for both reasons counts under both");
 	Count(counts, true, Carries::kOther, 0, {6, 7, false}, StepFor(true, Carries::kOther, 0, 6, 7, false));
 	Check(counts.other == 1 && counts.decided == 6, "a marked property under another shader: counted, not decided");
 	Count(counts, true, Carries::kOnePass, 0, {40, kNoLimit, false}, StepFor(true, Carries::kOnePass, 0, 40, kNoLimit, false));
-	Check(counts.decided == 7 && counts.chain == 4 && counts.manyLights == 3 && counts.mostLights == 40, "no limit: a one-pass list however many the lights");
+	Check(counts.decided == 7 && counts.chain == 5 && counts.manyLights == 3 && counts.mostLights == 40, "no limit: a one-pass list however many the lights");
 	CountOverflow(counts);
-	Check(counts.overflowed == 1 && counts.chain == 5 && counts.manyLights == 4 && counts.toChain == 3,
+	Check(counts.overflowed == 1 && counts.chain == 6 && counts.manyLights == 4 && counts.toChain == 3,
 	      "a one-pass list whose record overflowed its program: a chain list for its lights, the geometry handed over");
 
 	return Failures();
