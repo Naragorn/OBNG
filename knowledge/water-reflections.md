@@ -277,6 +277,12 @@ OBNG's `[Fix] WaterReflectionMapSize` (1024, on without a line in the INI) repla
 first update step, when every plugin has loaded. OBVR loads after OBNG and refuses to write over a size that is not
 256, so a write at OBNG's load would have taken OBVR's setting away. **Measured**: with OBVR at 2048 OBNG leaves it.
 
+Oblivion Reloaded E3 writes its `WaterReflectionMapSize` (OblivionReloaded.ini) to 0x0049BFAF without looking at what is
+there (**read**, 0x100280DD in the DLL of 3.6.0mc). **Measured** on the Deck, flat, 2026-12-31, OBNG.dll 5742cfc7, one run
+each, no crash, from OBNG.log: beside E3 3.6.0mc OBNG leaves its 512, beside E3 Extended 1.0.0-beta its 1024. An E3 set
+to 256 looks like the game's own size, and OBNG makes it 1024. The log shows the value in the code; the size on the
+graphics card was not read in these runs. Engine Refinements 1.1.0-beta does not hold the address (**read**).
+
 **Read** (the target's constructor 0x007D6BD0, the EXE and tes4decomp-public): it compares the shared depth buffer's
 width (0x007D6CB7) and height (0x007D6CC7) with the target's and makes a buffer of its own through 0x0070BE00 when the
 shared one is smaller, so a map larger than the screen is fine (**measured** at 1280x800 with 1024 to 4096). In
