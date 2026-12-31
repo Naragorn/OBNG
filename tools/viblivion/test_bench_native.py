@@ -213,6 +213,22 @@ class TestFiles(unittest.TestCase):
         with self.assertRaises(ValueError):
             metrics.trace(path)
 
+    def test_battery_requires_a_single_source_and_the_same_cap(self):
+        path = self.root/'host.csv'
+        data = 'tick,pid,ac,power1_cap\n10000000,1,0,15000000\n20000000,1,0,15000000\n'
+        path.write_text(data)
+        def read():
+            return metrics.read_host(self.root, 11*10**8, 19*10**8, battery=True)
+
+        self.assertEqual(len(read()), 2)
+        for before, after in ((',1,0,', ',1,1,'), ('15000000', '12000000'), (',1,0,', ',1,-1,')):
+            path.write_text(data.replace(before, after, 1))
+            with self.assertRaises(ValueError):
+                read()
+        path.write_text(data.replace(',1,0,', ',1,1,'))
+        with self.assertRaises(ValueError):
+            read()
+
     def test_host_gaps_and_power(self):
         log = self.root/'host.csv'
         good = 'tick,pid,ac,power1_cap\n10000000,1,1,15000000\n20000000,1,1,15000000\n'

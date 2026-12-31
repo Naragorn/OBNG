@@ -31,7 +31,7 @@ def score(rows, start, end):
     return metrics.frames(selected)
 
 
-def native(run, meta):
+def native(run, meta, *, battery=False):
     folder, vr, profile = run/'bin', meta['vr'], meta['profile']
     require(meta['fork'] == FORK and meta['upstream'] == UPSTREAM and meta['scenario'] == 'paired',
             'unreviewed merge')
@@ -63,7 +63,7 @@ def native(run, meta):
     if vr:
         require(len(eyes) == shown and eyes[0][1] == 1, 'incomplete eye pairs')
     profiles = metrics.read_profiles(folder) if profile else None
-    host = metrics.read_host(run, t+22*NS, t+68*NS)
+    host = metrics.read_host(run, t+22*NS, t+68*NS, battery=battery)
     scenes = {}
     for name, (a, b) in pair.WINDOWS.items():
         lo, hi = t+a*NS, t+b*NS
@@ -132,7 +132,7 @@ def classic_desktop(slot, bounds):
     return rate, scenes
 
 
-def classic(run, meta):
+def classic(run, meta, *, battery=False):
     slot, = run.glob('scenario/*-slot*')
     vr = meta['vr']
     require(meta['command'] == classic_args(run, vr) and
@@ -157,13 +157,13 @@ def classic(run, meta):
         require(meta['exit'] in (0, 1), 'classic desktop exit')
         rate, scenes = classic_desktop(slot, bounds)
     require(rate == 10**7, 'unexpected Proton QPC frequency')
-    host = metrics.read_host(run, bounds['market'][0], bounds['road'][1])
+    host = metrics.read_host(run, bounds['market'][0], bounds['road'][1], battery=battery)
     for name, (lo, hi) in bounds.items():
         scenes[name]['host'] = metrics.host_stats(host, lo, hi)
     return dict(options='OBNG', positions=positions, scenes=scenes)
 
 
-def report(run):
+def report(run, *, battery=False):
     meta = json.loads((run/'meta.json').read_text())
     require(meta['assets'] == plan.digest(ROOT/'assets.json'), 'different assets')
     vr, profile = meta['vr'], meta.get('profile', False)
@@ -172,7 +172,7 @@ def report(run):
     ini = pair.preset(template.read_bytes(), meta['engine'] == 'native', vr, profile, meta.get('release', False),
                       meta.get('geometry'))
     require((run/'start.ini').read_bytes() == ini, 'quality or schedule drift')
-    data = {'classic': classic, 'native': native}[meta['engine']](run, meta)
+    data = {'classic': classic, 'native': native}[meta['engine']](run, meta, battery=battery)
     return dict(name=run.name, vr=vr, profile=profile, **data)
 
 
@@ -191,11 +191,12 @@ def export(results, output):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--battery', action='store_true', help='require battery power in every timed sample')
     parser.add_argument('--json', action='store_true')
     parser.add_argument('names', nargs='+')
     args = parser.parse_args()
     require(len(set(args.names)) == len(args.names), 'duplicate runs')
-    results = [report(ROOT/'runs'/name) for name in args.names]
+    results = [report(ROOT/'runs'/name, battery=args.battery) for name in args.names]
     if args.json:
         print(json.dumps(results, indent=2))
     else:

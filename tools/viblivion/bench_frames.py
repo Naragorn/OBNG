@@ -66,11 +66,11 @@ def participation(rows):
     return result
 
 
-def read_host(run, start, end):
+def read_host(run, start, end, *, battery=False):
     with (run/'host.csv').open() as f:
         rows = list(csv.DictReader(f))
     require(rows and len({r['pid'] for r in rows}) == 1, 'missing or mixed process')
-    require(all(int(r['ac']) == 1 and int(r['power1_cap']) == POWER for r in rows),
+    require(all(int(r['ac']) == int(not battery) and int(r['power1_cap']) == POWER for r in rows),
             'power source or cap changed')
     ticks = [int(r['tick'])*100 for r in rows]
     require(ticks[0] < start and ticks[-1] > end and

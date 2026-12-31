@@ -29,7 +29,7 @@ def proof(run, meta):
     return data
 
 
-def check(names):
+def check(names, *, battery=False):
     require(len(set(names)) == len(names), 'duplicate runs')
     required = {'classic', 'reference', 'grass', 'land', 'both', 'proof'}
     groups = {False: set(), True: set()}
@@ -55,7 +55,7 @@ def check(names):
         if variant == 'proof':
             diagnostics[name] = proof(run, meta)
         else:
-            results.append(report(run))
+            results.append(report(run, battery=battery))
     require(all(group == required for group in groups.values()), 'incomplete desktop or stereo matrix')
     require(binaries['reference'] != binaries['port'], 'identical executables')
     intervals.sort()
@@ -66,12 +66,14 @@ def check(names):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--battery', action='store_true', help='require battery power throughout the timing matrix')
     parser.add_argument('--details', action='store_true', help='write proof and submission counts instead of timing CSV')
     parser.add_argument('names', nargs='+')
     args = parser.parse_args()
-    rows, proofs, hashes = check(args.names)
+    rows, proofs, hashes = check(args.names, battery=args.battery)
     if args.details:
         submissions = {row['name']: row['geometry'] for row in rows if row.get('geometry')}
-        print(json.dumps(dict(binaries=hashes, proofs=proofs, submissions=submissions), indent=2))
+        print(json.dumps(dict(power='battery' if args.battery else 'AC', power_limit_uw=plan.POWER,
+                              binaries=hashes, proofs=proofs, submissions=submissions), indent=2))
     else:
         export(rows, sys.stdout)
