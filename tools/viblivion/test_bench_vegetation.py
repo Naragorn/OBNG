@@ -3,6 +3,8 @@ import unittest
 from paired_plan import preset
 from vegetation_checks import activation
 from vegetation_report import variant
+from vegetation_overlay import select_blended, proof
+from bench_plan import HERE
 
 
 class Early(unittest.TestCase):
@@ -43,3 +45,13 @@ class Early(unittest.TestCase):
                        dict(release=True), dict(profile=True), dict(reference=True)):
             with self.assertRaises(ValueError):
                 variant({**base, **change}, False)
+
+    def test_blended_receipt(self):
+        normal = proof((HERE/'AlphaProof.inc').read_text())
+        extra = select_blended(normal)
+        more = [line for line in extra.splitlines() if line not in normal.splitlines()]
+        self.assertEqual(len(more), 1)
+        self.assertIn('grass && !a.rs[D3DRS_ALPHABLENDENABLE]', more[0])
+        self.assertIn('::vegetation::proof()', more[0])
+        with self.assertRaises(ValueError):
+            select_blended('')

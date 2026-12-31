@@ -9,7 +9,7 @@ if [[ ! -e "$q/Oblivion.fragments" ]]; then
     test ! -e "$q/fork/src/RHI/Vulkan/VegetationFlags.h"
     cp "$q/build/Oblivion" "$q/Oblivion.fragments"
 fi
-python3 tools/viblivion/vegetation_overlay.py
+python3 tools/viblivion/vegetation_overlay.py "$@"
 ninja -C "$q/build" -j2 Oblivion
 patchelf --set-interpreter /usr/lib/ld-linux-x86-64.so.2 --remove-rpath "$q/build/Oblivion"
 /usr/lib/ld-linux-x86-64.so.2 --list "$q/build/Oblivion" >/dev/null

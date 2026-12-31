@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 """Install the private, opt-in vegetation alpha scheduling experiment."""
+import argparse
+
 from bench_frames import require
 from bench_plan import HERE
 from guarded_overlay import replace
@@ -86,7 +88,16 @@ def proof(text):
     Snapshot colour, depth;''')
 
 
+def select_blended(body):
+    site = '    const bool grass = tag == 406;'
+    return replace(body, site, site+'''
+    if (::vegetation::proof() && grass && !a.rs[D3DRS_ALPHABLENDENABLE]) return false;''')
+
+
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--blended-proof', action='store_true', help='sample only blended grass in the replay')
+    args = parser.parse_args()
     vk = ROOT/'fork/src/RHI/Vulkan'
     require(vk.resolve() == vk and (vk/'FragmentProbe.h').is_file(), 'private counter tree required')
     hooks = {'VkDevice.h': header, 'VkDevice.cpp': device, 'VkDraw.cpp': draw, 'VkResources.cpp': resources,
@@ -95,6 +106,8 @@ def main():
     files = {f.name: f.read_text() for f in HERE.glob('Vegetation*') if f.suffix in ('.h', '.inc')}
     require(len(files) == 6, 'missing vegetation adapter')
     files['AlphaProof.inc'] = proof((HERE/'AlphaProof.inc').read_text())
+    if args.blended_proof:
+        files['AlphaProof.inc'] = select_blended(files['AlphaProof.inc'])
     if not (vk/'VegetationFlags.h').exists():
         for name, transform in hooks.items():
             body = (vk/name).read_text()
