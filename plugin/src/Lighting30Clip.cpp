@@ -6,6 +6,7 @@
 #include <cstring>
 
 #include "Lighting30List.h"
+#include "Lighting30ShadowBias.h"
 #include "Lighting30Specular.h"
 #include "Memory.h"
 #include "engine/render/Lighting30ClipLogic.h"
@@ -35,8 +36,8 @@ UInt32 ValueAt(std::uint32_t address) {
 	return value;
 }
 
-// The named program's bytecode in the package: its light count noted for the list rule, and - with the clip on -
-// its light sum's add given the saturate.
+// The named program's bytecode in the package: its light count noted for the list rule, an actor shadow's program given
+// the game's depth bias, and - with the clip on - its light sum's add given the saturate.
 void ReadProgram(const char* name) {
 	const UInt32 package = ValueAt(clip::kPackage);
 	const UInt32 entry = package != 0 && name != nullptr ? Game<LookupFn>(clip::kLookup)(package, name) : 0;
@@ -49,6 +50,7 @@ void ReadProgram(const char* name) {
 	const std::uint32_t* tokens = reinterpret_cast<const std::uint32_t*>(static_cast<std::uintptr_t>(entry) + clip::kEntryCode);
 	const std::size_t count = clip::TokensOf(ValueAt(entry + clip::kEntryLength));
 	NoteProgramLights(name, clip::ConstantRegisters(tokens, count, "LightData"));
+	GiveGameShadowBias(name, entry + clip::kEntryCode, tokens, count);
 	if (!g_on) {
 		return;
 	}
