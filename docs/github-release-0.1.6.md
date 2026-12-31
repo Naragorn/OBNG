@@ -1,8 +1,8 @@
 # GitHub release 0.1.6 (draft, open for more fixes)
 
 Not published, no tag. Branch `release-0.1.6`, based on `v0.1.5` (62f3728). Only fixes go in, the notice about a
-new version and the sharper water reflections, none of the other new work on `main`. The player INI is that of 0.1.5
-plus `[Updates] CheckForUpdates=1` and `[Fix] WaterReflectionMapSize=1024`.
+new version, the sharper water reflections and the crash report, none of the other new work on `main`. The player INI
+is that of 0.1.5 plus `[Updates] CheckForUpdates=1`, `[Fix] WaterReflectionMapSize=1024` and `[Log] CrashReport=1`.
 
 Publish on Nexus first and on GitHub last. From this version on, the GitHub release is what makes the players' games
 announce the next one. 0.1.5 and older have no such check, so 0.1.6 itself is announced to nobody.
@@ -15,10 +15,11 @@ announce the next one. 0.1.5 and older have no such check, so 0.1.6 itself is an
 | Followers go on past the player after a mod teleports them (in every version since 0.1.1) | 4f432e7 | made here, 6b6bd49 on `main` | `docs/performance-backlog.md`, "A follower that a script puts beside the player" |
 | Notice in the main menu when a newer OBNG is out | fec8e50 | 0bb8639, `main` | `plugin/src/UpdateNotice.cpp`, [the message box](../knowledge/main-menu-xml.md#a-message-box-over-the-main-menu) |
 | Water reflections at 1024x1024 instead of the game's 256x256 | b8f22e2 | made here, on `main` as 04b7457 | [the size on the flat screen](../knowledge/water-reflections.md#the-size-on-the-flat-screen-measured-obng-2026-12-31) |
+| A crash writes its address, registers and return addresses into `OBNG.log` | 2928e68 | made here, not on `main` yet | `plugin/src/CrashReport.h`, the checks below |
 
 The first two rows are on `main` too since 2026-12-31 (0218808 and 1bdcf8b). a33cede brings `VolatilePack=2`; the player INI
 keeps 1. `[Fix] GrassAllAround` is on without a line in the INI, so it also reaches players who keep theirs. So are
-the notice and the water reflections.
+the notice, the water reflections and the crash report.
 
 ## To add a fix
 
@@ -73,6 +74,21 @@ own 2048 stays. 1024 costs 0.1 ms of GPU time and under 0.1 ms a frame. Beside O
 Reloaded E3 3.6.0mc and E3 Extended 1.0.0-beta its own size stays (512 and 1024), no crash. Not tried: a lost device
 (Alt+Tab in full screen on Windows).
 
+The crash report, 2026-12-31, built on 6e5cc10 (OBNG.dll 8f21e8c3caeebf5f, the later commit changes a comment only): 96
+engine and 78 plugin tests pass. **Measured** on the Deck, flat, one run each, with a test plugin that crashes the game:
+
+- A report each for a write to nothing on the main thread and on another one, a read inside the game's own code
+  (named as `007077FF`), a jump to a wrong address, a C++ exception, four threads at once (one report), a crash 2 s after
+  loading and before the first update step, and a crash in play with a save loaded.
+- With OBNG alone, without OBVR: the game's C runtime sets its filter 0x00992800 over OBNG's after the plugins have
+  loaded. OBNG sets its own again at the first update step, and the report came.
+- A crash filter of another plugin still gets the crash, whether it calls the one before it or not. OBVR wrote its own
+  report as well. A fault put into the report on purpose ended the report early and the crash still went on.
+- The 0.1.5 player INI has it on; `CrashReport=0` writes nothing. An ordinary run with a cell change wrote no report.
+- Not reported: a stack overflow. The game hung there until the run's time was up, with OBNG and without it.
+- The free addresses in it are too low under Wine; on Windows they are not checked.
+- The build at 2928e68 (2f0234b917b797d0) repeated the crash in the game's code without OBVR and the ordinary run.
+
 **Unverified.** Windows, SteamVR and a headset, the FPS gain near people on Windows, with and without Reloaded E3, the
 cost of the grass with other mods' grass settings, and the follower mods themselves (Vilja, CM Partners and the like).
 
@@ -88,7 +104,8 @@ If you're updating from 0.1.5, replace `OBSE/Plugins/OBNG.dll`. You can keep you
 - Fixed followers overshooting you when a mod teleports them to you while they are running to catch up. Thanks to ElderScrollsFan001 for the report.
 - From now on a message box in the main menu tells you when a newer OBNG is out. OBNG asks GitHub once per game start and sends nothing about you or your game. To turn it off, add `CheckForUpdates=0` under `[Updates]` in `OBNG.ini`.
 - Reflections on water are sharper. The game renders them at 256x256 on every PC, OBNG now uses 1024x1024. On a 4K screen, try `WaterReflectionMapSize=2048` under `[Fix]` in `OBNG.ini`. 0 brings back the original. If you use Oblivion Reloaded, its own `WaterReflectionMapSize` in `OblivionReloaded.ini` counts instead. Thanks to TheDragonborn99 for the suggestion.
+- If the game crashes, OBNG now writes where it happened into `OBNG.log`, so a report can be looked into without a crash logger. A crash logger still works as before. To turn it off, add `CrashReport=0` under `[Log]` in `OBNG.ini`.
 
 For a new installation, use Oblivion 1.2.0.416 with [xOBSE](https://www.nexusmods.com/oblivion/mods/37952) 22.13 or newer. Install `OBNG-0.1.6.zip` with your mod manager or extract it into Oblivion's `Data` folder. Launch through xOBSE.
 
-Please include `OBNG.log` from the Oblivion folder when [reporting a problem](https://github.com/Naragorn/OBNG/issues).
+Please include `OBNG.log` from the Oblivion folder when [reporting a problem](https://github.com/Naragorn/OBNG/issues). If you have already started the game again, the log of the crash is in the folder `OBNG-logs`.
