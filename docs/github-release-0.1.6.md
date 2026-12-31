@@ -8,7 +8,7 @@ the other new work on `main`. The player INI is byte-for-byte identical to 0.1.5
 | Crash and cut-short save when the game saves while a cell is being unloaded (since 0.1.1) | 87fa707 | 5c6503e, `claude/save-while-cell-held` | `knowledge/background-loading.md` on that branch, 2026-12-30 |
 | Low FPS near people with Reloaded E3 (since 0.1.5) | ccdc9c8, on a33cede | 0d95585 on `claude/reloaded-head-repack`, 32bdfe2 on `main` | `knowledge/other-plugins-code-patches.md` on that branch, "the managed head buffers" |
 | Distant grass missing or popping in when the camera turns | f8e08c7 | 5dd21fc, `main` | [Grass](subsystems/grass-fade.md#keeping-grass-in-place-through-a-turn) |
-| Followers go on past the player after a mod teleports them (in every version since 0.1.1) | 4f432e7 | made here, not on `main` yet | `docs/performance-backlog.md`, "A follower that a script puts beside the player" |
+| Followers go on past the player after a mod teleports them (in every version since 0.1.1) | 4f432e7 | made here, 6b6bd49 on `main` | `docs/performance-backlog.md`, "A follower that a script puts beside the player" |
 
 The two origin branches of the first two rows are not on `main` yet. a33cede brings `VolatilePack=2`; the player INI
 keeps 1. `[Fix] GrassAllAround` is on without a line in the INI, so it also reaches players who keep theirs.
