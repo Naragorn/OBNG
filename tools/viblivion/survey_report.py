@@ -60,7 +60,8 @@ def capture(name,frozen=False):
         bounds = {k:(t+a*NS,t+b*NS) for k,(a,b) in WINDOWS.items()}
         path = folder/'bin/OBNGGrass.log'
         arm = 2
-        require(result['options']=='RenderThread=1','different native controls')
+        expected = 'RenderThread=1+placement' if frozen and meta.get('placement') else 'RenderThread=1'
+        require(result['options']==expected,'different native controls')
     rows=read_trace(path,arm,plan.EYE if vr else plan.DESKTOP,frozen,meta.get('grass_format',1))
     return meta, bounds, rows
 

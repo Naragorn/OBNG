@@ -48,6 +48,13 @@ def native(run, meta, *, battery=False):
     require(meta['command'] == command and plan.digest(folder/'Oblivion') == meta['binary'], 'launcher or binary')
     text = (run/'stdout.log').read_text(errors='replace')
     render_thread(text, options)
+    active = 'GrassPlacement relative table active' in text
+    require(active == meta.get('placement',False) and 'GrassPlacement fallback' not in text, 'placement activation')
+    if active:
+        require(options == 'RenderThread=1' and not any(meta.get(k) for k in
+                ('presurvey','reference','previous','geometry','alpha','early','quad','tile','dual','wave','release')),
+                'uncontrolled placement trial')
+        options += '+placement'
     release = meta.get('release', False)
     require(text.count('Bench: stereo release after both eyes') == int(release), 'stereo release mismatch')
     geometry = {}
@@ -217,6 +224,9 @@ def report(run, *, battery=False, fragments=False, shader_pairs=False, coverage=
     require(plan.digest(template) == plan.INI_SHA, 'different retail template')
     ini = pair.preset(template.read_bytes(), meta['engine'] == 'native', vr, profile, meta.get('release', False),
                       meta.get('geometry'), meta.get('alpha'), meta.get('early'), meta.get('fog'), meta.get('quad'))
+    if meta.get('placement'):
+        require(meta['engine']=='native','native placement only')
+        ini = plan.apply_settings(ini,{'Display':{'bBenchGrassPlacement':1}})
     if meta.get('wave'):
         ini = wave_ini(ini, meta)
     if meta.get('dual'):

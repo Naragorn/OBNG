@@ -1,9 +1,18 @@
+#include "GrassPlacement.h"
 // Shader-build time only. Retain the original for replays and paired profiles.
 // Both versions must use the same fragment input interface.
 static bool buildVegetation(VulkanDevice& d, ShaderModule& m, const std::string& glsl,
                             const char* name, bool timed) {
     using namespace ::vegetation;
     m.benchFog = false;
+    if (!m.pixel && m.bench == ::benchgeo::Shader::GrassVS && grassplacement::enabled()) {
+        auto adjusted = grassplacement::corrected(glsl);
+        if (!adjusted.empty() && d.CompileModule(adjusted, false, name, m, timed)) {
+            fprintf(stderr, "GrassPlacement relative table active\n");
+            return true;
+        }
+        fprintf(stderr, "GrassPlacement fallback\n");
+    }
     const auto kind = m.pixel ? identify(glsl) : Kind::Other;
     // Same module on both paths. Only the fragment pipeline key changes.
     m.benchWave = d.m_bBenchWave && allowed(kind, waveGrass(), waveLeaves(), true);

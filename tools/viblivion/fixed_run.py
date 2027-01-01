@@ -58,17 +58,18 @@ def packet(c,n):
     return vr, serialize(a,b,vr)
 
 
-def launch(vr,data,specs):
+def launch(vr,data,specs,*,placement=False):
     for spec in specs:
         m=re.fullmatch(r'([A-Za-z0-9_-]+):(classic|native)',spec)
         require(m,'expected NAME:classic or NAME:native')
         run=ROOT/'runs'/m[1]
         require(run.resolve()==run and not run.exists(),'new private folder required')
         print('Launching frozen replay',spec,flush=True)
+        require(not placement or m[2]=='native','native placement only')
         if m[2]=='classic':
             classic(run,vr,True,fixed=data)
         else:
-            native_run(run.name,vr,'grass-survey',fixed=data)
+            native_run(run.name,vr,'placement-control' if placement else 'grass-survey',fixed=data)
         print('Finished frozen replay',spec,flush=True)
 
 

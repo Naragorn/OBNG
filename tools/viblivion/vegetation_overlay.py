@@ -128,7 +128,7 @@ def main():
     else:
         for name in hooks:
             require('vegetation' in (vk/name).read_text().lower() or name == 'VkDevice.h', 'stale '+name)
-    for name in ('FogLogic.h','ShaderPairLogic.h','ShaderPairs.inc','QuadLogic.h','QuadDevice.inc'):
+    for name in ('GrassPlacement.h','FogLogic.h','ShaderPairLogic.h','ShaderPairs.inc','QuadLogic.h','QuadDevice.inc'):
         files[name] = (HERE/name).read_text()
     files['SceneTrace.inc'] = (HERE/'SceneTrace.inc').read_text() + '\nunsigned ActivePairPass() { return sceneTrace.active; }\n'
     fog_adapter.install(files, vk)

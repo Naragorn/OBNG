@@ -127,7 +127,7 @@ def check_candidate(variant):
 
 def diagnostic_mode(variant, gpu_profile=False, fragment_probe=False, shader_pairs=None, shader_validation=None):
     check_candidate(variant)
-    if variant == 'grass-survey':
+    if variant in ('grass-survey','placement-control'):
         require(not (gpu_profile or fragment_probe or shader_pairs is not None or shader_validation),
                 'grass survey requires a standalone diagnostic')
         return None
@@ -151,7 +151,8 @@ def diagnostic_mode(variant, gpu_profile=False, fragment_probe=False, shader_pai
 
 
 def native_run(name, vr, variant, gpu_profile=False, fragment_probe=False, shader_pairs=None, shader_validation=None, *, fixed=None):
-    require(not fixed or variant == 'grass-survey', 'unsupported replay variant')
+    require(not fixed or variant in ('grass-survey','placement-control'), 'unsupported replay variant')
+    require(variant != 'placement-control' or fixed, 'placement control requires a frozen packet')
     validation = diagnostic_mode(variant, gpu_profile, fragment_probe, shader_pairs, shader_validation)
     profile = shader_pairs is not None or fragment_probe or gpu_profile or bool(validation) or variant in ('profile','coverage')
     options = 'RenderThread='+('0' if variant == 'serial' else '1')
@@ -167,7 +168,10 @@ def native_run(name, vr, variant, gpu_profile=False, fragment_probe=False, shade
         configure(run, meta, options, variant == 'release', variant if variant in GEOMETRY else None,
                   variant if variant in ALPHA else None, variant if variant in EARLY else None,
                   variant if variant in FOG else None, variant if variant in QUAD else None)
-        if variant == 'grass-survey':
+        if variant in ('placement','placement-control'):
+            meta['placement'] = True
+            write_ini(run,meta,plan.apply_settings((run/'start.ini').read_bytes(),{'Display':{'bBenchGrassPlacement':1}}))
+        if variant in ('grass-survey','placement-control'):
             meta['grass_survey'] = True
             meta['grass_format'] = 2
             if fixed:
@@ -226,7 +230,7 @@ def main():
                       help='diagnostic four-frame blocks with native early, quad, dual, wave or tile, 1 for ABBA or 2 for BAAB')
     mode.add_argument('--fragment-probe', action='store_true',
                       help='collect invocation and depth controls on native off, early, quad, dual or wave, no timing')
-    choices = '|'.join(('profile','grass-survey','coverage','serial','core','sync','release','reference','previous','presurvey', *GEOMETRY, *ALPHA, *EARLY, 'fog-proof', *QUAD, *DUAL, *WAVE, *tiles.TRIALS))
+    choices = '|'.join(('profile','grass-survey','placement','coverage','serial','core','sync','release','reference','previous','presurvey', *GEOMETRY, *ALPHA, *EARLY, 'fog-proof', *QUAD, *DUAL, *WAVE, *tiles.TRIALS))
     parser.add_argument('specs', nargs='+', help=f'name:classic|native:desktop|xr[:{choices}]')
     args = parser.parse_args()
     for spec in args.specs:
@@ -237,7 +241,7 @@ def main():
             parser.error('shader pairs or validation require native early, quad, dual, wave or tile')
         if args.fragment_probe and (m[2] != 'native' or m[4] not in (None,*COMBINED)):
             parser.error('fragment probe requires native off, early, quad, dual or wave')
-        if args.gpu_profile and (m[2] != 'native' or m[4] not in ('reference', 'presurvey', 'land', 'grass', 'both', 'alpha', *EARLY[:3], *QUAD[:2], 'dual', *WAVE[:3], *tiles.LIVE)):
+        if args.gpu_profile and (m[2] != 'native' or m[4] not in ('reference', 'presurvey', 'placement', 'land', 'grass', 'both', 'alpha', *EARLY[:3], *QUAD[:2], 'dual', *WAVE[:3], *tiles.LIVE)):
             parser.error('profiling requires a native reference or non-diagnostic trial')
         run, vr = ROOT/'runs'/m[1], m[3] == 'xr'
         require(run.resolve() == run and not run.exists(), 'fresh private directory required')

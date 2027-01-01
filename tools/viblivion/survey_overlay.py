@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Stage a shared private coverage observer in the native API front end."""
+import argparse
 from bench_frames import require
 from bench_plan import HERE
 from guarded_overlay import replace
@@ -24,6 +25,9 @@ def instrument(before):
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--no-observer',action='store_true',help='restore the exact pre-survey front end for timing')
+    off = parser.parse_args().no_observer
     directory = ROOT/'fork/src/RHI/Vulkan'
     front = directory/'VkFront.cpp'
     backup = ROOT/'VkFront.pre-survey'
@@ -44,8 +48,9 @@ def main():
             content += b'\n#include <cstdio>\n#include "GrassFixed.h"\n'
         if not f.is_file() or f.read_bytes() != content:
             f.write_bytes(content)
-    if after != source:
-        front.write_text(after)
+    target = base if off else after
+    if target != source:
+        front.write_text(target)
 
 
 if __name__ == '__main__':

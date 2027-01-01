@@ -27,3 +27,8 @@ static SettingT<INISettingCollection> samples("bBenchAlphaCoverage:Display", fal
 bool coverage() { return samples.uValue.b; }
 bool probe() { return counters.uValue.b; }
 } // namespace vegetation
+
+namespace rhi::vk::grassplacement {
+static SettingT<INISettingCollection> setting("bBenchGrassPlacement:Display", false);
+bool enabled() { return setting.uValue.b; }
+}
