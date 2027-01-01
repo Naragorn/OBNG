@@ -2,7 +2,15 @@
 import re
 
 from bench_frames import require
+from bench_plan import apply_settings
 from paired_plan import EARLY
+
+
+def probe_ini(ini, meta):
+    require(meta['engine'] == 'native' and meta['profile'] and meta['options'] == 'RenderThread=1'
+            and meta.get('early') in (None, 'early') and not any(meta.get(k) for k in
+            ('geometry', 'alpha', 'release', 'reference', 'previous', 'validation')), 'mixed probe')
+    return apply_settings(ini, {'Display': {'bBenchFragmentProbe': 1}})
 
 
 def activation(text, mode):

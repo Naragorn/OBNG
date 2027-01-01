@@ -70,6 +70,22 @@ def summarize(data, ids, tag):
             round(100*(1-normal/always), 3)]
 
 
+def check_comparison(launches):
+    shared, intervals, modes = {}, [], set()
+    for meta in launches:
+        require(meta.get('fragment_probe') is True and isinstance(meta['vr'], bool)
+                and meta.get('early') in (None, 'early'), 'not a paired probe')
+        for field in ('binary', 'kernel', 'cpu', 'files', 'runtime', 'shaders', 'glyphs', 'assets',
+                      'plan', 'paired_plan', 'runner'):
+            require(shared.setdefault(field, meta[field]) == meta[field], field+' drift')
+        modes.add((meta['vr'], meta.get('early')))
+        intervals.append((meta['started'], meta['finished']))
+    intervals.sort()
+    require(len(intervals) == 4 and len(modes) == 4, 'need off and early in desktop and stereo')
+    require(all(a < b for a, b in intervals) and all(a[1] < b[0] for a, b in zip(intervals, intervals[1:])),
+            'overlapping launches')
+
+
 def diagnostic(run):
     meta = json.loads((run/'meta.json').read_text())
     require(meta['engine'] == 'native' and meta['profile'] and meta['options'] == 'RenderThread=1'
@@ -90,8 +106,14 @@ def diagnostic(run):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('names', nargs='+')
-    names = parser.parse_args().names
-    rows = [row for name in names for row in diagnostic(ROOT/'runs'/name)]
+    parser.add_argument('--compare', action='store_true', help='require matched off and early runs in both modes')
+    args = parser.parse_args()
+    runs = [ROOT/'runs'/name for name in args.names]
+    require(all(r.name == name and r.resolve() == r and r.parent == ROOT/'runs'
+                for r, name in zip(runs, args.names)), 'invalid run')
+    if args.compare:
+        check_comparison(json.loads((r/'meta.json').read_text()) for r in runs)
+    rows = [row for run in runs for row in diagnostic(run)]
     out = csv.writer(sys.stdout, lineterminator='\n')
     out.writerow(('run,mode,window,pass,presents,draws_mean,primitives_mean,invocations_mean,'
                   'blended_invocations_mean,invocations_worst,pairs,covered_pairs,live,always,never,'

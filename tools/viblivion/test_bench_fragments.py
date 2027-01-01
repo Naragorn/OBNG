@@ -2,7 +2,9 @@
 import io
 import unittest
 
-from fragment_report import collect, records, summarize, ROW
+from fragment_report import check_comparison, collect, records, summarize, ROW
+from paired_plan import preset
+from vegetation_checks import probe_ini
 
 
 def sample(mode, count, serial=9, state=55, prims=10):
@@ -26,6 +28,35 @@ class Fragments(unittest.TestCase):
         for state in (0, 183):
             with self.assertRaises(ValueError):
                 collect([sample(i, 1, state=state) for i in range(3)], {17})
+
+    def test_probe_quality_and_exclusion(self):
+        base = dict(engine='native', profile=True, options='RenderThread=1')
+        for vr in (True, False):
+            for choice in (None, 'early'):
+                ini = preset(b'', True, vr, profile=True, early=choice)
+                actual = probe_ini(ini, dict(base, early=choice))
+                key = b'bBenchFragmentProbe=1\r\n'
+                self.assertEqual(actual.count(key), 1)
+                self.assertEqual(actual.replace(key, b''), ini)
+                self.assertEqual(probe_ini(actual, base), actual)
+        for override in (dict(engine='classic'), dict(profile=False), dict(options='RenderThread=0'),
+                         dict(early='early-proof'), dict(early='early-leaves'), dict(geometry='both'),
+                         dict(alpha='alpha'), dict(release=True), dict(previous=True), dict(validation='core')):
+            with self.assertRaises(ValueError):
+                probe_ini(b'', base | override)
+
+    def test_paired_probes(self):
+        common = dict.fromkeys(('binary', 'kernel', 'cpu', 'files', 'runtime', 'shaders', 'glyphs',
+                                'assets', 'plan', 'paired_plan', 'runner'), 'same')
+        runs = [dict(common, fragment_probe=True, vr=i >= 2, early='early' if i % 2 else None,
+                     started=2*i, finished=2*i+1) for i in range(4)]
+        check_comparison(reversed(runs))
+        for change in (dict(binary='drift'), dict(started=1), dict(started=8), dict(early=None),
+                       dict(early='early-proof'), dict(fragment_probe=False), dict(vr=False), dict(vr='desktop')):
+            with self.assertRaises(ValueError):
+                check_comparison(runs[:3]+[runs[3] | change])
+        with self.assertRaises(ValueError):
+            check_comparison(runs[:3])
 
     def test_trace(self):
         blob = ROW.pack(1, 0, 0, 0, 0, 0, 0)+ROW.pack(*sample(0, 12))

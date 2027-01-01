@@ -9,7 +9,7 @@ import sys
 
 import bench_frames as metrics
 from bench_frames import require
-from vegetation_checks import activation
+from vegetation_checks import activation, probe_ini
 import bench_native
 import bench_plan as plan
 import bench_report
@@ -188,6 +188,9 @@ def report(run, *, battery=False, fragments=False):
     require(plan.digest(template) == plan.INI_SHA, 'different retail template')
     ini = pair.preset(template.read_bytes(), meta['engine'] == 'native', vr, profile, meta.get('release', False),
                       meta.get('geometry'), meta.get('alpha'), meta.get('early'))
+    if meta.get('fragment_probe'):
+        require(fragments, 'fragment probe cannot be scored as timing')
+        ini = probe_ini(ini, meta)
     require((run/'start.ini').read_bytes() == ini, 'quality or schedule drift')
     data = {'classic': classic, 'native': native}[meta['engine']](run, meta, battery=battery)
     return dict(name=run.name, vr=vr, profile=profile, **data)
