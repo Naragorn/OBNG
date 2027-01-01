@@ -218,6 +218,38 @@ would need a hook at 0x00635EFA; its look at 6 m is unverified.
 `ActorUnusedBones` was marked only when an order was first built, not when a changed body had it built again: from then
 on its bones ran. Since this change both are marked at every build; the older measurement was taken with the fault.
 
+## Bravil's south gate with Better Cities, closed and with Open Bravil (measured 2027-01-01)
+
+A place a player named as probably the most demanding of Better Cities (Nexus, 2027-01-01, redgreenandblue: closed from
+the mid-30s to mid-40s to above 40 and up to 50 with OBNG; open from dips to the low to mid 20s to rarely below 30,
+mostly around 40). Two scenarios that differ only in the mod's switch: `obng-profile-bravil-south.txt` and
+`obng-profile-bravil-south-open.txt`, `tools/release/measure.sh <round> bravil bravil-open`. The player stands outside the
+gate to the docks (Tamriel 15 -10), the head through eight directions, then 40 s still over the docks.
+
+OBNG 0.1.6 as packed (ea00f337, the player INI) against the game without OBNG.dll, on the Steam Deck: flat, 1280x800,
+uncapped, DXVK, the plugins of Better Cities 6.6.0, Better Imperial City, Unique Landscapes and the official DLCs, save
+OBVRHarnessTall, each run exclusive. Frames a second:
+
+| | turning: without | with | still: without | with |
+|---|---|---|---|---|
+| closed | 50.6 | 59.8, 59.1 | 51.4 | 59.1, 59.9 |
+| Open Bravil | 41.9 | 49.2 | 46.3 | 56.3 |
+| Open Bravil, looking north over the city (the slowest view) | 35.9 | 41.6 | | |
+
+- So 15 to 22 % more, and the processor sets the frame time: the graphics unit is at 21 to 37 % in every run.
+- Open Bravil costs 17 % of the turning frame rate with and without OBNG; still, over the docks, 10 % without OBNG
+  and 5 % with it.
+- The slowest 1 % while turning gained nothing clear: open 22 to 23 fps, closed 27 without and 36 and 26 with.
+  Standing still, each run with OBNG had one or two hitches (37 to 129 ms) and the runs without none over 31 ms; at all
+  but one (38 ms) the ChatGPT app on the same Deck took the processor in that tenth of a second
+  (`tools/viblivion/beside.py`).
+- The open city's first run was void: `Call BANConfig` does nothing from the console and the city stayed closed. It is
+  the second closed run with OBNG in the table. The picture at the mark "above" shows which city a run had.
+- In VR (stand-in headset, 1280x800 an eye, Deck) both scenarios run through with the single pass: closed PASS with its
+  capture exported, open before `Ring=0` went into the scripts, so without an export. No VR frame rate is claimed.
+- Not measured: Windows, a PC's view distances, the player's other mods, several runs a side for the open city. The two
+  places of measure.sh have not been run through measure.sh itself (it needs the PC's mod list and save).
+
 ## Skingrad's outskirts with Better Cities and Unique Landscapes (measured 2026-12-22)
 
 A place a player named as the worst of Better Cities (Nexus, 2026-12-21). `obng-profile-skingrad-outskirts.txt`,

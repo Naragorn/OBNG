@@ -3,7 +3,7 @@
 # the deployed OBNG.dll and the routes as played, at 90 Hz with the Windows mod list and the Windows game's
 # Oblivion.ini values (tools/measure-fight.sh). Exclusive runs: announce BUSY before, FREE after.
 #   tools/release/measure.sh <round> [place ...]      places: harbour market ride flight waterfront gold fight sutch watersedge
-#                                                     waterfront-spot skingrad (default: the first three)
+#                                                     waterfront-spot skingrad bravil bravil-open (default: the first three)
 #   SIDES="alone obng"     which sides (both)
 #   RECORD=<seconds>       film runs instead (RECORD_EVERY, RECORD_WIDTH as in measure-fight.sh); named film-...
 #   FLAT=1                 the flat game (measure-fight.sh FLAT=1: the game's own window at 2560x1440, uncapped,
@@ -31,6 +31,9 @@ for place in "${places[@]}"; do
 	watersedge) export SCENARIO=tools/hand-scripts/obng-profile-waters-edge.txt SAVE=OBVRHarnessMOO ;;
 	waterfront-spot) export SCENARIO=tools/hand-scripts/obng-profile-ic-waterfront-spot.txt SAVE=OBVRHarnessMOO ;;
 	skingrad) export SCENARIO=tools/hand-scripts/obng-profile-skingrad-outskirts.txt SAVE=OBVRHarnessMOO ;;  # Better Cities' outskirts
+	# Bravil's south gate with Better Cities, the city closed and with Open Bravil on (a player's place, 2027-01-01):
+	bravil) export SCENARIO=tools/hand-scripts/obng-profile-bravil-south.txt SAVE=OBVRHarnessMOO ;;
+	bravil-open) export SCENARIO=tools/hand-scripts/obng-profile-bravil-south-open.txt SAVE=OBVRHarnessMOO ;;
 	ride) export SCENARIO=tools/hand-scripts/obng-profile-ride-anvil.txt SAVE=OBVRHarnessMOO ;;
 	flight)  # the flight without a mark inside its 90 s (make-flight-script.py --quiet); the flat game's pitch scale is its own
 		export SCENARIO=tools/hand-scripts/obng-profile-ic-flight-quiet.txt SAVE=OBVRHarnessMOO
