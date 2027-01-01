@@ -1,5 +1,5 @@
 // Check the reviewed private translations, never ship the package or generated source.
-#include "VegetationLogic.h"
+#include "FogLogic.h"
 #include "DxsoTranslator.h"
 #include <cassert>
 #include <cstdio>
@@ -13,6 +13,13 @@ static void check(const std::string& glsl, vegetation::Kind kind) {
     modified.back() ^= 1;
     assert(identify(modified) == Kind::Other);
     assert(early(modified, kind).empty());
+    assert(benchfog::specialize(modified).empty());
+    const auto fixed = benchfog::specialize(glsl);
+    const auto main = glsl.find("void shader_main()");
+    assert(main != glsl.npos && fixed.find("benchKey & 15") != fixed.npos);
+    assert(fixed.find("benchKey & 16") != fixed.npos && fixed.find("benchKey & 32") != fixed.npos);
+    assert(fixed.substr(fixed.find("void shader_main()")) == glsl.substr(main));
+    assert(fixed.substr(fixed.find("void d3d_alpha_test")) == glsl.substr(glsl.find("void d3d_alpha_test")));
     assert(early(glsl, Kind::Other).empty());
     const auto result = early(glsl, kind);
     const auto fetch = result.find("texture(s0,");
