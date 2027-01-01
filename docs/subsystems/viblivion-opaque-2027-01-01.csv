@@ -1,0 +1,17 @@
+run,mode,options,profile,scene,n,fps,mean_ms,p95_ms,p99_ms,worst_ms,over90,over60,gpu_busy_pct,rss_mib
+pc1cd,desktop,OBNG,0,market,1247,103.999,9.616,10.928,12.089,13.769,42,0,38.0,516.9
+pc1cd,desktop,OBNG,0,road,1106,92.249,10.840,12.236,14.326,23.248,274,1,55.8,505.3
+pc1pd,desktop,RenderThread=1+presurvey,0,market,1881,156.857,6.375,7.526,8.371,14.923,9,0,72.6,618.7
+pc1pd,desktop,RenderThread=1+presurvey,0,road,1468,122.427,8.168,10.295,13.085,16.258,39,0,84.9,629.3
+op3od,desktop,RenderThread=1,0,market,1860,155.095,6.448,7.593,8.174,15.536,9,0,67.2,619.4
+op3od,desktop,RenderThread=1,0,road,1481,123.501,8.097,9.396,10.772,16.623,10,0,89.5,628.0
+op2nd,desktop,RenderThread=1+opaque,0,market,1850,154.281,6.482,7.848,9.137,14.902,11,0,92.1,615.6
+op2nd,desktop,RenderThread=1+opaque,0,road,1460,121.728,8.215,10.535,11.959,17.764,39,2,98.2,627.5
+pc1cx,xr,OBNG,0,market,330,27.556,36.290,41.781,44.585,47.396,330,330,91.2,576.5
+pc1cx,xr,OBNG,0,road,171,14.373,69.574,71.377,73.072,74.983,171,171,99.4,580.3
+pc1px,xr,RenderThread=1+presurvey,0,market,206,17.288,57.842,61.871,63.519,64.946,206,206,99.5,598.4
+pc1px,xr,RenderThread=1+presurvey,0,road,93,7.856,127.287,128.476,132.839,132.839,93,93,99.6,635.6
+op2ox,xr,RenderThread=1,0,market,208,17.410,57.437,61.988,63.711,66.950,208,208,99.5,585.6
+op2ox,xr,RenderThread=1,0,road,95,8.011,124.829,125.554,126.043,126.043,95,95,99.7,607.0
+op2nx,xr,RenderThread=1+opaque,0,market,211,17.653,56.647,60.201,61.951,68.644,211,211,99.3,580.2
+op2nx,xr,RenderThread=1+opaque,0,road,94,7.951,125.775,126.472,127.184,127.184,94,94,99.6,624.0
