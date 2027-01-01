@@ -80,8 +80,8 @@ def preset(template, native, vr, profile=False, release=False, geometry=None, al
         settings = plan.settings(vr, profile)
         edits['VR'] = settings['VR']
         if quad:
-            edits['Display'].update(bBenchQuadGrass=1, bBenchFogLeaves=int(quad != 'quad-grass'),
-                                    bBenchFogProof=int(quad == 'quad-proof'))
+            edits['Display'].update(bBenchQuadGrass=1, bBenchEarlyLeaves=int(quad != 'quad-grass'),
+                                    bBenchEarlyProof=int(quad == 'quad-proof'))
         if fog:
             edits['Display'].update(bBenchFogGrass=int(fog != 'fog-leaves'),
                                     bBenchFogLeaves=int(fog != 'fog-grass'),

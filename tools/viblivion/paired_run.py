@@ -95,17 +95,25 @@ def configure(run, meta, options, release=False, geometry=None, alpha=None, earl
 
 
 def check_candidate(variant):
-    require(variant not in ('fog','fog-grass'), 'grass fog specialization failed the image check')
+    require(variant not in ('fog','fog-grass','fog-leaves'), 'fog specialization failed the image check')
 
 
-def native_run(name, vr, variant, gpu_profile=False, fragment_probe=False, shader_pairs=None):
+def diagnostic_mode(variant, gpu_profile=False, fragment_probe=False, shader_pairs=None, shader_validation=None):
     check_candidate(variant)
+    if shader_validation is not None:
+        require(shader_validation in ('core','sync') and variant in ('early','quad') and
+                not (gpu_profile or fragment_probe or shader_pairs is not None), 'standalone shader validation required')
+        return shader_validation
     if shader_pairs is not None:
         require(not (gpu_profile or fragment_probe) and variant in ('early','quad'), 'standalone shader pairs required')
     if fragment_probe:
-        require(not gpu_profile and variant in (None, 'early'), 'probe needs the native off or early path')
-    validation = variant in ('core', 'sync')
-    profile = shader_pairs is not None or fragment_probe or gpu_profile or validation or variant in ('profile','coverage')
+        require(not gpu_profile and variant in (None, 'early', 'quad'), 'probe requires a native off or shader path')
+    return variant if variant in ('core', 'sync') else None
+
+
+def native_run(name, vr, variant, gpu_profile=False, fragment_probe=False, shader_pairs=None, shader_validation=None):
+    validation = diagnostic_mode(variant, gpu_profile, fragment_probe, shader_pairs, shader_validation)
+    profile = shader_pairs is not None or fragment_probe or gpu_profile or bool(validation) or variant in ('profile','coverage')
     options = 'RenderThread='+('0' if variant == 'serial' else '1')
 
     def prepare(root, run, meta):
@@ -128,13 +136,13 @@ def native_run(name, vr, variant, gpu_profile=False, fragment_probe=False, shade
             write_ini(run, meta, probe_ini((run/'start.ini').read_bytes(), meta))
             meta['fragment_probe'] = True
         if validation:
-            meta['validation'] = variant
+            meta['validation'] = validation
             ini = plan.apply_settings((run/'start.ini').read_bytes(),
                                       {'General': {'sHarnessShots': '18,52', 'iHarnessShotMethod': 1}})
             write_ini(run, meta, ini)
             meta['command'][-1:-1] = ['--ro-bind', str(root/'layers'), '/home/layers',
                                       '--setenv', 'VK_LAYER_PATH', '/home/layers/usr/share/vulkan/explicit_layer.d',
-                                      '--setenv', 'VK_RHI_VALIDATION', variant]
+                                      '--setenv', 'VK_RHI_VALIDATION', validation]
 
     with (native.host.SLOTS/'exclusive-gate.lock').open('rb') as gate, (native.host.SLOTS/'runs.lock').open('rb') as lock:
         native.lock(gate)
@@ -142,7 +150,7 @@ def native_run(name, vr, variant, gpu_profile=False, fragment_probe=False, shade
         native.measure(ROOT, name, vr, profile, prepare)
         if validation:
             text = (ROOT/'runs'/name/'bin/RHI.log').read_text(errors='replace')
-            require(f'validation layer enabled ({variant})' in text, 'missing validation layer')
+            require(f'validation layer enabled ({validation})' in text, 'missing validation layer')
             warnings = validate((ROOT/'runs'/name/'bin/VkValidation.log').read_text(errors='replace'))
             print('Validation warnings', warnings, flush=True)
 
@@ -152,22 +160,23 @@ def main():
     parser.add_argument('--exclusive', required=True, action='store_true')
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--gpu-profile', action='store_true', help='collect native Vulkan timestamps')
+    mode.add_argument('--shader-validation', choices=('core','sync'), help='validate a native early or quad run')
     mode.add_argument('--shader-pairs', type=int, choices=(1,2),
                       help='diagnostic four-frame blocks with native early or quad, 1 for ABBA or 2 for BAAB')
     mode.add_argument('--fragment-probe', action='store_true',
-                      help='collect invocation and depth controls on native off or early, no timing')
-    choices = '|'.join(('profile','coverage','serial','core','sync','release','reference','previous', *GEOMETRY, *ALPHA, *EARLY, 'fog-leaves','fog-proof', *QUAD))
+                      help='collect invocation and depth controls on native off, early or quad, no timing')
+    choices = '|'.join(('profile','coverage','serial','core','sync','release','reference','previous', *GEOMETRY, *ALPHA, *EARLY, 'fog-proof', *QUAD))
     parser.add_argument('specs', nargs='+', help=f'name:classic|native:desktop|xr[:{choices}]')
     args = parser.parse_args()
     for spec in args.specs:
         m = re.fullmatch(rf'([A-Za-z0-9_-]+):(classic|native):(desktop|xr)(?::({choices}))?', spec)
         if not m or (m[2] == 'classic' and m[4]) or (m[4] == 'release' and m[3] != 'xr'):
             parser.error(spec)
-        if args.shader_pairs and (m[2] != 'native' or m[4] not in ('early','quad')):
-            parser.error('shader pairs require native early or quad')
-        if args.fragment_probe and (m[2] != 'native' or m[4] not in (None, 'early')):
-            parser.error('fragment probe requires native off or early')
-        if args.gpu_profile and (m[2] != 'native' or m[4] not in ('reference', 'land', 'grass', 'both', 'alpha', *EARLY[:3], 'fog-leaves', *QUAD[:2])):
+        if (args.shader_pairs or args.shader_validation) and (m[2] != 'native' or m[4] not in ('early','quad')):
+            parser.error('shader pairs or validation require native early or quad')
+        if args.fragment_probe and (m[2] != 'native' or m[4] not in (None, 'early', 'quad')):
+            parser.error('fragment probe requires native off, early or quad')
+        if args.gpu_profile and (m[2] != 'native' or m[4] not in ('reference', 'land', 'grass', 'both', 'alpha', *EARLY[:3], *QUAD[:2])):
             parser.error('profiling requires a native reference or non-diagnostic trial')
         run, vr = ROOT/'runs'/m[1], m[3] == 'xr'
         require(run.resolve() == run and not run.exists(), 'fresh private directory required')
@@ -175,7 +184,7 @@ def main():
         if m[2] == 'classic':
             classic(run, vr)
         else:
-            native_run(m[1], vr, m[4], args.gpu_profile, args.fragment_probe, args.shader_pairs)
+            native_run(m[1], vr, m[4], args.gpu_profile, args.fragment_probe, args.shader_pairs, args.shader_validation)
         print('Complete', spec, flush=True)
 
 

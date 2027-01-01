@@ -16,8 +16,9 @@ def coverage_ini(ini, meta):
 
 def probe_ini(ini, meta):
     require(meta['engine'] == 'native' and meta['profile'] and meta['options'] == 'RenderThread=1'
-            and meta.get('early') in (None, 'early') and not any(meta.get(k) for k in
-            ('geometry', 'coverage', 'alpha', 'fog', 'quad', 'shader_pairs', 'release', 'reference', 'previous', 'validation')), 'mixed probe')
+            and (meta.get('early'), meta.get('quad')) in ((None,None), ('early',None), (None,'quad'))
+            and not any(meta.get(k) for k in
+            ('geometry', 'coverage', 'alpha', 'fog', 'shader_pairs', 'release', 'reference', 'previous', 'validation')), 'mixed probe')
     return apply_settings(ini, {'Display': {'bBenchFragmentProbe': 1}})
 
 
@@ -35,7 +36,7 @@ def activation(text, mode):
     require(mode in EARLY+FOG+QUAD, 'unknown shader trial')
     family, _, suffix = mode.partition('-')
     expected = {suffix} if suffix in ('grass','leaves') else {'grass', 'leaves'}
-    programs = {('Fog' if family == 'quad' and k == 'leaves' else family.title(), k) for k in expected}
+    programs = {('Early' if family == 'quad' and k == 'leaves' else family.title(), k) for k in expected}
     ready = re.findall(r'^(Early|Fog|Quad)Stage (grass|leaves) ready proof=([01])$', text, re.M)
     proof = suffix == 'proof'
     require(len(ready) == sum(text.count(k+'Stage ') for k in ('Early','Fog','Quad'))
@@ -44,7 +45,7 @@ def activation(text, mode):
     require({(k,kind) for k,kind,_ in ready} == programs and all(int(v) == proof for _,_,v in ready),
             'missing or unexpected shader route')
     require(('AlphaProof' in text) == proof, 'readback and timing mixed')
-    require(('FogBind ' in text) == (family in ('fog','quad') and proof), 'missing or unexpected fog replay')
+    require(('FogBind ' in text) == (family == 'fog' and proof), 'missing or unexpected fog replay')
 
 
 def fog_bindings(text, count):

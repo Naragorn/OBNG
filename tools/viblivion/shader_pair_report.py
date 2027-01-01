@@ -84,13 +84,13 @@ def analyze(run, meta):
     phase = meta['shader_pairs']
     folder = run/'bin'
     start, _ = native_script((folder/'Harness.log').read_text(errors='replace'))
-    work = decode((folder/'shader-pairs.bin').read_bytes(), phase, family != 'early', family == 'quad')
+    work = decode((folder/'shader-pairs.bin').read_bytes(), phase, family == 'fog')
     _, presents, gpu = read_profiles(folder)
     with (folder/'scene.bin').open('rb') as stream:
         times = intervals(stream)
     for name, (a, b) in WINDOWS.items():
         ids = [row[1] for row in window(presents, start+a*NS, start+b*NS)[1:]]
-        for row in summarize_window(ids, work, times, gpu, phase, family != 'early', family == 'quad'):
+        for row in summarize_window(ids, work, times, gpu, phase, family == 'fog'):
             yield [run.name, 'xr' if result['vr'] else 'desktop', family, phase, name, *row]
 
 

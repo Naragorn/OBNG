@@ -39,8 +39,8 @@ def proof(run, meta):
     if repeated:
         result['repeated'] = repeated
     if mode in ('fog-proof','quad-proof'):
-        draws = tags+[t for t, _ in repeated]
-        result['keys'] = fog_bindings(text, len(draws) if mode == 'fog-proof' else draws.count('15'))
+        if mode == 'fog-proof':
+            result['keys'] = fog_bindings(text, len(tags)+len(repeated))
         if mode == 'quad-proof':
             require(('406','1') in repeated and ('15','0') in repeated, 'missing repeated grass or leaves')
         touched = re.findall(r'^AlphaProof .* touched=(\d+) ', text, re.M)
@@ -90,7 +90,7 @@ def check(names, profile=False, family='early'):
             results.append(report(run))
     required = {'off', family}
     if not profile:
-        required.update(('classic', 'previous', family+'-proof', family+'-grass', 'fog-leaves' if family == 'quad' else family+'-leaves'))
+        required.update(('classic', 'previous', family+'-proof', family+'-grass', 'early-leaves' if family == 'quad' else family+'-leaves'))
     require(all(g == required for g in groups.values()), 'incomplete desktop or stereo matrix')
     require(shared.get('previous') != shared['port'], 'identical builds')
     intervals.sort()

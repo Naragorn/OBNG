@@ -51,6 +51,12 @@ class Fragments(unittest.TestCase):
         runs = [dict(common, fragment_probe=True, vr=i >= 2, early='early' if i % 2 else None,
                      started=2*i, finished=2*i+1) for i in range(4)]
         check_comparison(reversed(runs))
+        quad = [r | dict(early=None,quad='quad') if r['early'] else r for r in runs]
+        check_comparison(quad)
+        with self.assertRaises(ValueError):
+            check_comparison(runs[:2]+quad[2:])
+        with self.assertRaises(ValueError):
+            check_comparison(runs[:3]+[runs[3] | dict(quad='quad')])
         for change in (dict(binary='drift'), dict(started=1), dict(started=8), dict(early=None),
                        dict(early='early-proof'), dict(fragment_probe=False), dict(vr=False), dict(vr='desktop')):
             with self.assertRaises(ValueError):

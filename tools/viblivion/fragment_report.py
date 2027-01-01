@@ -71,17 +71,22 @@ def summarize(data, ids, tag):
 
 
 def check_comparison(launches):
-    shared, intervals, modes = {}, [], set()
+    shared, intervals, modes, families = {}, [], set(), set()
     for meta in launches:
         require(meta.get('fragment_probe') is True and isinstance(meta['vr'], bool)
-                and meta.get('early') in (None, 'early'), 'not a paired probe')
+                and (meta.get('early'), meta.get('quad')) in ((None,None), ('early',None), (None,'quad')),
+                'not a paired probe')
         for field in ('binary', 'kernel', 'cpu', 'files', 'runtime', 'shaders', 'glyphs', 'assets',
                       'plan', 'paired_plan', 'runner'):
             require(shared.setdefault(field, meta[field]) == meta[field], field+' drift')
-        modes.add((meta['vr'], meta.get('early')))
+        trial = meta.get('early') or meta.get('quad')
+        if trial:
+            families.add(trial)
+        modes.add((meta['vr'], bool(trial)))
         intervals.append((meta['started'], meta['finished']))
     intervals.sort()
-    require(len(intervals) == 4 and len(modes) == 4, 'need off and early in desktop and stereo')
+    require(len(intervals) == 4 and len(modes) == 4 and len(families) == 1,
+            'need off and the same candidate in desktop and stereo')
     require(all(a < b for a, b in intervals) and all(a[1] < b[0] for a, b in zip(intervals, intervals[1:])),
             'overlapping launches')
 
@@ -106,7 +111,7 @@ def diagnostic(run):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('names', nargs='+')
-    parser.add_argument('--compare', action='store_true', help='require matched off and early runs in both modes')
+    parser.add_argument('--compare', action='store_true', help='require matched off and candidate runs in both modes')
     args = parser.parse_args()
     runs = [ROOT/'runs'/name for name in args.names]
     require(all(r.name == name and r.resolve() == r and r.parent == ROOT/'runs'
