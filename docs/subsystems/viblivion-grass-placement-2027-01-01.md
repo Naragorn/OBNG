@@ -108,3 +108,42 @@ python3 -B placement_report.py --exclusive sg3cd sg3nd sg6sd sg6nd
 python3 -B placement_report.py --report sg3cx,sg3nx,sg4cx,sg4nx,sg5cx,sg5nx,sg6nx,sg6sx sg3cd,sg3nd,sg4cd,sg4nd,sg5cd,sg5nd,sg6nd,sg6sd
 bash bench_build_placement.sh --no-observer
 ```
+
+## Live timing with the observer removed
+
+**Measured.** Eight exclusive launches using the [paired controls](viblivion-paired-2026-12-30.md#controls-and-exclusions),
+asset manifest `fe42a6bbb77d`, the same save, market and road windows,
+weather, clock, and scene commands. Each row gives FPS and mean and
+worst frame time in milliseconds. One VR frame includes both eyes.
+VR was simulated at 4036×3376 per eye, 90 Hz, 63 mm, without SteamVR.
+Desktop was 1280×800. The Classic desktop wrapper returned its known
+three missing HMD log markers when VR was off. The paired checks
+accepted that exact exception and verified the script and frame trace.
+Native used the Linux render thread, previous binary `29b94b664ce956a6`
+and `f13c0f5` without the survey observer (`9f07537d364a8230`),
+switch off and on. No GPU timestamps or replay draws in these timings.
+
+| Run | Renderer | Market FPS / mean / worst | Road FPS / mean / worst |
+|---|---|---:|---:|
+| pc1cx | OBNG XR | 27.556 / 36.290 / 47.396 | 14.373 / 69.574 / 74.983 |
+| pc1px | Previous XR | 17.288 / 57.842 / 64.946 | 7.856 / 127.287 / 132.839 |
+| pc1ox | Off XR | 17.506 / 57.125 / 64.221 | 8.427 / 118.663 / 123.202 |
+| pc1nx | On XR | 17.548 / 56.987 / 61.394 | 8.187 / 122.141 / 124.439 |
+| pc1cd | OBNG desktop | 103.999 / 9.616 / 13.769 | 92.249 / 10.840 / 23.248 |
+| pc1pd | Previous desktop | 156.857 / 6.375 / 14.923 | 122.427 / 8.168 / 16.258 |
+| pc1od | Off desktop | 155.957 / 6.412 / 15.341 | 122.369 / 8.172 / 20.206 |
+| pc1nd | On desktop | 155.917 / 6.414 / 19.820 | 120.081 / 8.328 / 25.414 |
+
+**Derived.** The compatibility repair restores work. It has no
+demonstrated speed benefit. Even the two controls without the repair
+differ by 8.624 ms on the XR road. A separate process can produce a
+different grass distribution. Identical scripted inputs do not make
+the live launches identical GPU workloads. Use fixed draws for the
+placement conclusion and within-process pairs for small timing effects.
+These runs do not measure headset pacing or a compositor.
+
+```sh
+python3 -B tools/viblivion/paired_run.py --exclusive pc1cx:classic:xr pc1px:native:xr:presurvey pc1ox:native:xr pc1nx:native:xr:placement
+python3 -B tools/viblivion/paired_run.py --exclusive pc1nd:native:desktop:placement pc1od:native:desktop pc1pd:native:desktop:presurvey pc1cd:classic:desktop
+python3 -B tools/viblivion/paired_report.py pc1cx pc1px pc1ox pc1nx pc1nd pc1od pc1pd pc1cd
+```
