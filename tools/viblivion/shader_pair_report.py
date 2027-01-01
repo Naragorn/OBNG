@@ -24,7 +24,7 @@ def reference(frame, phase):
     return ((frame-1) % 4 in (0, 3)) == (phase == 1)
 
 
-def decode(data, phase, fog, leaves_only=False):
+def decode(data, phase, fog, leaves_only=False, wave=False):
     require(phase in (1, 2) and 0 < len(data) <= CAPACITY*64 and not len(data) % 64,
             'invalid paired draw trace')
     output = {}
@@ -32,7 +32,10 @@ def decode(data, phase, fog, leaves_only=False):
         frame, tag = i//2+1, TAGS[i%2]
         original = reference(frame, phase)
         require(not reserved and originals == (draws if original else 0), 'wrong or mixed module selection')
-        require(specialized <= draws and (not specialized or (fog and not original)), 'wrong state key')
+        if wave:
+            require(specialized == (0 if original else draws), 'wrong wave state key')
+        else:
+            require(specialized <= draws and (not specialized or (fog and not original)), 'wrong state key')
         require(not leaves_only or tag == 14 or not specialized, 'unexpected grass fog key')
         require(elements >= draws and (draws or not (elements or signature)), 'inconsistent workload')
         output[frame, tag] = (signature, elements, draws, specialized)
@@ -85,7 +88,7 @@ def analyze(run, meta):
     phase = meta['shader_pairs']
     folder = run/'bin'
     start, _ = native_script((folder/'Harness.log').read_text(errors='replace'))
-    work = decode((folder/'shader-pairs.bin').read_bytes(), phase, family == 'fog')
+    work = decode((folder/'shader-pairs.bin').read_bytes(), phase, family == 'fog', wave=family == 'wave')
     _, presents, gpu = read_profiles(folder)
     with (folder/'scene.bin').open('rb') as stream:
         times = intervals(stream)

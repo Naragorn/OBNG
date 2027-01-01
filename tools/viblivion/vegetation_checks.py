@@ -7,12 +7,13 @@ from paired_plan import EARLY, FOG, QUAD
 
 
 DUAL = ('dual', 'dual-proof')
-COMBINED = ('early', 'quad', 'dual')
+WAVE = ('wave', 'wave-grass', 'wave-leaves', 'wave-proof')
+COMBINED = ('early', 'quad', 'dual', 'wave')
 
 
 def selected(meta):
     trial = None
-    for key, modes in (('early',EARLY), ('fog',FOG), ('quad',QUAD), ('dual',DUAL)):
+    for key, modes in (('early',EARLY), ('fog',FOG), ('quad',QUAD), ('dual',DUAL), ('wave',WAVE)):
         mode = meta.get(key)
         if mode is not None:
             require(mode in modes and trial is None, 'unknown or mixed vegetation paths')
@@ -31,9 +32,31 @@ def dual_ini(ini, meta):
     return apply_settings(ini, {'Display': {'bBenchDualDepth': 1, 'bBenchEarlyProof': int(proof)}})
 
 
+def wave_ini(ini, meta):
+    mode = selected(meta)
+    require(mode in WAVE and meta['engine'] == 'native' and meta['options'] == 'RenderThread=1'
+            and not any(meta.get(k) for k in ('geometry','coverage','alpha','release','reference','previous')),
+            'standalone wave trial required')
+    proof = mode == 'wave-proof'
+    require(not proof or not any(meta.get(k) for k in ('profile','shader_pairs','fragment_probe','validation')),
+            'wave proof cannot be profiled')
+    return apply_settings(ini, {'Display': {'bBenchWaveGrass': int(mode != 'wave-leaves'),
+                                            'bBenchWaveLeaves': int(mode != 'wave-grass'),
+                                            'bBenchEarlyProof': int(proof)}})
+
+
+def wave_bindings(text, count):
+    pattern = r'^WaveBind reference=([01]) key=(\d+)$'
+    rows = [tuple(map(int, row)) for row in re.findall(pattern, text, re.M)]
+    require(count and len(rows) == count*2 == text.count('WaveBind '), 'missing wave binding')
+    for (original, key), (candidate, actual) in zip(rows[::2], rows[1::2]):
+        require(original and not candidate and key == 1 and actual == key+128, 'wrong fragment key')
+    return len(rows)//2
+
+
 def coverage_ini(ini, meta):
     require(meta['engine'] == 'native' and meta['profile'] and meta['options'] == 'RenderThread=1'
-            and not any(meta.get(k) for k in ('geometry', 'alpha', 'fog', 'early', 'quad', 'dual', 'fragment_probe',
+            and not any(meta.get(k) for k in ('geometry', 'alpha', 'fog', 'early', 'quad', 'dual', 'wave', 'fragment_probe',
                                              'shader_pairs', 'release', 'reference', 'previous', 'validation')),
             'mixed coverage control')
     return apply_settings(ini, {'Display': {'bBenchAlphaCoverage': 1}})
@@ -57,18 +80,19 @@ def pair_ini(ini, meta):
 
 
 def activation(text, mode):
-    require(mode in EARLY+FOG+QUAD+DUAL, 'unknown shader trial')
+    require(mode in EARLY+FOG+QUAD+DUAL+WAVE, 'unknown shader trial')
     family, _, suffix = mode.partition('-')
     expected = {suffix} if suffix in ('grass','leaves') else {'grass', 'leaves'}
     programs = {('Early' if family == 'quad' and k == 'leaves' else family.title(), k) for k in expected}
-    ready = re.findall(r'^(Early|Fog|Quad|Dual)Stage (grass|leaves) ready proof=([01])$', text, re.M)
+    ready = re.findall(r'^(Early|Fog|Quad|Dual|Wave)Stage (grass|leaves) ready proof=([01])$', text, re.M)
     proof = suffix == 'proof'
-    require(len(ready) == sum(text.count(k+'Stage ') for k in ('Early','Fog','Quad','Dual'))
+    require(len(ready) == sum(text.count(k+'Stage ') for k in ('Early','Fog','Quad','Dual','Wave'))
             and 'shader compile failed' not in text
             and 'shader translation failed' not in text, 'unexpected shader fallback')
     require({(k,kind) for k,kind,_ in ready} == programs and all(int(v) == proof for _,_,v in ready),
             'missing or unexpected shader route')
     require(('AlphaProof' in text) == proof, 'readback and timing mixed')
+    require(('WaveBind ' in text) == (family == 'wave' and proof), 'missing or unexpected wave replay')
     require(('FogBind ' in text) == (family == 'fog' and proof), 'missing or unexpected fog replay')
 
 
