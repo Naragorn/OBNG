@@ -3,7 +3,7 @@ from collections import Counter
 import unittest
 
 from paired_plan import preset
-from shader_pair_report import WORK, blocks, decode, details, reference, stable, summarize_window
+from shader_pair_report import WORK, blocks, decode, details, reference, stable, summarize_window, whole_gpu
 from vegetation_checks import pair_ini
 
 
@@ -54,6 +54,19 @@ class ShaderPair(unittest.TestCase):
         self.assertEqual((row[0], float(row[5]), row[-1]), (2,-2,2))
         self.assertEqual((float(details(groups, 2, samples)[5]), details(groups,2,samples)[-1]), (2,0))
         self.assertEqual(len(details([],1,samples)),len(row))
+
+    def test_total_requires_both_passes(self):
+        ids = list(range(1,9))
+        work = decode(trace(1, False), 1, False)
+        gpu = {i: dict(gpu_ms=2, pipelines_created=0, shaders_compiled=0, readbacks=0, ring_overflows=0)
+               for i in ids}
+        work[2,14] = (42,20,1,0)
+        self.assertEqual([r[4] for r in whole_gpu(ids,work,gpu,1)], [2,1])
+        work[6,405] = (42,20,1,0)
+        self.assertEqual([r[4] for r in whole_gpu(ids,work,gpu,1)], [2,0])
+        gpu[1]['gpu_ms'] = float('nan')
+        with self.assertRaises(ValueError):
+            list(whole_gpu(ids,work,gpu,1))
 
     def test_match(self):
         ids = list(range(1,9))

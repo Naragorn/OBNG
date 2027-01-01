@@ -82,7 +82,19 @@ def summarize_window(ids, work, times, gpu, phase, fog, leaves_only=False):
             yield [tag, draws, specialized, label, *details(selected, phase, sample)]
 
 
-def analyze(run, meta):
+def whole_gpu(ids, work, gpu, phase):
+    # A stable grass block can have different leaves and vice versa.
+    groups = blocks(ids)
+    matched = [g for g in groups if all(stable(g, work, gpu, tag) for tag in TAGS)]
+    sample = {i: float(gpu[i]['gpu_ms']) for i in ids}
+    require(all(0 < ms < float('inf') for ms in sample.values()), 'invalid GPU duration')
+    draws = sum(work[i, tag][2] for g in groups for i in g if not reference(i, phase) for tag in TAGS)
+    specialized = sum(work[i, tag][3] for g in groups for i in g for tag in TAGS)
+    for label, selection in [('all',groups),('matched',matched)]:
+        yield ['gpu_ms', draws, specialized, label, *details(selection, phase, sample)]
+
+
+def analyze(run, meta, whole=False):
     result = report(run, shader_pairs=True)
     family = selected(meta)
     phase = meta['shader_pairs']
@@ -96,10 +108,14 @@ def analyze(run, meta):
         ids = [row[1] for row in window(presents, start+a*NS, start+b*NS)[1:]]
         for row in summarize_window(ids, work, times, gpu, phase, family == 'fog'):
             yield [run.name, 'xr' if result['vr'] else 'desktop', family, phase, name, *row]
+        if whole:
+            for row in whole_gpu(ids, work, gpu, phase):
+                yield [run.name, 'xr' if result['vr'] else 'desktop', family, phase, name, *row]
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--whole', action='store_true', help='also require matches on both vegetation passes for total GPU time')
     parser.add_argument('names', nargs='+')
     args = parser.parse_args()
     shared, rows, launches = {}, [], []
@@ -111,7 +127,7 @@ def main():
                       'plan', 'paired_plan', 'runner'):
             require(shared.setdefault(field, meta[field]) == meta[field], field+' drift')
         launches.append((meta['started'], meta['finished']))
-        rows.extend(analyze(run, meta))
+        rows.extend(analyze(run, meta, args.whole))
     launches.sort()
     require(all(a < b for a,b in launches) and all(a[1] < b[0] for a,b in zip(launches, launches[1:])),
             'overlapping launches')
