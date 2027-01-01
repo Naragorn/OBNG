@@ -56,6 +56,7 @@
 #include "AnimationLazyAppend.h"
 #include "EquipReloadOnce.h"
 #include "LightListIndex.h"
+#include "NewCellsHoldBack.h"
 #include "ShadowListByDistance.h"
 #include "FogPassFold.h"
 #include "PoolScan.h"
@@ -71,6 +72,7 @@
 #include "UnloadRefProbe.h"
 #include "CellEvictSplit.h"
 #include "PluginFlushSkip.h"
+#include "CellAttachOnce.h"
 #include "LightAttachSpread.h"
 #include "SceneOrderCheck.h"
 #include "CreatureAnimPreload.h"
@@ -301,6 +303,8 @@ void SummaryIfDue(UInt32 tick, const shadow::PlannerSample* planner, bool resetP
 	LogCellEvictSplitSummary();
 	LogPluginFlushSkipSummary();
 	LogLightAttachSpreadSummary();
+	LogCellAttachOnceSummary();
+	LogNewCellsHoldBackSummary();
 	LogGrassChunkIndexSummary();
 	LogAttachBoundBatchSummary();
 	LogHeadTurnBoundsSummary();

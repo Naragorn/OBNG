@@ -8,6 +8,7 @@
 #include <cstring>
 
 #include "CellEvictSplitLogic.h"
+#include "GridMovePauseAhead.h"
 #include "Memory.h"
 #include "StepHooks.h"
 
@@ -62,6 +63,8 @@ LogFn g_log = nullptr;
 bool g_on = false;
 bool g_watchOn = false;
 ces::Mode g_mode = ces::Mode::kOff;
+bool g_all = false;    // mode 3: every reference with 3D, not the actors alone
+UInt32 g_stood = 0;    // steps in a row that stood still for the grid's move (mode 3)
 
 // The split (mode 2): the main thread's alone, but for the other threads' lookup count.
 struct HeldCell {
@@ -182,7 +185,7 @@ void __fastcall ProcessLevel(void* cell, void*, UInt32 change) {
 // ---- the split (mode 2) ----
 
 bool EligibleActor(UInt32 reference) {
-	if (reference == 0 || reference == At(kPlayer) || !ces::IsActor(*reinterpret_cast<const UInt8*>(reference + 4))) {
+	if (reference == 0 || reference == At(kPlayer) || (!g_all && !ces::IsActor(*reinterpret_cast<const UInt8*>(reference + 4)))) {
 		return false;
 	}
 	return reinterpret_cast<GetNodeFn>(At(At(reference) + kSlotGetNiNode))(reinterpret_cast<void*>(reference)) != nullptr;
@@ -241,6 +244,11 @@ void FinishAllHeld(ces::End why) {
 void StepHeld() {
 	g_frameUsedUs = 0;
 	g_lastStepTick = GetTickCount();
+	if (g_all && g_holding != 0 && g_stood < ces::kMostStepsStood && GridMoveIsNear()) {
+		++g_stood;
+		return;
+	}
+	g_stood = 0;
 	for (UInt32 i = 0; i < g_holding && ces::MayStartActor(g_frameUsedUs);) {
 		UInt32 used = 0;
 		g_busy = true;
@@ -422,7 +430,8 @@ void InstallCellEvictSplit(const char* iniPath, LogFn log) {
 		return;
 	}
 	g_log = log;
-	const bool splitAsked = ces::ModeOf(value) == ces::Mode::kSplit;
+	g_all = ces::ModeOf(value) == ces::Mode::kSplitAll;
+	const bool splitAsked = g_all || ces::ModeOf(value) == ces::Mode::kSplit;
 	LARGE_INTEGER frequency;
 	QueryPerformanceFrequency(&frequency);
 	g_ticksPerUs = static_cast<double>(frequency.QuadPart) / 1000000.0;
@@ -454,9 +463,9 @@ void InstallCellEvictSplit(const char* iniPath, LogFn log) {
 		g_unload = unload;
 		g_lastStepTick = GetTickCount() - ces::kStepGapMs;  // nothing is held before the first update step
 		g_mode = ces::Mode::kSplit;
-		log("Route: cell evict split (split) - an evicted exterior cell with %u or more actors with 3D lets go of them over frames, %.1f ms a frame, "
+		log("Route: cell evict split (split) - an evicted exterior cell with %u or more %s with 3D lets go of them over frames, %.1f ms a frame, "
 		    "at most %u frames; a lookup of its place, a save or any other unload finishes it at once",
-		    ces::kMinActors, static_cast<double>(ces::kStepBudgetUs) / 1000.0, ces::kMaxSteps);
+		    ces::kMinActors, g_all ? "references" : "actors", static_cast<double>(ces::kStepBudgetUs) / 1000.0, ces::kMaxSteps);
 		return;
 	}
 	g_mode = ces::Mode::kObserve;

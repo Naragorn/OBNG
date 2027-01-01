@@ -52,14 +52,17 @@
 
 namespace obng::plugin::cell_evict_split {
 
-enum class Mode : std::uint8_t { kOff, kObserve, kSplit };
+//   3 split all: the same with every reference that has 3D, not the actors alone. Measured 2027-01-01 (the flight over
+//     Open Bravil, Steam Deck): with the actors gone ahead the game's own unload of a town's cell was still 17.6 ms, a
+//     thousand placed objects taken out of the scene's lights one after the other.
+enum class Mode : std::uint8_t { kOff, kObserve, kSplit, kSplitAll };
 
 constexpr Mode ModeOf(int value) {
-	return value == 1 ? Mode::kObserve : value == 2 ? Mode::kSplit : Mode::kOff;
+	return value == 1 ? Mode::kObserve : value == 2 ? Mode::kSplit : value == 3 ? Mode::kSplitAll : Mode::kOff;
 }
 
 constexpr const char* ModeName(Mode mode) {
-	return mode == Mode::kObserve ? "observe" : mode == Mode::kSplit ? "split" : "off";
+	return mode == Mode::kObserve ? "observe" : mode == Mode::kSplit ? "split" : mode == Mode::kSplitAll ? "split all" : "off";
 }
 
 // TESForm's type byte (+4) of characters and creatures (measured 2026-11-20, [Probe] UnloadRefs: 0x32 51 a ride at
@@ -79,6 +82,9 @@ constexpr std::uint32_t kStepBudgetUs = 3000;
 
 // At most this many frames for one cell, the last step included; what is left then goes with the last step.
 constexpr std::uint32_t kMaxSteps = 12;
+
+// How many steps in a row may stand still because the grid's move is near (its frame is full already).
+constexpr std::uint32_t kMostStepsStood = 45;
 
 // Actors kept per eviction for the plan; more go with the rest (planned as not split).
 constexpr std::uint32_t kMaxActors = 64;
@@ -135,7 +141,7 @@ struct SplitCounts {
 inline int FormatSplitRun(const SplitCounts& c, std::uint32_t holding, char* out, std::size_t size) {
 	return std::snprintf(out, size,
 	                     "Route: cell evict split (split) - %u evictions: %u held over frames, %u let go of at once, the rest the game's own; %u later "
-	                     "steps, %u actors let go of ahead, the longest step %.2f ms, the longest final unload %.2f ms; ended: %u done, %u at the step "
+	                     "steps, %u references let go of ahead, the longest step %.2f ms, the longest final unload %.2f ms; ended: %u done, %u at the step "
 	                     "limit, %u by a lookup of the place, %u before another unload, %u before a save; %u lookups on other threads; %u held now",
 	                     c.evictions, c.taken, c.atOnce, c.steps, c.actorsAhead, static_cast<double>(c.longestStepUs) / 1000.0,
 	                     static_cast<double>(c.longestFinalUs) / 1000.0, c.ends[0], c.ends[1], c.ends[2], c.ends[3], c.ends[4], c.otherThreadLookups, holding);
@@ -146,8 +152,9 @@ constexpr bool IsActor(std::uint32_t formType) {
 }
 
 // An actor the split would let go of ahead: it has 3D and is not the player (the unload's walk skips the player).
-constexpr bool Eligible(std::uint32_t formType, bool isPlayer, bool has3D) {
-	return IsActor(formType) && !isPlayer && has3D;
+// With `all` (mode 3) every reference with 3D.
+constexpr bool Eligible(std::uint32_t formType, bool isPlayer, bool has3D, bool all = false) {
+	return (all || IsActor(formType)) && !isPlayer && has3D;
 }
 
 struct Plan {

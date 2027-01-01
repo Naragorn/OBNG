@@ -6,6 +6,7 @@
 #include <cstring>
 
 #include "Memory.h"
+#include "NewCellsHoldBack.h"
 #include "StepHooks.h"
 #include "engine/world/FarGridDeferLogic.h"
 
@@ -54,6 +55,9 @@ void __fastcall KeepUpdate(UInt32 grid, UInt32, UInt32 world) {
 
 // At the next update step's start: the kept calls made, in the move's order.
 void RunKept() {
+	if (NewCellsHeldBack()) {
+		return;  // the distant models stay until the last new cell is drawn
+	}
 	const fgd::Pending kept = g_pending;
 	const UInt32 tes = At<UInt32>(fgd::kTes, 0);
 	const UInt32 grid = tes != 0 ? At<UInt32>(tes, fgd::kTesFarGrid) : 0;

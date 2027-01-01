@@ -112,6 +112,7 @@
 #include "GridMovePauseAhead.h"
 #include "ArchiveNamesKeep.h"
 #include "PluginFlushSkip.h"
+#include "CellAttachOnce.h"
 #include "LightAttachSpread.h"
 #include "TreeLodKeyIndex.h"
 #include "ScriptRunProbe.h"
@@ -140,6 +141,7 @@
 #include "LodMerge.h"
 #include "LodMergeLook.h"
 #include "LightListIndex.h"
+#include "NewCellsHoldBack.h"
 #include "ShadowListByDistance.h"
 #include "ShadowRecorder.h"
 #include "ShadowTimeInfo.h"
@@ -571,6 +573,8 @@ uint32_t InstallProbesSideEffect(const obng::plugin::ShadowSettings& settings) {
 		obng::plugin::InstallNodeByName(path, &Log);  // [Route] NiNode::GetObjectByName 0x0070AC00
 		obng::plugin::InstallGrassChunkIndex(path, &Log);  // [Route] TallGrassShaderProperty::ContainsChunk 0x007C2EC0 and the five writers of the chunk lists
 		obng::plugin::InstallLightAttachSpread(path, &Log);  // [Route] the calls of TESObjectCELL::AttachLights at 0x004D641F and 0x004D6483 (after GridMovePauseAhead: it asks whether a move is near)
+		obng::plugin::InstallCellAttachOnce(path, &Log);  // [Route] TES::GridArrayLoad 0x00444340 and seven calls in it, AttachToWorld, AttachModels and UpdateReference3D
+		obng::plugin::InstallNewCellsHoldBack(path, &Log);  // [Route] the roots of the cells CellAttachOnce names (before FarGridDefer: its step hook runs behind this one's)
 		obng::plugin::InstallMenuTextureKeep(path, &Log);  // [Route] the tile's call of NiSourceTexture::Create at 0x0059147C
 		obng::plugin::InstallEquipModelKeep(path, &Log);  // [Route] ModelLoader::LoadFile's entry 0x00439EB0 (before [Probe] SlowCalls, which then leaves its model line out)
 		obng::plugin::InstallStreamCleanupNoWait(path, &Log);  // [Route] NiStream::RemoveAllObjects' entry 0x00712930 and the destructor's enter call 0x00713CC2

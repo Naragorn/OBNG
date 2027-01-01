@@ -686,3 +686,34 @@ the old rule would have held, and how often the frame's update was seen.
   the travels.
 - not run: Linux, a headset, the map menu, a door (LoadInterior, LeaveInterior from an interior), the unit tests that
   do not build on Windows (ten of `tests/`, seven of `plugin/tests/`, as on 2026-12-07).
+
+## The flight over Open Bravil (2027-01-01, Steam Deck, flat 1280x800, in work)
+
+Script `tools/hand-scripts/obng-profile-bravil-flight-quiet.txt`, 98 s at 1200 units a second, Better Cities with Open
+Bravil on; a stutter = a frame of 33.3 ms or more. One flight a row (measured); `artifacts/bravil-flight/` on the Deck
+has the DLLs, the runs and the reading scripts (not in Git).
+
+| run | build | fps | >= 20 ms | stutters | longest |
+|---|---|---|---|---|---|
+| p1 | without OBNG (ended by the game's own crash at 0x00673F1F after 53 s) | 72.2 | 158 | 42 | 81 ms |
+| r1 | 0.1.6 | 89.0 | 91 | 36 | 90 ms |
+| m1 | main a702c12 | 84.8 | 116 | 50 | 197 ms |
+| m2, m3 | + the light list's proof of absence (0fefd26) | 90.7, 90.3 | 57, 59 | 9, 11 | 57, 61 ms |
+| a1 | + CellAttachOnce=1, first form | 88.3 | 71 | 7 | 53 ms |
+| h1 | + NewCellsHoldBack=16, FarGridDefer=1 | 89.2 | 77 | 3 | 39 ms |
+| h2 | the same, NewCellsHoldBack=3 | 88.8 | 82 | 1 | 38 ms |
+| k2 | + the root's second update left out, CellEvictSplit=3 | 87.1 | 57 | 1 | 40 ms |
+
+- **What the long frames are** ([Timed], run mt2): the grid's move (GridArrayLoad 12 - 21 ms) and, in the same step, the
+  first draw of the five to nine new cells (RenderFrame 11 - 23 ms against 5 - 8 beside them).
+- **`[Route] CellAttachOnce`** (src/engine/world/CellAttachOnceLogic.h): each new cell's nodes worked out once instead
+  of several times. Check mode, first form (run ac1): 22,081 updates left out and made all the same, 0 of 201,227 nodes
+  changed. The later part, the root's second update, has no whole check flight yet: run k1c compared 1,284 updates (0
+  of 17,104 nodes changed) and then crashed in the check's own code, which took a light for a geometry (fixed since).
+- **`[Route] NewCellsHoldBack`** (NewCellsHoldBackLogic.h): the new cells' first draw in the next frames; FarGridDefer
+  keeps the distant models until the last one is drawn. Nobody has looked at the picture of a crossing yet.
+- **`[Route] CellEvictSplit=3`**: placed objects let go of over frames too, not the actors alone.
+- **Open.** Run k1 had no stutter but does not count: the player's heading jumped by 42 degrees at 27 - 30 s and the
+  flight left its route. Not in the flights before it nor in k2; cause unknown (the build or an input at the Deck).
+  k2's one stutter, 42.58 s (40 ms), is a crossing that took 23 - 25 ms in h1, h2 and k1; not looked into. Every new key is off as
+  shipped and not in OBNG.ini yet; the whole test set has not been run.

@@ -3,7 +3,7 @@
 # the deployed OBNG.dll and the routes as played, at 90 Hz with the Windows mod list and the Windows game's
 # Oblivion.ini values (tools/measure-fight.sh). Exclusive runs: announce BUSY before, FREE after.
 #   tools/release/measure.sh <round> [place ...]      places: harbour market ride flight waterfront gold fight sutch watersedge
-#                                                     waterfront-spot skingrad bravil bravil-open (default: the first three)
+#                                                     waterfront-spot skingrad bravil bravil-open bravil-flight (default: the first three)
 #   SIDES="alone obng"     which sides (both)
 #   RECORD=<seconds>       film runs instead (RECORD_EVERY, RECORD_WIDTH as in measure-fight.sh); named film-...
 #   FLAT=1                 the flat game (measure-fight.sh FLAT=1: the game's own window at 2560x1440, uncapped,
@@ -42,6 +42,9 @@ for place in "${places[@]}"; do
 		# set, so run it with OBNG_WITHOUT_PLUGINS="Basic Primary Needs.esp"; tools/release/flight-path.py says
 		# whether a run stayed on the route
 		export SCENARIO=tools/hand-scripts/obng-profile-ic-waterfront-quiet.txt SAVE=OBVRHarnessMOO ;;
+	bravil-flight)  # a flight over Bravil and every building of it with Better Cities and Open Bravil on; the hour is set,
+		# so without Basic Primary Needs too
+		export SCENARIO=tools/hand-scripts/obng-profile-bravil-flight-quiet.txt SAVE=OBVRHarnessMOO ;;
 	gold) export SCENARIO=tools/hand-scripts/obng-profile-gold-road-single-dreamair.txt SAVE=OBVRHarnessMOO ;;
 	fight) export SCENARIO=tools/hand-scripts/obng-profile-prison-fight-hold.txt SAVE=OBNGPrisonFight ;;
 	film-*) export SCENARIO="tools/hand-scripts/obng-release-$place.txt" SAVE="${FILM_SAVE:-OBVRHarnessMOO}" ;;
@@ -49,7 +52,7 @@ for place in "${places[@]}"; do
 	esac
 	# The stretch a VR run must have in its capture from its first frame on (the flights begin at their first mark).
 	covers=""
-	case "$place" in flight) covers="flight leg-5" ;; waterfront) covers="flight flight-end" ;; film-*) covers="film" ;; esac
+	case "$place" in flight) covers="flight leg-5" ;; waterfront | bravil-flight) covers="flight flight-end" ;; film-*) covers="film" ;; esac
 	for side in ${SIDES:-alone obng}; do
 		name="$kind-$place-$side-$round"
 		# Where the stretch begins at the first mark, the capture has to begin before it. The scripts time it for the
@@ -70,7 +73,8 @@ for place in "${places[@]}"; do
 		# refusals went into runs.txt as runs).
 		[[ -d "$(echo "$out" | tail -1)" ]] || { echo "$name: no run - stopped"; exit 4; }
 		echo "$name $(echo "$out" | tail -1)" | tee -a artifacts/release/runs.txt
-		[[ $place == waterfront ]] && python3 tools/release/flight-path.py "$(echo "$out" | tail -1)" --town waterfront | tail -1
+		town=""; case "$place" in waterfront) town=waterfront ;; bravil-flight) town=bravil ;; esac
+		[[ -n "$town" ]] && python3 tools/release/flight-path.py "$(echo "$out" | tail -1)" --town "$town" | tail -1
 		if [[ $side == obng && $kind == release && "${WATCH:-1}" != 0 ]]; then
 			python3 tools/release/hitches.py "$(echo "$out" | tail -1)" --from "${covers%% *}" --to "${covers##* }" --summary | grep '^== ' | sed 's/; samples.*//; s/^== /watch: /'
 		fi
