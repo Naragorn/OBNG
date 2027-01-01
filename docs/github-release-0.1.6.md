@@ -1,9 +1,9 @@
 # GitHub release 0.1.6 (draft, open for more fixes)
 
 Not published, no tag. Branch `release-0.1.6`, based on `v0.1.5` (62f3728). Only fixes go in, the notice about a
-new version, the news, the sharper water reflections, the crash report and the frame limit, none of the other new work on
-`main`. The player INI is that of 0.1.5 plus `[Updates] CheckForUpdates=1`, `[Fix] WaterReflectionMapSize=1024`,
-`[Display] FrameLimit=0` and `[Log] CrashReport=1`.
+new version, the news, the sharper water reflections, the crash report, the frame limit and the precise clock, none of the
+other new work on `main`. The player INI is that of 0.1.5 plus `[Updates] CheckForUpdates=1`, `[Fix] WaterReflectionMapSize=1024`,
+`[Display] FrameLimit=0`, `[Display] PreciseFrameClock=1` and `[Log] CrashReport=1`.
 
 Publish on Nexus first and on GitHub last. From this version on, the GitHub release is what makes the players' games
 announce the next one. 0.1.5 and older have no such check, so 0.1.6 itself is announced to nobody.
@@ -21,13 +21,14 @@ announce the next one. 0.1.5 and older have no such check, so 0.1.6 itself is an
 | Light and shadow flicker on large surfaces in rooms with many lights, as the player walks or turns | 8ed1372 | made here, on `main` as c41af45 | [the rule must not follow the view](../knowledge/lighting-passes.md#the-rule-must-not-follow-the-view-found-and-measured-2026-12-31) |
 | Parallax walls flicker without their texture near people (since 0.1.1) | 6845697 | made here, on `main` as f6badf7 | [the depth bias left over](../knowledge/lighting-passes.md#the-depth-bias-left-over-probe-lighting30depthreset-built-and-measured-2026-12-31) |
 | A frame limit, off by default | 87647c5 | made here, on `main` as 63270c8 | [a frame limit](../knowledge/frame-clock.md#a-frame-limit-built-in-obng-and-measured-2026-12-31) |
+| Uneven movement at a steady frame rate, and a game that runs too fast above 64 FPS, from Windows' tick of 64 steps a second (the "64 Hz bug", the game's own) | 2d00004 | made here, on `main` as 9c0678c | [the precise clock](../knowledge/frame-clock.md#the-precise-clock-in-obng-built-and-measured-2027-01-01) |
 | A freeze after slow loading screens or Alt+Tab was missing from `OBNG.log`, and no entry said when it was (since 0.1.1) | e4d5e8b | made here, on `main` as 6c7e6ba | [a pause, a loading screen or a freeze](../knowledge/frame-clock.md#when-no-update-step-comes-a-pause-a-loading-screen-or-a-freeze-read-and-measured-obng-2026-12-31) |
 | Many of OBNG's parts stay off when Oblivion Stutter Remover loads before it (since 0.1.1) | 325a058 | made here, on `main` as 6242f3a | [beside Stutter Remover](../knowledge/frame-clock.md#beside-oblivion-stutter-remover-4137-and-other-limits-read-and-measured-2026-12-31) |
 | With Self Shadows on, an actor's armour and eyes lost the shadow of what lies close above them (since 0.1.1) | 6129b29 | made here, on `main` as b568def | [the one-pass shadow's distance](../knowledge/lighting-passes.md#the-one-pass-shadows-distance-probe-lighting30shadowbias-built-and-measured-2026-12-31) |
 
 The first two rows are on `main` too since 2026-12-31 (0218808 and 1bdcf8b). a33cede brings `VolatilePack=2`; the player INI
 keeps 1. `[Fix] GrassAllAround` is on without a line in the INI, so it also reaches players who keep theirs. So are
-the notice, the water reflections and the crash report.
+the notice, the water reflections, the crash report and the precise clock.
 
 ## To add a fix
 
@@ -117,6 +118,12 @@ D3D9Ex, 60 also with Engine Refinements, Engine Tweaks and Reloaded E3 Extended 
 beside vertical sync and beside MangoHud's own limit, the lower of two counted. With OBVR's stand-in headset it stands
 aside. Not tried: Windows, a real headset.
 
+The precise clock, 2027-01-01, at 2d00004 (OBNG.dll 6ddc09993b100f46): 98 engine and 82 plugin tests pass. **Measured** on the Deck,
+flat, one run each, no crash, with a test plugin that gives the game Windows' 64 steps a second: at 144 FPS the game ran
+8 % too fast before and runs right now, at 60 FPS the frames are 2.0 ms off on average before and 0.00 now. It works beside
+OBVR, Display Tweaks and Stutter Remover, each alone and all three together, and with OBVR's stand-in headset. Not tried:
+Windows itself, a real headset.
+
 A plugin at the main loop's call before OBNG, 2026-12-31, at 325a058 (OBNG.dll bc431825d20d20b3): 97 engine and 80 plugin
 tests pass. **Measured** on the Deck, flat, one run each, no crash: with Oblivion Stutter Remover 4.1.37 loaded first, all
 15 of OBNG's step hooks and the frame limit work, before none did; loaded behind OBNG, with a limit of its own and
@@ -170,6 +177,7 @@ If you're updating from 0.1.5, replace `OBSE/Plugins/OBNG.dll`. You can keep you
 - Fixed shadows with the video option Self Shadows. On armor, clothes and eyes, the shadow of something close above was missing, for example a shoulder plate's shadow on the chest. If you set `Lighting30Kinds=0` because of it, you can set it back to 1. The hard dark patches this option puts on faces are Oblivion's own.
 - Fixed light and shadow flickering on ceilings, walls and floors in rooms with many lights, for example in the dining room of Benirus Manor and at the fireplace in Rosethorn Hall. If you set `Lighting30Kinds=0` because of it, you can set it back to 1. Thanks to Tiwaz1992 for the report.
 - New: a frame limit. Set `FrameLimit=60` (or 72, 120, any number from 20 to 1000) under `[Display]` in `OBNG.ini`. If you keep your old `OBNG.ini`, add both lines at its end. It is off by default. In VR it does nothing, the headset sets the pace there. It works beside Oblivion Display Tweaks; for a limit above 140, set its `iMaxFPSTolerance` to your limit plus 60. Thanks to falloutnut194567 for the suggestion.
+- Fixed the "64 Hz bug", the same one `bFix64Hertz` in Oblivion Stutter Remover is for. On Windows, the game's clock moves only 64 times a second, so movement could stutter even at a steady frame rate, and above 64 FPS the game ran a little too fast. OBNG now gives the game the exact length of every frame. It works beside Oblivion Display Tweaks and Oblivion Stutter Remover, and you can leave their own fix on. To turn it off, add `PreciseFrameClock=0` under `[Display]` in `OBNG.ini`.
 - Fixed many of OBNG's improvements staying off when another plugin, such as Oblivion Stutter Remover, was loaded before OBNG and hooked the same place in the game.
 
 For a new installation, use Oblivion 1.2.0.416 with [xOBSE](https://www.nexusmods.com/oblivion/mods/37952) 22.13 or newer. Install `OBNG-0.1.6.zip` with your mod manager or extract it into Oblivion's `Data` folder. Launch through xOBSE.
