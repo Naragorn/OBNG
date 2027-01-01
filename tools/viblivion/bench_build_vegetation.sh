@@ -17,7 +17,7 @@ sha256sum "$q/Oblivion.fragments" "$q/build/Oblivion"
 clang++ -O2 -Wall -Wextra -std=c++17 -I"$q/fork/src/RHI/Vulkan" tools/viblivion/test_vegetation.cpp \
     "$q/build/CMakeFiles/RHI.dir/src/RHI/Vulkan/DxsoTranslator.cpp.o" -o "$q/test_vegetation"
 "$q/test_vegetation" "$q/input/Data/Shaders/shaderpackage017.sdp"
-for test in fog shader_pairs; do
+for test in fog shader_pairs vegetation_bind; do
     clang++ -O2 -Wall -Wextra -Werror -std=c++17 "tools/viblivion/test_${test}.cpp" -o "$q/test_${test}"
     "$q/test_${test}"
 done
