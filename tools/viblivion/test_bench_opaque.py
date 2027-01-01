@@ -1,0 +1,68 @@
+import unittest
+
+from bench_plan import HERE
+from opaque_adapter import SITES,toggle
+from opaque_checks import compare,settings,stats
+from opaque_report import decode
+from paired_run import diagnostic_mode
+from shader_pair_report import WORK
+
+
+class Opaque(unittest.TestCase):
+    def test_isolation(self):
+        ini=b'[Display]\r\n'
+        meta=dict(engine='native',options='RenderThread=1',profile=False,opaque='opaque')
+        self.assertIn(b'bBenchOpaqueGrass=1',settings(ini,meta))
+        proof=dict(meta,opaque='opaque-proof')
+        self.assertIn(b'bBenchOpaqueProof=1',settings(ini,proof))
+        for key in ('wave','quad','dual','mask','grass_survey','placement','early','alpha','geometry',
+                    'fragment_probe','tile','release','presurvey','reference','previous'):
+            with self.assertRaises(ValueError):
+                settings(ini,dict(meta,**{key:True}))
+        for invalid in (dict(profile=True),dict(shader_pairs=1),dict(validation='core')):
+            with self.assertRaises(ValueError):
+                settings(ini,dict(proof,**invalid))
+        for key in ('fragment_probe','shader_pairs','gpu_profile','shader_validation'):
+            with self.assertRaises(ValueError):
+                diagnostic_mode('opaque-proof',**{key:1})
+        self.assertIn(b'iBenchVegetationPairs=2',settings(ini,dict(meta,profile=True,shader_pairs=2)))
+
+    def test_receipts(self):
+        log='OpaqueStats seen=17 eligible=7 drawn=7 fallback=0 triangles=250\n'
+        stats(log)
+        for bad in (log*2,log.replace('fallback=0','fallback=1'),log.replace('drawn=7','drawn=6'),
+                    log+'OpaqueProof\n'):
+            with self.assertRaises(ValueError):
+                stats(bad)
+        stats(log.replace('drawn=7','drawn=4'),phase=1)
+        replay='OpaqueInput\nOpaqueRepeat ref=0 refZ=0 test=0 testZ=0\n'+log.replace('drawn=7','drawn=8')
+        replay+='OpaqueProof size=1280x800 vertices=6840 triangles=2280 touched=3 colour=0 depth=0\n'*2
+        compare(replay,(1280,800))
+        for key in ('refZ=0','ref=0','test=0','testZ=0','colour=0','depth=0','triangles=2280','size=1280x800'):
+            with self.assertRaises(ValueError):
+                compare(replay.replace(key,key[:-1]+'1'),(1280,800))
+        with self.assertRaises(ValueError):
+            compare(replay.replace('touched=3','touched=0'),(1280,800))
+
+    def test_adapter(self):
+        for name in SITES:
+            source=(HERE/name).read_text()
+            if name=='GeometryFront.inc':
+                source+='#include "FragmentFront.inc"\n'
+            change=toggle(source,name,True)
+            self.assertNotEqual(change,source)
+            self.assertEqual(toggle(change,name,True),change)
+            self.assertEqual(toggle(change,name,False),source)
+            with self.assertRaises(ValueError):
+                toggle(change.replace(SITES[name][-1][1],'unreviewed'),name,False)
+
+    def test_trace(self):
+        def frame(ref):
+            return WORK.pack(13,60,10,10*ref,0,0)+WORK.pack(11,30,3,3*ref,3*(1-ref),0)
+        data=frame(1)+frame(0)+frame(0)+frame(1)
+        result=decode(data,1)
+        self.assertEqual(result[1],result[2])
+        for bad in (data[1:],data[:32],frame(0),frame(1)[:32]+frame(0)[32:],
+                    frame(1)[:32]+WORK.pack(0,63,3,3,0,0)):
+            with self.assertRaises(ValueError):
+                decode(bad,1)

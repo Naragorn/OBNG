@@ -12,6 +12,7 @@ from bench_frames import require
 from vegetation_checks import activation, probe_ini, pair_ini, coverage_ini, dual_ini, wave_ini, mask_ini, selected
 import bench_native
 import tile_checks as tiles
+import opaque_checks as opaque
 import bench_plan as plan
 import bench_report
 from merge_xr import FORK, ROOT, UPSTREAM
@@ -66,6 +67,12 @@ def native(run, meta, *, battery=False):
         options += '+' + trial
     else:
         require(not any(k+'Stage ' in text for k in ('Early','Fog','Quad','Dual','Wave','Mask')), 'unexpected active vegetation shader')
+    if meta.get('opaque'):
+        require(meta['opaque']=='opaque' and options=='RenderThread=1','diagnostic or mixed opaque run')
+        opaque.stats(text,False,meta.get('shader_pairs',0))
+        options += '+opaque'
+    else:
+        require('OpaqueStats' not in text,'unexpected blend trial')
     if meta.get('tile'):
         size = plan.EYE if vr else plan.DESKTOP
         tiles.summary(text,False,tiles.draws(*size,tiles.edge(meta['tile'])))
@@ -215,7 +222,9 @@ def report(run, *, battery=False, fragments=False, shader_pairs=False, coverage=
     if path.exists():
         require(survey and plan.digest(path) == meta['grass_fixed'], 'unverified replay')
     tile = bool(meta.get('tile'))
-    require((run/'bin/shader-pairs.bin').is_file() == (shader_pairs and not tile), 'keep interleaved frames out of timings')
+    blend = bool(meta.get('opaque'))
+    require((run/'bin/opaque.bin').is_file()==(shader_pairs and blend),'unexpected blend trace')
+    require((run/'bin/shader-pairs.bin').is_file() == (shader_pairs and not tile and not blend), 'keep interleaved frames out of timings')
     require((run/'bin/tiles.bin').is_file() == (tile and meta['profile']), 'unexpected tile profile')
     require((run/'bin/fragments.bin').is_file() == fragments, 'keep depth replays out of timings')
     require(meta['assets'] == plan.digest(ROOT/'assets.json'), 'different assets')
@@ -237,7 +246,9 @@ def report(run, *, battery=False, fragments=False, shader_pairs=False, coverage=
     if coverage:
         ini = coverage_ini(ini, meta)
     require(shader_pairs == ('shader_pairs' in meta), 'shader pair metadata drift')
-    if tile:
+    if blend:
+        ini = opaque.settings(ini,meta)
+    elif tile:
         ini = tiles.tile_ini(ini,meta)
     elif shader_pairs:
         ini = pair_ini(ini, meta)
