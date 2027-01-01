@@ -6,6 +6,7 @@ from bench_frames import require
 from bench_plan import HERE
 from guarded_overlay import replace
 import fog_adapter
+import replay_checks
 import coverage_adapter
 from merge_xr import ROOT
 
@@ -98,6 +99,7 @@ def select_blended(body):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--repeat-proof', action='store_true', help='repeat the original and the candidate on the same input')
     samples = parser.add_mutually_exclusive_group()
     samples.add_argument('--mixed-proof', action='store_true', help='alternate blended and opaque grass in the replay')
     samples.add_argument('--blended-proof', action='store_true', help='sample only blended grass in the replay')
@@ -114,6 +116,9 @@ def main():
         files['AlphaProof.inc'] = select_blended(files['AlphaProof.inc'])
     elif args.mixed_proof:
         files['AlphaProof.inc'] = fog_adapter.sample_both(files['AlphaProof.inc'])
+    if args.repeat_proof:
+        files['AlphaProof.inc'] = replay_checks.install(files['AlphaProof.inc'])
+        files['AlphaStability.inc'] = (HERE/'AlphaStability.inc').read_text()
     if not (vk/'VegetationFlags.h').exists():
         for name, transform in hooks.items():
             body = (vk/name).read_text()

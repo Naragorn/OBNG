@@ -14,6 +14,7 @@ from paired_checks import render_thread
 from paired_plan import preset
 from paired_report import report, export
 from vegetation_checks import activation, fog_bindings, compiled_programs
+from replay_checks import receipts
 
 
 def proof(run, meta):
@@ -34,8 +35,11 @@ def proof(run, meta):
     samples = re.findall(r'^EarlySample tag=(\d+) bytes=(\d+) blend=(\d+)$', text, re.M)
     tags = re.findall(r'^AlphaProof tag=(\d+) ', text, re.M)
     require(tags == [t for t, _, _ in samples], 'unmatched reference')
+    repeated = receipts(text)
+    if repeated:
+        result['repeated'] = repeated
     if mode == 'fog-proof':
-        result['keys'] = fog_bindings(text, len(samples))
+        result['keys'] = fog_bindings(text, len(samples)+len(repeated))
         touched = re.findall(r'^AlphaProof .* touched=(\d+) ', text, re.M)
         require(len(touched) == len(samples) and
                 any(t == '406' and b == '1' and int(n) for (t, _, b), n in zip(samples, touched)),
