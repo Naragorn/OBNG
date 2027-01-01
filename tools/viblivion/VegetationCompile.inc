@@ -8,9 +8,10 @@ static bool buildVegetation(VulkanDevice& d, ShaderModule& m, const std::string&
     // Both fog variants differed in repeated XR replays. Only diagnostic use is safe.
     const bool fog = proof() && allowed(kind, fogGrass(), fogLeaves(), true);
     const bool grouped = ::grassquad::enabled(quad(), d.m_bBenchQuad, kind);
-    if (grouped || fog || allowed(kind, grass(), leaves(), d.m_bBenchDemote)) {
-        const char* label = grouped ? "Quad" : fog ? "Fog" : "Early";
-        const auto candidate = grouped ? ::grassquad::specialize(glsl)
+    const bool dual = d.m_bBenchDual && kind != Kind::Other;
+    if (dual || grouped || fog || allowed(kind, grass(), leaves(), d.m_bBenchDemote)) {
+        const char* label = dual ? "Dual" : grouped ? "Quad" : fog ? "Fog" : "Early";
+        const auto candidate = dual ? dualTests(glsl) : grouped ? ::grassquad::specialize(glsl)
                              : fog ? ::benchfog::specialize(glsl) : early(glsl, kind);
         if (!candidate.empty() && d.CompileModule(candidate, true, name, m, timed)) {
             m.benchFog = fog;

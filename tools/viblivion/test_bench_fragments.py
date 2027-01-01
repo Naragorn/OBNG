@@ -1,8 +1,9 @@
 """Vulkan counter samples must pair by draw, not by CSV order."""
+from collections import Counter
 import io
 import unittest
 
-from fragment_report import check_comparison, collect, records, summarize, ROW
+from fragment_report import check_comparison, collect, records, summarize, draw_states, ROW
 from paired_plan import preset
 from vegetation_checks import probe_ini
 
@@ -19,6 +20,17 @@ class Fragments(unittest.TestCase):
         self.assertEqual(summarize(data, {17}, 405), [405, 1, 3, 30, 150, 50, 150, 2, 1, 100, 200, 0, 50])
         with self.assertRaises(ValueError):
             summarize(data, {17, 18}, 405)
+
+    def test_live_depth_states(self):
+        rows = [sample(1,200),sample(0,100),sample(2,0),sample(0,0,0,63),
+                sample(0,0,0,9),sample(0,0,0,2),sample(0,0,0,8)]
+        rows += [(17,1,1,14,15,0,0), (18,1,1,405,15,0,0)]
+        states = Counter()
+        data = collect(rows, {17,18},states)
+        self.assertEqual(draw_states(states,{17},405,data[1]),[5,3,2,2,3,1])
+        self.assertEqual(draw_states(states,{17},14,data[1]),[1,1,1,1,1,1])
+        with self.assertRaises(ValueError):
+            draw_states(Counter(),{17},405,data[1])
 
     def test_broken_control(self):
         for bad in [[], [sample(1, 4)], [sample(2, 0, state=63)], [sample(2, 0, prims=3)],

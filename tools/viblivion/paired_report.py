@@ -9,7 +9,7 @@ import sys
 
 import bench_frames as metrics
 from bench_frames import require
-from vegetation_checks import activation, probe_ini, pair_ini, coverage_ini
+from vegetation_checks import activation, probe_ini, pair_ini, coverage_ini, dual_ini, selected
 import bench_native
 import bench_plan as plan
 import bench_report
@@ -46,14 +46,14 @@ def native(run, meta, *, battery=False):
     release = meta.get('release', False)
     require(text.count('Bench: stereo release after both eyes') == int(release), 'stereo release mismatch')
     geometry = {}
-    trial = meta.get('early') or meta.get('fog') or meta.get('quad')
+    trial = selected(meta)
     if trial:
         require(not trial.endswith('-proof') and not meta.get('reference') and options == 'RenderThread=1',
                 'diagnostic or mixed vegetation run')
         activation(text, trial)
         options += '+' + trial
     else:
-        require('EarlyStage ' not in text and 'FogStage ' not in text and 'QuadStage ' not in text, 'unexpected active vegetation shader')
+        require(not any(k+'Stage ' in text for k in ('Early','Fog','Quad','Dual')), 'unexpected active vegetation shader')
     if meta.get('alpha'):
         require(meta['alpha'] == 'alpha' and not meta.get('reference') and options == 'RenderThread=1',
                 'diagnostic or mixed alpha run')
@@ -191,6 +191,8 @@ def report(run, *, battery=False, fragments=False, shader_pairs=False, coverage=
     require(plan.digest(template) == plan.INI_SHA, 'different retail template')
     ini = pair.preset(template.read_bytes(), meta['engine'] == 'native', vr, profile, meta.get('release', False),
                       meta.get('geometry'), meta.get('alpha'), meta.get('early'), meta.get('fog'), meta.get('quad'))
+    if meta.get('dual'):
+        ini = dual_ini(ini, meta)
     require(coverage == meta.get('coverage', False), 'coverage metadata drift')
     if coverage:
         ini = coverage_ini(ini, meta)

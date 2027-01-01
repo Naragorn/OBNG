@@ -13,6 +13,12 @@ static void check(const std::string& glsl, vegetation::Kind kind) {
     modified.back() ^= 1;
     assert(identify(modified) == Kind::Other);
     assert(early(modified, kind).empty());
+    assert(dualTests(modified).empty());
+    auto dual = dualTests(glsl);
+    const std::string modes = "#extension GL_AMD_shader_early_and_late_fragment_tests : require\n"
+                              "layout(early_and_late_fragment_tests_amd) in;\n";
+    assert(dual.find(modes) == glsl.find('\n')+1);
+    assert(dual.erase(dual.find(modes), modes.size()) == glsl);
     assert(benchfog::specialize(modified).empty());
     const auto fixed = benchfog::specialize(glsl);
     const auto main = glsl.find("void shader_main()");

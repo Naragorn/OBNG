@@ -13,6 +13,7 @@ from paired_checks import native_script
 from paired_plan import WINDOWS
 from paired_report import NS, report
 from scene_report import intervals, summarize
+from vegetation_checks import selected
 
 WORK = Struct('<QQIIII')
 TAGS = (405, 14)
@@ -80,7 +81,7 @@ def summarize_window(ids, work, times, gpu, phase, fog, leaves_only=False):
 
 def analyze(run, meta):
     result = report(run, shader_pairs=True)
-    family = meta.get('early') or meta.get('fog') or meta.get('quad')
+    family = selected(meta)
     phase = meta['shader_pairs']
     folder = run/'bin'
     start, _ = native_script((folder/'Harness.log').read_text(errors='replace'))

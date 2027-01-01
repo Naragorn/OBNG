@@ -78,7 +78,7 @@ def audit(name):
     text = (run/'stdout.log').read_text(errors='replace')
     render_thread(text, 'RenderThread=1')
     require(' quit\n' in (run/'bin/Harness.log').read_text() and 'RT watchdog:' not in text, 'incomplete run')
-    active = re.findall(r'^(Quad|Early|Fog)Stage (grass|leaves) ready proof=1$', text, re.M)
+    active = re.findall(r'^(Quad|Early|Fog|Dual)Stage (grass|leaves) ready proof=1$', text, re.M)
     kinds = {pass_id: {k for k, stage in active if stage == label} for pass_id, label in ((14,'leaves'), (405,'grass'))}
     require(all(len(s) == 1 for s in kinds.values()), 'ambiguous shader set')
     for row in read_replays(text, plan.EYE if meta['vr'] else plan.DESKTOP):

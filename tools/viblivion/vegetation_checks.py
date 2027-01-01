@@ -6,9 +6,34 @@ from bench_plan import apply_settings
 from paired_plan import EARLY, FOG, QUAD
 
 
+DUAL = ('dual', 'dual-proof')
+COMBINED = ('early', 'quad', 'dual')
+
+
+def selected(meta):
+    trial = None
+    for key, modes in (('early',EARLY), ('fog',FOG), ('quad',QUAD), ('dual',DUAL)):
+        mode = meta.get(key)
+        if mode is not None:
+            require(mode in modes and trial is None, 'unknown or mixed vegetation paths')
+            trial = mode
+    return trial
+
+
+def dual_ini(ini, meta):
+    mode = selected(meta)
+    require(mode in DUAL and meta['engine'] == 'native' and meta['options'] == 'RenderThread=1'
+            and not any(meta.get(k) for k in ('geometry','coverage','alpha','release','reference','previous')),
+            'standalone dual-depth trial required')
+    proof = mode == 'dual-proof'
+    require(not proof or not any(meta.get(k) for k in ('profile','shader_pairs','fragment_probe','validation')),
+            'dual-depth proof cannot be profiled')
+    return apply_settings(ini, {'Display': {'bBenchDualDepth': 1, 'bBenchEarlyProof': int(proof)}})
+
+
 def coverage_ini(ini, meta):
     require(meta['engine'] == 'native' and meta['profile'] and meta['options'] == 'RenderThread=1'
-            and not any(meta.get(k) for k in ('geometry', 'alpha', 'fog', 'early', 'quad', 'fragment_probe',
+            and not any(meta.get(k) for k in ('geometry', 'alpha', 'fog', 'early', 'quad', 'dual', 'fragment_probe',
                                              'shader_pairs', 'release', 'reference', 'previous', 'validation')),
             'mixed coverage control')
     return apply_settings(ini, {'Display': {'bBenchAlphaCoverage': 1}})
@@ -16,7 +41,7 @@ def coverage_ini(ini, meta):
 
 def probe_ini(ini, meta):
     require(meta['engine'] == 'native' and meta['profile'] and meta['options'] == 'RenderThread=1'
-            and (meta.get('early'), meta.get('quad')) in ((None,None), ('early',None), (None,'quad'))
+            and selected(meta) in (None,*COMBINED)
             and not any(meta.get(k) for k in
             ('geometry', 'coverage', 'alpha', 'fog', 'shader_pairs', 'release', 'reference', 'previous', 'validation')), 'mixed probe')
     return apply_settings(ini, {'Display': {'bBenchFragmentProbe': 1}})
@@ -24,8 +49,7 @@ def probe_ini(ini, meta):
 
 def pair_ini(ini, meta):
     require(meta['engine'] == 'native' and meta['profile'] and meta['options'] == 'RenderThread=1'
-            and (meta.get('early'), meta.get('fog'), meta.get('quad')) in
-                (('early', None, None), (None, 'fog', None), (None, None, 'quad'))
+            and selected(meta) in (*COMBINED,'fog')
             and meta.get('shader_pairs') in (1,2) and not any(meta.get(k) for k in
             ('geometry', 'coverage', 'alpha', 'fragment_probe', 'release', 'reference', 'previous', 'validation')),
             'mixed shader pairs')
@@ -33,13 +57,13 @@ def pair_ini(ini, meta):
 
 
 def activation(text, mode):
-    require(mode in EARLY+FOG+QUAD, 'unknown shader trial')
+    require(mode in EARLY+FOG+QUAD+DUAL, 'unknown shader trial')
     family, _, suffix = mode.partition('-')
     expected = {suffix} if suffix in ('grass','leaves') else {'grass', 'leaves'}
     programs = {('Early' if family == 'quad' and k == 'leaves' else family.title(), k) for k in expected}
-    ready = re.findall(r'^(Early|Fog|Quad)Stage (grass|leaves) ready proof=([01])$', text, re.M)
+    ready = re.findall(r'^(Early|Fog|Quad|Dual)Stage (grass|leaves) ready proof=([01])$', text, re.M)
     proof = suffix == 'proof'
-    require(len(ready) == sum(text.count(k+'Stage ') for k in ('Early','Fog','Quad'))
+    require(len(ready) == sum(text.count(k+'Stage ') for k in ('Early','Fog','Quad','Dual'))
             and 'shader compile failed' not in text
             and 'shader translation failed' not in text, 'unexpected shader fallback')
     require({(k,kind) for k,kind,_ in ready} == programs and all(int(v) == proof for _,_,v in ready),

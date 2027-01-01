@@ -21,6 +21,17 @@ inline Kind identify(std::string_view glsl) {
     return Kind::Other;
 }
 
+// Only permit an optional conservative early test. A forced early test
+// could write depth even for fragments that the original shader discards.
+inline std::string dualTests(const std::string& glsl) {
+    if (identify(glsl) == Kind::Other) return {};
+    std::string result = glsl;
+    result.insert(glsl.find('\n')+1,
+                  "#extension GL_AMD_shader_early_and_late_fragment_tests : require\n"
+                  "layout(early_and_late_fragment_tests_amd) in;\n");
+    return result;
+}
+
 inline bool allowed(Kind kind, bool grass, bool leaves, bool demote) {
     return kind == Kind::Grass ? grass && demote : kind == Kind::Leaf && leaves;
 }

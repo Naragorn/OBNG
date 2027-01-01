@@ -14,6 +14,7 @@ from merge_xr import ROOT
 from paired_checks import native_script
 from paired_plan import WINDOWS
 from paired_report import NS, report
+from vegetation_checks import selected, COMBINED
 
 ROW = struct.Struct('<QQQIIII')
 PASSES = (405, 14)
@@ -32,7 +33,7 @@ def records(stream):
         remaining -= n
 
 
-def collect(rows, selected):
+def collect(rows, selected, states=None):
     live, draws, prims, blended = Counter(), Counter(), Counter(), Counter()
     pairs = {}
     for frame, primitives, fragments, tag, state, sample, mode in rows:
@@ -41,6 +42,8 @@ def collect(rows, selected):
             continue
         key = (frame, tag)
         if not mode:
+            if states is not None:
+                states[frame, tag, state & 15] += 1
             draws[key] += 1
             prims[key] += primitives
             live[key] += fragments
@@ -74,12 +77,12 @@ def check_comparison(launches):
     shared, intervals, modes, families = {}, [], set(), set()
     for meta in launches:
         require(meta.get('fragment_probe') is True and isinstance(meta['vr'], bool)
-                and (meta.get('early'), meta.get('quad')) in ((None,None), ('early',None), (None,'quad')),
+                and selected(meta) in (None,*COMBINED),
                 'not a paired probe')
         for field in ('binary', 'kernel', 'cpu', 'files', 'runtime', 'shaders', 'glyphs', 'assets',
                       'plan', 'paired_plan', 'runner'):
             require(shared.setdefault(field, meta[field]) == meta[field], field+' drift')
-        trial = meta.get('early') or meta.get('quad')
+        trial = selected(meta)
         if trial:
             families.add(trial)
         modes.add((meta['vr'], bool(trial)))
@@ -91,7 +94,18 @@ def check_comparison(launches):
             'overlapping launches')
 
 
-def diagnostic(run):
+def draw_states(states, frames, tag, draws):
+    # Live draws only. Preserve zero-invocation calls in the denominator.
+    counts = Counter()
+    for (frame, shader, flags), count in states.items():
+        if shader == tag and frame in frames:
+            counts[flags] += count
+    total = sum(draws[frame, tag] for frame in frames)
+    require(total and sum(counts.values()) == total, 'depth-state totals do not match live draws')
+    return [total]+[sum(n for state,n in counts.items() if state & mask == mask) for mask in (1,3,4,8,11)]
+
+
+def diagnostic(run, show_states=False):
     meta = json.loads((run/'meta.json').read_text())
     require(meta['engine'] == 'native' and meta['profile'] and meta['options'] == 'RenderThread=1'
             and not any(meta.get(k) for k in ('alpha', 'geometry', 'reference', 'release')), 'mixed run')
@@ -101,26 +115,31 @@ def diagnostic(run):
     presents = metrics.trace(folder/'present.bin')
     ids = {w: {r[1] for r in metrics.window(presents, start+a*NS, start+b*NS)[1:]}
            for w, (a, b) in WINDOWS.items()}
+    states = Counter() if show_states else None
     with (folder/'fragments.bin').open('rb') as f:
-        data = collect(records(f), set.union(*ids.values()))
+        data = collect(records(f), set.union(*ids.values()), states)
     for window, frames in ids.items():
         for tag in PASSES:
-            yield [run.name, 'xr' if result['vr'] else 'desktop', window, *summarize(data, frames, tag)]
+            counts = draw_states(states, frames, tag, data[1]) if show_states else []
+            yield [run.name, 'xr' if result['vr'] else 'desktop', window, *summarize(data, frames, tag), *counts]
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('names', nargs='+')
     parser.add_argument('--compare', action='store_true', help='require matched off and candidate runs in both modes')
+    parser.add_argument('--states', action='store_true', help='also report depth and blend state counts')
     args = parser.parse_args()
     runs = [ROOT/'runs'/name for name in args.names]
     require(all(r.name == name and r.resolve() == r and r.parent == ROOT/'runs'
                 for r, name in zip(runs, args.names)), 'invalid run')
     if args.compare:
         check_comparison(json.loads((r/'meta.json').read_text()) for r in runs)
-    rows = [row for run in runs for row in diagnostic(run)]
+    rows = [row for run in runs for row in diagnostic(run, args.states)]
     out = csv.writer(sys.stdout, lineterminator='\n')
-    out.writerow(('run,mode,window,pass,presents,draws_mean,primitives_mean,invocations_mean,'
-                  'blended_invocations_mean,invocations_worst,pairs,covered_pairs,live,always,never,'
-                  'avoided_pct').split(','))
+    names = ('run,mode,window,pass,presents,draws_mean,primitives_mean,invocations_mean,'
+             'blended_invocations_mean,invocations_worst,pairs,covered_pairs,live,always,never,avoided_pct')
+    if args.states:
+        names += ',draws,depth_test,depth_test_write,alpha_test,blend,blend_depth_test_write'
+    out.writerow(names.split(','))
     out.writerows(rows)

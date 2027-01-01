@@ -6,7 +6,8 @@ from guarded_overlay import replace
 def install(files, vk):
     sites = {
         'VkDevice.h': [('bool pixel = false;', 'bool pixel = false, benchFog = false;'),
-                       ('bool m_bBenchDemote = false;', 'bool m_bBenchDemote = false, m_bBenchQuad = false;')],
+                       ('bool m_bBenchDemote = false;', 'bool m_bBenchDemote = false, m_bBenchQuad = false;'),
+                       ('m_bBenchQuad = false;', 'm_bBenchQuad = false; bool m_bBenchDual = false;')],
         'VkDevice.cpp': [('    openxr::AddDeviceExtensions(kDevExt, kExt);\n'
                           '    VkPhysicalDeviceShaderDemoteToHelperInvocationFeaturesEXT demote{'
                           'VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_DEMOTE_TO_HELPER_INVOCATION_FEATURES_EXT};\n'

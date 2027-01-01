@@ -9,10 +9,11 @@
 
 struct VulkanDevice {
     VkPhysicalDevice m_hPhysical{};
-    bool m_bBenchDemote{}, m_bBenchQuad{};
+    bool m_bBenchDemote{}, m_bBenchQuad{}, m_bBenchDual{};
 };
 namespace vegetation {
-bool requested{};
+bool requested{}, requestDual{};
+bool dualDepth() { return requestDual; }
 bool quad() { return requested; }
 }
 namespace openxr {
@@ -20,7 +21,7 @@ int calls;
 void AddDeviceExtensions(const std::vector<VkExtensionProperties>&, std::vector<const char*>&) { ++calls; }
 }
 
-static bool supported, reconverges;
+static bool supported, reconverges, supportsDual;
 static void vkGetPhysicalDeviceFeatures2(VkPhysicalDevice, VkPhysicalDeviceFeatures2*);
 static bool enableDemote(VkPhysicalDevice, VkPhysicalDeviceVulkan12Features&,
                          const std::vector<VkExtensionProperties>&, std::vector<const char*>&,
@@ -35,6 +36,13 @@ static_assert(VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_MAXIMAL_RECONVERGENCE_FEA
 #endif
 
 static void vkGetPhysicalDeviceFeatures2(VkPhysicalDevice, VkPhysicalDeviceFeatures2* query) {
+    const auto* header = static_cast<const VkBaseOutStructure*>(query->pNext);
+    if (header->sType == VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_EARLY_AND_LATE_FRAGMENT_TESTS_FEATURES_AMD) {
+        auto* feature = static_cast<VkPhysicalDeviceShaderEarlyAndLateFragmentTestsFeaturesAMD*>(query->pNext);
+        assert(!feature->pNext);
+        feature->shaderEarlyAndLateFragmentTests = supportsDual;
+        return;
+    }
     auto* a = static_cast<QuadFeature*>(query->pNext);
     assert(a && a->sType == 1000235000);
     auto* b = static_cast<QuadFeature*>(a->pNext);
@@ -75,6 +83,48 @@ static void check(unsigned combination) {
     } else assert(chain.pNext == &existing && names.size() == old);
 }
 
+static void checkDual(unsigned flags) {
+    vegetation::requestDual = flags & 1;
+    supportsDual = flags & 2;
+    vegetation::requested = supported = reconverges = (flags & 16) != 0;
+    const char* name = VK_AMD_SHADER_EARLY_AND_LATE_FRAGMENT_TESTS_EXTENSION_NAME;
+    std::vector<const char*> names;
+    std::vector<VkExtensionProperties> available;
+    auto add = [&](const char* n) {
+        VkExtensionProperties item{};
+        std::strcpy(item.extensionName, n);
+        available.push_back(item);
+    };
+    if (flags & 4) add(name);
+    if (flags & 8) names.push_back(name);
+    if (vegetation::requested) {
+        add("VK_KHR_shader_quad_control");
+        add("VK_KHR_shader_maximal_reconvergence");
+    }
+    VkPhysicalDeviceVulkan12Features chain{};
+    int existing{};
+    chain.pNext = &existing;
+    VulkanDevice d;
+    VegetationFeatures features;
+    enableVegetation(d, chain, available, names, features);
+    assert(d.m_bBenchDual == ((flags & 7) == 7));
+    assert(d.m_bBenchQuad == vegetation::requested);
+    unsigned copies = 0;
+    for (auto item : names) copies += !std::strcmp(item, name);
+    assert(copies == unsigned(d.m_bBenchDual || (flags & 8)));
+    void* next = chain.pNext;
+    if (d.m_bBenchDual) {
+        assert(next == &features.dual);
+        next = features.dual.pNext;
+    }
+    if (d.m_bBenchQuad) {
+        assert(next == &features.quad && features.quad.pNext == &features.reconverge);
+        next = features.reconverge.pNext;
+    }
+    assert(next == &existing);
+}
+
 int main() {
     for (unsigned i=0; i<128; ++i) check(i);
+    for (unsigned i=0; i<32; ++i) checkDual(i);
 }
