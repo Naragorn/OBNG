@@ -1,0 +1,458 @@
+{
+ "town": "bravil",
+ "title": "Bravil, Better Cities with Open Bravil",
+ "world": "Tamriel",
+ "buildings": 191,
+ "sites": [
+  {
+   "x": 63110.1,
+   "y": -41530.0,
+   "z": 403.0,
+   "what": [
+    "door PrisonMarker"
+   ]
+  },
+  {
+   "x": 64537.8,
+   "y": -41568.4,
+   "z": 392.8,
+   "what": [
+    "bravildroshanjihouse.nif",
+    "bravilfairdeal.nif",
+    "door BANBravilBMLoadDoorLower01"
+   ]
+  },
+  {
+   "x": 65931.9,
+   "y": -40404.8,
+   "z": 1033.8,
+   "what": [
+    "obcbravilbmwatergate01.nif"
+   ]
+  },
+  {
+   "x": 64969.9,
+   "y": -39440.5,
+   "z": 932.6,
+   "what": [
+    "bravilhernanstirhouse.nif",
+    "bravilhouseforsale_lucionahouse.nif",
+    "bravilsilverhomeonthewater.nif",
+    "door BANBravilBMLoadDoorLower01"
+   ]
+  },
+  {
+   "x": 63830.8,
+   "y": -39929.2,
+   "z": 1136.5,
+   "what": [
+    "bravilhernanstirhouse.nif",
+    "door BANBravilBMLoadDoorLower01"
+   ]
+  },
+  {
+   "x": 63653.5,
+   "y": -38349.5,
+   "z": 687.2,
+   "what": [
+    "bravilhernanstirhouse.nif",
+    "door BANBravilBMLoadDoorLower01",
+    "practicemat01.nif"
+   ]
+  },
+  {
+   "x": 65188.1,
+   "y": -38049.3,
+   "z": 591.9,
+   "what": [
+    "bravildroshanjihouse.nif",
+    "bravilhouseforsale_lucionahousenosmoke.nif",
+    "door BANBravilBMLoadDoorLower01"
+   ]
+  },
+  {
+   "x": 65144.1,
+   "y": -36189.9,
+   "z": 962.2,
+   "what": [
+    "bravilcardinalhouse.nif",
+    "bravilhernanstirhousetop.nif",
+    "bravilstable.nif",
+    "bravilvaronvamorishouse.nif",
+    "bravilwarlockluck.nif",
+    "door BANBravilBMLoadDoorLower01"
+   ]
+  },
+  {
+   "x": 65632.9,
+   "y": -34524.7,
+   "z": 453.2,
+   "what": [
+    "bravildroshanjihouse.nif"
+   ]
+  },
+  {
+   "x": 66323.6,
+   "y": -34768.9,
+   "z": 1034.6,
+   "what": [
+    "bravilfightersguild.nif",
+    "door BANBravilBMLoadDoorLower01",
+    "fguildbanner01.nif",
+    "fguildbanner02.nif"
+   ]
+  },
+  {
+   "x": 68845.8,
+   "y": -34749.8,
+   "z": 1393.2,
+   "what": [
+    "door BANBravilBMCastleDoor01",
+    "obcbravilbmwatergate01.nif"
+   ]
+  },
+  {
+   "x": 70696.0,
+   "y": -33552.0,
+   "z": 1088.0,
+   "what": [
+    "newbravilcastletower02.nif"
+   ]
+  },
+  {
+   "x": 71210.8,
+   "y": -36379.9,
+   "z": 1216.0,
+   "what": [
+    "newbravilcastlekeepwall01.nif",
+    "newbravilcastletower02.nif"
+   ]
+  },
+  {
+   "x": 70222.4,
+   "y": -38082.3,
+   "z": 1826.8,
+   "what": [
+    "door BANBravilBMCastleDoor01",
+    "newbravilcastlekeepgate01.nif",
+    "newbravilcastlekeepwall01.nif",
+    "newbravilcastletower01.nif"
+   ]
+  },
+  {
+   "x": 71777.0,
+   "y": -38917.8,
+   "z": 2206.0,
+   "what": [
+    "door CastleDoor02",
+    "newbravilcastlekeepwall01.nif",
+    "newbravilcastletower02.nif"
+   ]
+  },
+  {
+   "x": 70864.9,
+   "y": -40254.0,
+   "z": 2285.0,
+   "what": [
+    "newbravilcastlekeepwall01.nif",
+    "newbravilcastletower01.nif",
+    "newbravilcastletower02.nif"
+   ]
+  },
+  {
+   "x": 69398.7,
+   "y": -39884.7,
+   "z": 1227.6,
+   "what": [
+    "newbravilcastletower02.nif"
+   ]
+  },
+  {
+   "x": 68745.5,
+   "y": -41819.7,
+   "z": 960.0,
+   "what": [
+    "bravildroshanjihouse.nif",
+    "bravilhernanstirhouse.nif",
+    "door BANBravilBMLoadDoorLower01",
+    "newbravilcastletower01.nif"
+   ]
+  },
+  {
+   "x": 71094.6,
+   "y": -42241.1,
+   "z": 414.9,
+   "what": [
+    "bravilfightersguild.nif",
+    "bravilwarlockluck.nif",
+    "door BANBravilBMLoadDoorLower01"
+   ]
+  },
+  {
+   "x": 70306.6,
+   "y": -44330.7,
+   "z": 313.1,
+   "what": [
+    "bloatedfloat01.nif",
+    "door BoatDoor01",
+    "maindeck01.nif"
+   ]
+  },
+  {
+   "x": 65149.8,
+   "y": -43690.9,
+   "z": 339.9,
+   "what": [
+    "bloatedfloat01.nif",
+    "door BANBravilShipWindowDoor01",
+    "door BoatDoor01",
+    "maindeck01.nif"
+   ]
+  },
+  {
+   "x": 62828.4,
+   "y": -43450.9,
+   "z": 257.2,
+   "what": [
+    "bravilhouseforsale_lucionahouse.nif"
+   ]
+  },
+  {
+   "x": 61747.4,
+   "y": -43500.3,
+   "z": 813.4,
+   "what": [
+    "bravilhernanstirhouse.nif",
+    "bravilwarlockluck.nif",
+    "door BANBravilBMLoadDoorLower01"
+   ]
+  },
+  {
+   "x": 61692.9,
+   "y": -41528.9,
+   "z": 831.8,
+   "what": [
+    "bravildroshanjihouse.nif",
+    "bravilporthouse.nif",
+    "door BANBravilBMLoadDoorLower01"
+   ]
+  },
+  {
+   "x": 62315.9,
+   "y": -40162.8,
+   "z": 818.9,
+   "what": [
+    "bravilmidhouse03.nif"
+   ]
+  },
+  {
+   "x": 62034.1,
+   "y": -39318.6,
+   "z": 728.5,
+   "what": [
+    "bravilfairdeal.nif",
+    "bravilhouseforsale_lucionahouse.nif",
+    "door BANBravilBMLoadDoorLower01",
+    "door BANBravilBMLoadDoorMiddle01"
+   ]
+  },
+  {
+   "x": 60843.2,
+   "y": -39606.1,
+   "z": 881.0,
+   "what": [
+    "bravilmidhouse03.nif",
+    "bravilmidhouse08.nif",
+    "door BANBravilBMLoadDoorLower01",
+    "door BANBravilBMLoadDoorMiddle01"
+   ]
+  },
+  {
+   "x": 59906.4,
+   "y": -37724.6,
+   "z": 1071.1,
+   "what": [
+    "bravilgodmara.nif",
+    "door BANBravilBMLoadDoorLower01",
+    "obcbravilbmwatergate01.nif"
+   ]
+  },
+  {
+   "x": 60758.6,
+   "y": -37348.1,
+   "z": 512.9,
+   "what": [
+    "bravilsilverhomeonthewater.nif"
+   ]
+  },
+  {
+   "x": 60676.4,
+   "y": -36103.1,
+   "z": 1107.5,
+   "what": [
+    "bravildroshanjihouse.nif",
+    "bravilhernanstirhouse.nif",
+    "bravilmidhouse03.nif",
+    "door BANBravilBMLoadDoorLower01"
+   ]
+  },
+  {
+   "x": 61978.9,
+   "y": -36084.8,
+   "z": 624.9,
+   "what": [
+    "door BANBravilBMLoadDoorLower01",
+    "door BANBravilBMLoadDoorMiddle01"
+   ]
+  },
+  {
+   "x": 63418.1,
+   "y": -35736.6,
+   "z": 946.9,
+   "what": [
+    "bravilmidhouse08.nif",
+    "door BANBravilBMLoadDoorLower01",
+    "door BANBravilBMLoadDoorMiddle01",
+    "door BANBravilBMMS05HenantierDoor"
+   ]
+  },
+  {
+   "x": 63183.9,
+   "y": -34710.2,
+   "z": 1037.1,
+   "what": [
+    "bravilhernanstirhouse.nif",
+    "bravilmidhouse08.nif",
+    "door BANBravilBMLoadDoorLower01"
+   ]
+  },
+  {
+   "x": 61878.4,
+   "y": -34018.3,
+   "z": 1008.3,
+   "what": [
+    "bravilgodmara.nif",
+    "door BANBravilBMCathedralDoor01"
+   ]
+  },
+  {
+   "x": 63176.0,
+   "y": -33144.0,
+   "z": 672.0,
+   "what": [
+    "door BANBravilBMLoadDoorLower01"
+   ]
+  },
+  {
+   "x": 64255.9,
+   "y": -32325.2,
+   "z": 1172.2,
+   "what": [
+    "bowrackfloor01.nif",
+    "bravilfairdeal.nif",
+    "bravilfightersguild.nif",
+    "bravilugolimhouse.nif",
+    "bravilvaronvamorishouse.nif",
+    "climbingrack01.nif",
+    "door BANBravilBMLoadDoorLower01"
+   ]
+  },
+  {
+   "x": 65373.6,
+   "y": -32830.1,
+   "z": 1161.6,
+   "what": [
+    "door BANBravilBMLoadDoorLower01"
+   ]
+  },
+  {
+   "x": 66928.9,
+   "y": -33170.2,
+   "z": 723.8,
+   "what": [
+    "bravilfairdeal.nif",
+    "bravilsilverhomeonthewater.nif",
+    "door BANBravilBMLoadDoorLower01"
+   ]
+  },
+  {
+   "x": 66976.5,
+   "y": -30903.5,
+   "z": 95.6,
+   "what": [
+    "bravilhouseforsale_lucionahouse.nif",
+    "door BANBravilBMLoadDoorLower01",
+    "practicemat01.nif"
+   ]
+  },
+  {
+   "x": 65352.6,
+   "y": -31026.7,
+   "z": 1393.9,
+   "what": [
+    "door BANBravilBMLoadDoorLower01",
+    "door BANICRope",
+    "door BANTrapDoorTopMinimalHidden",
+    "newbravilcastletower02.nif",
+    "practicepad01.nif"
+   ]
+  },
+  {
+   "x": 65253.6,
+   "y": -29215.4,
+   "z": 1066.2,
+   "what": [
+    "bravilstable.nif",
+    "door BANBravilBMLoadDoorLower01"
+   ]
+  },
+  {
+   "x": 63399.9,
+   "y": -29093.8,
+   "z": 1054.7,
+   "what": [
+    "bravilcardinalhouse.nif",
+    "door BANBravilBMLoadDoorLower01"
+   ]
+  },
+  {
+   "x": 63425.2,
+   "y": -31066.8,
+   "z": 896.5,
+   "what": [
+    "bravilvaronvamorishouse.nif",
+    "door BANBravilBMLoadDoorLower01",
+    "newbravilcastletower01.nif"
+   ]
+  },
+  {
+   "x": 62261.8,
+   "y": -32108.5,
+   "z": 903.9,
+   "what": [
+    "bravilmidhouse03.nif",
+    "bravilmidhouse08.nif",
+    "door BANBravilBMLoadDoorMiddle01",
+    "door BANOBCBraBruLeyAIDoor"
+   ]
+  },
+  {
+   "x": 60032.0,
+   "y": -31168.0,
+   "z": 1088.0,
+   "what": [
+    "obcbravilbmwatergate01.nif"
+   ]
+  },
+  {
+   "x": 59315.3,
+   "y": -35711.0,
+   "z": 1169.6,
+   "what": [
+    "bravilvaronvamorishouse.nif",
+    "door BANBravilBMLoadDoorLower01",
+    "newbravilcastletower02.nif"
+   ]
+  }
+ ]
+}

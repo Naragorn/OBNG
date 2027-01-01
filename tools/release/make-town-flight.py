@@ -7,13 +7,13 @@ place of the town's name). Two steps:
       town (a static whose model is a house, tavern, tent, tower or ship, and every door that leads into another
       cell, so nothing with an inside is missed), places closer than MERGE units as one, in the order they are flown
       (nearest next, then untangled).
-  make-town-flight.py <town> [--speed 750] [--run-mult M] [--map file.png] [--check-every 6]
+  make-town-flight.py <town> [--speed 750, or the town's own] [--run-mult M] [--map file.png] [--check-every 6]
       reads that file and writes the hand scripts: obng-profile-ic-<town>-quiet.txt (the measuring flight, for VR and the
       flat game alike: the marks "flight" at its start and "flight-end" at its end, none between),
       obng-release-film-<town>.txt (one mark "film"), obng-profile-ic-<town>-speed.txt (straight legs between
       stops, for the speed: tools/release/flight-path.py --legs), and
       obng-profile-ic-<town>-check.txt (a mark every CHECK seconds, where the harness logs the player's place: how far
-      the game's flight is from the planned one).
+      the game's flight is from the planned one). A town with a stem of its own writes obng-profile-<stem>-*.txt.
 
 How it is flown: as the Imperial City flight (make-flight-script.py: no collision, a run speed set by game settings,
 the stick held forward, the scripted head turned every frame, [Hands] WalkDirection=head). There the head follows the
@@ -58,7 +58,34 @@ TOWNS = {
         'buildings': r'houselower|lowerclasstavern|wallhouse|tents\\tent|bloatedfloat01|cog01full|maindeck01|piratecabin'
                      r'|bravilrobeext|mausoleum|icautower|farmhouseconstruction|cathedralroof',
     },
+    # Bravil with Better Cities' Open Bravil on: in over the Niben from the east, over the docks and the south gate (the
+    # place a player named on 2027-01-01), over every building, out over the river to the north-east - so the town's
+    # cells load and leave inside the flight. South, west and north of the town the hills are higher than the flight.
+    # Not the closed city: that one is a worldspace of its own, without a cell to cross.
+    'bravil': {
+        'title': 'Bravil, Better Cities with Open Bravil',
+        'stem': 'bravil-flight',  # the scripts' names: obng-profile-<stem>-quiet.txt
+        'world': 'Tamriel', 'rect': (58000.0, -46000.0, 72000.0, -27500.0), 'hour': 12,
+        # over the houses' ridges; the castle's towers (up to 2300) are flown through
+        'height': 1900.0,
+        # a wide town: 191 buildings and doors at 132 places would be a flight of 160 s and more at the Waterfront's 750
+        # units a second. So wider places and a speed between that and the Imperial City flight's 2220: 88 s.
+        'speed': 1200.0, 'merge': 1200.0, 'reach': 1200.0,
+        'buildings': r'bravil\w*house|bravilfairdeal|bravilrobeext|warlockluck|fightersguild|mageguild|silverhome'
+                     r'|bravilgodmara\.|bravilstable|bloatedfloat01|maindeck01|castlekeep|castletower|watergate',
+        # the references Open Bravil switches off; what they hold follows them, straight or turned round
+        'switched_off': (('better cities resources.esm', 0x0113C3), ('better cities resources.esm', 0x033576)),
+        'first': (63097.0, -40923.0),                                   # the tour begins at the place nearest to this
+        'enter': (78500.0, -42500.0), 'leave': (74000.0, -15500.0),     # the flight's ends instead of LEAD
+        # The switch is thrown in an interior, as the mod's readme asks; its function BANConfig does nothing when called
+        # from the console, so its toggle objects are switched here (docs/performance-backlog.md).
+        'setup': ('ready coc WeynonPrioryHouse', 'inside CloseAllMenus', 'inside set BANBravilOpen to 1',
+                  'inside {form:Better Cities Resources.esm:0113C3}.disable',
+                  'inside {form:Better Cities Resources.esm:033576}.disable',
+                  'inside SetCellOwnership OBCBravilDummyCell', 'go cow Tamriel {cx} {cy}', 'placed ToggleFirstPerson 1'),
+    },
 }
+PLAYER = ('oblivion.esm', 0x14)  # as an enable parent it is always on: "the opposite of the player" is a thing taken out
 
 
 def load(name):
@@ -85,10 +112,21 @@ def way(points):
     return sum(math.dist(a[:2], b[:2]) for a, b in zip(points, points[1:]))
 
 
-def order(points):
-    """The places in flying order: from the westmost the nearest next, then every crossing pair of legs turned
-    round while that shortens the way (2-opt on an open path with its start kept)."""
-    left = sorted(points, key=lambda p: p[0])
+def enabled(ref, switched_off):
+    """Whether the game shows the reference once the named switches are off: an enable parent decides over the
+    reference's own flag. Without switches (the Waterfront's case) its own flag alone, as before."""
+    if not switched_off or not ref['parent']:
+        return not ref['disabled']
+    parent, opposite = ref['parent']
+    if parent == PLAYER or parent in switched_off:
+        return (parent == PLAYER) != opposite
+    return not ref['disabled']
+
+
+def order(points, first=None):
+    """The places in flying order: from the westmost (or the one nearest to `first`) the nearest next, then every
+    crossing pair of legs turned round while that shortens the way (2-opt on an open path with its start kept)."""
+    left = sorted(points, key=lambda p: math.dist(p[:2], first) if first else p[0])
     tour = [left.pop(0)]
     while left:
         nearest = min(left, key=lambda p: math.dist(p[:2], tour[-1][:2]))
@@ -110,12 +148,12 @@ def find_sites(town, data_dir, plugins_txt):
     cfg = TOWNS[town]
     area = load(os.path.join('..', 're', 'esm-area'))
     refs = area.area(data_dir, area.load_order(data_dir, plugins_txt), cfg['world'], cfg['rect'])
-    live = [r for r in refs if not r['disabled'] and r['z'] > -2000.0]
+    live = [r for r in refs if enabled(r, cfg.get('switched_off')) and r['z'] > -2000.0]
     house = re.compile(cfg['buildings'], re.I)
     places = [(r['x'], r['y'], r['z'], r['model'].rsplit('\\', 1)[-1].lower()) for r in live
               if r['type'] == 'STAT' and house.search(r['model'])]
     places += [(r['x'], r['y'], r['z'], 'door ' + r['base_id']) for r in live if r['teleports']]
-    tour = order(merge(places, MERGE))
+    tour = order(merge(places, cfg.get('merge', MERGE)), cfg.get('first'))
     out = {'town': town, 'title': cfg['title'], 'world': cfg['world'], 'buildings': len(places),
            'sites': [{'x': round(x, 1), 'y': round(y, 1), 'z': round(z, 1), 'what': names} for x, y, z, names in tour]}
     path = os.path.join(ROOT, 'tools', 'release', 'routes', town + '.json')
@@ -124,13 +162,15 @@ def find_sites(town, data_dir, plugins_txt):
     print(f'{path}: {len(places)} buildings and doors at {len(tour)} places, {way(tour):.0f} units from the first to the last')
 
 
-def route_of(sites, height):
-    """The polyline the flight follows, all at one height: a straight run in, every place, a straight run out."""
+def route_of(sites, height, enter=None, leave=None):
+    """The polyline the flight follows, all at one height: a straight run in, every place, a straight run out. The
+    runs are LEAD long, or begin and end at the town's own points."""
     pts = [[s['x'], s['y'], height] for s in sites]
     def beyond(a, b):  # the point LEAD units past a, coming from b
         d = max(1.0, math.dist(a[:2], b[:2]))
         return [a[0] + (a[0] - b[0]) / d * LEAD, a[1] + (a[1] - b[1]) / d * LEAD, a[2]]
-    return [beyond(pts[0], pts[1])] + pts + [beyond(pts[-1], pts[-2])]
+    return ([[*enter, height] if enter else beyond(pts[0], pts[1])] + pts
+            + [[*leave, height] if leave else beyond(pts[-1], pts[-2])])
 
 
 class Line:
@@ -203,6 +243,13 @@ def closeness(frames, sites):
     return out
 
 
+def way_in(cfg):
+    """The script's lines from the loaded save to the flight's start; with a setup by way of an interior."""
+    if 'setup' in cfg:
+        return 'wait 12\nmark ready\nwait 8\nmark inside\nwait 3\nmark go\nwait 12\nmark placed\n'
+    return 'wait 12\nmark ready\nwait 16\nmark placed\n'
+
+
 def script(town, frames, h0, start, run_mult, marks=()):
     """One hand script's text: the Imperial City flight's header with this town's start, then the head's angle a
     frame. start is the first mark's name ("flight" or "film"); marks are (seconds, name) on the way."""
@@ -220,7 +267,16 @@ def script(town, frames, h0, start, run_mult, marks=()):
     # God mode: running drains the fatigue, and the game's "Your Fatigue is low" box pauses the world for a second
     # in mid flight - the script's clock runs on, and the flight is 850 units behind its plan from there (2026-12-12).
     head = head.replace('console-at placed tcl\n', 'console-at placed tcl\nconsole-at placed tgm\n')
-    out = [head, f'\nwait 12\nmark ready\nwait 16\nmark placed\nwait 12\nhead yaw 0\nhead pitch 0\nmark {start}\nwait {HOVER:.0f}\nleft stick 0 1\n']
+    if 'setup' in cfg:
+        lines = ''.join(f'console-at {l}\n' for l in cfg['setup']).replace('{cx}', str(int(x // 4096))).replace('{cy}', str(int(y // 4096)))
+        cow = f'console-at ready cow Tamriel {int(x // 4096)} {int(y // 4096)}\n'
+        assert cow in head, 'the header has no line for the start cell'
+        head = head.replace(cow, lines)
+        # The way by the interior takes 7 s more than the straight one, so the capture begins 7 s later. Ring=0: a
+        # player's INI may have the ring on, and a ring is written at the game's end only.
+        assert 'StartAfterSeconds=58\n' in head, 'the header starts the capture at another time'
+        head = head.replace('StartAfterSeconds=58\n', 'StartAfterSeconds=65\nini Performance Ring=0\n')
+    out = [head, f'\n{way_in(cfg)}wait 12\nhead yaw 0\nhead pitch 0\nmark {start}\nwait {HOVER:.0f}\nleft stick 0 1\n']
     marks = list(marks)
     for t, turn, *_ in frames:
         yaw = -turn  # the head's yaw counts the other way round than the heading; not wrapped at 180 (UNWRAP)
@@ -239,7 +295,7 @@ def speed_script(town, frames, h0, run_mult):
     head = text[:text.index('\nwait 12\nmark ready')].replace('console-at flight CloseAllMenus', 'console-at s0 CloseAllMenus')
     head = head.replace('ini Performance Enabled=1', 'ini Performance Enabled=0')
     head = '\n'.join(l for l in head.split('\n') if not l.startswith(('expect Performance', 'reject Performance')))
-    out = [head, '\nwait 12\nmark ready\nwait 16\nmark placed\nwait 12\nhead yaw 0\nhead pitch 0\nmark s0\nwait 3\n']
+    out = [head, f'\n{way_in(TOWNS[town])}wait 12\nhead yaw 0\nhead pitch 0\nmark s0\nwait 3\n']
     for n, (seconds, yaw) in enumerate(((8, 0), (16, 180), (24, 0), (8, -90), (8, 90)), 1):
         out.append(f'head yaw {yaw}\nwait 1\nleft stick 0 1\n' + f'wait {STEP:.4f}\n' * int(round(seconds / STEP))
                    + f'left stick 0 0\nwait 1\nmark s{n}\nwait 3\n')
@@ -269,12 +325,13 @@ def main():
         i = sys.argv.index('--sites')
         return find_sites(town, sys.argv[i + 1], sys.argv[i + 2])
     sites = json.load(open(os.path.join(ROOT, 'tools', 'release', 'routes', town + '.json')))['sites']
-    speed = float(opt('--speed', '750'))
+    speed = float(opt('--speed', str(TOWNS[town].get('speed', 750.0))))
+    limit = TOWNS[town].get('reach', REACH)
     run_mult = float(opt('--run-mult', str(speed / UNITS_PER_MULT)))
-    line = Line(route_of(sites, TOWNS[town]['height']))
+    line = Line(route_of(sites, TOWNS[town]['height'], TOWNS[town].get('enter'), TOWNS[town].get('leave')))
     frames, h0 = fly(line, speed)
     near = closeness(frames, sites)
-    far = [n for n in near if n[0] > REACH]
+    far = [n for n in near if n[0] > limit]
     if '--map' in sys.argv:
         draw(opt('--map', ''), sites, line, frames)
     print(f'{len(sites)} places, {line.total:.0f} units in {frames[-1][0]:.1f} s at {speed:.0f} units/s (fMoveRunMult {run_mult:.3f}); '
@@ -283,21 +340,22 @@ def main():
     if far:
         for d, _, t, site in far:
             print(f'  NOT OVER: {site["what"]} at {site["x"]:.0f} {site["y"]:.0f} - {d:.0f} units off at {t:.1f} s')
-        sys.exit(f'{len(far)} places further than {REACH:.0f} units from the path; nothing written')
+        sys.exit(f'{len(far)} places further than {limit:.0f} units from the path; nothing written')
     scripts = os.path.join(ROOT, 'tools', 'hand-scripts')
     every = float(opt('--check-every', str(CHECK)))  # s between the check script's marks
     check = [(n * every, f'c{n}') for n in range(1, int(frames[-1][0] / every) + 1)]
-    for name, start, marks in ((f'obng-profile-ic-{town}-quiet.txt', 'flight', ()),
+    stem = TOWNS[town].get('stem', f'ic-{town}')
+    for name, start, marks in ((f'obng-profile-{stem}-quiet.txt', 'flight', ()),
                                (f'obng-release-film-{town}.txt', 'film', ()),
-                               (f'obng-profile-ic-{town}-check.txt', 'flight', check)):
+                               (f'obng-profile-{stem}-check.txt', 'flight', check)):
         open(os.path.join(scripts, name), 'w').write(script(town, frames, h0, start, run_mult, marks))
         print(f'  {name}')
     # The plan: where the flight is at every check mark and at its end, and its place every half second - what
     # tools/release/flight-path.py holds a run's marks against.
     at_mark = [(t, name) for t, name in check] + [(frames[-1][0], 'flight-end')]
-    open(os.path.join(scripts, f'obng-profile-ic-{town}-speed.txt'), 'w').write(speed_script(town, frames, h0, run_mult))
-    print(f'  obng-profile-ic-{town}-speed.txt')
-    plan = {'speed': speed, 'run_mult': run_mult, 'seconds': round(frames[-1][0], 2), 'reach': REACH,
+    open(os.path.join(scripts, f'obng-profile-{stem}-speed.txt'), 'w').write(speed_script(town, frames, h0, run_mult))
+    print(f'  obng-profile-{stem}-speed.txt')
+    plan = {'speed': speed, 'run_mult': run_mult, 'seconds': round(frames[-1][0], 2), 'reach': limit,
             'way': round(speed * frames[-1][0]), 'end_heading': round((h0 + frames[-1][1]) % 360.0, 1),
             'marks': [{'mark': name, 't': round(t, 2), 'x': round(f[2]), 'y': round(f[3]), 'z': round(f[4])}
                       for t, name in at_mark for f in [min(frames, key=lambda f: abs(f[0] - t))]],

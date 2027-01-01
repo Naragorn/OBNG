@@ -113,7 +113,7 @@ def read_refs(plugin, span, refs):
         if tag in (b'REFR', b'ACHR', b'ACRE'):
             body, flags, form = body_of(plugin.data, p)
             ref = {'plugin': plugin.name, 'deleted': bool(flags & 0x20), 'disabled': bool(flags & 0x800), 'scale': 1.0,
-                   'teleports': False, 'form': f'{form & 0xFFFFFF:06X}'}
+                   'teleports': False, 'parent': None, 'form': f'{form & 0xFFFFFF:06X}'}
             for t, v in subs(body):
                 if t == b'NAME':
                     ref['base'] = plugin.key(struct.unpack_from('<I', v)[0])
@@ -124,6 +124,8 @@ def read_refs(plugin, span, refs):
                     ref['scale'] = struct.unpack_from('<f', v)[0]
                 elif t == b'XTEL':
                     ref['teleports'] = True
+                elif t == b'XESP':  # the enable parent: the reference follows its state, or the opposite of it
+                    ref['parent'] = (plugin.key(struct.unpack_from('<I', v)[0]), bool(v[4] & 1))
             refs[plugin.key(form)] = ref
         p += 20 + size
 
