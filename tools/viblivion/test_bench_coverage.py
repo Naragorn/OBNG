@@ -1,6 +1,6 @@
 """Coverage counts isolate the final alpha test without changing depth."""
 import unittest
-from coverage_report import triplets, records, totals, ROW, CAPACITY
+from coverage_report import triplets, records, totals, ROW, CAPACITY, validate_samples
 from paired_plan import preset
 from vegetation_checks import coverage_ini
 
@@ -35,6 +35,14 @@ class Coverage(unittest.TestCase):
         for short in (data[:-1],bytes(len(data))):
             with self.assertRaises(ValueError):
                 records(short)
+
+    def test_empty_denominator(self):
+        occluded = [[0,0,200,0]]
+        validate_samples('market',occluded)
+        self.assertEqual(totals(occluded),[1,0,0,0,'',200,0])
+        for name, selection in [('market',[]),('road',occluded)]:
+            with self.assertRaises(ValueError):
+                validate_samples(name,selection)
 
     def test_refusals(self):
         a,b,c = row(0,7,10), row(1,12,16), row(2,0,0)

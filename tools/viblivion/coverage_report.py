@@ -49,6 +49,13 @@ def totals(selected):
             round(100*(1-passed/before),3) if before else '', calls, raw_calls]
 
 
+def validate_samples(window_name, selected):
+    # A sampled draw can be entirely occluded even with alpha disabled.
+    # Preserve the zero control without assigning it a rejection ratio.
+    covered = totals(selected)[1]
+    require(window_name == 'market' or covered > 0, 'no covered draws on the road')
+
+
 def analyze(run, meta):
     require(meta.get('coverage') is True, 'not a coverage launch')
     report(run, coverage=True)
@@ -64,7 +71,7 @@ def analyze(run, meta):
                 groups[tag, 'all'].append(counts)
                 groups[tag, str(blended)].append(counts)
         for tag in (14,405):
-            require(totals(groups[tag, 'all'])[1] > 0, 'empty coverage in window')
+            validate_samples(name, groups[tag, 'all'])
         for (tag, blend), samples in sorted(groups.items()):
             yield [run.name, 'xr' if meta['vr'] else 'desktop', name, tag, blend, *totals(samples)]
 
