@@ -31,6 +31,8 @@ holds the run configurations, limitations and the fork's load fixes.
 
 ### Phase 1 — establish the comparison
 
+[Stereo views, grass raster controls and texture checks](viblivion-raster-2027-01-01.md) · 2027-01-01
+
 [Grass scissor trials, matched draw costs and paired frame timings](viblivion-tiles-2027-01-01.md) · 2027-01-01
 
 [Vegetation GPU costs per eye and 32-lane fragment groups](viblivion-wave-2027-01-01.md) · 2027-01-01
