@@ -32,6 +32,12 @@ bool Verify(UInt32 address, const UInt8* expected, UInt32 size) {
 	return true;
 }
 
+bool IsExecutable(UInt32 address) {
+	constexpr DWORD kExecutable = PAGE_EXECUTE | PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY;
+	MEMORY_BASIC_INFORMATION info;
+	return VirtualQuery(reinterpret_cast<const void*>(address), &info, sizeof(info)) != 0 && info.State == MEM_COMMIT && (info.Protect & kExecutable) != 0;
+}
+
 void* AllocExecutable(UInt32 size) {
 	return VirtualAlloc(nullptr, size, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
 }

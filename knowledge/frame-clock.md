@@ -3,7 +3,8 @@
 Status: knowledge, written 2026-10-25 from OBVR (`../OBVR`,
 `src/game/FrameClockLogic.h`, `src/game/FrameClock.cpp`,
 docs/performance-spec.md section 4 C). OBVR has built the fix described
-below as an engine detour. Nothing of it is built in OBNG.
+below as an engine detour. OBNG has its own since 2027-01-01 ("The precise
+clock in OBNG").
 
 Marks: **read** = read in Oblivion.exe 1.2.0.416 (Ghidra/REA),
 **measured** = measured in the game, **derived** = follows from the two,
@@ -39,7 +40,8 @@ Marks: **read** = read in Oblivion.exe 1.2.0.416 (Ghidra/REA),
 
 The clock is coarse in two ways.
 
-- **The tick's own steps** (unverified here). `GetTickCount` moves with the
+- **The tick's own steps** (Windows not measured; under Proton the tick moves
+  every millisecond, measured 2027-01-01). `GetTickCount` moves with the
   system clock interrupt, which is 10 to 16 ms on Windows unless something
   raised the timer resolution. An 11 ms frame then reads as 0 or 16. This is
   the "64 Hz bug" that Oblivion Stutter Remover's `bFix64Hertz` and Oblivion
@@ -54,6 +56,51 @@ The clock is coarse in two ways.
   about 3.7 % fast or slow, alternating from frame to frame. None of a
   headset's periods (75, 90, 120 Hz) is a whole number of milliseconds, and
   neither is 144 Hz on a monitor.
+
+## The precise clock in OBNG (built and measured, 2027-01-01)
+
+`[Display] PreciseFrameClock=1` (on, also without a line in the INI; `plugin/src/FrameClockLogic.h`), asked for on Nexus
+as Stutter Remover's `bFix64Hertz`.
+
+- **Where** (read): the update step's call of the time info's update, 0x0040D8AB. That is the main loop's clock only: the
+  loading menu's own instance (0x005AD327, 0x005AD9C2) stays the game's, and the update's entry 0x0047D170 stays free for
+  OBVR and Oblivion Frame Fixes, which put the same length there. OBVR also counts frames there.
+- **The seconds** at +0x0C are the performance counter's, as in OBVR's fix below. Not while the clock is frozen and not
+  under a fixed step (`iFPSClamp`, Display Tweaks' `bFPSFix`, Stutter Remover's `bInject_iFPSClamp`).
+- **The tick** handed to the update moves every millisecond, never behind `GetTickCount` and at most 20 ms ahead. This is
+  what 0x00B33EA0 holds then, which 76 places read, most of them in menu and sound code, and what the face animation takes
+  its step from (0x00B39DB0/4). `GetTickCount` itself is not replaced; the game's other 39 uses of it stay as they are.
+- A call another plugin has put at 0x0040D8AB is called on; a jump there leaves the fix off. Oblivion Reloaded's older
+  versions write there as well (read, not tried).
+- `[Probe] FrameClockTrace=1` writes every ten seconds what `GetTickCount` made of the frames and what the game was given.
+
+**Measured** on the Deck, flat, a small room, one run each, no crash. A test plugin gave the game `GetTickCount` in
+Windows' steps, 64 a second, and loaded first, so that a mod which replaces `GetTickCount` still did. "Off" is the mean
+difference between the length the game was given and the frame's own, over ten seconds:
+
+| Frames | Clock | What `GetTickCount` made of them | Off a frame | The game's 10 s |
+| --- | --- | --- | --- | --- |
+| 60 fps | the game's | 15 or 16 ms, 40 of 601 as 31 or 32 | 2.0 ms | 10.0 s |
+| 60 fps | precise | the same | 0.00 ms | 10.0 s |
+| 144 fps | the game's | 800 of 1440 as 1 ms, the rest as 15 or 16 | 7.16 ms | 10.8 s |
+| 144 fps | precise | the same | 0.00 ms | 10.0 s |
+
+The 8 % come from the update itself, which takes a tick that has not moved for 1 ms. A model of it gives 1 % too fast at
+75 fps, 6 % at 120 and 18 % at 240 (derived, `plugin/tests/FrameClockLogicTest.cpp`).
+
+Beside the three mods, `FrameLimit` 60, the same test tick, one run each, no crash:
+
+| Beside it | The frame's length comes from | Off a frame |
+| --- | --- | --- |
+| OBVR with its own precise clock | OBVR, then OBNG | 0.00 ms |
+| Display Tweaks 1.3, its default INI | Display Tweaks (fixed step) | 0.00 ms |
+| Display Tweaks, `bFPSFix` 0 | OBNG | 0.00 ms |
+| Stutter Remover 4.1.37, its own INI, behind and before OBNG | Stutter Remover (fixed step, whole milliseconds) | 0.45 ms |
+| Stutter Remover, `bInject_iFPSClamp` 0 | OBNG | 0.00 ms |
+| all three (`bReplaceGetTickCount` 0), the room and the view over water | Stutter Remover | 0.45 ms |
+| OBVR with the stand-in headset at 90 Hz, the same two places | OBVR, then OBNG | 0.00 ms |
+
+**Not tried**: Windows itself, a real headset.
 
 ## The fix OBVR built (read in OBVR's code, measured)
 
@@ -265,12 +312,13 @@ details per function in `re/functions/<address>.md`, states in
   GetTickCount once and rewrites +0x10 := now - +0x10 and +0x14 := now -
   +0x14; Unfreeze decrements it and, on 1->0, applies the same rewrite. So
   across one outermost bracket both fields come out shifted forward by the
-  frozen stretch D, and the next update's delta is the real delta minus D
-  (derived from the two bodies; whether an update ever runs inside a
-  bracket, which would change this, is unverified). The earlier wording
-  "the next unfrozen frame sees the whole frozen stretch, clamped" was the
-  emulator run of Update alone, without the bracket; with the bracket the
-  stretch is shifted out.
+  frozen stretch D. The update takes the tick minus both, so its delta is the
+  real one minus **twice** D, not once as noted here before (corrected
+  2027-01-01, run through the three rebuilt functions): a 27 ms frame with 10
+  of them frozen reads as 7. With more than half of the frame frozen it is
+  negative, read as unsigned and held to 166 ms. Not seen in the game yet.
+  `PreciseFrameClock` gives such a frame its real length. Whether an update
+  ever runs inside a bracket is unverified.
 - **What the clock globals hold** (read, corrected 2026-10-27): 0x00B39DB0
   is tick - startTick of the instance last updated (its clockMs), not a raw
   tick, and 0x00B39DB4 the previous value. Their one reader found so far is

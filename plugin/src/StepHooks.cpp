@@ -35,24 +35,16 @@ void __fastcall Step(void* main, void*) {
 	}
 }
 
-bool Executable(UInt32 address) {
-	constexpr DWORD kExecutable = PAGE_EXECUTE | PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY;
-	MEMORY_BASIC_INFORMATION info;
-	return VirtualQuery(reinterpret_cast<const void*>(static_cast<std::uintptr_t>(address)), &info, sizeof(info)) != 0 && info.State == MEM_COMMIT &&
-	       (info.Protect & kExecutable) != 0;
-}
-
 bool Patch(LogFn log) {
 	UInt8 site[sc::kSize];
 	std::memcpy(site, reinterpret_cast<const void*>(static_cast<std::uintptr_t>(sc::kSite)), sizeof(site));
 	const sc::Found found = sc::Read(site);
-	if (found.kind == sc::Kind::kNotACall || !Executable(found.target)) {
+	if (found.kind == sc::Kind::kNotACall || !IsExecutable(found.target)) {
 		log("Step hooks: no call at %08X that OBNG knows; no per-step work", sc::kSite);
 		return false;
 	}
-	UInt8 patch[sc::kSize] = {0xE8};
-	const UInt32 rel = static_cast<UInt32>(reinterpret_cast<std::uintptr_t>(&Step)) - (sc::kSite + sc::kSize);
-	std::memcpy(patch + 1, &rel, 4);
+	UInt8 patch[sc::kSize];
+	sc::Write(patch, sc::kSite, static_cast<UInt32>(reinterpret_cast<std::uintptr_t>(&Step)));
 	g_step = found.target;
 	if (!SafeWrite(sc::kSite, patch, sizeof(patch))) {
 		log("Step hooks: the call at %08X could not be written; no per-step work", sc::kSite);
