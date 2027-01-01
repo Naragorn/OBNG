@@ -1,6 +1,6 @@
 static VkShaderModule selectVegetation(const ShaderModule& shader, uint64_t frame) {
     if (!shader.benchOriginal) {
-        if (::benchalpha::generic() && ::vegetation::proof()) {
+        if (!shader.benchWave && ::benchalpha::generic() && ::vegetation::proof()) {
             fprintf(stderr, "EarlyProof missing original module\n");
             std::abort();
         }
@@ -40,6 +40,17 @@ static void setVegetation(PipelineKey& k, const ShaderModule& shader, const DWOR
         k.ps = selectVegetation(shader, frame);
     }
     k.alphaTest = fogKey(shader, states, k.ps == shader.benchOriginal);
+    if (shader.benchWave) {
+        const bool ref = ::benchalpha::generic() || ::shaderpair::reference(frame, ::vegetation::phase());
+        k.alphaTest = ::wave::key(k.alphaTest, true, ref, k.samples);
+        if (::vegetation::proof()) {
+            static thread_local bool pending{};
+            if (ref || pending) {
+                fprintf(stderr, "WaveBind reference=%u key=%u\n", unsigned(ref), unsigned(k.alphaTest));
+                pending = ref;
+            }
+        }
+    }
     if (profile && ::vegetation::coverage() && fragment::replay().mode == 1) k.alphaTest = 0;
 }
 

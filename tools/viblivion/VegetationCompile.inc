@@ -5,6 +5,15 @@ static bool buildVegetation(VulkanDevice& d, ShaderModule& m, const std::string&
     using namespace ::vegetation;
     m.benchFog = false;
     const auto kind = m.pixel ? identify(glsl) : Kind::Other;
+    // Same module on both paths. Only the fragment pipeline key changes.
+    m.benchWave = d.m_bBenchWave && allowed(kind, waveGrass(), waveLeaves(), true);
+    if (m.benchWave) {
+        if (!d.CompileModule(glsl, true, name, m, timed)) return false;
+        fprintf(stderr, "WaveStage %s ready proof=%u\n",
+                kind == Kind::Grass ? "grass" : "leaves", unsigned(proof()));
+        if (proof()) fprintf(stderr, "EarlyCompiled bytes=%zu\n", glsl.size());
+        return true;
+    }
     // Both fog variants differed in repeated XR replays. Only diagnostic use is safe.
     const bool fog = proof() && allowed(kind, fogGrass(), fogLeaves(), true);
     const bool grouped = ::grassquad::enabled(quad(), d.m_bBenchQuad, kind);

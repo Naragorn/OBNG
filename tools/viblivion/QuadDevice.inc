@@ -9,7 +9,9 @@ static_assert(offsetof(QuadFeature, pNext) == sizeof(void*));
 static_assert(offsetof(QuadFeature, enabled) == 2*sizeof(void*));
 static_assert(sizeof(QuadFeature) == 3*sizeof(void*));
 
+#include "WaveDevice.inc"
 struct VegetationFeatures {
+    VkPhysicalDeviceSubgroupSizeControlFeaturesEXT wave{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SUBGROUP_SIZE_CONTROL_FEATURES_EXT};
     VkPhysicalDeviceShaderDemoteToHelperInvocationFeaturesEXT demote{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_DEMOTE_TO_HELPER_INVOCATION_FEATURES_EXT};
     VkPhysicalDeviceShaderEarlyAndLateFragmentTestsFeaturesAMD dual{
         VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_EARLY_AND_LATE_FRAGMENT_TESTS_FEATURES_AMD};
@@ -65,6 +67,7 @@ static void enableVegetation(VulkanDevice& d, VkPhysicalDeviceVulkan12Features& 
                              const std::vector<VkExtensionProperties>& available,
                              std::vector<const char*>& names, VegetationFeatures& features) {
     openxr::AddDeviceExtensions(available, names);
+    d.m_bBenchWave = enableWave(d.m_hPhysical, enabled, available, names, features.wave);
     d.m_bBenchDemote = enableDemote(d.m_hPhysical, enabled, available, names, features.demote);
     d.m_bBenchQuad = enableQuad(d.m_hPhysical, enabled, available, names, features);
     d.m_bBenchDual = enableDual(d.m_hPhysical, enabled, available, names, features);

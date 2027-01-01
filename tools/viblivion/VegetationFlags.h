@@ -3,6 +3,8 @@ namespace vegetation {
 bool grass();
 bool leaves();
 bool quad();
+bool waveGrass();
+bool waveLeaves();
 bool dualDepth();
 bool fogGrass();
 bool fogLeaves();

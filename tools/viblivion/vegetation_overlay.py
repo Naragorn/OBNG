@@ -8,6 +8,7 @@ from guarded_overlay import replace
 import fog_adapter
 import replay_checks
 import coverage_adapter
+import wave_adapter
 from merge_xr import ROOT
 
 
@@ -81,7 +82,7 @@ def proof(text):
     return replace(text, site, '''    if (::vegetation::proof()) {
         auto* ps = static_cast<VkPixelShaderObj*>(d.m_kApi.ps);
         if (!ps || ps->m_kModule.state.load(std::memory_order_acquire) != ShaderModule::kReady ||
-            !ps->m_kModule.benchOriginal) {
+            (!ps->m_kModule.benchOriginal && !ps->m_kModule.benchWave)) {
             fprintf(stderr, "EarlySkipped tag=%u bytes=%zu\\n", tag, ps ? ps->m_kCode.size()*4 : size_t{});
             return false;
         }
@@ -131,6 +132,7 @@ def main():
     files['SceneTrace.inc'] = (HERE/'SceneTrace.inc').read_text() + '\nunsigned ActivePairPass() { return sceneTrace.active; }\n'
     fog_adapter.install(files, vk)
     coverage_adapter.install(files, vk)
+    wave_adapter.install(files, vk)
     for name in files:
         require((vk/name).resolve() == vk/name, 'unexpected destination link')
     for name, body in files.items():

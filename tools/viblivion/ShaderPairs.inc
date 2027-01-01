@@ -24,8 +24,9 @@ struct PairTrace {
         const auto& s = d.m_adwRS;
         const auto state = ::shaderpair::state(s[D3DRS_ALPHABLENDENABLE], s[D3DRS_ALPHATESTENABLE],
                 s[D3DRS_ALPHAFUNC], s[D3DRS_ALPHAREF], s[D3DRS_FOGENABLE], s[D3DRS_FOGTABLEMODE], indexed);
+        const bool original = shader.benchWave ? !::wave::active(key.alphaTest) : key.ps == shader.benchOriginal;
         work[frame-1][pass == 15].append(shader.hash, count, state,
-                                       key.ps == shader.benchOriginal, key.alphaTest >= 16);
+                                       original, key.alphaTest >= 16);
         last = static_cast<unsigned>(frame);
     }
 };
@@ -39,7 +40,7 @@ static inline bool recordDraw(VulkanDevice& d, const ShaderModule& shader, const
                               bool indexed, uint32_t count, uint32_t first, int32_t base) {
     d.m_kProf.verts += count;
     if (!d.m_bProfGpu) return false;
-    if (shader.benchOriginal && ::vegetation::phase()) {
+    if ((shader.benchOriginal || shader.benchWave) && ::vegetation::phase()) {
         static PairTrace pairTrace;
         pairTrace.record(d, shader, key, count, indexed);
     }

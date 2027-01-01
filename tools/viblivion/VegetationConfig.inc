@@ -1,5 +1,9 @@
 namespace vegetation {
 static SettingT<INISettingCollection> quadBlades("bBenchQuadGrass:Display", false);
+static SettingT<INISettingCollection> smallGrass("bBenchWaveGrass:Display", false);
+static SettingT<INISettingCollection> smallLeaves("bBenchWaveLeaves:Display", false);
+bool waveGrass() { return smallGrass.uValue.b; }
+bool waveLeaves() { return smallLeaves.uValue.b; }
 bool quad() { return quadBlades.uValue.b; }
 static SettingT<INISettingCollection> dualSetting("bBenchDualDepth:Display", false);
 bool dualDepth() { return dualSetting.uValue.b; }

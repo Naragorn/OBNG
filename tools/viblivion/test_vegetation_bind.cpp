@@ -1,5 +1,6 @@
 // Run the actual private module selector with a minimal worker and no Vulkan calls.
 #include "AlphaMode.h"
+#include "WaveKey.h"
 #include "FogLogic.h"
 #include "ShaderPairLogic.h"
 #include "VegetationFlags.h"
@@ -18,7 +19,7 @@ enum { D3DRS_ALPHABLENDENABLE, D3DRS_ALPHATESTENABLE, D3DRS_ALPHAFUNC, D3DRS_ALP
 struct PipelineKey { VkShaderModule ps{}; unsigned samples{1}, alphaTest{}; };
 struct ShaderModule {
     VkShaderModule module{42}, benchOriginal{24};
-    bool benchFog{};
+    bool benchFog{}, benchWave{};
     uint64_t hash{};
 };
 struct VulkanDevice {
@@ -96,6 +97,16 @@ int main() {
     assert(choose(1).ps == 24);
     benchalpha::generic() = false;
     dual = false;
+    unmodified.benchWave = true;
+    assert(choose(1,unmodified).alphaTest == 129 && choose(4,unmodified).alphaTest == 1);
+    trial = 1;
+    assert(choose(1,unmodified).alphaTest == 1);
+    trial = 2;
+    assert(choose(1,unmodified).alphaTest == 129);
+    trial = 0;
+    benchalpha::generic() = true;
+    assert(choose(1,unmodified).alphaTest == 1);
+    benchalpha::generic() = false;
     assert(choose(4).ps == 42);
     measuring = true;
     assert(choose(1).alphaTest == 0);

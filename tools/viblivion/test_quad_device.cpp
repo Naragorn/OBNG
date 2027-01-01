@@ -9,10 +9,12 @@
 
 struct VulkanDevice {
     VkPhysicalDevice m_hPhysical{};
-    bool m_bBenchDemote{}, m_bBenchQuad{}, m_bBenchDual{};
+    bool m_bBenchWave{}, m_bBenchDemote{}, m_bBenchQuad{}, m_bBenchDual{};
 };
 namespace vegetation {
-bool requested{}, requestDual{};
+bool requested{}, requestDual{}, smallGrass{}, smallLeaves{};
+bool waveGrass() { return smallGrass; }
+bool waveLeaves() { return smallLeaves; }
 bool dualDepth() { return requestDual; }
 bool quad() { return requested; }
 }
@@ -22,6 +24,14 @@ void AddDeviceExtensions(const std::vector<VkExtensionProperties>&, std::vector<
 }
 
 static bool supported, reconverges, supportsDual;
+static unsigned waveFlags;
+static void vkGetPhysicalDeviceProperties2(VkPhysicalDevice, VkPhysicalDeviceProperties2* query) {
+    auto* props = static_cast<VkPhysicalDeviceSubgroupSizeControlPropertiesEXT*>(query->pNext);
+    assert(props->sType == VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SUBGROUP_SIZE_CONTROL_PROPERTIES_EXT);
+    props->requiredSubgroupSizeStages = waveFlags & 8 ? VK_SHADER_STAGE_FRAGMENT_BIT : VK_SHADER_STAGE_COMPUTE_BIT;
+    props->minSubgroupSize = waveFlags & 16 ? 32 : 64;
+    props->maxSubgroupSize = waveFlags & 32 ? 64 : 16;
+}
 static void vkGetPhysicalDeviceFeatures2(VkPhysicalDevice, VkPhysicalDeviceFeatures2*);
 static bool enableDemote(VkPhysicalDevice, VkPhysicalDeviceVulkan12Features&,
                          const std::vector<VkExtensionProperties>&, std::vector<const char*>&,
@@ -41,6 +51,12 @@ static void vkGetPhysicalDeviceFeatures2(VkPhysicalDevice, VkPhysicalDeviceFeatu
         auto* feature = static_cast<VkPhysicalDeviceShaderEarlyAndLateFragmentTestsFeaturesAMD*>(query->pNext);
         assert(!feature->pNext);
         feature->shaderEarlyAndLateFragmentTests = supportsDual;
+        return;
+    }
+    if (header->sType == VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SUBGROUP_SIZE_CONTROL_FEATURES_EXT) {
+        auto* feature = static_cast<VkPhysicalDeviceSubgroupSizeControlFeaturesEXT*>(query->pNext);
+        feature->subgroupSizeControl = !!(waveFlags & 64);
+        feature->computeFullSubgroups = VK_TRUE;
         return;
     }
     auto* a = static_cast<QuadFeature*>(query->pNext);
@@ -124,7 +140,48 @@ static void checkDual(unsigned flags) {
     assert(next == &existing);
 }
 
+#include "WaveKey.h"
+#include "WaveStage.inc"
+
+static void checkWave(unsigned flags) {
+    vegetation::requested = vegetation::requestDual = false;
+    vegetation::smallGrass = flags & 1;
+    vegetation::smallLeaves = flags & 2;
+    waveFlags = flags;
+    const auto* name = VK_EXT_SUBGROUP_SIZE_CONTROL_EXTENSION_NAME;
+    std::vector<const char*> names;
+    if (flags & 128) names.push_back(name);
+    std::vector<VkExtensionProperties> available;
+    VkExtensionProperties item{};
+    std::strcpy(item.extensionName, name);
+    if (flags & 4) available.push_back(item);
+    VkPhysicalDeviceVulkan12Features chain{};
+    int existing{};
+    chain.pNext = &existing;
+    VulkanDevice d;
+    VegetationFeatures features;
+    enableVegetation(d, chain, available, names, features);
+    assert(d.m_bBenchWave == ((flags & 3) && (flags & 124) == 124));
+    assert(names.size() == unsigned(d.m_bBenchWave || (flags & 128)));
+    if (d.m_bBenchWave) {
+        assert(chain.pNext == &features.wave && features.wave.pNext == &existing);
+        assert(features.wave.subgroupSizeControl && !features.wave.computeFullSubgroups);
+    } else assert(chain.pNext == &existing);
+    for (bool original : {false,true}) for (unsigned samples : {0,1,2}) {
+        VkPipelineShaderStageCreateInfo stage{};
+        stage.pNext = &existing;
+        WaveStage storage{};
+        const auto key = wave::key(flags & 63, d.m_bBenchWave, original, samples);
+        assert(storage.bind(stage, key) == int(flags & 63));
+        if (d.m_bBenchWave && !original && samples <= 1) {
+            assert(stage.pNext == &storage.request && storage.request.pNext == &existing);
+            assert(storage.request.requiredSubgroupSize == 32);
+        } else assert(stage.pNext == &existing);
+    }
+}
+
 int main() {
     for (unsigned i=0; i<128; ++i) check(i);
     for (unsigned i=0; i<32; ++i) checkDual(i);
+    for (unsigned i=0; i<256; ++i) checkWave(i);
 }
