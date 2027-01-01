@@ -31,6 +31,8 @@ holds the run configurations, limitations and the fork's load fixes.
 
 ### Phase 1 — establish the comparison
 
+[Precise sample counts, unchanged depth and the grass fog mismatch](viblivion-coverage-2027-01-01.md) · 2027-01-01
+
 [Earlier grass and leaf alpha tests, image checks and invocation controls](viblivion-vegetation-2027-01-01.md) · 2027-01-01
 
 [Fragment shader invocation counters and depth controls](viblivion-fragments-2026-12-31.md) · 2026-12-31
