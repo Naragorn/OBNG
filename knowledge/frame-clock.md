@@ -68,8 +68,8 @@ as Stutter Remover's `bFix64Hertz`.
 - **The seconds** at +0x0C are the performance counter's, as in OBVR's fix below. Not while the clock is frozen and not
   under a fixed step (`iFPSClamp`, Display Tweaks' `bFPSFix`, Stutter Remover's `bInject_iFPSClamp`).
 - **The tick** handed to the update moves every millisecond, never behind `GetTickCount` and at most 20 ms ahead. This is
-  what 0x00B33EA0 holds then, which 76 places read, most of them in menu and sound code, and what the face animation takes
-  its step from (0x00B39DB0/4). `GetTickCount` itself is not replaced; the game's other 39 uses of it stay as they are.
+  what 0x00B33EA0 holds then, which 76 places refer to (read; menus and sounds among them, by their addresses, derived),
+  and what the face animation takes its step from (0x00B39DB0/4). `GetTickCount` itself is not replaced; the game's other 39 uses of it stay as they are.
 - A call another plugin has put at 0x0040D8AB is called on; a jump there leaves the fix off. Oblivion Reloaded's older
   versions write there as well (read, not tried).
 - `[Probe] FrameClockTrace=1` writes every ten seconds what `GetTickCount` made of the frames and what the game was given.
