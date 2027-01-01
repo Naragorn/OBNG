@@ -101,6 +101,7 @@ def select_blended(body):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--gradients',action='store_true',help='add explicit gradient replays')
     parser.add_argument('--opaque',action='store_true',help='enable optional blend proof')
     parser.add_argument('--tiles', action='store_true', help='enable the optional grass locality trial')
     parser.add_argument('--repeat-proof', action='store_true', help='repeat the original and the candidate on the same input')
@@ -142,6 +143,9 @@ def main():
         import tile_overlay
         tile_overlay.install(files)
     opaque_adapter.install(files,vk,args.opaque)
+    if args.gradients:
+        import gradient_adapter
+        gradient_adapter.install(files)
     for name in files:
         require((vk/name).resolve() == vk/name, 'unexpected destination link')
     for name, body in files.items():

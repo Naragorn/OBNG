@@ -12,6 +12,7 @@ import time
 import bench_native as native
 import tile_checks as tiles
 import opaque_checks as opaque
+import gradient_checks as gradients
 from bench_frames import require
 import bench_plan as plan
 from merge_xr import FORK, ROOT, UPSTREAM
@@ -128,9 +129,9 @@ def check_candidate(variant):
 
 def diagnostic_mode(variant, gpu_profile=False, fragment_probe=False, shader_pairs=None, shader_validation=None):
     check_candidate(variant)
-    if variant == 'mask-proof':
+    if variant in ('mask-proof',*gradients.PROOFS):
         require(not (gpu_profile or fragment_probe or shader_pairs is not None or shader_validation),
-                'sample mask proof must run alone')
+                'vegetation proof must run alone')
     if variant in ('grass-survey','placement-control'):
         require(not (gpu_profile or fragment_probe or shader_pairs is not None or shader_validation),
                 'grass survey requires a standalone diagnostic')
@@ -196,6 +197,9 @@ def native_run(name, vr, variant, gpu_profile=False, fragment_probe=False, shade
             if shader_pairs is not None:
                 meta['shader_pairs'] = shader_pairs
             write_ini(run,meta,opaque.settings((run/'start.ini').read_bytes(),meta))
+        if variant in gradients.PROOFS:
+            meta['gradient'] = variant
+            write_ini(run,meta,gradients.settings((run/'start.ini').read_bytes(),meta))
         if variant in MASK:
             meta['mask'] = variant
             write_ini(run, meta, mask_ini((run/'start.ini').read_bytes(), meta))
@@ -244,7 +248,7 @@ def main():
                       help='diagnostic four-frame blocks with native early, quad, dual, wave, mask, opaque, order or tile, 1 for ABBA or 2 for BAAB')
     mode.add_argument('--fragment-probe', action='store_true',
                       help='collect invocation and depth controls on native off, early, quad, dual or wave, no timing')
-    choices = '|'.join(('profile','grass-survey','placement','coverage','serial','core','sync','release','reference','previous','presurvey', *GEOMETRY, *ALPHA, *EARLY, 'fog-proof', *QUAD, *DUAL, *WAVE, *MASK, *opaque.TRIALS, *tiles.TRIALS))
+    choices = '|'.join(('profile','grass-survey','placement','coverage','serial','core','sync','release','reference','previous','presurvey', *GEOMETRY, *ALPHA, *EARLY, 'fog-proof', *QUAD, *DUAL, *WAVE, *MASK, *gradients.PROOFS, *opaque.TRIALS, *tiles.TRIALS))
     parser.add_argument('specs', nargs='+', help=f'name:classic|native:desktop|xr[:{choices}]')
     args = parser.parse_args()
     for spec in args.specs:

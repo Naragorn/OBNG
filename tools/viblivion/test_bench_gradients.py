@@ -1,0 +1,56 @@
+import unittest
+import struct
+
+from gradient_checks import PROOFS,settings
+from gradient_report import keys,check_module,readback,bindings
+from paired_run import diagnostic_mode
+
+
+class Gradients(unittest.TestCase):
+    def test_isolation(self):
+        for rate,name in enumerate(PROOFS,1):
+            meta=dict(engine='native',options='RenderThread=1',gradient=name)
+            self.assertIn(f'iBenchGrassGradients={rate}'.encode(),settings(b'[Display]\r\n',meta))
+            for key in ('profile','shader_pairs','validation','mask','opaque','tile','geometry','placement'):
+                with self.assertRaises(ValueError):
+                    settings(b'',dict(meta,**{key:1}))
+            for key in ('gpu_profile','fragment_probe','shader_pairs','shader_validation'):
+                with self.assertRaises(ValueError):
+                    diagnostic_mode(name,**{key:1})
+
+    def test_bindings(self):
+        span=struct.Struct('<24I')
+        record=span.pack(4,12,*range(22))
+        self.assertEqual(bindings(record*2),[dict(draws=8,first=tuple(range(11)),second=tuple(range(11,22)))])
+        for bad in (b'',record[:-1],span.pack(4,11,*range(22))):
+            with self.assertRaises(ValueError):
+                bindings(bad)
+
+    def test_modules(self):
+        good='\n'.join(f'{i} '+s*32 for i,s in enumerate('abc'))
+        self.assertEqual(len(keys(good)),3)
+        for bad in (good.replace('b','a'),good[:-1],good.replace('2 ','1 ')):
+            with self.assertRaises(ValueError):
+                keys(bad)
+        a=['OpEntryPoint Fragment %1','OpImageSampleImplicitLod']
+        b=a+['OpDPdxFine','OpDPdyFine']*2+['OpKill']+['OpImageSampleExplicitLod Grad %1']*2
+        check_module(a+['OpImageSampleImplicitLod']*2+['OpKill'],'')
+        check_module(b,'Fine')
+        for bad in (b[:-1],b+['DepthReplacing'],b+['OpKill'],a,b[:-3]+[b[-1],b[-3],b[-1]],b[:2]+[b[-3]]+b[2:6]+b[-2:]):
+            with self.assertRaises(ValueError):
+                check_module(bad,'Fine')
+        with self.assertRaises(ValueError):
+            check_module(b,'Coarse')
+
+    def test_differences(self):
+        capture=('FineStage grass ready proof=1\nEarlyCompiled bytes=3128\n'
+                 'EarlySample tag=406 bytes=652 blend=1\n'
+                 'ReplayCheck tag=406 blend=1 ref=0 refZ=0 test=0 testZ=0 cross=0\n'
+                 'AlphaProof tag=406 func=5 size=1280x800 touched=3 colour=0 depth=0\n')
+        def check(text):
+            return readback(text,(1280,800),'fine-proof')
+        self.assertEqual(check(capture)['mismatches'],0)
+        self.assertEqual(check(capture.replace('colour=0','colour=2').replace('cross=0','cross=2'))['mismatches'],1)
+        for bad in (capture.replace('FineStage','CoarseStage'),capture.replace('652','452'),capture.replace('touched=3','touched=0')):
+            with self.assertRaises(ValueError):
+                check(bad)
