@@ -69,6 +69,11 @@ def native(run, meta, *, battery=False):
         require(meta['alpha'] == 'alpha' and not meta.get('reference') and options == 'RenderThread=1',
                 'diagnostic or mixed alpha run')
         options += '+alpha'
+    if meta.get('presurvey'):
+        require(meta['binary'] == plan.digest(ROOT/'Oblivion.pre-survey') and options == 'RenderThread=1'
+                and not (meta.get('previous') or meta.get('reference') or meta.get('geometry')
+                         or meta.get('grass_survey')), 'pre-survey control drift')
+        options += '+presurvey'
     if meta.get('previous'):
         require(meta['binary'] == plan.digest(ROOT/'Oblivion.alpha') and options == 'RenderThread=1'
                 and not (profile or meta.get('reference') or meta.get('geometry')), 'previous binary drift')
@@ -163,7 +168,7 @@ def classic_desktop(slot, bounds):
 def classic(run, meta, *, battery=False):
     slot, = run.glob('scenario/*-slot*')
     vr = meta['vr']
-    require(meta['command'] == classic_args(run, vr, meta.get('grass_survey'), bool(meta.get('grass_fixed')), meta.get('grass_format',1)) and
+    require(meta['command'] == classic_args(run, vr, meta.get('grass_survey'), bool(meta.get('grass_fixed')), meta.get('grass_format',1), meta.get('pass_profile',False)) and
             meta.get('wrapper') == plan.digest(plan.HERE/'paired_classic.py'), 'classic command drift')
     args = (slot/'launch.txt').read_text().splitlines()[1].split()
     require(args[1:args.index('--')+1] == gamescope(vr), 'unexpected nested display')
@@ -176,6 +181,8 @@ def classic(run, meta, *, battery=False):
     require(all(line in plugin for line in ['OBNG 1 - xOBSE 22, Oblivion 010201A0, editor=0',
                                              'AttachBoundReuse: reuse', 'TerrainLayer: mode 2',
                                              'AssetOptimizer: startup checked']), 'missing OBNG controls')
+    require(('Probe: GPU passes on - one frame of 5 stamped' in plugin) == meta.get('pass_profile',False),
+            'OBNG timestamp observer mismatch')
     log = (slot/'OBVR.log').read_text(errors='replace')
     bounds, positions = classic_script(log)
     if vr:
@@ -227,7 +234,7 @@ def report(run, *, battery=False, fragments=False, shader_pairs=False, coverage=
         ini = probe_ini(ini, meta)
     require((run/'start.ini').read_bytes() == ini, 'quality or schedule drift')
     data = {'classic': classic, 'native': native}[meta['engine']](run, meta, battery=battery)
-    return dict(name=run.name, vr=vr, profile=profile, **data)
+    return dict(name=run.name, vr=vr, profile=profile or meta.get('pass_profile',False), **data)
 
 
 def export(results, output):

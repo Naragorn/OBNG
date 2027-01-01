@@ -49,6 +49,18 @@ class Survey(unittest.TestCase):
             with self.assertRaises(ValueError):
                 views(group,True)
 
+    def test_classic_timestamps(self):
+        for vr in (True,False):
+            path = Path('slot')
+            self.assertNotIn('--plugin-set',classic_args(path,vr))
+            args = classic_args(path,vr,passes=True)
+            self.assertIn('--exclusive',args)
+            self.assertEqual(args.count('--plugin-set'),3)
+            self.assertIn('OBNG.ini:Probe:GpuPassesEvery=5',args)
+            for fixed in (True,False):
+                with self.assertRaises(ValueError):
+                    classic_args(path,vr,True,fixed,passes=True)
+
     def test_isolation(self):
         diagnostic_mode('grass-survey')
         for args in (dict(gpu_profile=True),dict(fragment_probe=True),dict(shader_pairs=1),dict(shader_validation='sync')):
