@@ -11,6 +11,7 @@ import bench_frames as metrics
 from bench_frames import require
 from vegetation_checks import activation, probe_ini, pair_ini, coverage_ini, dual_ini, wave_ini, selected
 import bench_native
+import tile_checks as tiles
 import bench_plan as plan
 import bench_report
 from merge_xr import FORK, ROOT, UPSTREAM
@@ -54,6 +55,11 @@ def native(run, meta, *, battery=False):
         options += '+' + trial
     else:
         require(not any(k+'Stage ' in text for k in ('Early','Fog','Quad','Dual','Wave')), 'unexpected active vegetation shader')
+    if meta.get('tile'):
+        tiles.summary(text,False)
+        options += '+'+meta['tile']
+    else:
+        require('TileSummary' not in text, 'unexpected tile draw')
     if meta.get('alpha'):
         require(meta['alpha'] == 'alpha' and not meta.get('reference') and options == 'RenderThread=1',
                 'diagnostic or mixed alpha run')
@@ -182,9 +188,11 @@ def classic(run, meta, *, battery=False):
 
 def report(run, *, battery=False, fragments=False, shader_pairs=False, coverage=False):
     require((run/'bin/coverage.bin').is_file() == coverage, 'keep sample-count replays out of timings')
-    require((run/'bin/shader-pairs.bin').is_file() == shader_pairs, 'keep interleaved frames out of timings')
-    require((run/'bin/fragments.bin').is_file() == fragments, 'keep depth replays out of timings')
     meta = json.loads((run/'meta.json').read_text())
+    tile = bool(meta.get('tile'))
+    require((run/'bin/shader-pairs.bin').is_file() == (shader_pairs and not tile), 'keep interleaved frames out of timings')
+    require((run/'bin/tiles.bin').is_file() == (tile and meta['profile']), 'unexpected tile profile')
+    require((run/'bin/fragments.bin').is_file() == fragments, 'keep depth replays out of timings')
     require(meta['assets'] == plan.digest(ROOT/'assets.json'), 'different assets')
     vr, profile = meta['vr'], meta.get('profile', False)
     template = ROOT/'input/Oblivion_default.ini'
@@ -199,7 +207,9 @@ def report(run, *, battery=False, fragments=False, shader_pairs=False, coverage=
     if coverage:
         ini = coverage_ini(ini, meta)
     require(shader_pairs == ('shader_pairs' in meta), 'shader pair metadata drift')
-    if shader_pairs:
+    if tile:
+        ini = tiles.tile_ini(ini,meta)
+    elif shader_pairs:
         ini = pair_ini(ini, meta)
     if meta.get('fragment_probe'):
         require(fragments, 'fragment probe cannot be scored as timing')

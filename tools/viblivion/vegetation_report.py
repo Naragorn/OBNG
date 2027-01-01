@@ -61,7 +61,7 @@ def proof(run, meta):
 
 def variant(meta, profile):
     require(meta.get('engine') == 'native' and not any(meta.get(k) for k in
-            ('geometry', 'alpha', 'release', 'reference', 'validation'))
+            ('geometry', 'alpha', 'release', 'reference', 'validation', 'tile'))
             and meta['options'] == 'RenderThread=1' and meta['profile'] == profile, 'mixed trials')
     mode = selected(meta)
     if meta.get('previous'):
