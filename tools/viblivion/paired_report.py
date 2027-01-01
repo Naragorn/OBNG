@@ -9,7 +9,7 @@ import sys
 
 import bench_frames as metrics
 from bench_frames import require
-from vegetation_checks import activation, probe_ini
+from vegetation_checks import activation, probe_ini, pair_ini, coverage_ini
 import bench_native
 import bench_plan as plan
 import bench_report
@@ -46,13 +46,14 @@ def native(run, meta, *, battery=False):
     release = meta.get('release', False)
     require(text.count('Bench: stereo release after both eyes') == int(release), 'stereo release mismatch')
     geometry = {}
-    if meta.get('early'):
-        require(meta['early'] != 'early-proof' and not meta.get('reference') and options == 'RenderThread=1',
+    trial = meta.get('early') or meta.get('fog')
+    if trial:
+        require(not trial.endswith('-proof') and not meta.get('reference') and options == 'RenderThread=1',
                 'diagnostic or mixed vegetation run')
-        activation(text, meta['early'])
-        options += '+' + meta['early']
+        activation(text, trial)
+        options += '+' + trial
     else:
-        require('EarlyStage ' not in text, 'unexpected active vegetation shader')
+        require('EarlyStage ' not in text and 'FogStage ' not in text, 'unexpected active vegetation shader')
     if meta.get('alpha'):
         require(meta['alpha'] == 'alpha' and not meta.get('reference') and options == 'RenderThread=1',
                 'diagnostic or mixed alpha run')
@@ -179,7 +180,9 @@ def classic(run, meta, *, battery=False):
     return dict(options='OBNG', positions=positions, scenes=scenes)
 
 
-def report(run, *, battery=False, fragments=False):
+def report(run, *, battery=False, fragments=False, shader_pairs=False, coverage=False):
+    require((run/'bin/coverage.bin').is_file() == coverage, 'keep sample-count replays out of timings')
+    require((run/'bin/shader-pairs.bin').is_file() == shader_pairs, 'keep interleaved frames out of timings')
     require((run/'bin/fragments.bin').is_file() == fragments, 'keep depth replays out of timings')
     meta = json.loads((run/'meta.json').read_text())
     require(meta['assets'] == plan.digest(ROOT/'assets.json'), 'different assets')
@@ -187,7 +190,13 @@ def report(run, *, battery=False, fragments=False):
     template = ROOT/'input/Oblivion_default.ini'
     require(plan.digest(template) == plan.INI_SHA, 'different retail template')
     ini = pair.preset(template.read_bytes(), meta['engine'] == 'native', vr, profile, meta.get('release', False),
-                      meta.get('geometry'), meta.get('alpha'), meta.get('early'))
+                      meta.get('geometry'), meta.get('alpha'), meta.get('early'), meta.get('fog'))
+    require(coverage == meta.get('coverage', False), 'coverage metadata drift')
+    if coverage:
+        ini = coverage_ini(ini, meta)
+    require(shader_pairs == ('shader_pairs' in meta), 'shader pair metadata drift')
+    if shader_pairs:
+        ini = pair_ini(ini, meta)
     if meta.get('fragment_probe'):
         require(fragments, 'fragment probe cannot be scored as timing')
         ini = probe_ini(ini, meta)

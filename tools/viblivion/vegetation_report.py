@@ -13,24 +13,34 @@ from merge_xr import FORK, ROOT, UPSTREAM
 from paired_checks import render_thread
 from paired_plan import preset
 from paired_report import report, export
-from vegetation_checks import activation
+from vegetation_checks import activation, fog_bindings, compiled_programs
 
 
 def proof(run, meta):
     require(meta['fork'] == FORK and meta['upstream'] == UPSTREAM and not meta['profile']
             and meta['scenario'] == 'paired' and meta['exit'] == 0, 'incorrect proof build or failed run')
     template = (ROOT/'input/Oblivion_default.ini').read_bytes()
-    require((run/'start.ini').read_bytes() == preset(template, True, meta['vr'], early='early-proof'),
+    mode = meta.get('early') or meta.get('fog')
+    require(mode in ('early-proof', 'fog-proof'), 'wrong replay')
+    ini = preset(template, True, meta['vr'], early=meta.get('early'), fog=meta.get('fog'))
+    require((run/'start.ini').read_bytes() == ini,
             'proof quality drift')
     text = (run/'stdout.log').read_text(errors='replace')
     render_thread(text, 'RenderThread=1')
-    activation(text, 'early-proof')
+    activation(text, mode)
     log = (run/'bin/Harness.log').read_text(errors='replace')
     require(' quit\n' in log and 'RT watchdog:' not in text, 'incomplete vegetation proof')
     result = differential(text, plan.EYE if meta['vr'] else plan.DESKTOP)
     samples = re.findall(r'^EarlySample tag=(\d+) bytes=(\d+) blend=(\d+)$', text, re.M)
     tags = re.findall(r'^AlphaProof tag=(\d+) ', text, re.M)
     require(tags == [t for t, _, _ in samples], 'unmatched reference')
+    if mode == 'fog-proof':
+        result['keys'] = fog_bindings(text, len(samples))
+        touched = re.findall(r'^AlphaProof .* touched=(\d+) ', text, re.M)
+        require(len(touched) == len(samples) and
+                any(t == '406' and b == '1' and int(n) for (t, _, b), n in zip(samples, touched)),
+                'no visible blended grass')
+    result['compiled_bytes'] = compiled_programs(text)
     result['sampled_programs'] = samples
     result['skipped'] = text.count('EarlySkipped ')
     return result
@@ -40,13 +50,15 @@ def variant(meta, profile):
     require(meta.get('engine') == 'native' and not any(meta.get(k) for k in
             ('geometry', 'alpha', 'release', 'reference', 'validation'))
             and meta['options'] == 'RenderThread=1' and meta['profile'] == profile, 'mixed trials')
+    require(not (meta.get('early') and meta.get('fog')), 'mixed shaders')
     if meta.get('previous'):
-        require(not meta.get('early') and not profile, 'modified previous binary')
+        require(not meta.get('early') and not meta.get('fog') and not profile, 'modified previous binary')
         return 'previous'
-    return meta.get('early') or 'off'
+    return meta.get('early') or meta.get('fog') or 'off'
 
 
-def check(names, profile=False):
+def check(names, profile=False, family='early'):
+    require(family in ('early','fog'), 'invalid experiment')
     require(len(set(names)) == len(names), 'duplicate runs')
     shared, results, diagnostics, intervals = {}, [], {}, []
     groups = {False: set(), True: set()}
@@ -65,13 +77,13 @@ def check(names, profile=False):
             digest = plan.digest(run/'bin/Oblivion')
             require(shared.setdefault(key, digest) == digest == meta['binary'], 'executable drift')
         groups[meta['vr']].add(trial)
-        if trial == 'early-proof':
+        if trial == family+'-proof':
             diagnostics[name] = proof(run, meta)
         else:
             results.append(report(run))
-    required = {'off', 'early'}
+    required = {'off', family}
     if not profile:
-        required.update(('classic', 'previous', 'early-proof', 'early-grass', 'early-leaves'))
+        required.update(('classic', 'previous', family+'-proof', family+'-grass', family+'-leaves'))
     require(all(g == required for g in groups.values()), 'incomplete desktop or stereo matrix')
     require(shared.get('previous') != shared['port'], 'identical builds')
     intervals.sort()
@@ -86,9 +98,10 @@ if __name__ == '__main__':
     modes.add_argument('--gpu-profile', action='store_true')
     modes.add_argument('--details', action='store_true')
     modes.add_argument('--conditions', action='store_true')
+    parser.add_argument('--fog', action='store_true')
     parser.add_argument('names', nargs='+')
     args = parser.parse_args()
-    results, proofs = check(args.names, args.gpu_profile)
+    results, proofs = check(args.names, args.gpu_profile, 'fog' if args.fog else 'early')
     if args.conditions:
         conditions(results, sys.stdout)
     elif args.details:

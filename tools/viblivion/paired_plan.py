@@ -46,11 +46,16 @@ def quality():
 
 
 EARLY = ('early', 'early-grass', 'early-leaves', 'early-proof')
+FOG = ('fog', 'fog-grass', 'fog-leaves', 'fog-proof')
 ALPHA = ('alpha', 'alpha-proof')
 GEOMETRY = ('land', 'grass', 'both', 'proof')
 
 
-def preset(template, native, vr, profile=False, release=False, geometry=None, alpha=None, early=None):
+def preset(template, native, vr, profile=False, release=False, geometry=None, alpha=None, early=None, fog=None):
+    if fog is not None and (fog not in FOG or not native or geometry or alpha or release or early):
+        raise ValueError('fog requires a standalone native run')
+    if fog == 'fog-proof' and profile:
+        raise ValueError('fog readbacks invalidate GPU timings')
     if early is not None and (early not in EARLY or not native or geometry or alpha or release):
         raise ValueError('vegetation requires a standalone native run')
     if early == 'early-proof' and profile:
@@ -69,6 +74,10 @@ def preset(template, native, vr, profile=False, release=False, geometry=None, al
     if native:
         settings = plan.settings(vr, profile)
         edits['VR'] = settings['VR']
+        if fog:
+            edits['Display'].update(bBenchFogGrass=int(fog != 'fog-leaves'),
+                                    bBenchFogLeaves=int(fog != 'fog-grass'),
+                                    bBenchFogProof=int(fog == 'fog-proof'))
         if early:
             edits['Display'].update(bBenchEarlyGrass=int(early != 'early-leaves'),
                                     bBenchEarlyLeaves=int(early != 'early-grass'),

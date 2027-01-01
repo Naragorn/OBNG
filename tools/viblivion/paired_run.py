@@ -13,9 +13,9 @@ import bench_native as native
 from bench_frames import require
 import bench_plan as plan
 from merge_xr import FORK, ROOT, UPSTREAM
-from paired_plan import ALPHA, EARLY, GEOMETRY, hand_script, preset
+from paired_plan import ALPHA, EARLY, FOG, GEOMETRY, hand_script, preset
 from paired_validation import validation as validate
-from vegetation_checks import probe_ini
+from vegetation_checks import probe_ini, pair_ini, coverage_ini
 
 BASE = plan.PROJECT/'build-engine'
 OBNG = BASE/'cross30/base'
@@ -77,9 +77,11 @@ def write_ini(run, meta, ini):
     meta['ini'] = plan.digest(run/'start.ini')
 
 
-def configure(run, meta, options, release=False, geometry=None, alpha=None, early=None):
+def configure(run, meta, options, release=False, geometry=None, alpha=None, early=None, fog=None):
     align(meta['command'], meta['vr'])
-    ini = preset((run/'bin/Oblivion_default.ini').read_bytes(), True, meta['vr'], meta['profile'], release, geometry, alpha, early)
+    ini = preset((run/'bin/Oblivion_default.ini').read_bytes(), True, meta['vr'], meta['profile'], release, geometry, alpha, early, fog)
+    if fog:
+        meta['fog'] = fog
     if early:
         meta['early'] = early
     if alpha:
@@ -90,11 +92,13 @@ def configure(run, meta, options, release=False, geometry=None, alpha=None, earl
     meta['command'][-1:-1] = ['--setenv', 'VIBLIVION_OPT', options]
 
 
-def native_run(name, vr, variant, gpu_profile=False, fragment_probe=False):
+def native_run(name, vr, variant, gpu_profile=False, fragment_probe=False, shader_pairs=None):
+    if shader_pairs is not None:
+        require(not (gpu_profile or fragment_probe) and variant in ('early','fog'), 'standalone shader pairs required')
     if fragment_probe:
         require(not gpu_profile and variant in (None, 'early'), 'probe needs the native off or early path')
     validation = variant in ('core', 'sync')
-    profile = fragment_probe or gpu_profile or validation or variant == 'profile'
+    profile = shader_pairs is not None or fragment_probe or gpu_profile or validation or variant in ('profile','coverage')
     options = 'RenderThread='+('0' if variant == 'serial' else '1')
 
     def prepare(root, run, meta):
@@ -105,7 +109,14 @@ def native_run(name, vr, variant, gpu_profile=False, fragment_probe=False):
             meta.update(binary=plan.digest(run/'bin/Oblivion'))
             meta[variant] = True
         configure(run, meta, options, variant == 'release', variant if variant in GEOMETRY else None,
-                  variant if variant in ALPHA else None, variant if variant in EARLY else None)
+                  variant if variant in ALPHA else None, variant if variant in EARLY else None,
+                  variant if variant in FOG else None)
+        if variant == 'coverage':
+            meta['coverage'] = True
+            write_ini(run, meta, coverage_ini((run/'start.ini').read_bytes(), meta))
+        if shader_pairs is not None:
+            meta['shader_pairs'] = shader_pairs
+            write_ini(run, meta, pair_ini((run/'start.ini').read_bytes(), meta))
         if fragment_probe:
             write_ini(run, meta, probe_ini((run/'start.ini').read_bytes(), meta))
             meta['fragment_probe'] = True
@@ -134,17 +145,22 @@ def main():
     parser.add_argument('--exclusive', required=True, action='store_true')
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--gpu-profile', action='store_true', help='collect native Vulkan timestamps')
+    mode.add_argument('--shader-pairs', type=int, choices=(1,2),
+                      help='diagnostic four-frame blocks with native early or fog, 1 for ABBA or 2 for BAAB')
     mode.add_argument('--fragment-probe', action='store_true',
                       help='collect invocation and depth controls on native off or early, no timing')
-    parser.add_argument('specs', nargs='+', help='name:classic|native:desktop|xr[:profile|serial|core|sync|release|reference|previous|land|grass|both|proof|alpha|alpha-proof|early|early-grass|early-leaves|early-proof]')
+    choices = '|'.join(('profile','coverage','serial','core','sync','release','reference','previous', *GEOMETRY, *ALPHA, *EARLY, *FOG))
+    parser.add_argument('specs', nargs='+', help=f'name:classic|native:desktop|xr[:{choices}]')
     args = parser.parse_args()
     for spec in args.specs:
-        m = re.fullmatch(r'([A-Za-z0-9_-]+):(classic|native):(desktop|xr)(?::(profile|serial|core|sync|release|reference|previous|land|grass|both|proof|alpha|alpha-proof|early|early-grass|early-leaves|early-proof))?', spec)
+        m = re.fullmatch(rf'([A-Za-z0-9_-]+):(classic|native):(desktop|xr)(?::({choices}))?', spec)
         if not m or (m[2] == 'classic' and m[4]) or (m[4] == 'release' and m[3] != 'xr'):
             parser.error(spec)
+        if args.shader_pairs and (m[2] != 'native' or m[4] not in ('early','fog')):
+            parser.error('shader pairs require native early or fog')
         if args.fragment_probe and (m[2] != 'native' or m[4] not in (None, 'early')):
             parser.error('fragment probe requires native off or early')
-        if args.gpu_profile and (m[2] != 'native' or m[4] not in ('reference', 'land', 'grass', 'both', 'alpha', *EARLY[:3])):
+        if args.gpu_profile and (m[2] != 'native' or m[4] not in ('reference', 'land', 'grass', 'both', 'alpha', *EARLY[:3], *FOG[:3])):
             parser.error('profiling requires a native reference or non-diagnostic trial')
         run, vr = ROOT/'runs'/m[1], m[3] == 'xr'
         require(run.resolve() == run and not run.exists(), 'fresh private directory required')
@@ -152,7 +168,7 @@ def main():
         if m[2] == 'classic':
             classic(run, vr)
         else:
-            native_run(m[1], vr, m[4], args.gpu_profile, args.fragment_probe)
+            native_run(m[1], vr, m[4], args.gpu_profile, args.fragment_probe, args.shader_pairs)
         print('Complete', spec, flush=True)
 
 

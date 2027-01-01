@@ -5,6 +5,8 @@ import argparse
 from bench_frames import require
 from bench_plan import HERE
 from guarded_overlay import replace
+import fog_adapter
+import coverage_adapter
 from merge_xr import ROOT
 
 
@@ -96,7 +98,9 @@ def select_blended(body):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--blended-proof', action='store_true', help='sample only blended grass in the replay')
+    samples = parser.add_mutually_exclusive_group()
+    samples.add_argument('--mixed-proof', action='store_true', help='alternate blended and opaque grass in the replay')
+    samples.add_argument('--blended-proof', action='store_true', help='sample only blended grass in the replay')
     args = parser.parse_args()
     vk = ROOT/'fork/src/RHI/Vulkan'
     require(vk.resolve() == vk and (vk/'FragmentProbe.h').is_file(), 'private counter tree required')
@@ -108,6 +112,8 @@ def main():
     files['AlphaProof.inc'] = proof((HERE/'AlphaProof.inc').read_text())
     if args.blended_proof:
         files['AlphaProof.inc'] = select_blended(files['AlphaProof.inc'])
+    elif args.mixed_proof:
+        files['AlphaProof.inc'] = fog_adapter.sample_both(files['AlphaProof.inc'])
     if not (vk/'VegetationFlags.h').exists():
         for name, transform in hooks.items():
             body = (vk/name).read_text()
@@ -115,6 +121,11 @@ def main():
     else:
         for name in hooks:
             require('vegetation' in (vk/name).read_text().lower() or name == 'VkDevice.h', 'stale '+name)
+    for name in ('FogLogic.h','ShaderPairLogic.h','ShaderPairs.inc'):
+        files[name] = (HERE/name).read_text()
+    files['SceneTrace.inc'] = (HERE/'SceneTrace.inc').read_text() + '\nunsigned ActivePairPass() { return sceneTrace.active; }\n'
+    fog_adapter.install(files, vk)
+    coverage_adapter.install(files, vk)
     for name in files:
         require((vk/name).resolve() == vk/name, 'unexpected destination link')
     for name, body in files.items():
