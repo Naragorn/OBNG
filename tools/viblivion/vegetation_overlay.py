@@ -102,6 +102,7 @@ def select_blended(body):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--post-trace',action='store_true',help='time post draws')
+    parser.add_argument('--fold-clear',action='store_true',help='merge a pending clear on a disjoint transition')
     parser.add_argument('--gradients',action='store_true',help='add explicit gradient replays')
     parser.add_argument('--opaque',action='store_true',help='enable optional blend proof')
     parser.add_argument('--tiles', action='store_true', help='enable the optional grass locality trial')
@@ -149,6 +150,8 @@ def main():
         gradient_adapter.install(files)
     import post_adapter
     post_adapter.install(files,vk,args.post_trace)
+    import clear_adapter
+    clear_adapter.install(files,args.fold_clear)
     for name in files:
         require((vk/name).resolve() == vk/name, 'unexpected destination link')
     for name, body in files.items():

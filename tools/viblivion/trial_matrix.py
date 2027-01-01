@@ -2,6 +2,7 @@
 """Check an eight-launch comparison against the same saved pre-survey executable."""
 import argparse
 import gradient_checks as gradients
+import clear_checks as clears
 import json
 import sys
 
@@ -18,7 +19,7 @@ def unique(seen, key, value, reason):
 def check(entries,mode):
     shared, arms = {}, set()
     times=[]
-    require(mode in ('opaque','mask','placement','order',*gradients.LIVE), 'unreviewed timing arm')
+    require(mode in ('opaque','mask','placement','order',*gradients.LIVE,clears.TRIAL), 'unreviewed timing arm')
     options={'RenderThread=1':'off','RenderThread=1+presurvey':'previous',
              'RenderThread=1+'+mode:'candidate','OBNG':'classic'}
     for meta,result in entries:
@@ -46,7 +47,7 @@ def check(entries,mode):
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('mode', choices=('opaque','mask','placement','order',*gradients.LIVE))
+    parser.add_argument('mode', choices=('opaque','mask','placement','order',*gradients.LIVE,clears.TRIAL))
     parser.add_argument('--conditions', action='store_true')
     parser.add_argument('names',nargs=8)
     args=parser.parse_args()
