@@ -20,7 +20,7 @@ ROW = struct.Struct('<QdII')
 CAPACITY = 4 << 20
 
 
-def intervals(stream):
+def intervals(stream, visit=None):
     header = stream.read(ROW.size)
     require(len(header) == ROW.size, 'missing scene trace header')
     count, zero, unused, overflow = ROW.unpack(header)
@@ -33,6 +33,8 @@ def intervals(stream):
         require(len(chunk) == n * ROW.size, 'short scene trace')
         for frame, ms, tag, reserved in ROW.iter_unpack(chunk):
             require(frame and isfinite(ms) and ms >= 0 and tag <= 419 and not reserved, 'bad interval')
+            if visit is not None:
+                visit(frame, tag-1, ms)
             times[frame][tag-1] += ms  # -1 is outside a tagged draw
         count -= n
     return times
