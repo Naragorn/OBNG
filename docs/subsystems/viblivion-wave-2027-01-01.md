@@ -41,7 +41,8 @@ marker and includes intervening work.
 | Right | 13.413 / 13.533 | 0.546 / 0.597 | 17.272 / 19.717 | 1.490 / 1.775 |
 
 **Derived.** Grass 405 (34.886 ms) and leaves 14 (26.785 ms) account
-for 74.51% of the road scene in XR. The second 405 accounts for 96.85%
+for 74.51% of the road scene and 54.28% of the total measured GPU time in XR.
+The second 405 accounts for 96.85%
 of both grass intervals. Both views are expensive. This makes the work
 inside the vegetation passes a higher priority than reducing CPU draw
 submission. It does not by itself identify why Classic costs less.
@@ -171,6 +172,9 @@ depth controls. It measures neither unique pixels nor GPU time.
 **Measured.** The desktop core check `xr4vd` reported zero errors and
 ten warnings for unconsumed shader inputs. XR synchronization validation
 `xr4vx` reported zero errors and zero warnings. Neither run was scored.
+The diagnostic XR road position was (-108145, -8627, 7110), outside
+the paired timing tolerance. Validation launches include extra
+screenshots. No timing conclusions use this launch.
 The private fork suite passed 241 tests at the wave step. Device
 negotiation and worker selection passed under 32-bit and 64-bit Clang
 and under ASan and UBSan, including negative paths. All 170 CTest
