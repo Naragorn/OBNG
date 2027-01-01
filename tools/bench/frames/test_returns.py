@@ -165,6 +165,22 @@ class HostTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 host.game(root, root)
 
+    def test_exiting_game_without_an_address_space(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root/'io').write_text('read_bytes: 4096\n')
+            (root/'status').write_text('State:\tR (running)\n')
+            prefix = '123 (game) R ' + '0 ' * 19
+            for tail in ('100 0','0 42','0'):
+                (root/'stat').write_text(prefix+tail)
+                with self.assertRaises(KeyError):
+                    host.sample(root, root)
+            (root/'stat').write_text(prefix+'0 0')
+            self.assertIsNone(host.sample(root, root))
+            (root/'status').write_text('VmSwap:\t0 kB\n')
+            with self.assertRaises(KeyError):
+                host.sample(root, root)
+
     def test_cpu_ticks_and_terminated_process(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

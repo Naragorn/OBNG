@@ -67,6 +67,11 @@ def sample(p, gpu=GPU, ac=Path('/sys/class/power_supply/ACAD/online'), monitor=N
     fields = (p / 'stat').read_text().rsplit(')', 1)[1].split()
     if fields[0] in ('Z', 'X'):
         return None
+    # During exit a game can lose its address space before becoming a
+    # zombie. /proc/pid/stat starts here at field 3. Check both vsize
+    # and rss (23 and 24), without accepting partial live telemetry.
+    if fields[20:22] == ['0', '0'] and not any(k+':' in status for k in MEMORY):
+        return None
     io = (p / 'io').read_text()
     values = dict(re.findall(r'^(\w+):\s+(\d+)', status + '\n' + io, re.M))
     return (time.monotonic_ns() // 100, p.name, *(int(values[k]) for k in MEMORY),
