@@ -21,12 +21,16 @@ def record(draw, lens, i, variant, w, h):
     return meta+projection(draw,lens)+draw.ps
 
 
-def serialize(a,b,vr):
+def serialize(a,b,vr,*,cases=None):
     expected = ('left','right') if vr else ('mono',)
     require(tuple(a) == tuple(b) == expected, 'wrong packet views')
     w,h = plan.EYE if vr else plan.DESKTOP
     rows = []
-    for case,(src,lens) in enumerate(((a,a),(a,b),(b,a),(b,b)),1):
+    if cases is None:
+        cases = ((a,a),(a,b),(b,a),(b,b))
+    require(len(cases)==4, 'four control cases required')
+    for case,(src,lens) in enumerate(cases,1):
+        require(tuple(src)==tuple(lens)==expected and all(src.values()) and all(lens.values()), 'empty control')
         for eye in expected:
             for d in src[eye]:
                 require(d.ready and d.blend and not d.state[13], 'unsafe material')
@@ -54,15 +58,8 @@ def packet(c,n):
     return vr, serialize(a,b,vr)
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--exclusive',action='store_true',required=True)
-    parser.add_argument('classic_source')
-    parser.add_argument('native_source')
-    parser.add_argument('specs', nargs='+')
-    args=parser.parse_args()
-    vr, data = packet(args.classic_source,args.native_source)
-    for spec in args.specs:
+def launch(vr,data,specs):
+    for spec in specs:
         m=re.fullmatch(r'([A-Za-z0-9_-]+):(classic|native)',spec)
         require(m,'expected NAME:classic or NAME:native')
         run=ROOT/'runs'/m[1]
@@ -73,6 +70,17 @@ def main():
         else:
             native_run(run.name,vr,'grass-survey',fixed=data)
         print('Finished frozen replay',spec,flush=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--exclusive',action='store_true',required=True)
+    parser.add_argument('classic_source')
+    parser.add_argument('native_source')
+    parser.add_argument('specs', nargs='+')
+    args=parser.parse_args()
+    vr, data = packet(args.classic_source,args.native_source)
+    launch(vr,data,args.specs)
 
 
 if __name__ == '__main__':

@@ -69,11 +69,8 @@ def validate_sources(data, sources, results):
                     f'{engine} failed to reproduce its own draw {key[1]}')
 
 
-def paired(a,b,c,n):
-    vr,classic_source,native_source=sources(a,b)
-    inputs=serialize(classic_source,native_source,vr)
+def measured(vr,inputs,c,n):
     results,spans={},[]
-    items,_=commands(inputs)
     for name in (c,n):
         meta,bounds,rows=capture(name,True)
         engine=meta['engine']
@@ -86,6 +83,14 @@ def paired(a,b,c,n):
     spans.sort()
     require(spans[0][0]<spans[0][1]<spans[1][0]<spans[1][1],'overlapping replays')
     require(results['classic'].keys()==results['native'].keys(),'unmatched draws')
+    return results
+
+
+def paired(a,b,c,n):
+    vr,classic_source,native_source=sources(a,b)
+    inputs=serialize(classic_source,native_source,vr)
+    results=measured(vr,inputs,c,n)
+    items,_=commands(inputs)
     validate_sources(inputs,dict(classic=classic_source,native=native_source),results)
     for case in range(1,5):
         keys = sorted(k for k in results['classic'] if k[0]==case)
