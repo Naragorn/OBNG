@@ -4,19 +4,24 @@ from guarded_overlay import replace
 
 
 def install(files):
-    for name in ('GrassGradient.h','GradientProof.inc'):
+    for name in ('GrassGradient.h','GradientProof.inc','ShadowMask.h','ShadowMask.inc'):
         files[name]=(HERE/name).read_text()
-    files['VegetationFlags.h'] += '#include "GrassGradient.h"\nnamespace grassgrad { unsigned mode(); }\n'
+    files['VegetationFlags.h'] += '#include "ShadowMask.h"\nnamespace grassgrad { unsigned mode(); }\n'
     files['VegetationConfig.inc'] += '''
 namespace grassgrad {
 static SettingT<INISettingCollection> rate("iBenchGrassGradients:Display", 0);
 unsigned mode() {
     const auto value=rate.uValue.i;
-    return value==1 || value==2 ? unsigned(value) : 0;
+    return value>=1 && value<=3 ? unsigned(value) : 0;
 }
 }
 '''
     bind=files['VegetationBind.inc']
+    site='static VkShaderModule selectVegetation('
+    bind=replace(bind,site,'#include "ShadowMask.inc"\n'+site)
+    site='    return original ? shader.benchOriginal : shader.module;'
+    bind=replace(bind,site,'''    if (!original && ::grassgrad::mode()==3 && !canSampleMask(shader)) return shader.benchOriginal;
+'''+site)
     files['VegetationBind.inc']=replace(bind,'|| ::vegetation::maskCoverage()',
                                           '|| ::vegetation::maskCoverage() || ::grassgrad::mode()')
     build=files['VegetationCompile.inc']
@@ -25,9 +30,10 @@ unsigned mode() {
     const auto gradient=kind==Kind::Grass && glsl.size()==3128 && m.bench==::benchgeo::Shader::GrassPS &&
                         proof() ? ::grassgrad::mode() : 0u;''')
     build=replace(build,'    if (masked || dual || grouped','    if (gradient || masked || dual || grouped')
-    build=replace(build,'const char* label = masked ?', '''const char* label = gradient ? (gradient==1 ? "Fine" : "Coarse")
+    build=replace(build,'const char* label = masked ?', '''const char* label = gradient ? (gradient==1 ? "Fine" : gradient==2 ? "Coarse" : "Canopy")
                                      : masked ?''')
-    build=replace(build,'const auto candidate = masked ?', '''const auto candidate = gradient ? ::grassgrad::build(glsl,gradient)
+    build=replace(build,'const auto candidate = masked ?', '''const auto candidate = gradient==3 ? ::shadowlod::build(glsl)
+                             : gradient ? ::grassgrad::build(glsl,gradient)
                              : masked ?''')
     files['VegetationCompile.inc']=build
     sample=files['AlphaProof.inc']
@@ -44,4 +50,8 @@ unsigned mode() {
     if (shader.bench==::benchgeo::Shader::GrassPS && ::vegetation::proof() && ::grassgrad::mode()) {
         static GradientBindings bindings;
         bindings.append(d,count);
+        if (shader.benchOriginal && ::grassgrad::mode()==3) {
+            if (key.ps!=(::benchalpha::generic() ? shader.benchOriginal : shader.module)) std::abort();
+            ++bindings.routed[::benchalpha::generic() ? 0 : 1];
+        }
     }''')

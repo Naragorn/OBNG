@@ -68,7 +68,7 @@ def native(run, meta, *, battery=False):
         options += '+' + trial
     else:
         require(not any(k+'Stage ' in text for k in ('Early','Fog','Quad','Dual','Wave','Mask')), 'unexpected active vegetation shader')
-    require(not meta.get('gradient') and 'FineStage ' not in text and 'CoarseStage ' not in text,'gradient readback in timings')
+    require(not meta.get('gradient') and 'FineStage ' not in text and 'CoarseStage ' not in text and 'CanopyStage ' not in text,'gradient readback in timings')
     if meta.get('opaque'):
         require(meta['opaque'] in opaque.LIVE and options=='RenderThread=1','diagnostic or mixed opaque run')
         opaque.stats(text,False,meta.get('shader_pairs',0),meta['opaque'] in ('order','order-count'))

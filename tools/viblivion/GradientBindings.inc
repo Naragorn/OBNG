@@ -9,9 +9,12 @@ struct GradientBindings {
     static_assert(sizeof(Span)==96);
     Span spans[4096]{};
     unsigned used{};
+    unsigned routed[2]{};
 
     ~GradientBindings() {
         if (!used) return;
+        if (routed[0] || routed[1])
+            std::fprintf(stderr,"CanopyChecks original=%u candidate=%u\n",routed[0],routed[1]);
         auto* out=std::fopen("gradient-bindings.bin","wbx");
         if (!out || std::fwrite(spans,sizeof(Span),used,out)!=used || std::fclose(out)) std::abort();
     }

@@ -2,7 +2,7 @@
 from bench_frames import require
 from bench_plan import apply_settings
 
-PROOFS=('fine-proof','coarse-proof')
+PROOFS=('fine-proof','coarse-proof','canopy-proof')
 
 
 def settings(template,meta):

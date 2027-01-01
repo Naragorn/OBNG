@@ -42,6 +42,17 @@ class Gradients(unittest.TestCase):
         with self.assertRaises(ValueError):
             check_module(b,'Coarse')
 
+    def test_mask(self):
+        cache='\n'.join(f'{i} '+s*32 for i,s in enumerate('abcd'))
+        self.assertEqual(len(keys(cache)),4)
+        sample='OpImageSampleImplicitLod'
+        mask='OpImageSampleExplicitLod Lod %1'
+        before=['OpEntryPoint Fragment %1',sample,sample]
+        check_module(before+['OpKill',mask],'Canopy')
+        for bad in (before+[mask,'OpKill'],before+['OpKill',mask,'OpDPdx'],before+['OpKill',sample]):
+            with self.assertRaises(ValueError):
+                check_module(bad,'Canopy')
+
     def test_differences(self):
         capture=('FineStage grass ready proof=1\nEarlyCompiled bytes=3128\n'
                  'EarlySample tag=406 bytes=652 blend=1\n'
@@ -51,6 +62,11 @@ class Gradients(unittest.TestCase):
             return readback(text,(1280,800),'fine-proof')
         self.assertEqual(check(capture)['mismatches'],0)
         self.assertEqual(check(capture.replace('colour=0','colour=2').replace('cross=0','cross=2'))['mismatches'],1)
+        canopy=capture.replace('FineStage','CanopyStage')
+        for receipt in ('','CanopyChecks original=1 candidate=0\n','CanopyChecks original=2 candidate=2\n'*2):
+            with self.assertRaises(ValueError):
+                readback(canopy+receipt,(1280,800),'canopy-proof')
+        readback(canopy+'CanopyChecks original=1 candidate=2\n',(1280,800),'canopy-proof')
         for bad in (capture.replace('FineStage','CoarseStage'),capture.replace('652','452'),capture.replace('touched=3','touched=0')):
             with self.assertRaises(ValueError):
                 check(bad)

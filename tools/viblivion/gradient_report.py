@@ -19,9 +19,9 @@ from shader_modes import disassembled
 
 
 def keys(text):
-    rows=re.findall(r'^([012]) ([0-9a-f]{32})$',text,re.M)
-    require(len(rows)==len(text.splitlines())==3 and [i for i,_ in rows]==['0','1','2'] and
-            len({k for _,k in rows})==3,'unknown cache keys')
+    rows=re.findall(r'^([0123]) ([0-9a-f]{32})$',text,re.M)
+    require(len(rows)==len(text.splitlines()) in (3,4) and [int(i) for i,_ in rows]==list(range(len(rows))) and
+            len({k for _,k in rows})==len(rows),'unknown cache keys')
     return [k for _,k in rows]
 
 
@@ -32,6 +32,11 @@ def check_module(lines,rate):
                                         'OpDemoteToHelperInvocation','OpTerminateInvocation')),
             'wrong termination or coverage')
     explicit=[line for line in lines if 'OpImageSampleExplicitLod' in line]
+    if rate=='Canopy':
+        require(len(explicit)==1 and ' Lod ' in explicit[0] and 'OpDPd' not in text and
+                text.count('OpImageSampleImplicitLod')==2 and text.index('OpKill')<text.index('OpImageSampleExplicitLod')
+                and text.rindex('OpImageSampleImplicitLod')<text.index('OpKill'),'wrong mask sampling')
+        return
     require(len(explicit)==(2 if rate else 0) and all(' Grad ' in line for line in explicit) and
             text.count('OpImageSampleImplicitLod')+len(explicit)==3,'unexpected texture samples')
     before,after=text.split('OpKill')
@@ -44,21 +49,26 @@ def check_module(lines,rate):
 
 def modules(name,hashes,mode):
     for choice in (0,1+PROOFS.index(mode)):
+        require(choice<len(hashes),'missing cache key')
         file=module(cache(name),hashes[choice])
         subprocess.run(['spirv-val','--target-env','vulkan1.2',str(file)],check=True)
-        check_module(disassembled(file),('','Fine','Coarse')[choice])
+        check_module(disassembled(file),('','Fine','Coarse','Canopy')[choice])
 
 
 def readback(text,size,mode):
     stage=mode.partition('-')[0].title()
     count=text.count(stage+'Stage grass ready proof=1')
     require(count>0 and count==text.count('EarlyCompiled bytes=3128') and
-            count==len(re.findall(r'^(?:Early|Fog|Dual|Fine|Coarse|Mask|Wave|Quad)Stage ',text,re.M))
+            count==len(re.findall(r'^(?:Early|Fog|Dual|Fine|Coarse|Canopy|Mask|Wave|Quad)Stage ',text,re.M))
             and 'EarlySkipped' not in text and 'shader compile failed' not in text,'wrong shader set')
     rows=read_replays(text,size)
     require(all(r.pass_id==405 and r.blend==1 and r.program_bytes==652 and r.func==5 for r in rows),
             'wrong grass program')
     require(any(r.touched and r.ref_repeat is not None for r in rows),'missing stable visible control')
+    if stage=='Canopy':
+        receipt=re.findall(r'^CanopyChecks original=(\d+) candidate=(\d+)$',text,re.M)
+        require(len(receipt)==text.count('CanopyChecks')==1 and min(map(int,receipt[0]))>=len(rows),
+                'missing mask worker confirmation')
     return dict(draws=len(rows),visible=sum(bool(r.touched) for r in rows),
                 colour=sum(r.colour_diff for r in rows),depth=sum(r.depth_diff for r in rows),
                 unstable=sum(any(r[7:11]) for r in rows),mismatches=sum(any(r[5:]) for r in rows))
