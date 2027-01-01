@@ -31,6 +31,8 @@ holds the run configurations, limitations and the fork's load fixes.
 
 ### Phase 1 — establish the comparison
 
+[Third grass placement and indexed constant compatibility](viblivion-grass-placement-2027-01-01.md) · 2027-01-01
+
 [Paired GPU profiles on desktop and XR](viblivion-gpu-paired-2027-01-01.md) · 2027-01-01
 
 [Stereo views, grass raster controls and texture checks](viblivion-raster-2027-01-01.md) · 2027-01-01
