@@ -19,19 +19,27 @@ struct List {
 	};
 	std::vector<Node> pool = std::vector<Node>(1);
 	Handle head = 0;
+	std::uint32_t count = 0;
 	Handle address = 0x1000;
 
 	Handle next(Handle node) const { return pool[node].next; }
 	Handle element(Handle node) const { return pool[node].element; }
 
 	Handle AddHead(Index& index, Handle geometry) {
+		const Handle node = Link(geometry);
+		Added(index, address, geometry, node);
+		return node;
+	}
+
+	// A node the index is not told of.
+	Handle Link(Handle geometry) {
 		pool.push_back(Node{head, 0, geometry});
 		const Handle node = static_cast<Handle>(pool.size() - 1);
 		if (head != 0) {
 			pool[head].previous = node;
 		}
 		head = node;
-		Added(index, address, geometry, node);
+		++count;
 		return node;
 	}
 
@@ -46,10 +54,11 @@ struct List {
 			pool[gone.next].previous = gone.previous;
 		}
 		pool[node] = Node{0, 0, 0xDEAD0000u + node};
+		--count;
 	}
 
 	Found Remove(Index& index, Handle geometry) {
-		const Found found = Locate(index, address, head, geometry, *this);
+		const Found found = Locate(index, address, head, count, geometry, *this);
 		if (found.node != 0) {
 			Removing(index, address, geometry, found.node);
 			Unlink(found.node);
@@ -77,10 +86,65 @@ void TheWalk() {
 	list.AddHead(*index, 0xA0);
 	list.AddHead(*index, 0xB0);
 	list.AddHead(*index, 0xC0);
-	const Found found = Locate(*none, list.address, list.head, 0xB0, list);
+	const Found found = Locate(*none, list.address, list.head, list.count, 0xB0, list);
 	Check(found.node != 0 && !found.byIndex && found.walked == 2, "found by the walk, two nodes in");
-	Check(Locate(*none, list.address, list.head, 0xF0, list).walked == 3, "a geometry the list does not hold: nothing, after the whole list");
-	Check(Locate(*index, list.address, list.head, 0xF0, list).node == 0, "the same with the index");
+	Check(Locate(*none, list.address, list.head, list.count, 0xF0, list).walked == 3, "a geometry the list does not hold: nothing, after the whole list");
+}
+
+void NotInTheList() {
+	Section("A geometry the list does not hold");
+	const auto index = NewIndex();
+	List list;
+	Check(Locate(*index, list.address, 0, 0, 0xF0, list).byIndex, "an empty list needs no walk");
+	list.AddHead(*index, 0xA0);
+	list.AddHead(*index, 0xB0);
+	const Found none = Locate(*index, list.address, list.head, list.count, 0xF0, list);
+	Check(none.node == 0 && none.byIndex && none.walked == 0, "the index names every node of the list: nothing, without a walk");
+	list.Link(0xC0);
+	const Found missed = Locate(*index, list.address, list.head, list.count, 0xC0, list);
+	Check(missed.node == list.head && !missed.byIndex, "a node the index was not told of is found by the walk");
+	Check(Locate(*index, list.address, list.head, list.count, 0xF0, list).walked == 3, "and nothing is claimed about that list");
+	list.Remove(*index, 0xC0);
+	Check(Locate(*index, list.address, list.head, list.count, 0xF0, list).byIndex, "until that node is gone");
+	list.AddHead(*index, 0xB0);
+	Check(list.count == 3 && EntriesOf(*index, list.address) == 2, "a geometry twice is one entry");
+	list.Remove(*index, 0xB0);
+	const Found twin = Locate(*index, list.address, list.head, list.count, 0xB0, list);
+	Check(twin.node != 0 && !twin.byIndex, "its other node is found by the walk, not claimed gone");
+}
+
+void Counted() {
+	Section("The entries of a list are counted");
+	const auto index = NewIndex();
+	List one, other;
+	other.address = one.address + 0x1C0;
+	one.AddHead(*index, 0xA0);
+	one.AddHead(*index, 0xB0);
+	other.AddHead(*index, 0xA0);
+	Check(EntriesOf(*index, one.address) == 2 && EntriesOf(*index, other.address) == 1 && index->listsHeld == 2, "each list by itself");
+	one.Remove(*index, 0xA0);
+	Emptying(*index, other.address, other.head, other);
+	Check(EntriesOf(*index, one.address) == 1 && EntriesOf(*index, other.address) == 0 && index->listsHeld == 1, "an emptied list gives its place back");
+	// More lists than the table counts, one geometry each.
+	const auto many = NewIndex();
+	const std::uint32_t lists = kListsAtMost + 100;
+	for (std::uint32_t i = 0; i < lists; ++i) {
+		Added(*many, 0x4000 + i * 0x1C0, 0xA0, 1 + i);
+	}
+	std::uint32_t counted = 0;
+	for (std::uint32_t i = 0; i < lists; ++i) {
+		counted += HoldsAll(*many, 0x4000 + i * 0x1C0, 1) ? 1 : 0;
+	}
+	Check(counted == kListsAtMost && many->listsHeld == kListsAtMost && many->held == lists, "a list past the limit is kept but not counted");
+	for (std::uint32_t i = 0; i < lists; i += 2) {
+		Removing(*many, 0x4000 + i * 0x1C0, 0xA0, 1 + i);
+	}
+	bool right = true;
+	for (std::uint32_t i = 0; i < lists; ++i) {
+		const std::uint32_t held = EntriesOf(*many, 0x4000 + i * 0x1C0);
+		right = right && held == (i % 2 == 1 && i < kListsAtMost ? 1u : 0u);
+	}
+	Check(right, "with every second list gone, the others are still found after the gaps were closed");
 }
 
 void AnyOrder() {
@@ -194,6 +258,8 @@ void Full() {
 int main() {
 	Modes();
 	TheWalk();
+	NotInTheList();
+	Counted();
 	AnyOrder();
 	Gone();
 	Twice();

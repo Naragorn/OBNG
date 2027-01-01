@@ -17,6 +17,14 @@
 // and which takes the node's entry out, and RemoveAll inside ShadowSceneLight::RemoveAllTriShapes 0x007D21F0, where
 // the route takes every entry of the list out first. MoveToBefore moves a node and keeps it.
 //
+// A geometry the list does not hold (2027-01-01, knowledge/shadow-light-list-remove.md): when a cell leaves,
+// ShadowSceneNode::RemoveObjectRecurse 0x007C5D90 asks every light of the scene to remove every geometry, and most
+// lights never held it - a walk of the whole list for nothing. The list counts its nodes itself (+0xC: AddHead
+// 0x00749865, RemoveHead 0x007C17AE, RemoveTail 0x007D204B, RemovePos 0x007C189B, RemoveAll 0x005738A2), and the index
+// counts its entries a list. Every entry is one node of the list, so as many entries as nodes means that every node has
+// its entry: what the index does not name is not in the list, and nothing is walked. With fewer entries (a geometry
+// held twice, an add the full index refused) the walk decides as before.
+//
 // Class A: the same node unlinked by the same RemovePos 0x007C17D0, found faster. It differs from the game only if a
 // list held the same geometry twice with the indexed node behind the other; the check mode counts that case.
 // 64-bit clean: lists, nodes and geometries are 32-bit handles behind the caller's reads.
@@ -51,15 +59,89 @@ struct Entry {
 	Handle node = 0;
 };
 
+// How many entries the index holds of one list. Lights come and go, so a list without entries gives its place back; a
+// list more than the table may hold is not counted, and nothing is claimed about it. So the number is never more than
+// the list's entries.
+inline constexpr std::size_t kListCapacity = 1u << 12;
+inline constexpr std::size_t kListsAtMost = kListCapacity / 4 * 3;
+
+struct ListEntries {
+	Handle list = 0;  // 0: free
+	std::uint32_t held = 0;
+};
+
 struct Index {
 	Entry entries[kCapacity];
 	std::size_t held = 0;
+	ListEntries lists[kListCapacity];
+	std::size_t listsHeld = 0;
 };
 
 constexpr std::size_t HomeOf(Handle list, Handle geometry) {
 	std::uint32_t mixed = (list >> 2) * 2654435761u ^ (geometry >> 2) * 2246822519u;
 	mixed ^= mixed >> 15;
 	return static_cast<std::size_t>(mixed) & (kCapacity - 1);
+}
+
+constexpr std::size_t HomeOfList(Handle list) {
+	std::uint32_t mixed = (list >> 2) * 2654435761u;
+	mixed ^= mixed >> 15;
+	return static_cast<std::size_t>(mixed) & (kListCapacity - 1);
+}
+
+// Frees a place and closes the gap, so every entry behind it is still reached from its home.
+template <typename T, std::size_t Capacity, typename Home>
+constexpr void FreePlace(T (&table)[Capacity], std::size_t place, Home home) {
+	std::size_t gap = place;
+	for (std::size_t next = (gap + 1) & (Capacity - 1); table[next].list != 0; next = (next + 1) & (Capacity - 1)) {
+		const bool reachedOverGap = ((next - home(table[next])) & (Capacity - 1)) >= ((next - gap) & (Capacity - 1));
+		if (reachedOverGap) {
+			table[gap] = table[next];
+			gap = next;
+		}
+	}
+	table[gap] = T{};
+}
+
+// The list's place in the count, or the free place where it would go.
+constexpr std::size_t PlaceOfList(const Index& index, Handle list) {
+	std::size_t place = HomeOfList(list);
+	while (index.lists[place].list != 0 && index.lists[place].list != list) {
+		place = (place + 1) & (kListCapacity - 1);
+	}
+	return place;
+}
+
+constexpr std::uint32_t EntriesOf(const Index& index, Handle list) {
+	return index.lists[PlaceOfList(index, list)].held;
+}
+
+constexpr void CountEntry(Index& index, Handle list) {
+	ListEntries& counted = index.lists[PlaceOfList(index, list)];
+	if (counted.list == 0) {
+		if (index.listsHeld >= kListsAtMost) {
+			return;
+		}
+		counted.list = list;
+		++index.listsHeld;
+	}
+	++counted.held;
+}
+
+constexpr void UncountEntry(Index& index, Handle list) {
+	const std::size_t place = PlaceOfList(index, list);
+	if (index.lists[place].list == 0) {
+		return;
+	}
+	if (--index.lists[place].held == 0) {
+		FreePlace(index.lists, place, [](const ListEntries& counted) { return HomeOfList(counted.list); });
+		--index.listsHeld;
+	}
+}
+
+// Whether the index names every node of a list that counts `nodes` of them.
+constexpr bool HoldsAll(const Index& index, Handle list, std::uint32_t nodes) {
+	return EntriesOf(index, list) == nodes;
 }
 
 constexpr std::size_t kNone = kCapacity;
@@ -99,23 +181,15 @@ constexpr bool Added(Index& index, Handle list, Handle geometry, Handle node) {
 			}
 			entry = Entry{list, geometry, node};
 			++index.held;
+			CountEntry(index, list);
 			return true;
 		}
 	}
 }
 
-// Takes the entry out and closes the gap, so every entry behind it is still reached from its home.
 constexpr void TakeOut(Index& index, std::size_t place) {
-	std::size_t gap = place;
-	for (std::size_t next = (gap + 1) & (kCapacity - 1); index.entries[next].list != 0; next = (next + 1) & (kCapacity - 1)) {
-		const std::size_t home = HomeOf(index.entries[next].list, index.entries[next].geometry);
-		const bool reachedOverGap = ((next - home) & (kCapacity - 1)) >= ((next - gap) & (kCapacity - 1));
-		if (reachedOverGap) {
-			index.entries[gap] = index.entries[next];
-			gap = next;
-		}
-	}
-	index.entries[gap] = Entry{};
+	UncountEntry(index, index.entries[place].list);
+	FreePlace(index.entries, place, [](const Entry& entry) { return HomeOf(entry.list, entry.geometry); });
 	--index.held;
 }
 
@@ -140,7 +214,7 @@ void Emptying(Index& index, Handle list, Handle head, const Nodes& nodes) {
 
 struct Found {
 	Handle node = 0;           // 0: the list does not hold the geometry
-	bool byIndex = false;      // the index's node, without a walk
+	bool byIndex = false;      // the index's answer - its node, or that there is none -, without a walk
 	std::uint32_t walked = 0;  // nodes the walk looked at
 };
 
@@ -158,13 +232,19 @@ Found Walk(Handle head, Handle geometry, const Nodes& nodes) {
 	return found;
 }
 
-// The node to remove: the index's when it holds the geometry, else the walk's.
+// The node to remove: the index's when it holds the geometry; none without a walk when it names every node of the list
+// (`count`: the list's own number of them) and not this geometry; else the walk's.
 template <typename Nodes>
-Found Locate(const Index& index, Handle list, Handle head, Handle geometry, const Nodes& nodes) {
+Found Locate(const Index& index, Handle list, Handle head, std::uint32_t count, Handle geometry, const Nodes& nodes) {
 	const Handle kept = NodeOf(index, list, geometry);
 	if (kept != 0 && nodes.element(kept) == geometry) {
 		Found found;
 		found.node = kept;
+		found.byIndex = true;
+		return found;
+	}
+	if (kept == 0 && HoldsAll(index, list, count)) {
+		Found found;
 		found.byIndex = true;
 		return found;
 	}

@@ -39,8 +39,10 @@ constexpr UInt32 kRemoveAll = 0x007D21F0;
 constexpr UInt8 kRemoveAllBytes[] = {0x53, 0x8B, 0xD9, 0x57, 0x8B, 0xBB, 0xE8, 0x00, 0x00, 0x00};
 constexpr UInt32 kLightList = 0xE4;  // ShadowSceneLight::lGeomList
 constexpr UInt32 kListHead = 0x04;   // mov eax,[ecx+4] at 0x007D5FAD
+constexpr UInt32 kListCount = 0x0C;  // add dword ptr [esi+0xC],1 at 0x00749865 (AddHead), -1 at 0x007C189B (RemovePos)
 // A node: the next at +0 (mov eax,[eax] at 0x007D5FC8), the element at +8 (cmp edi,[eax+8] at 0x007D5FC0).
 constexpr UInt32 kNodeNext = 0x00, kNodeElement = 0x08;
+constexpr UInt32 kReferences = 0x04;  // NiRefObject's count: add eax,4; InterlockedIncrement at 0x007D6002
 
 using RemoveFn = UInt32*(__thiscall*)(void* list, UInt32* out, const UInt32* key);
 using RemovePosFn = UInt32*(__thiscall*)(void* list, UInt32* out, UInt32* position);
@@ -53,7 +55,7 @@ void* g_removeAll = nullptr;
 li::Index* g_index = nullptr;
 // The game has no lock on these lists; this one keeps the index whole when a light is torn down on another thread.
 std::atomic_flag g_busy = ATOMIC_FLAG_INIT;
-std::atomic<unsigned long long> g_removes{0}, g_byIndex{0}, g_walks{0}, g_walked{0}, g_notHeld{0}, g_disagreed{0}, g_added{0}, g_notKept{0},
+std::atomic<unsigned long long> g_removes{0}, g_byIndex{0}, g_walks{0}, g_walked{0}, g_notHeld{0}, g_notHeldWalked{0}, g_disagreed{0}, g_added{0}, g_notKept{0},
     g_emptied{0};
 
 UInt32 At(UInt32 address) {
@@ -86,12 +88,13 @@ UInt32* __fastcall Remove(void* list, void* /*edx*/, UInt32* out, const UInt32* 
 		const UInt32 head = At(handle + kListHead);
 		li::Found found;
 		if (g_mode == li::Mode::Route) {
-			found = li::Locate(*g_index, handle, head, *key, Nodes{});
+			found = li::Locate(*g_index, handle, head, At(handle + kListCount), *key, Nodes{});
 		} else {
 			found = li::Walk(head, *key, Nodes{});
 			const UInt32 kept = li::NodeOf(*g_index, handle, *key);
-			found.byIndex = kept != 0 && kept == found.node;
-			if (kept != 0 && kept != found.node) {
+			const bool answers = kept != 0 || li::HoldsAll(*g_index, handle, At(handle + kListCount));
+			found.byIndex = answers && kept == found.node;
+			if (answers && kept != found.node) {
 				g_disagreed.fetch_add(1, std::memory_order_relaxed);
 			}
 		}
@@ -106,10 +109,21 @@ UInt32* __fastcall Remove(void* list, void* /*edx*/, UInt32* out, const UInt32* 
 			UInt32 position = found.node;
 			return reinterpret_cast<RemovePosFn>(static_cast<std::uintptr_t>(kRemovePos))(list, out, &position);
 		}
+		g_notHeld.fetch_add(1, std::memory_order_relaxed);
+		if (!found.byIndex) {
+			g_notHeldWalked.fetch_add(1, std::memory_order_relaxed);
+		}
 	}
-	// Not in the list: the game's remove hands the key back with a reference; let it.
-	g_notHeld.fetch_add(1, std::memory_order_relaxed);
-	return reinterpret_cast<RemoveFn>(static_cast<std::uintptr_t>(kRemove))(list, out, key);
+	if (g_mode == li::Mode::Check) {
+		return reinterpret_cast<RemoveFn>(static_cast<std::uintptr_t>(kRemove))(list, out, key);
+	}
+	// Not in the list: the key handed back with a reference, as the game's remove does it (0x007D5FF4 - 0x007D6006) -
+	// without its walk, which would be the second one here.
+	*out = *key;
+	if (*key != 0) {
+		InterlockedIncrement(reinterpret_cast<volatile LONG*>(static_cast<std::uintptr_t>(*key + kReferences)));
+	}
+	return out;
 }
 
 UInt32 __fastcall AddHead(void* list, void* /*edx*/, const UInt32* element) {
@@ -180,7 +194,7 @@ void InstallLightListIndex(const char* iniPath, LogFn log) {
 		log("Route: light list index - an AddHead call could not be written; its geometries are found by the walk");
 	}
 	log("Route: light list index (%s) at %08X - a geometry's node in a light's list is %s", ModeName(), kRemoveSite,
-	    mode == li::Mode::Route ? "the one kept from its AddHead, and found by the walk only when none is kept"
+	    mode == li::Mode::Route ? "the one kept from its AddHead, and found by the walk only when the index does not name every node of the list"
 	                            : "found by the walk, as the game does it, and the kept node compared with it");
 }
 
@@ -188,10 +202,10 @@ void LogLightListIndexSummary() {
 	if (g_mode == li::Mode::Off) {
 		return;
 	}
-	g_log("Route: light list index (%s) - since the start %llu removes: %llu at the kept node, %llu by a walk over %llu nodes, %llu not in the "
-	      "list; %llu kept nodes were not the walk's; %llu adds, %llu of them not kept (index full); %llu lists emptied",
+	g_log("Route: light list index (%s) - since the start %llu removes: %llu answered by the index, %llu by a walk over %llu nodes, %llu not in the "
+	      "list, %llu of those after a walk; %llu of the index's answers were not the walk's; %llu adds, %llu of them not kept (index full); %llu lists emptied",
 	      ModeName(), g_removes.load(std::memory_order_relaxed), g_byIndex.load(std::memory_order_relaxed), g_walks.load(std::memory_order_relaxed),
-	      g_walked.load(std::memory_order_relaxed), g_notHeld.load(std::memory_order_relaxed), g_disagreed.load(std::memory_order_relaxed),
+	      g_walked.load(std::memory_order_relaxed), g_notHeld.load(std::memory_order_relaxed), g_notHeldWalked.load(std::memory_order_relaxed), g_disagreed.load(std::memory_order_relaxed),
 	      g_added.load(std::memory_order_relaxed), g_notKept.load(std::memory_order_relaxed), g_emptied.load(std::memory_order_relaxed));
 }
 
