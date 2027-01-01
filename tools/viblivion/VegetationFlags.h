@@ -6,6 +6,7 @@ bool quad();
 bool waveGrass();
 bool waveLeaves();
 bool dualDepth();
+bool maskCoverage();
 bool fogGrass();
 bool fogLeaves();
 bool proof();

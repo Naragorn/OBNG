@@ -32,6 +32,8 @@ struct VulkanDevice {
 
 namespace benchalpha { bool enabled() { return false; } }
 namespace vegetation {
+bool masked = false;
+bool maskCoverage() { return masked; }
 bool dual = true, readback = false, measuring = false;
 unsigned trial{};
 bool dualDepth() { return dual; }
@@ -97,6 +99,10 @@ int main() {
     assert(choose(1).ps == 24);
     benchalpha::generic() = false;
     dual = false;
+    masked = true;
+    assert(choose(1).ps == 42 && choose(4).ps == 24);
+    refuses(true,false,false);
+    masked = false;
     unmodified.benchWave = true;
     assert(choose(1,unmodified).alphaTest == 129 && choose(4,unmodified).alphaTest == 1);
     trial = 1;

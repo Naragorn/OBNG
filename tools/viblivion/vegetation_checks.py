@@ -8,12 +8,13 @@ from paired_plan import EARLY, FOG, QUAD
 
 DUAL = ('dual', 'dual-proof')
 WAVE = ('wave', 'wave-grass', 'wave-leaves', 'wave-proof')
-COMBINED = ('early', 'quad', 'dual', 'wave')
+MASK = ('mask', 'mask-proof')
+COMBINED = ('early', 'quad', 'dual', 'wave', 'mask')
 
 
 def selected(meta):
     trial = None
-    for key, modes in (('early',EARLY), ('fog',FOG), ('quad',QUAD), ('dual',DUAL), ('wave',WAVE)):
+    for key, modes in (('early',EARLY), ('fog',FOG), ('quad',QUAD), ('dual',DUAL), ('wave',WAVE), ('mask',MASK)):
         mode = meta.get(key)
         if mode is not None:
             require(mode in modes and trial is None, 'unknown or mixed vegetation paths')
@@ -30,6 +31,18 @@ def dual_ini(ini, meta):
     require(not proof or not any(meta.get(k) for k in ('profile','shader_pairs','fragment_probe','validation')),
             'dual-depth proof cannot be profiled')
     return apply_settings(ini, {'Display': {'bBenchDualDepth': 1, 'bBenchEarlyProof': int(proof)}})
+
+
+def mask_ini(ini, meta):
+    mode = selected(meta)
+    require(mode in MASK and meta['engine'] == 'native' and meta['options'] == 'RenderThread=1'
+            and not any(meta.get(k) for k in ('geometry','coverage','alpha','release','reference','previous',
+                                              'presurvey','placement','grass_survey','tile')),
+            'standalone sample mask trial required')
+    proof = mode == 'mask-proof'
+    require(not proof or not any(meta.get(k) for k in ('profile','shader_pairs','fragment_probe','validation')),
+            'mask proof cannot be profiled')
+    return apply_settings(ini, {'Display': {'bBenchSampleCoverage': 1, 'bBenchEarlyProof': int(proof)}})
 
 
 def wave_ini(ini, meta):
@@ -56,7 +69,7 @@ def wave_bindings(text, count):
 
 def coverage_ini(ini, meta):
     require(meta['engine'] == 'native' and meta['profile'] and meta['options'] == 'RenderThread=1'
-            and not any(meta.get(k) for k in ('geometry', 'alpha', 'fog', 'early', 'quad', 'dual', 'wave', 'fragment_probe',
+            and not any(meta.get(k) for k in ('geometry', 'alpha', 'fog', 'early', 'quad', 'dual', 'wave', 'mask', 'fragment_probe',
                                              'shader_pairs', 'release', 'reference', 'previous', 'validation')),
             'mixed coverage control')
     return apply_settings(ini, {'Display': {'bBenchAlphaCoverage': 1}})
@@ -80,13 +93,13 @@ def pair_ini(ini, meta):
 
 
 def activation(text, mode):
-    require(mode in EARLY+FOG+QUAD+DUAL+WAVE, 'unknown shader trial')
+    require(mode in EARLY+FOG+QUAD+DUAL+WAVE+MASK, 'unknown shader trial')
     family, _, suffix = mode.partition('-')
     expected = {suffix} if suffix in ('grass','leaves') else {'grass', 'leaves'}
     programs = {('Early' if family == 'quad' and k == 'leaves' else family.title(), k) for k in expected}
-    ready = re.findall(r'^(Early|Fog|Quad|Dual|Wave)Stage (grass|leaves) ready proof=([01])$', text, re.M)
+    ready = re.findall(r'^(Early|Fog|Quad|Dual|Wave|Mask)Stage (grass|leaves) ready proof=([01])$', text, re.M)
     proof = suffix == 'proof'
-    require(len(ready) == sum(text.count(k+'Stage ') for k in ('Early','Fog','Quad','Dual','Wave'))
+    require(len(ready) == sum(text.count(k+'Stage ') for k in ('Early','Fog','Quad','Dual','Wave','Mask'))
             and 'shader compile failed' not in text
             and 'shader translation failed' not in text, 'unexpected shader fallback')
     require({(k,kind) for k,kind,_ in ready} == programs and all(int(v) == proof for _,_,v in ready),

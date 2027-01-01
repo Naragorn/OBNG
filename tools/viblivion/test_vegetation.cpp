@@ -1,5 +1,6 @@
 // Check the reviewed private translations, never ship the package or generated source.
 #include "QuadLogic.h"
+#include "VegetationMask.h"
 #include "DxsoTranslator.h"
 #include <cassert>
 #include <cstdio>
@@ -19,18 +20,31 @@ static std::string cacheKey(const std::string& glsl) {
 }
 
 static void printKeys(const char* name, const std::string& glsl) {
+#ifdef BENCH_MASK_KEYS
+    printf("%s %s %s\n",name,cacheKey(glsl).c_str(),cacheKey(vegetation::sampleCoverage(glsl)).c_str());
+#else
     auto bare = glsl;
     bare.insert(bare.find('\n')+1,
                 "#extension GL_AMD_shader_early_and_late_fragment_tests : require\n"
                 "layout(early_and_late_fragment_tests_amd) in;\n");
     printf("%s %s %s %s\n",name,cacheKey(glsl).c_str(),cacheKey(bare).c_str(),
            cacheKey(vegetation::dualTests(glsl)).c_str());
+#endif
 }
 #endif
 
 static void check(const std::string& glsl, vegetation::Kind kind) {
     using namespace vegetation;
     assert(identify(glsl) == kind);
+    auto mask = sampleCoverage(glsl);
+    assert(mask.find("discard;")==mask.npos);
+    auto init = mask.find("gl_SampleMask[0] = -1;");
+    auto cmp = mask.find("gl_SampleMask[0] = pass ? -1 : 0;");
+    assert(init < mask.find("if (d3d_alpha_on == 0)") && init < mask.find("if (func == 8)"));
+    assert(cmp != mask.npos && init < cmp && cmp < mask.find("void shader_main()"));
+    mask.replace(cmp, std::strlen("gl_SampleMask[0] = pass ? -1 : 0;"), "if (!pass) discard;");
+    mask.erase(init-4, std::strlen("    gl_SampleMask[0] = -1;\n"));
+    assert(mask==glsl && sampleCoverage(glsl+' ').empty());
     auto modified = glsl;
     modified.back() ^= 1;
     assert(identify(modified) == Kind::Other);

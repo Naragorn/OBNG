@@ -111,8 +111,9 @@ def main():
     hooks = {'VkDevice.h': header, 'VkDevice.cpp': device, 'VkDraw.cpp': draw, 'VkResources.cpp': resources,
              'VkProfile.cpp': profile, 'GeometryFront.inc': dispatch,
              'GeometryConfig.inc': lambda body: body+'#include "VegetationConfig.inc"\n'}
-    files = {f.name: f.read_text() for f in HERE.glob('Vegetation*') if f.suffix in ('.h', '.inc')}
-    require(len(files) == 6, 'missing vegetation adapter')
+    sources = ('VegetationFlags.h', 'VegetationLogic.h', 'VegetationMask.h', 'VegetationBind.inc',
+               'VegetationCompile.inc', 'VegetationDevice.inc', 'VegetationConfig.inc')
+    files = {name: (HERE/name).read_text() for name in sources}
     files['AlphaProof.inc'] = proof((HERE/'AlphaProof.inc').read_text())
     if args.blended_proof:
         files['AlphaProof.inc'] = select_blended(files['AlphaProof.inc'])
@@ -131,6 +132,7 @@ def main():
     for name in ('GrassPlacement.h','FogLogic.h','ShaderPairLogic.h','ShaderPairs.inc','QuadLogic.h','QuadDevice.inc'):
         files[name] = (HERE/name).read_text()
     files['SceneTrace.inc'] = (HERE/'SceneTrace.inc').read_text() + '\nunsigned ActivePairPass() { return sceneTrace.active; }\n'
+    files['VegetationFlags.h'] += '#include "VegetationMask.h"\n'
     fog_adapter.install(files, vk)
     coverage_adapter.install(files, vk)
     wave_adapter.install(files, vk)

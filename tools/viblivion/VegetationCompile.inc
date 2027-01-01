@@ -27,13 +27,14 @@ static bool buildVegetation(VulkanDevice& d, ShaderModule& m, const std::string&
     const bool fog = proof() && allowed(kind, fogGrass(), fogLeaves(), true);
     const bool grouped = ::grassquad::enabled(quad(), d.m_bBenchQuad, kind);
     const bool dual = d.m_bBenchDual && kind != Kind::Other;
-    if (dual || grouped || fog || allowed(kind, grass(), leaves(), d.m_bBenchDemote)) {
-        const char* label = dual ? "Dual" : grouped ? "Quad" : fog ? "Fog" : "Early";
-        const auto candidate = dual ? dualTests(glsl) : grouped ? ::grassquad::specialize(glsl)
+    const bool masked = kind != Kind::Other && maskCoverage();
+    if (masked || dual || grouped || fog || allowed(kind, grass(), leaves(), d.m_bBenchDemote)) {
+        const char* label = masked ? "Mask" : dual ? "Dual" : grouped ? "Quad" : fog ? "Fog" : "Early";
+        const auto candidate = masked ? sampleCoverage(glsl) : dual ? dualTests(glsl) : grouped ? ::grassquad::specialize(glsl)
                              : fog ? ::benchfog::specialize(glsl) : early(glsl, kind);
         if (!candidate.empty() && d.CompileModule(candidate, true, name, m, timed)) {
             m.benchFog = fog;
-            if (proof() || phase() || dual) {
+            if (proof() || phase() || dual || masked) {
                 ShaderModule reference;
                 if (!d.CompileModule(glsl, true, name, reference, false)) std::abort();
                 if (m.psInMask != reference.psInMask) std::abort();

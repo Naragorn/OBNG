@@ -1,4 +1,6 @@
 namespace vegetation {
+static SettingT<INISettingCollection> maskPass("bBenchSampleCoverage:Display", false);
+bool maskCoverage() { return maskPass.uValue.b; }
 static SettingT<INISettingCollection> quadBlades("bBenchQuadGrass:Display", false);
 static SettingT<INISettingCollection> smallGrass("bBenchWaveGrass:Display", false);
 static SettingT<INISettingCollection> smallLeaves("bBenchWaveLeaves:Display", false);

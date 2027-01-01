@@ -11,13 +11,13 @@ from merge_xr import ROOT
 from shader_modes import DUAL, check_depth, disassembled, original_lines
 
 
-def cache_keys(lines):
+def cache_keys(lines, columns=4):
     expected = {f'GRASS200{i}.pso' for i in range(2,6)} | {'STLEAF2000.pso','STLEAF2001.pso'}
     keys, used = {}, set()
     for line in lines:
-        columns = line.split()
-        require(len(columns) == 4 and columns[0] in expected and columns[0] not in keys, 'unknown or duplicate program')
-        name, *ids = columns
+        row = line.split()
+        require(len(row) == columns and row[0] in expected and row[0] not in keys, 'unknown or duplicate program')
+        name, *ids = row
         for key in ids:
             require(re.fullmatch('[a-f0-9]{32}',key) and key not in used, 'invalid or repeated cache key')
             used.add(key)

@@ -13,7 +13,7 @@ from merge_xr import FORK, ROOT, UPSTREAM
 from paired_checks import render_thread
 from paired_plan import preset
 from paired_report import report, export
-from vegetation_checks import activation, fog_bindings, compiled_programs, selected, dual_ini, wave_ini, wave_bindings
+from vegetation_checks import activation, fog_bindings, compiled_programs, selected, dual_ini, wave_ini, mask_ini, wave_bindings
 from replay_checks import receipts
 from replay_report import mixed_proof
 
@@ -23,10 +23,12 @@ def proof(run, meta):
             and meta['scenario'] == 'paired' and meta['exit'] == 0, 'incorrect proof build or failed run')
     template = (ROOT/'input/Oblivion_default.ini').read_bytes()
     mode = selected(meta)
-    require(mode in ('early-proof', 'fog-proof', 'quad-proof', 'dual-proof', 'wave-proof'), 'wrong replay')
+    require(mode in ('early-proof', 'fog-proof', 'quad-proof', 'dual-proof', 'wave-proof', 'mask-proof'), 'wrong replay')
     ini = preset(template, True, meta['vr'], early=meta.get('early'), fog=meta.get('fog'), quad=meta.get('quad'))
     if mode == 'wave-proof':
         ini = wave_ini(ini, meta)
+    if mode == 'mask-proof':
+        ini = mask_ini(ini, meta)
     if mode == 'dual-proof':
         ini = dual_ini(ini, meta)
     require((run/'start.ini').read_bytes() == ini,
@@ -45,7 +47,7 @@ def proof(run, meta):
         result['repeated'] = repeated
     if mode == 'wave-proof':
         result['wave_pairs'] = wave_bindings(text, len(tags)+len(repeated))
-    if mode in ('quad-proof','dual-proof','wave-proof'):
+    if mode in ('quad-proof','dual-proof','wave-proof','mask-proof'):
         mixed_proof(text, plan.EYE if meta['vr'] else plan.DESKTOP)
     if mode == 'fog-proof':
         result['keys'] = fog_bindings(text, len(tags)+len(repeated))
@@ -61,9 +63,12 @@ def proof(run, meta):
 
 def variant(meta, profile):
     require(meta.get('engine') == 'native' and not any(meta.get(k) for k in
-            ('geometry', 'alpha', 'release', 'reference', 'validation', 'tile'))
+            ('geometry', 'alpha', 'release', 'reference', 'validation', 'tile','placement','grass_survey'))
             and meta['options'] == 'RenderThread=1' and meta['profile'] == profile, 'mixed trials')
     mode = selected(meta)
+    if meta.get('presurvey'):
+        require(not mode and not meta.get('previous'), 'changed pre-survey baseline')
+        return 'previous'
     if meta.get('previous'):
         require(not mode and not profile, 'modified previous binary')
         return 'previous'
@@ -71,7 +76,7 @@ def variant(meta, profile):
 
 
 def check(names, profile=False, family='early'):
-    require(family in ('early','fog','quad','dual','wave'), 'invalid experiment')
+    require(family in ('early','fog','quad','dual','wave','mask'), 'invalid experiment')
     require(len(set(names)) == len(names), 'duplicate runs')
     shared, results, diagnostics, intervals = {}, [], {}, []
     groups = {False: set(), True: set()}
@@ -103,10 +108,10 @@ def check(names, profile=False, family='early'):
     required = {'off', family}
     if not profile:
         required.update(('classic', 'previous', family+'-proof'))
-        if family not in ('dual','wave'):
+        if family not in ('dual','wave','mask'):
             required.update((family+'-grass', 'early-leaves' if family == 'quad' else family+'-leaves'))
-    if family == 'wave' and profile:
-        required = {'previous', 'wave'}
+    if family in ('wave','mask') and profile:
+        required = {'previous', family}
     require(all(g == required for g in groups.values()), 'incomplete desktop or stereo matrix')
     require(shared.get('previous') != shared['port'], 'identical builds')
     intervals.sort()
@@ -122,7 +127,7 @@ if __name__ == '__main__':
     modes.add_argument('--details', action='store_true')
     modes.add_argument('--conditions', action='store_true')
     trial = parser.add_mutually_exclusive_group()
-    for name in ('fog','quad','dual','wave'):
+    for name in ('fog','quad','dual','wave','mask'):
         trial.add_argument('--'+name, dest='family', action='store_const', const=name, default='early')
     parser.add_argument('names', nargs='+')
     args = parser.parse_args()

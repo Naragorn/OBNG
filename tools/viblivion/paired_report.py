@@ -9,7 +9,7 @@ import sys
 
 import bench_frames as metrics
 from bench_frames import require
-from vegetation_checks import activation, probe_ini, pair_ini, coverage_ini, dual_ini, wave_ini, selected
+from vegetation_checks import activation, probe_ini, pair_ini, coverage_ini, dual_ini, wave_ini, mask_ini, selected
 import bench_native
 import tile_checks as tiles
 import bench_plan as plan
@@ -65,7 +65,7 @@ def native(run, meta, *, battery=False):
         activation(text, trial)
         options += '+' + trial
     else:
-        require(not any(k+'Stage ' in text for k in ('Early','Fog','Quad','Dual','Wave')), 'unexpected active vegetation shader')
+        require(not any(k+'Stage ' in text for k in ('Early','Fog','Quad','Dual','Wave','Mask')), 'unexpected active vegetation shader')
     if meta.get('tile'):
         size = plan.EYE if vr else plan.DESKTOP
         tiles.summary(text,False,tiles.draws(*size,tiles.edge(meta['tile'])))
@@ -227,6 +227,8 @@ def report(run, *, battery=False, fragments=False, shader_pairs=False, coverage=
     if meta.get('placement'):
         require(meta['engine']=='native','native placement only')
         ini = plan.apply_settings(ini,{'Display':{'bBenchGrassPlacement':1}})
+    if meta.get('mask'):
+        ini = mask_ini(ini, meta)
     if meta.get('wave'):
         ini = wave_ini(ini, meta)
     if meta.get('dual'):
