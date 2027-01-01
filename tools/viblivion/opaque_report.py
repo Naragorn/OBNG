@@ -18,14 +18,14 @@ from shader_pair_report import WORK, CAPACITY, blocks, details, reference
 
 
 def proof(run,meta):
-    require(meta['fork']==FORK and meta['upstream']==UPSTREAM and meta['opaque']=='opaque-proof' and
+    require(meta['fork']==FORK and meta['upstream']==UPSTREAM and meta['opaque'] in ('opaque-proof','order-proof') and
             meta['scenario']=='paired' and not meta['profile'] and meta['exit']==0,'failed blend proof')
     template=(ROOT/'input/Oblivion_default.ini').read_bytes()
     require((run/'start.ini').read_bytes()==settings(preset(template,True,meta['vr']),meta),'changed proof ini')
     log=(run/'stdout.log').read_text(errors='replace')
     render_thread(log,'RenderThread=1')
     require(' quit\n' in (run/'bin/Harness.log').read_text() and 'RT watchdog:' not in log,'incomplete blend proof')
-    return compare(log,plan.EYE if meta['vr'] else plan.DESKTOP)
+    return compare(log,plan.EYE if meta['vr'] else plan.DESKTOP,meta['opaque']=='order-proof')
 
 
 def decode(data,phase):
@@ -83,7 +83,7 @@ def main():
         meta=json.loads((run/'meta.json').read_text())
         require(meta['binary']==plan.digest(run/'bin/Oblivion') and
                 meta['assets']==plan.digest(ROOT/'assets.json'),'changed build or assets')
-        for key in ('binary','kernel','cpu','files','runtime','shaders','glyphs','assets','plan','paired_plan','runner'):
+        for key in ('binary','kernel','cpu','files','runtime','shaders','glyphs','assets','plan','paired_plan','runner','opaque'):
             require(shared.setdefault(key,meta[key])==meta[key],key+' drift')
         launches.append((meta['started'],meta['finished']))
         if args.pairs:

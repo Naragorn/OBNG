@@ -135,6 +135,8 @@ def diagnostic_mode(variant, gpu_profile=False, fragment_probe=False, shader_pai
         require(not (gpu_profile or fragment_probe or shader_pairs is not None or shader_validation),
                 'grass survey requires a standalone diagnostic')
         return None
+    if variant == 'order-count':
+        require(shader_pairs in (1,2), 'order counters require paired draws')
     if variant in (*tiles.TRIALS,*opaque.TRIALS):
         require(not fragment_probe and (variant in (*tiles.LIVE,*opaque.LIVE) or not any((gpu_profile, shader_validation, shader_pairs))),
                 "geometry proof cannot be profiled")
@@ -237,9 +239,9 @@ def main():
     parser.add_argument('--exclusive', required=True, action='store_true')
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--gpu-profile', action='store_true', help='collect native Vulkan timestamps')
-    mode.add_argument('--shader-validation', choices=('core','sync'), help='validate a native early, quad, dual, wave, mask, opaque or tile run')
+    mode.add_argument('--shader-validation', choices=('core','sync'), help='validate a native early, quad, dual, wave, mask, opaque, order or tile run')
     mode.add_argument('--shader-pairs', type=int, choices=(1,2),
-                      help='diagnostic four-frame blocks with native early, quad, dual, wave, mask, opaque or tile, 1 for ABBA or 2 for BAAB')
+                      help='diagnostic four-frame blocks with native early, quad, dual, wave, mask, opaque, order or tile, 1 for ABBA or 2 for BAAB')
     mode.add_argument('--fragment-probe', action='store_true',
                       help='collect invocation and depth controls on native off, early, quad, dual or wave, no timing')
     choices = '|'.join(('profile','grass-survey','placement','coverage','serial','core','sync','release','reference','previous','presurvey', *GEOMETRY, *ALPHA, *EARLY, 'fog-proof', *QUAD, *DUAL, *WAVE, *MASK, *opaque.TRIALS, *tiles.TRIALS))
@@ -250,7 +252,7 @@ def main():
         if not m or (m[2] == 'classic' and m[4] not in (None,'grass-survey','profile')) or (m[4] == 'release' and m[3] != 'xr'):
             parser.error(spec)
         if (args.shader_pairs or args.shader_validation) and (m[2] != 'native' or m[4] not in (*COMBINED,*opaque.LIVE,*tiles.LIVE)):
-            parser.error('shader pairs or validation require native early, quad, dual, wave, mask, opaque or tile')
+            parser.error('shader pairs or validation require native early, quad, dual, wave, mask, opaque, order or tile')
         if args.fragment_probe and (m[2] != 'native' or m[4] not in (None,*COMBINED)):
             parser.error('fragment probe requires native off, early, quad, dual or wave')
         if args.gpu_profile and (m[2] != 'native' or m[4] not in ('reference', 'presurvey', 'placement', 'land', 'grass', 'both', 'alpha', *EARLY[:3], *QUAD[:2], 'dual', 'mask', *WAVE[:3], *opaque.LIVE,*tiles.LIVE)):

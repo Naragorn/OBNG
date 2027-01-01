@@ -38,9 +38,13 @@ static bool opaqueGroup(VulkanDevice::ApiState& a, Word vertices, Word count) {
            ::grassopaque::eligible(a.vsF,vb.bench.radius,count/shape.triangles);
 }
 
+#include "OrderSubmit.inc"
+
 // Worker-only state transition in the same queue item as the draw. Never
 // change the API shadow. The next command sees the original blend flag.
-static void submitOpaque(VulkanDevice& device, Word vertices, Word count, bool forceReference=false) {
+static void submitOpaque(VulkanDevice& device, Word vertices, Word count,
+                         const ::grassorder::Plan* plan, bool forceReference=false) {
+    if (plan) return emitOrder(device,vertices,count,*plan,forceReference);
     auto* d=&device;
     device.Emit([=] {
         const auto phase=::vegetation::phase();
@@ -66,7 +70,7 @@ static void submitOpaque(VulkanDevice& device, Word vertices, Word count, bool f
 
 // Restore the same input before every draw. Repeat both variants on the
 // first visible sample and on any mismatch to separate nondeterminism.
-static bool opaqueReplay(VulkanDevice& d, Word vertices, Word count) {
+static bool opaqueReplay(VulkanDevice& d, Word vertices, Word count, const ::grassorder::Plan* plan) {
     Snapshot colour,depth;
     if (!colour.save(d,d.m_kApi.rt[0],false) || !depth.save(d,d.m_kApi.ds,true)) {
         std::fprintf(stderr,"OpaqueProof snapshot failed\n");
@@ -74,9 +78,9 @@ static bool opaqueReplay(VulkanDevice& d, Word vertices, Word count) {
     }
     const auto replay=[&](bool ref) {
         if (!colour.copy(d,true) || !depth.copy(d,true)) std::abort();
-        submitOpaque(d,vertices,count,ref);
+        submitOpaque(d,vertices,count,plan,ref);
     };
-    submitOpaque(d,vertices,count,true);
+    submitOpaque(d,vertices,count,plan,true);
     const auto original=colour.read(d,false,0x55);
     const auto changed=differences(original,colour.read(d,true,0x11));
     const auto z=depth.read(d,false,0x55);
@@ -112,14 +116,14 @@ static bool opaqueRoadView(const grass::Register* c) {
     return true;
 }
 
-static bool sampleOpaque(VulkanDevice& d, Word vertices, Word count) {
+static bool sampleOpaque(VulkanDevice& d, Word vertices, Word count, const ::grassorder::Plan* plan) {
     static uint64_t nextFrame{};
     static unsigned seen{}, attempts{}, visible{};
     if (visible>=6 || attempts>=14 || d.m_uiApiFrame<nextFrame || d.m_kApi.vp.Width<1280 ||
         !opaqueRoadView(d.m_kApi.vsF) || ++seen%41!=3) return false;
     ++attempts;
     nextFrame=d.m_uiApiFrame+3;
-    visible+=opaqueReplay(d,vertices,count);
+    visible+=opaqueReplay(d,vertices,count,plan);
     return true;
 }
 
@@ -127,8 +131,11 @@ static bool tryOpaque(VulkanDevice& d, D3DPRIMITIVETYPE type, INT base, Word min
                       Word vertices, Word start, Word count) {
     if (type!=D3DPT_TRIANGLELIST || base || minimum || start || ::scenetrace::current()!=406 ||
         !opaqueGroup(d.m_kApi,vertices,count)) return false;
+    ::grassorder::Plan order;
+    const auto* plan=::grassorder::enabled() ? &order : nullptr;
+    if (plan && !planOrder(d.m_kApi,vertices,count,order)) return false;
     ++opaqueCounts.eligible;
-    if (::grassopaque::proof() && sampleOpaque(d,vertices,count)) return true;
-    submitOpaque(d,vertices,count);
+    if (::grassopaque::proof() && sampleOpaque(d,vertices,count,plan)) return true;
+    submitOpaque(d,vertices,count,plan);
     return true;
 }

@@ -68,11 +68,11 @@ def native(run, meta, *, battery=False):
     else:
         require(not any(k+'Stage ' in text for k in ('Early','Fog','Quad','Dual','Wave','Mask')), 'unexpected active vegetation shader')
     if meta.get('opaque'):
-        require(meta['opaque']=='opaque' and options=='RenderThread=1','diagnostic or mixed opaque run')
-        opaque.stats(text,False,meta.get('shader_pairs',0))
-        options += '+opaque'
+        require(meta['opaque'] in opaque.LIVE and options=='RenderThread=1','diagnostic or mixed opaque run')
+        opaque.stats(text,False,meta.get('shader_pairs',0),meta['opaque'] in ('order','order-count'))
+        options += '+'+meta['opaque']
     else:
-        require('OpaqueStats' not in text,'unexpected blend trial')
+        require('OpaqueStats' not in text and 'OrderActive' not in text,'unexpected blend trial')
     if meta.get('tile'):
         size = plan.EYE if vr else plan.DESKTOP
         tiles.summary(text,False,tiles.draws(*size,tiles.edge(meta['tile'])))
@@ -247,6 +247,7 @@ def report(run, *, battery=False, fragments=False, shader_pairs=False, coverage=
         ini = coverage_ini(ini, meta)
     require(shader_pairs == ('shader_pairs' in meta), 'shader pair metadata drift')
     if blend:
+        require(fragments==(meta['opaque']=='order-count'),'keep invocation counters separate')
         ini = opaque.settings(ini,meta)
     elif tile:
         ini = tiles.tile_ini(ini,meta)

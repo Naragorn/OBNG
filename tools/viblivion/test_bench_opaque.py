@@ -27,6 +27,22 @@ class Opaque(unittest.TestCase):
                 diagnostic_mode('opaque-proof',**{key:1})
         self.assertIn(b'iBenchVegetationPairs=2',settings(ini,dict(meta,profile=True,shader_pairs=2)))
 
+    def test_order(self):
+        meta=dict(engine='native',options='RenderThread=1',profile=False,opaque='order')
+        ini=settings(b'[Display]\r\n',meta)
+        self.assertIn(b'bBenchOrderGrass=1',ini)
+        self.assertNotIn(b'bBenchOpaqueGrass=1',ini)
+        self.assertIn(b'bBenchOpaqueProof=1',settings(ini,dict(meta,opaque='order-proof')))
+        with self.assertRaises(ValueError):
+            diagnostic_mode('order-proof',shader_pairs=1)
+        log='OpaqueStats seen=17 eligible=7 drawn=7 fallback=0 triangles=250\nOrderActive commands=7 moved=14\n'
+        stats(log,ordered=True)
+        with self.assertRaises(ValueError):
+            stats(log,ordered=False)
+        for bad in (log.split('Order')[0],log.replace('moved=14','moved=13'),log.replace('commands=7','commands=6')):
+            with self.assertRaises(ValueError):
+                stats(bad,ordered=True)
+
     def test_receipts(self):
         log='OpaqueStats seen=17 eligible=7 drawn=7 fallback=0 triangles=250\n'
         stats(log)

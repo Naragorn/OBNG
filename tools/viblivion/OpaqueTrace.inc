@@ -23,7 +23,11 @@ struct OpaqueTrace {
         // pipeline separately and include the eligibility sequence.
         auto* row=work[frame-1];
         row[0].append(shader.hash,count,flags | (unsigned(mode!=0)<<24),ref,false);
-        if (mode) row[1].append(shader.hash,count,flags,key.blendEnable,!key.blendEnable);
+        if (mode) {
+            const bool ordered=::grassorder::enabled();
+            const bool original=ordered ? mode==1 : bool(key.blendEnable);
+            row[1].append(shader.hash^::grassorder::stamp,count,flags,original,!original);
+        }
         last=unsigned(frame);
     }
 };
@@ -33,7 +37,7 @@ static void checkOpaque(VulkanDevice& d, const ShaderModule& shader, const Pipel
                         uint32_t count, bool indexed) {
     const auto mode=::grassopaque::workerMode;
     if (mode) {
-        if (shader.bench!=::benchgeo::Shader::GrassPS || !indexed || key.blendEnable!=(mode==1) ||
+        if (shader.bench!=::benchgeo::Shader::GrassPS || !indexed || key.blendEnable!=(::grassorder::enabled() || mode==1) ||
             ::grassopaque::recorded) std::abort();
         ::grassopaque::recorded=true;
     }
