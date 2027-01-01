@@ -21,14 +21,20 @@ inline Kind identify(std::string_view glsl) {
     return Kind::Other;
 }
 
-// Only permit an optional conservative early test. A forced early test
-// could write depth even for fragments that the original shader discards.
+// Without DepthReplacing, the AMD mode runs the tests even for samples
+// discarded by alpha. Supply the original single-sample depth after alpha
+// and allow the device to cull conservatively before shading.
 inline std::string dualTests(const std::string& glsl) {
     if (identify(glsl) == Kind::Other) return {};
     std::string result = glsl;
     result.insert(glsl.find('\n')+1,
                   "#extension GL_AMD_shader_early_and_late_fragment_tests : require\n"
-                  "layout(early_and_late_fragment_tests_amd) in;\n");
+                  "layout(early_and_late_fragment_tests_amd) in;\n"
+                  "layout(depth_unchanged) out float gl_FragDepth;\n");
+    constexpr std::string_view compare = "    d3d_alpha_test(oC0.a);\n";
+    const auto at = result.find(compare);
+    if (at == result.npos || result.find(compare, at+1) != result.npos) return {};
+    result.insert(at+compare.size(), "    gl_FragDepth = gl_FragCoord.z;\n");
     return result;
 }
 

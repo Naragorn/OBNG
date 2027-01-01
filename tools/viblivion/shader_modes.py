@@ -36,7 +36,19 @@ def original_lines(lines):
     return [line for line in lines if line.strip() not in declarations]
 
 
-def check(run, extension):
+def check_depth(lines):
+    original_lines(lines)
+    entries = [m[1] for line in lines if (m := re.match(r'\s*OpEntryPoint Fragment (%\d+) ',line))]
+    for mode in ('DepthReplacing','DepthUnchanged'):
+        token = f'OpExecutionMode {entries[0]} {mode}'
+        require(sum(line.strip() == token for line in lines) == 1, 'missing '+mode)
+    outputs = [m[1] for line in lines if (m := re.fullmatch(r'\s*OpDecorate (%\d+) BuiltIn FragDepth',line))]
+    require(len(outputs) == 1, 'expected one depth output')
+    stores = [i for i,line in enumerate(lines) if line.strip().startswith('OpStore '+outputs[0]+' ')]
+    require(len(stores) == 1 and any('OpKill' in line for line in lines[:stores[0]]), 'missing post-test depth')
+
+
+def check(run, extension, bare=False):
     cache = run/'bin/VkShaderCache'
     require(cache.resolve() == cache, 'unexpected cache link')
     files = list(cache.glob('*.spv'))
@@ -47,6 +59,9 @@ def check(run, extension):
         lines = disassembled(path)
         if extension == QUAD:
             results.append(check_quad(lines))
+        elif not bare:
+            check_depth(lines)
+            results.append(path.name)
         else:
             expected = original_lines(lines)
             # OpExtension contains one opcode and a padded, NUL-terminated
@@ -64,10 +79,10 @@ def check(run, extension):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('mode', choices=('dual','quad'))
+    parser.add_argument('mode', choices=('dual','quad','bare'))
     parser.add_argument('names',nargs='+')
     args = parser.parse_args()
     for name in args.names:
         run = ROOT/'runs'/name
         require(run.name == name and run.resolve() == run and run.parent == ROOT/'runs','invalid run')
-        print(name, check(run, DUAL if args.mode == 'dual' else QUAD))
+        print(name, check(run, QUAD if args.mode == 'quad' else DUAL, args.mode == 'bare'))

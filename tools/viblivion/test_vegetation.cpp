@@ -16,8 +16,13 @@ static void check(const std::string& glsl, vegetation::Kind kind) {
     assert(dualTests(modified).empty());
     auto dual = dualTests(glsl);
     const std::string modes = "#extension GL_AMD_shader_early_and_late_fragment_tests : require\n"
-                              "layout(early_and_late_fragment_tests_amd) in;\n";
+                              "layout(early_and_late_fragment_tests_amd) in;\n"
+                              "layout(depth_unchanged) out float gl_FragDepth;\n";
     assert(dual.find(modes) == glsl.find('\n')+1);
+    const std::string depth = "    gl_FragDepth = gl_FragCoord.z;\n";
+    const std::string compare = "    d3d_alpha_test(oC0.a);\n";
+    assert(dual.find(compare+depth) != dual.npos);
+    dual.erase(dual.find(depth), depth.size());
     assert(dual.erase(dual.find(modes), modes.size()) == glsl);
     assert(benchfog::specialize(modified).empty());
     const auto fixed = benchfog::specialize(glsl);

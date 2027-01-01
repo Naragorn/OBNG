@@ -15,7 +15,7 @@ static bool buildVegetation(VulkanDevice& d, ShaderModule& m, const std::string&
                              : fog ? ::benchfog::specialize(glsl) : early(glsl, kind);
         if (!candidate.empty() && d.CompileModule(candidate, true, name, m, timed)) {
             m.benchFog = fog;
-            if (proof() || phase()) {
+            if (proof() || phase() || dual) {
                 ShaderModule reference;
                 if (!d.CompileModule(glsl, true, name, reference, false)) std::abort();
                 if (m.psInMask != reference.psInMask) std::abort();

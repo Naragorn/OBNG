@@ -32,7 +32,13 @@ static uint8_t fogKey(const ShaderModule& shader, const DWORD* states, bool orig
 }
 
 static void setVegetation(PipelineKey& k, const ShaderModule& shader, const DWORD* states, uint64_t frame, bool profile) {
-    k.ps = selectVegetation(shader, frame);
+    // A single interpolated depth is not a substitute for per-sample Z.
+    if (shader.benchOriginal && k.samples > 1 && ::vegetation::dualDepth()) {
+        if (::vegetation::proof() || ::vegetation::phase()) std::abort();
+        k.ps = shader.benchOriginal;
+    } else {
+        k.ps = selectVegetation(shader, frame);
+    }
     k.alphaTest = fogKey(shader, states, k.ps == shader.benchOriginal);
     if (profile && ::vegetation::coverage() && fragment::replay().mode == 1) k.alphaTest = 0;
 }
