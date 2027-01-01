@@ -15,6 +15,7 @@ from paired_plan import preset
 from paired_report import report, export
 from vegetation_checks import activation, fog_bindings, compiled_programs
 from replay_checks import receipts
+from replay_report import mixed_proof
 
 
 def proof(run, meta):
@@ -38,11 +39,10 @@ def proof(run, meta):
     repeated = receipts(text)
     if repeated:
         result['repeated'] = repeated
-    if mode in ('fog-proof','quad-proof'):
-        if mode == 'fog-proof':
-            result['keys'] = fog_bindings(text, len(tags)+len(repeated))
-        if mode == 'quad-proof':
-            require(('406','1') in repeated and ('15','0') in repeated, 'missing repeated grass or leaves')
+    if mode == 'quad-proof':
+        mixed_proof(text, plan.EYE if meta['vr'] else plan.DESKTOP)
+    if mode == 'fog-proof':
+        result['keys'] = fog_bindings(text, len(tags)+len(repeated))
         touched = re.findall(r'^AlphaProof .* touched=(\d+) ', text, re.M)
         require(len(touched) == len(samples) and
                 any(t == '406' and b == '1' and int(n) for (t, _, b), n in zip(samples, touched)),
