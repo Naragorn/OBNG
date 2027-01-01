@@ -11,6 +11,7 @@ clang++ -O2 -Wall -Wextra -Werror -std=c++17 -I"$q/fork/src/RHI/Vulkan" tools/vi
 extra=()
 if [[ ${1:-} == --opaque ]]; then extra+=(--opaque); shift; fi
 if [[ ${1:-} == --gradients ]]; then extra+=(--gradients); shift; fi
+if [[ ${1:-} == --post-trace ]]; then extra+=(--post-trace); shift; fi
 python3 -B tools/viblivion/vegetation_overlay.py --mixed-proof --repeat-proof --tiles "${extra[@]}"
 python3 -B tools/viblivion/survey_overlay.py "$@"
 ninja -C "$q/build" -j2 Oblivion

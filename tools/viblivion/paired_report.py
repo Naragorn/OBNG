@@ -13,6 +13,7 @@ from vegetation_checks import activation, probe_ini, pair_ini, coverage_ini, dua
 import bench_native
 import tile_checks as tiles
 import opaque_checks as opaque
+import post_checks as post
 import bench_plan as plan
 import bench_report
 from merge_xr import FORK, ROOT, UPSTREAM
@@ -213,9 +214,10 @@ def classic(run, meta, *, battery=False):
     return dict(options='OBNG', positions=positions, scenes=scenes)
 
 
-def report(run, *, battery=False, fragments=False, shader_pairs=False, coverage=False, survey=False):
+def report(run, *, battery=False, fragments=False, shader_pairs=False, coverage=False, survey=False, post_trace=False):
     require((run/'bin/coverage.bin').is_file() == coverage, 'keep sample-count replays out of timings')
     meta = json.loads((run/'meta.json').read_text())
+    require(meta.get('post_trace',False)==post_trace==(run/'bin/post.bin').is_file(), 'separate post timings')
     has_survey = (run/'bin/OBNGGrass.log').exists() or any(run.glob('scenario/*-slot*/plugin-logs/OBNGGrass.log'))
     require(has_survey == survey == meta.get('grass_survey',False), 'keep grass replays out of timings')
     path = (run if meta['engine']=='classic' else run/'bin')/'OBNGFixed.bin'
@@ -234,6 +236,8 @@ def report(run, *, battery=False, fragments=False, shader_pairs=False, coverage=
     require(plan.digest(template) == plan.INI_SHA, 'different retail template')
     ini = pair.preset(template.read_bytes(), meta['engine'] == 'native', vr, profile, meta.get('release', False),
                       meta.get('geometry'), meta.get('alpha'), meta.get('early'), meta.get('fog'), meta.get('quad'))
+    if post_trace:
+        ini=post.settings(ini,meta)
     if meta.get('placement'):
         require(meta['engine']=='native','native placement only')
         ini = plan.apply_settings(ini,{'Display':{'bBenchGrassPlacement':1}})

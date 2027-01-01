@@ -12,6 +12,7 @@ import time
 import bench_native as native
 import tile_checks as tiles
 import opaque_checks as opaque
+import post_checks as post
 import gradient_checks as gradients
 from bench_frames import require
 import bench_plan as plan
@@ -129,6 +130,9 @@ def check_candidate(variant):
 
 def diagnostic_mode(variant, gpu_profile=False, fragment_probe=False, shader_pairs=None, shader_validation=None):
     check_candidate(variant)
+    if variant=='post-trace':
+        require(not (gpu_profile or fragment_probe or shader_pairs is not None or shader_validation),
+                'post trace must run alone')
     if variant in ('mask-proof',*gradients.PROOFS):
         require(not (gpu_profile or fragment_probe or shader_pairs is not None or shader_validation),
                 'vegetation proof must run alone')
@@ -161,7 +165,7 @@ def native_run(name, vr, variant, gpu_profile=False, fragment_probe=False, shade
     require(not fixed or variant in ('grass-survey','placement-control'), 'unsupported replay variant')
     require(variant != 'placement-control' or fixed, 'placement control requires a frozen packet')
     validation = diagnostic_mode(variant, gpu_profile, fragment_probe, shader_pairs, shader_validation)
-    profile = shader_pairs is not None or fragment_probe or gpu_profile or bool(validation) or variant in ('profile','coverage')
+    profile = shader_pairs is not None or fragment_probe or gpu_profile or bool(validation) or variant in ('profile','coverage','post-trace')
     options = 'RenderThread='+('0' if variant == 'serial' else '1')
 
     def prepare(root, run, meta):
@@ -175,6 +179,9 @@ def native_run(name, vr, variant, gpu_profile=False, fragment_probe=False, shade
         configure(run, meta, options, variant == 'release', variant if variant in GEOMETRY else None,
                   variant if variant in ALPHA else None, variant if variant in EARLY else None,
                   variant if variant in FOG else None, variant if variant in QUAD else None)
+        if variant=='post-trace':
+            meta['post_trace']=True
+            write_ini(run,meta,post.settings((run/'start.ini').read_bytes(),meta))
         if variant in ('placement','placement-control'):
             meta['placement'] = True
             write_ini(run,meta,plan.apply_settings((run/'start.ini').read_bytes(),{'Display':{'bBenchGrassPlacement':1}}))
@@ -248,7 +255,7 @@ def main():
                       help='diagnostic four-frame blocks with native early, quad, dual, wave, mask, opaque, order or tile, 1 for ABBA or 2 for BAAB')
     mode.add_argument('--fragment-probe', action='store_true',
                       help='collect invocation and depth controls on native off, early, quad, dual or wave, no timing')
-    choices = '|'.join(('profile','grass-survey','placement','coverage','serial','core','sync','release','reference','previous','presurvey', *GEOMETRY, *ALPHA, *EARLY, 'fog-proof', *QUAD, *DUAL, *WAVE, *MASK, *gradients.PROOFS, *opaque.TRIALS, *tiles.TRIALS))
+    choices = '|'.join(('profile','grass-survey','placement','post-trace','coverage','serial','core','sync','release','reference','previous','presurvey', *GEOMETRY, *ALPHA, *EARLY, 'fog-proof', *QUAD, *DUAL, *WAVE, *MASK, *gradients.PROOFS, *opaque.TRIALS, *tiles.TRIALS))
     parser.add_argument('specs', nargs='+', help=f'name:classic|native:desktop|xr[:{choices}]')
     args = parser.parse_args()
     for spec in args.specs:
