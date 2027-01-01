@@ -6,6 +6,28 @@
 #include <cstring>
 #include <strings.h>
 
+#ifdef BENCH_SHADER_KEYS
+// Use the pinned private compiler's actual cache naming code in this
+// standalone test. The negative control is only a string for key lookup.
+#include "ShaderCompiler.cpp"
+static std::string cacheKey(const std::string& glsl) {
+    rhi::vk::Hash128 h;
+    h.Add(rhi::vk::kCacheSalt, sizeof(rhi::vk::kCacheSalt));
+    h.Add("frag",4);
+    h.Add(glsl.data(), glsl.size());
+    return h.Hex();
+}
+
+static void printKeys(const char* name, const std::string& glsl) {
+    auto bare = glsl;
+    bare.insert(bare.find('\n')+1,
+                "#extension GL_AMD_shader_early_and_late_fragment_tests : require\n"
+                "layout(early_and_late_fragment_tests_amd) in;\n");
+    printf("%s %s %s %s\n",name,cacheKey(glsl).c_str(),cacheKey(bare).c_str(),
+           cacheKey(vegetation::dualTests(glsl)).c_str());
+}
+#endif
+
 static void check(const std::string& glsl, vegetation::Kind kind) {
     using namespace vegetation;
     assert(identify(glsl) == kind);
@@ -90,6 +112,9 @@ int main(int argc, char** argv) {
         rhi::vk::DxsoShaderInfo info{};
         assert(rhi::vk::TranslateDxso(code.data(),code.size(),{},source,info,err));
         check(source, grass ? vegetation::Kind::Grass : vegetation::Kind::Leaf);
+#ifdef BENCH_SHADER_KEYS
+        printKeys(name,source);
+#endif
         ++seen;
     }
     assert(seen == 6);

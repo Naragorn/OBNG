@@ -1,9 +1,21 @@
 """Verify the exact execution-mode delta and reject partial shader controls."""
 import unittest
 from shader_modes import DUAL, check_quad, original_lines, check_depth
+from shader_delta_report import cache_keys
 
 
 class ShaderModes(unittest.TestCase):
+    def test_cache_pairs(self):
+        names = [f'GRASS200{i}.pso' for i in range(2,6)] + ['STLEAF2000.pso','STLEAF2001.pso']
+        lines = [name+' '+' '.join(f'{3*i+j:032x}' for j in range(3)) for i,name in enumerate(names)]
+        self.assertEqual(list(cache_keys(lines)),names)
+        for bad in (lines[1:],lines+lines[:1],lines[:5]+[lines[4]],
+                    [lines[0].replace('GRASS2002','../unknown')]+lines[1:],
+                    [lines[0].replace('0000','../../')]+lines[1:],
+                    [lines[0].replace('0001','0000')]+lines[1:]):
+            with self.assertRaises(ValueError):
+                cache_keys(bad)
+
     def test_quad(self):
         before = ['OpExecutionMode %3 QuadDerivativesKHR','OpExecutionMode %3 RequireFullQuadsKHR',
                   'OpImageSampleImplicitLod','OpGroupNonUniformQuadAnyKHR']
