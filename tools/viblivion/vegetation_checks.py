@@ -3,12 +3,12 @@ import re
 
 from bench_frames import require
 from bench_plan import apply_settings
-from paired_plan import EARLY, FOG
+from paired_plan import EARLY, FOG, QUAD
 
 
 def coverage_ini(ini, meta):
     require(meta['engine'] == 'native' and meta['profile'] and meta['options'] == 'RenderThread=1'
-            and not any(meta.get(k) for k in ('geometry', 'alpha', 'fog', 'early', 'fragment_probe',
+            and not any(meta.get(k) for k in ('geometry', 'alpha', 'fog', 'early', 'quad', 'fragment_probe',
                                              'shader_pairs', 'release', 'reference', 'previous', 'validation')),
             'mixed coverage control')
     return apply_settings(ini, {'Display': {'bBenchAlphaCoverage': 1}})
@@ -17,13 +17,14 @@ def coverage_ini(ini, meta):
 def probe_ini(ini, meta):
     require(meta['engine'] == 'native' and meta['profile'] and meta['options'] == 'RenderThread=1'
             and meta.get('early') in (None, 'early') and not any(meta.get(k) for k in
-            ('geometry', 'coverage', 'alpha', 'fog', 'shader_pairs', 'release', 'reference', 'previous', 'validation')), 'mixed probe')
+            ('geometry', 'coverage', 'alpha', 'fog', 'quad', 'shader_pairs', 'release', 'reference', 'previous', 'validation')), 'mixed probe')
     return apply_settings(ini, {'Display': {'bBenchFragmentProbe': 1}})
 
 
 def pair_ini(ini, meta):
     require(meta['engine'] == 'native' and meta['profile'] and meta['options'] == 'RenderThread=1'
-            and (meta.get('early'), meta.get('fog')) in (('early', None), (None, 'fog'))
+            and (meta.get('early'), meta.get('fog'), meta.get('quad')) in
+                (('early', None, None), (None, 'fog', None), (None, None, 'quad'))
             and meta.get('shader_pairs') in (1,2) and not any(meta.get(k) for k in
             ('geometry', 'coverage', 'alpha', 'fragment_probe', 'release', 'reference', 'previous', 'validation')),
             'mixed shader pairs')
@@ -31,18 +32,19 @@ def pair_ini(ini, meta):
 
 
 def activation(text, mode):
-    require(mode in EARLY+FOG, 'unknown shader trial')
+    require(mode in EARLY+FOG+QUAD, 'unknown shader trial')
     family, _, suffix = mode.partition('-')
     expected = {suffix} if suffix in ('grass','leaves') else {'grass', 'leaves'}
-    label = family.title()+'Stage '
-    ready = re.findall(r'^'+label+r'(grass|leaves) ready proof=([01])$', text, re.M)
+    programs = {('Fog' if family == 'quad' and k == 'leaves' else family.title(), k) for k in expected}
+    ready = re.findall(r'^(Early|Fog|Quad)Stage (grass|leaves) ready proof=([01])$', text, re.M)
     proof = suffix == 'proof'
-    require(len(ready) == text.count('EarlyStage ')+text.count('FogStage ') and 'shader compile failed' not in text
+    require(len(ready) == sum(text.count(k+'Stage ') for k in ('Early','Fog','Quad'))
+            and 'shader compile failed' not in text
             and 'shader translation failed' not in text, 'unexpected shader fallback')
-    require({kind for kind, _ in ready} == expected and all(int(v) == proof for _, v in ready),
+    require({(k,kind) for k,kind,_ in ready} == programs and all(int(v) == proof for _,_,v in ready),
             'missing or unexpected shader route')
     require(('AlphaProof' in text) == proof, 'readback and timing mixed')
-    require(('FogBind ' in text) == (family == 'fog' and proof), 'missing or unexpected fog replay')
+    require(('FogBind ' in text) == (family in ('fog','quad') and proof), 'missing or unexpected fog replay')
 
 
 def fog_bindings(text, count):

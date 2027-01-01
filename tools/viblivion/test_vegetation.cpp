@@ -1,5 +1,5 @@
 // Check the reviewed private translations, never ship the package or generated source.
-#include "FogLogic.h"
+#include "QuadLogic.h"
 #include "DxsoTranslator.h"
 #include <cassert>
 #include <cstdio>
@@ -21,6 +21,23 @@ static void check(const std::string& glsl, vegetation::Kind kind) {
     assert(fixed.substr(fixed.find("void shader_main()")) == glsl.substr(main));
     assert(fixed.substr(fixed.find("void d3d_alpha_test")) == glsl.substr(glsl.find("void d3d_alpha_test")));
     assert(early(glsl, Kind::Other).empty());
+    const auto grouped = grassquad::specialize(glsl);
+    assert(grassquad::specialize(modified).empty());
+    assert(grouped.empty() == (kind != Kind::Grass));
+    if (kind == Kind::Grass) {
+        const auto vote = grouped.find("subgroupQuadAny(");
+        const auto reject = grouped.find("if (!benchKeepLane) discard;");
+        assert(grouped.find("layout(quad_derivatives) in;") < vote);
+        assert(grouped.find("layout(full_quads) in;") < vote);
+        assert(grouped.find("texture(s0,") < vote && vote < reject && reject < grouped.find("void main()"));
+        assert(grouped.find("!gl_HelperInvocation") < reject);
+        assert(grouped.find("demote;") == grouped.npos && grouped.find("d3d_alpha_test") == grouped.npos);
+        for (auto sampler : {"texture(s1,", "texture(s2,", "texture(s3,"}) {
+            if (glsl.find(sampler) == glsl.npos) continue;
+            const auto at = grouped.find(sampler);
+            assert(vote < at && at < reject);
+        }
+    }
     const auto result = early(glsl, kind);
     const auto fetch = result.find("texture(s0,");
     const auto test = result.find("d3d_alpha_test(r0.w);");
@@ -36,6 +53,8 @@ static void check(const std::string& glsl, vegetation::Kind kind) {
             assert(result.find("r0 = benchDiffuse;") > result.find("texture(s1,"));
     }
     for (bool grass : {false,true}) for (bool leaf : {false,true}) for (bool feature : {false,true}) {
+        assert(grassquad::enabled(grass, feature, kind) == (kind == Kind::Grass && grass && feature));
+        assert(!grassquad::enabled(grass, feature, Kind::Other));
         assert(!allowed(Kind::Other, grass, leaf, feature));
         assert(allowed(kind, grass, leaf, feature) == (kind == Kind::Grass ? grass && feature : leaf));
     }

@@ -1,13 +1,17 @@
-// Shader-build time only. The original module is needed solely for the
-// in-game differential replay. Its input interface must be unchanged.
+// Shader-build time only. Retain the original for replays and paired profiles.
+// Both versions must use the same fragment input interface.
 static bool buildVegetation(VulkanDevice& d, ShaderModule& m, const std::string& glsl,
                             const char* name, bool timed) {
     using namespace ::vegetation;
     m.benchFog = false;
     const auto kind = m.pixel ? identify(glsl) : Kind::Other;
-    const bool fog = allowed(kind, fogGrass(), fogLeaves(), true);
-    if (fog || allowed(kind, grass(), leaves(), d.m_bBenchDemote)) {
-        const auto candidate = fog ? ::benchfog::specialize(glsl) : early(glsl, kind);
+    // A prior blended-grass comparison differed. Keep that route proof-only.
+    const bool fog = allowed(kind, fogGrass() && proof(), fogLeaves(), true);
+    const bool grouped = ::grassquad::enabled(quad(), d.m_bBenchQuad, kind);
+    if (grouped || fog || allowed(kind, grass(), leaves(), d.m_bBenchDemote)) {
+        const char* label = grouped ? "Quad" : fog ? "Fog" : "Early";
+        const auto candidate = grouped ? ::grassquad::specialize(glsl)
+                             : fog ? ::benchfog::specialize(glsl) : early(glsl, kind);
         if (!candidate.empty() && d.CompileModule(candidate, true, name, m, timed)) {
             m.benchFog = fog;
             if (proof() || phase()) {
@@ -16,12 +20,12 @@ static bool buildVegetation(VulkanDevice& d, ShaderModule& m, const std::string&
                 if (m.psInMask != reference.psInMask) std::abort();
                 m.benchOriginal = reference.module;
             }
-            fprintf(stderr, "%sStage %s ready proof=%u\n", fog ? "Fog" : "Early",
+            fprintf(stderr, "%sStage %s ready proof=%u\n", label,
                     kind == Kind::Grass ? "grass" : "leaves", unsigned(proof()));
             if (proof()) fprintf(stderr, "EarlyCompiled bytes=%zu\n", glsl.size());
             return true;
         }
-        fprintf(stderr, "%sStage fallback\n", fog ? "Fog" : "Early");
+        fprintf(stderr, "%sStage fallback\n", label);
     }
     return d.CompileModule(glsl, m.pixel, name, m, timed);
 }

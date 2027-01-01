@@ -23,7 +23,7 @@ def reference(frame, phase):
     return ((frame-1) % 4 in (0, 3)) == (phase == 1)
 
 
-def decode(data, phase, fog):
+def decode(data, phase, fog, leaves_only=False):
     require(phase in (1, 2) and 0 < len(data) <= CAPACITY*64 and not len(data) % 64,
             'invalid paired draw trace')
     output = {}
@@ -32,6 +32,7 @@ def decode(data, phase, fog):
         original = reference(frame, phase)
         require(not reserved and originals == (draws if original else 0), 'wrong or mixed module selection')
         require(specialized <= draws and (not specialized or (fog and not original)), 'wrong state key')
+        require(not leaves_only or tag == 14 or not specialized, 'unexpected grass fog key')
         require(elements >= draws and (draws or not (elements or signature)), 'inconsistent workload')
         output[frame, tag] = (signature, elements, draws, specialized)
     return output
@@ -63,7 +64,7 @@ def stable(group, work, gpu, tag):
             not any(int(gpu[i][col]) for i in group for col in bad))
 
 
-def summarize_window(ids, work, times, gpu, phase, fog):
+def summarize_window(ids, work, times, gpu, phase, fog, leaves_only=False):
     groups = blocks(ids)
     list(summarize(times, ids, gpu))  # Verify timestamps against the native scene totals.
     for tag in TAGS:
@@ -71,24 +72,25 @@ def summarize_window(ids, work, times, gpu, phase, fog):
         sample = {i: times[i][tag] for i in ids}
         draws = sum(work[i, tag][2] for g in groups for i in g if not reference(i, phase))
         specialized = sum(work[i, tag][3] for g in groups for i in g)
-        require(draws and (not fog or specialized), 'no active shader in this window')
+        need_key = fog and (not leaves_only or tag == 14)
+        require(draws and (not need_key or specialized), 'no active shader in this window')
         for label, selected in [('all',groups),('matched',matched)]:
             yield [tag, draws, specialized, label, *details(selected, phase, sample)]
 
 
 def analyze(run, meta):
     result = report(run, shader_pairs=True)
-    family = meta.get('early') or meta.get('fog')
+    family = meta.get('early') or meta.get('fog') or meta.get('quad')
     phase = meta['shader_pairs']
     folder = run/'bin'
     start, _ = native_script((folder/'Harness.log').read_text(errors='replace'))
-    work = decode((folder/'shader-pairs.bin').read_bytes(), phase, family == 'fog')
+    work = decode((folder/'shader-pairs.bin').read_bytes(), phase, family != 'early', family == 'quad')
     _, presents, gpu = read_profiles(folder)
     with (folder/'scene.bin').open('rb') as stream:
         times = intervals(stream)
     for name, (a, b) in WINDOWS.items():
         ids = [row[1] for row in window(presents, start+a*NS, start+b*NS)[1:]]
-        for row in summarize_window(ids, work, times, gpu, phase, family == 'fog'):
+        for row in summarize_window(ids, work, times, gpu, phase, family != 'early', family == 'quad'):
             yield [run.name, 'xr' if result['vr'] else 'desktop', family, phase, name, *row]
 
 

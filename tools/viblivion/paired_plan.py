@@ -47,11 +47,16 @@ def quality():
 
 EARLY = ('early', 'early-grass', 'early-leaves', 'early-proof')
 FOG = ('fog', 'fog-grass', 'fog-leaves', 'fog-proof')
+QUAD = ('quad', 'quad-grass', 'quad-proof')
 ALPHA = ('alpha', 'alpha-proof')
 GEOMETRY = ('land', 'grass', 'both', 'proof')
 
 
-def preset(template, native, vr, profile=False, release=False, geometry=None, alpha=None, early=None, fog=None):
+def preset(template, native, vr, profile=False, release=False, geometry=None, alpha=None, early=None, fog=None, quad=None):
+    if quad is not None and (quad not in QUAD or not native or geometry or alpha or release or early or fog):
+        raise ValueError('quad requires a standalone native run')
+    if quad == 'quad-proof' and profile:
+        raise ValueError('quad readbacks invalidate GPU timings')
     if fog is not None and (fog not in FOG or not native or geometry or alpha or release or early):
         raise ValueError('fog requires a standalone native run')
     if fog == 'fog-proof' and profile:
@@ -74,6 +79,9 @@ def preset(template, native, vr, profile=False, release=False, geometry=None, al
     if native:
         settings = plan.settings(vr, profile)
         edits['VR'] = settings['VR']
+        if quad:
+            edits['Display'].update(bBenchQuadGrass=1, bBenchFogLeaves=int(quad != 'quad-grass'),
+                                    bBenchFogProof=int(quad == 'quad-proof'))
         if fog:
             edits['Display'].update(bBenchFogGrass=int(fog != 'fog-leaves'),
                                     bBenchFogLeaves=int(fog != 'fog-grass'),

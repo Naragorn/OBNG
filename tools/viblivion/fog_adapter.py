@@ -5,8 +5,16 @@ from guarded_overlay import replace
 
 def install(files, vk):
     sites = {
-        'VkDevice.h': [('bool pixel = false;', 'bool pixel = false, benchFog = false;')],
-        'VkResources.cpp': [('#include "VegetationLogic.h"', '#include "FogLogic.h"')],
+        'VkDevice.h': [('bool pixel = false;', 'bool pixel = false, benchFog = false;'),
+                       ('bool m_bBenchDemote = false;', 'bool m_bBenchDemote = false, m_bBenchQuad = false;')],
+        'VkDevice.cpp': [('    openxr::AddDeviceExtensions(kDevExt, kExt);\n'
+                          '    VkPhysicalDeviceShaderDemoteToHelperInvocationFeaturesEXT demote{'
+                          'VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_DEMOTE_TO_HELPER_INVOCATION_FEATURES_EXT};\n'
+                          '    m_bBenchDemote = enableDemote(m_hPhysical, e12, kDevExt, kExt, demote);',
+                          '    VegetationFeatures features;\n'
+                          '    enableVegetation(*this, e12, kDevExt, kExt, features);')],
+        'VkResources.cpp': [('#include "VegetationLogic.h"', '#include "FogLogic.h"'),
+                            ('#include "FogLogic.h"', '#include "FogLogic.h"\n#include "QuadLogic.h"')],
         'VkDraw.cpp': [('#include "AlphaMode.h"', '#include "AlphaMode.h"\n#include "FogLogic.h"\n#include "ShaderPairLogic.h"\n#include <cstdio>'),
                        ('    k.ps = selectVegetation(*db.ps);\n'
                         '    k.alphaTest = ::benchalpha::key(m_adwRS[D3DRS_ALPHATESTENABLE], m_adwRS[D3DRS_ALPHAFUNC]);',
@@ -32,6 +40,14 @@ def install(files, vk):
 
 def sample_both(body):
     site = '    const bool grass = tag == 406;'
-    return replace(body, site, site+'''
+    body = replace(body, site, site+'''
     if (::vegetation::proof() && grass &&
         (bool(a.rs[D3DRS_ALPHABLENDENABLE]) != (paintedAlpha[1] != 1))) return false;''')
+    # A fixed stride can repeatedly hit the same draw after the frame gap.
+    old = '    if (trials[grass] >= 7 || ++seen[grass] % 37 != 3) return false;'
+    return replace(body, old, '''    if (::vegetation::proof()) {
+        constexpr unsigned picks[] = {3, 17, 7, 29, 11, 37, 5, 23, 41, 13, 31, 2, 19, 43, 47, 53};
+        if (trials[grass] >= sizeof(picks)/sizeof(*picks)) return false;
+        if (++seen[grass] < picks[trials[grass]]) return false;
+        seen[grass] = 0;
+    } else if (trials[grass] >= 7 || ++seen[grass] % 37 != 3) return false;''')

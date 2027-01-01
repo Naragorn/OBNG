@@ -1,4 +1,6 @@
 namespace vegetation {
+static SettingT<INISettingCollection> quadBlades("bBenchQuadGrass:Display", false);
+bool quad() { return quadBlades.uValue.b; }
 static SettingT<INISettingCollection> fogBlades("bBenchFogGrass:Display", false);
 static SettingT<INISettingCollection> fogTrees("bBenchFogLeaves:Display", false);
 static SettingT<INISettingCollection> fogCompare("bBenchFogProof:Display", false);

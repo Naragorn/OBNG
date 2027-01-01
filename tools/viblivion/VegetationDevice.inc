@@ -19,3 +19,4 @@ static bool enableDemote(VkPhysicalDevice gpu, VkPhysicalDeviceVulkan12Features&
     names.push_back(name);
     return true;
 }
+#include "QuadDevice.inc"

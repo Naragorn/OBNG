@@ -21,3 +21,6 @@ for test in fog shader_pairs; do
     clang++ -O2 -Wall -Wextra -Werror -std=c++17 "tools/viblivion/test_${test}.cpp" -o "$q/test_${test}"
     "$q/test_${test}"
 done
+clang++ -O2 -Wall -Wextra -Werror -Wno-missing-field-initializers -std=c++17 \
+    -I"$q/fork/src/ThirdParty/vulkan-headers/include" tools/viblivion/test_quad_device.cpp -o "$q/test_quad_device"
+"$q/test_quad_device"

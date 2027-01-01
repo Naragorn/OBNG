@@ -21,9 +21,9 @@ def proof(run, meta):
     require(meta['fork'] == FORK and meta['upstream'] == UPSTREAM and not meta['profile']
             and meta['scenario'] == 'paired' and meta['exit'] == 0, 'incorrect proof build or failed run')
     template = (ROOT/'input/Oblivion_default.ini').read_bytes()
-    mode = meta.get('early') or meta.get('fog')
-    require(mode in ('early-proof', 'fog-proof'), 'wrong replay')
-    ini = preset(template, True, meta['vr'], early=meta.get('early'), fog=meta.get('fog'))
+    mode = meta.get('early') or meta.get('fog') or meta.get('quad')
+    require(mode in ('early-proof', 'fog-proof', 'quad-proof'), 'wrong replay')
+    ini = preset(template, True, meta['vr'], early=meta.get('early'), fog=meta.get('fog'), quad=meta.get('quad'))
     require((run/'start.ini').read_bytes() == ini,
             'proof quality drift')
     text = (run/'stdout.log').read_text(errors='replace')
@@ -38,8 +38,11 @@ def proof(run, meta):
     repeated = receipts(text)
     if repeated:
         result['repeated'] = repeated
-    if mode == 'fog-proof':
-        result['keys'] = fog_bindings(text, len(samples)+len(repeated))
+    if mode in ('fog-proof','quad-proof'):
+        draws = tags+[t for t, _ in repeated]
+        result['keys'] = fog_bindings(text, len(draws) if mode == 'fog-proof' else draws.count('15'))
+        if mode == 'quad-proof':
+            require(('406','1') in repeated and ('15','0') in repeated, 'missing repeated grass or leaves')
         touched = re.findall(r'^AlphaProof .* touched=(\d+) ', text, re.M)
         require(len(touched) == len(samples) and
                 any(t == '406' and b == '1' and int(n) for (t, _, b), n in zip(samples, touched)),
@@ -54,15 +57,15 @@ def variant(meta, profile):
     require(meta.get('engine') == 'native' and not any(meta.get(k) for k in
             ('geometry', 'alpha', 'release', 'reference', 'validation'))
             and meta['options'] == 'RenderThread=1' and meta['profile'] == profile, 'mixed trials')
-    require(not (meta.get('early') and meta.get('fog')), 'mixed shaders')
+    require(sum(bool(meta.get(k)) for k in ('early','fog','quad')) <= 1, 'mixed shaders')
     if meta.get('previous'):
-        require(not meta.get('early') and not meta.get('fog') and not profile, 'modified previous binary')
+        require(not meta.get('early') and not meta.get('fog') and not meta.get('quad') and not profile, 'modified previous binary')
         return 'previous'
-    return meta.get('early') or meta.get('fog') or 'off'
+    return meta.get('early') or meta.get('fog') or meta.get('quad') or 'off'
 
 
 def check(names, profile=False, family='early'):
-    require(family in ('early','fog'), 'invalid experiment')
+    require(family in ('early','fog','quad'), 'invalid experiment')
     require(len(set(names)) == len(names), 'duplicate runs')
     shared, results, diagnostics, intervals = {}, [], {}, []
     groups = {False: set(), True: set()}
@@ -87,7 +90,7 @@ def check(names, profile=False, family='early'):
             results.append(report(run))
     required = {'off', family}
     if not profile:
-        required.update(('classic', 'previous', family+'-proof', family+'-grass', family+'-leaves'))
+        required.update(('classic', 'previous', family+'-proof', family+'-grass', 'fog-leaves' if family == 'quad' else family+'-leaves'))
     require(all(g == required for g in groups.values()), 'incomplete desktop or stereo matrix')
     require(shared.get('previous') != shared['port'], 'identical builds')
     intervals.sort()
@@ -102,10 +105,12 @@ if __name__ == '__main__':
     modes.add_argument('--gpu-profile', action='store_true')
     modes.add_argument('--details', action='store_true')
     modes.add_argument('--conditions', action='store_true')
-    parser.add_argument('--fog', action='store_true')
+    trial = parser.add_mutually_exclusive_group()
+    trial.add_argument('--fog', action='store_true')
+    trial.add_argument('--quad', action='store_true')
     parser.add_argument('names', nargs='+')
     args = parser.parse_args()
-    results, proofs = check(args.names, args.gpu_profile, 'fog' if args.fog else 'early')
+    results, proofs = check(args.names, args.gpu_profile, 'quad' if args.quad else 'fog' if args.fog else 'early')
     if args.conditions:
         conditions(results, sys.stdout)
     elif args.details:

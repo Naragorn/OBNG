@@ -2,6 +2,7 @@
 namespace vegetation {
 bool grass();
 bool leaves();
+bool quad();
 bool fogGrass();
 bool fogLeaves();
 bool proof();
