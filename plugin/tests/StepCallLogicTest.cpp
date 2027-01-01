@@ -27,5 +27,12 @@ int main() {
 	Check(sc::Read(jump).kind == sc::Kind::kNotACall, "a jump does not come back: left alone");
 	const std::uint8_t pushed[sc::kSize] = {0x68, 0x00, 0xD8, 0x40, 0x00};
 	Check(sc::Read(pushed).kind == sc::Kind::kNotACall, "not a call");
+	const std::uint8_t clock[sc::kSize] = {0xE8, 0xC0, 0xF8, 0x06, 0x00};  // the update step's call of the clock at 0x0040D8AB, read in the EXE
+	Check(sc::Read(clock, 0x0040D8AB, 0x0047D170).kind == sc::Kind::kGames, "another call of the game's, by its own address");
+	std::uint8_t written[sc::kSize];
+	for (std::uint32_t target : {0x0047D170u, 0x10002780u, 0xF0001000u}) {
+		sc::Write(written, 0x0040D8AB, target);
+		Check(sc::Read(written, 0x0040D8AB, 0x0047D170).target == target, "a written call goes where it should");
+	}
 	return Failures();
 }

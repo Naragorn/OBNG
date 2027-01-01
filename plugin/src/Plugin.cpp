@@ -68,6 +68,7 @@
 #include "DeferredSleep.h"
 #include "PowerAttackAnimKeep.h"
 #include "FormCastCache.h"
+#include "FrameClock.h"
 #include "FrameLimit.h"
 #include "OwnerScanHint.h"
 #include "TopicSort.h"
@@ -573,6 +574,7 @@ uint32_t InstallProbesSideEffect(const obng::plugin::ShadowSettings& settings) {
 		obng::plugin::InstallRiderBlend(path, &Log);  // [Fix] RiderBlend: the rider rebind, the sequence's and the multi-target controller's ends, ClearInterpolators (entries)
 		obng::plugin::InstallEditorIdKeys(path, &Log);  // [Probe] EditorIdKeys: the editor-ID map's keys against their forms (a step hook, no patch)
 		obng::plugin::InstallUpdateNotice(path, &Log);  // [Updates] a request on a thread of its own and a step hook (no patch)
+		obng::plugin::InstallFrameClock(path, &Log);  // [Display] PreciseFrameClock: the clock's one call at 0x0040D8AB (no entry)
 		obng::plugin::InstallFrameLimit(path, &Log);  // [Display] FrameLimit: the wait behind the update step (StepHooks, no patch of its own)
 	}
 	obng::plugin::InstallActorCensus(settings, &Log);

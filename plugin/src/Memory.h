@@ -14,6 +14,9 @@ bool SafeWrite(UInt32 address, const void* data, UInt32 size);
 // another plugin's detour, or another game version, leaves the engine alone.
 bool Verify(UInt32 address, const UInt8* expected, UInt32 size);
 
+// Whether code stands at address: what another plugin's call goes to.
+bool IsExecutable(UInt32 address);
+
 // Executable memory for a trampoline; null when the system refuses.
 void* AllocExecutable(UInt32 size);
 

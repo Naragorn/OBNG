@@ -441,3 +441,8 @@ add_executable(StepCallLogicTest StepCallLogicTest.cpp)
 target_include_directories(StepCallLogicTest PRIVATE ../src ../../tests)
 target_compile_options(StepCallLogicTest PRIVATE -Wall -Wextra -Werror)
 add_test(NAME StepCallLogicTest COMMAND StepCallLogicTest)
+
+add_executable(FrameClockLogicTest FrameClockLogicTest.cpp)
+target_include_directories(FrameClockLogicTest PRIVATE ../src ../../src ../../tests)
+target_compile_options(FrameClockLogicTest PRIVATE -Wall -Wextra -Werror)
+add_test(NAME FrameClockLogicTest COMMAND FrameClockLogicTest)
