@@ -15,6 +15,7 @@ import opaque_checks as opaque
 import post_checks as post
 import gradient_checks as gradients
 import clear_checks as clears
+import mirror_checks as mirrors
 from bench_frames import require
 import bench_plan as plan
 from merge_xr import FORK, ROOT, UPSTREAM
@@ -134,7 +135,7 @@ def diagnostic_mode(variant, gpu_profile=False, fragment_probe=False, shader_pai
     if variant=='post-trace':
         require(not (gpu_profile or fragment_probe or shader_pairs is not None or shader_validation),
                 'post trace must run alone')
-    if variant in ('mask-proof',*gradients.PROOFS,clears.PROOF):
+    if variant in ('mask-proof',*gradients.PROOFS,clears.PROOF,mirrors.PROOF):
         require(not (gpu_profile or fragment_probe or shader_pairs is not None or shader_validation),
                 'vegetation proof must run alone')
     if variant in ('grass-survey','placement-control'):
@@ -163,6 +164,7 @@ def diagnostic_mode(variant, gpu_profile=False, fragment_probe=False, shader_pai
 
 
 def native_run(name, vr, variant, gpu_profile=False, fragment_probe=False, shader_pairs=None, shader_validation=None, *, fixed=None):
+    require(variant!=mirrors.PROOF or vr,'mirror requires XR')
     require(not fixed or variant in ('grass-survey','placement-control'), 'unsupported replay variant')
     require(variant != 'placement-control' or fixed, 'placement control requires a frozen packet')
     validation = diagnostic_mode(variant, gpu_profile, fragment_probe, shader_pairs, shader_validation)
@@ -205,6 +207,9 @@ def native_run(name, vr, variant, gpu_profile=False, fragment_probe=False, shade
             if shader_pairs is not None:
                 meta['shader_pairs'] = shader_pairs
             write_ini(run,meta,opaque.settings((run/'start.ini').read_bytes(),meta))
+        if variant==mirrors.PROOF:
+            meta['mirror']=variant
+            write_ini(run,meta,mirrors.settings((run/'start.ini').read_bytes(),meta))
         if variant in clears.CHOICES:
             meta['clear']=variant
             if shader_pairs is not None:
@@ -263,7 +268,7 @@ def main():
                       help='diagnostic four-frame blocks with native early, quad, dual, wave, mask, opaque, order or tile, 1 for ABBA or 2 for BAAB')
     mode.add_argument('--fragment-probe', action='store_true',
                       help='collect invocation and depth controls on native off, early, quad, dual or wave, no timing')
-    choices = '|'.join(('profile','grass-survey','placement','post-trace','coverage','serial','core','sync','release','reference','previous','presurvey', *GEOMETRY, *ALPHA, *EARLY, 'fog-proof', *QUAD, *DUAL, *WAVE, *MASK, *gradients.PROOFS, *gradients.LIVE, *clears.CHOICES, *opaque.TRIALS, *tiles.TRIALS))
+    choices = '|'.join(('profile','grass-survey','placement','post-trace','coverage','serial','core','sync','release','reference','previous','presurvey', *GEOMETRY, *ALPHA, *EARLY, 'fog-proof', *QUAD, *DUAL, *WAVE, *MASK, *gradients.PROOFS, *gradients.LIVE, *clears.CHOICES, mirrors.PROOF, *opaque.TRIALS, *tiles.TRIALS))
     parser.add_argument('specs', nargs='+', help=f'name:classic|native:desktop|xr[:{choices}]')
     args = parser.parse_args()
     for spec in args.specs:

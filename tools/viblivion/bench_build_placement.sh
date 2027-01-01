@@ -13,6 +13,7 @@ if [[ ${1:-} == --opaque ]]; then extra+=(--opaque); shift; fi
 if [[ ${1:-} == --gradients ]]; then extra+=(--gradients); shift; fi
 if [[ ${1:-} == --post-trace ]]; then extra+=(--post-trace); shift; fi
 if [[ ${1:-} == --fold-clear ]]; then extra+=(--fold-clear); shift; fi
+if [[ ${1:-} == --mirror-proof ]]; then extra+=(--mirror-proof); shift; fi
 python3 -B tools/viblivion/vegetation_overlay.py --mixed-proof --repeat-proof --tiles "${extra[@]}"
 python3 -B tools/viblivion/survey_overlay.py "$@"
 ninja -C "$q/build" -j2 Oblivion

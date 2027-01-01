@@ -103,6 +103,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--post-trace',action='store_true',help='time post draws')
     parser.add_argument('--fold-clear',action='store_true',help='merge a pending clear on a disjoint transition')
+    parser.add_argument('--mirror-proof',action='store_true',help='compare the mirror against a copy')
     parser.add_argument('--gradients',action='store_true',help='add explicit gradient replays')
     parser.add_argument('--opaque',action='store_true',help='enable optional blend proof')
     parser.add_argument('--tiles', action='store_true', help='enable the optional grass locality trial')
@@ -152,12 +153,16 @@ def main():
     post_adapter.install(files,vk,args.post_trace)
     import clear_adapter
     clear_adapter.install(files,args.fold_clear)
+    import mirror_adapter
+    stereo=mirror_adapter.install(files,vk,args.mirror_proof)
     for name in files:
         require((vk/name).resolve() == vk/name, 'unexpected destination link')
     for name, body in files.items():
         dest = vk/name
         if not dest.exists() or dest.read_text() != body:
             dest.write_text(body)
+    if stereo:
+        stereo[0].write_text(stereo[1])
 
 
 if __name__ == '__main__':

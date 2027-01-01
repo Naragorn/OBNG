@@ -75,6 +75,7 @@ def native(run, meta, *, battery=False):
     if gradient:
         require(options=='RenderThread=1','mixed grass trials')
         options+='+'+gradient
+    require(not meta.get('mirror') and 'MirrorProof ' not in text,'mirror readback in timings')
     options=clears.activation(meta,text,options)
     if meta.get('opaque'):
         require(meta['opaque'] in opaque.LIVE and options=='RenderThread=1','diagnostic or mixed opaque run')
