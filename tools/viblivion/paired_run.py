@@ -142,8 +142,8 @@ def diagnostic_mode(variant, gpu_profile=False, fragment_probe=False, shader_pai
         return None
     if variant == 'order-count':
         require(shader_pairs in (1,2), 'order counters require paired draws')
-    if variant in (*tiles.TRIALS,*opaque.TRIALS):
-        require(not fragment_probe and (variant in (*tiles.LIVE,*opaque.LIVE) or not any((gpu_profile, shader_validation, shader_pairs))),
+    if variant in (*tiles.TRIALS,*opaque.TRIALS,*gradients.LIVE):
+        require(not fragment_probe and (variant in (*tiles.LIVE,*opaque.LIVE,*gradients.LIVE) or not any((gpu_profile, shader_validation, shader_pairs))),
                 "geometry proof cannot be profiled")
         if shader_validation is not None:
             require(shader_validation in ('core','sync') and not gpu_profile, 'standalone geometry validation required')
@@ -204,8 +204,10 @@ def native_run(name, vr, variant, gpu_profile=False, fragment_probe=False, shade
             if shader_pairs is not None:
                 meta['shader_pairs'] = shader_pairs
             write_ini(run,meta,opaque.settings((run/'start.ini').read_bytes(),meta))
-        if variant in gradients.PROOFS:
+        if variant in (*gradients.PROOFS,*gradients.LIVE):
             meta['gradient'] = variant
+            if shader_pairs is not None:
+                meta['shader_pairs']=shader_pairs
             write_ini(run,meta,gradients.settings((run/'start.ini').read_bytes(),meta))
         if variant in MASK:
             meta['mask'] = variant
@@ -219,7 +221,7 @@ def native_run(name, vr, variant, gpu_profile=False, fragment_probe=False, shade
         if variant == 'coverage':
             meta['coverage'] = True
             write_ini(run, meta, coverage_ini((run/'start.ini').read_bytes(), meta))
-        if shader_pairs is not None and variant not in (*tiles.TRIALS,*opaque.TRIALS):
+        if shader_pairs is not None and variant not in (*tiles.TRIALS,*opaque.TRIALS,*gradients.LIVE):
             meta['shader_pairs'] = shader_pairs
             write_ini(run, meta, pair_ini((run/'start.ini').read_bytes(), meta))
         if fragment_probe:
@@ -255,18 +257,18 @@ def main():
                       help='diagnostic four-frame blocks with native early, quad, dual, wave, mask, opaque, order or tile, 1 for ABBA or 2 for BAAB')
     mode.add_argument('--fragment-probe', action='store_true',
                       help='collect invocation and depth controls on native off, early, quad, dual or wave, no timing')
-    choices = '|'.join(('profile','grass-survey','placement','post-trace','coverage','serial','core','sync','release','reference','previous','presurvey', *GEOMETRY, *ALPHA, *EARLY, 'fog-proof', *QUAD, *DUAL, *WAVE, *MASK, *gradients.PROOFS, *opaque.TRIALS, *tiles.TRIALS))
+    choices = '|'.join(('profile','grass-survey','placement','post-trace','coverage','serial','core','sync','release','reference','previous','presurvey', *GEOMETRY, *ALPHA, *EARLY, 'fog-proof', *QUAD, *DUAL, *WAVE, *MASK, *gradients.PROOFS, *gradients.LIVE, *opaque.TRIALS, *tiles.TRIALS))
     parser.add_argument('specs', nargs='+', help=f'name:classic|native:desktop|xr[:{choices}]')
     args = parser.parse_args()
     for spec in args.specs:
         m = re.fullmatch(rf'([A-Za-z0-9_-]+):(classic|native):(desktop|xr)(?::({choices}))?', spec)
         if not m or (m[2] == 'classic' and m[4] not in (None,'grass-survey','profile')) or (m[4] == 'release' and m[3] != 'xr'):
             parser.error(spec)
-        if (args.shader_pairs or args.shader_validation) and (m[2] != 'native' or m[4] not in (*COMBINED,*opaque.LIVE,*tiles.LIVE)):
+        if (args.shader_pairs or args.shader_validation) and (m[2] != 'native' or m[4] not in (*COMBINED,*opaque.LIVE,*tiles.LIVE,*gradients.LIVE)):
             parser.error('shader pairs or validation require native early, quad, dual, wave, mask, opaque, order or tile')
         if args.fragment_probe and (m[2] != 'native' or m[4] not in (None,*COMBINED)):
             parser.error('fragment probe requires native off, early, quad, dual or wave')
-        if args.gpu_profile and (m[2] != 'native' or m[4] not in ('reference', 'presurvey', 'placement', 'land', 'grass', 'both', 'alpha', *EARLY[:3], *QUAD[:2], 'dual', 'mask', *WAVE[:3], *opaque.LIVE,*tiles.LIVE)):
+        if args.gpu_profile and (m[2] != 'native' or m[4] not in ('reference', 'presurvey', 'placement', 'land', 'grass', 'both', 'alpha', *EARLY[:3], *QUAD[:2], 'dual', 'mask', *WAVE[:3], *opaque.LIVE,*tiles.LIVE,*gradients.LIVE)):
             parser.error('profiling requires a native reference or non-diagnostic trial')
         run, vr = ROOT/'runs'/m[1], m[3] == 'xr'
         require(run.resolve() == run and not run.exists(), 'fresh private directory required')

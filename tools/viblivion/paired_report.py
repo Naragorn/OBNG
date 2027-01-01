@@ -14,6 +14,7 @@ import bench_native
 import tile_checks as tiles
 import opaque_checks as opaque
 import post_checks as post
+import gradient_checks as gradients
 import bench_plan as plan
 import bench_report
 from merge_xr import FORK, ROOT, UPSTREAM
@@ -68,7 +69,11 @@ def native(run, meta, *, battery=False):
         options += '+' + trial
     else:
         require(not any(k+'Stage ' in text for k in ('Early','Fog','Quad','Dual','Wave','Mask')), 'unexpected active vegetation shader')
-    require(not meta.get('gradient') and 'FineStage ' not in text and 'CoarseStage ' not in text and 'CanopyStage ' not in text,'gradient readback in timings')
+    gradient=meta.get('gradient')
+    gradients.activation(text,gradient,meta.get('shader_pairs',0))
+    if gradient:
+        require(options=='RenderThread=1','mixed grass trials')
+        options+='+'+gradient
     if meta.get('opaque'):
         require(meta['opaque'] in opaque.LIVE and options=='RenderThread=1','diagnostic or mixed opaque run')
         opaque.stats(text,False,meta.get('shader_pairs',0),meta['opaque'] in ('order','order-count'))
@@ -215,6 +220,7 @@ def classic(run, meta, *, battery=False):
 
 
 def report(run, *, battery=False, fragments=False, shader_pairs=False, coverage=False, survey=False, post_trace=False):
+    require(not (run/'bin/gradient-bindings.bin').exists(),'shadow readback in timings')
     require((run/'bin/coverage.bin').is_file() == coverage, 'keep sample-count replays out of timings')
     meta = json.loads((run/'meta.json').read_text())
     require(meta.get('post_trace',False)==post_trace==(run/'bin/post.bin').is_file(), 'separate post timings')
@@ -251,7 +257,9 @@ def report(run, *, battery=False, fragments=False, shader_pairs=False, coverage=
     if coverage:
         ini = coverage_ini(ini, meta)
     require(shader_pairs == ('shader_pairs' in meta), 'shader pair metadata drift')
-    if blend:
+    if meta.get('gradient'):
+        ini=gradients.settings(ini,meta)
+    elif blend:
         require(fragments==(meta['opaque']=='order-count'),'keep invocation counters separate')
         ini = opaque.settings(ini,meta)
     elif tile:

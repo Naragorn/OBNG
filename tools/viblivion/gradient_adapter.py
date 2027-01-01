@@ -1,4 +1,4 @@
-"""Install the private proof-only discard/texture-gradient trials."""
+"""Install the private guarded shadow lookup trials."""
 from bench_plan import HERE
 from guarded_overlay import replace
 
@@ -28,14 +28,15 @@ unsigned mode() {
     site='    const bool masked = kind != Kind::Other && maskCoverage();'
     build=replace(build,site,site+'''
     const auto gradient=kind==Kind::Grass && glsl.size()==3128 && m.bench==::benchgeo::Shader::GrassPS &&
-                        proof() ? ::grassgrad::mode() : 0u;''')
+                        (proof() || ::grassgrad::mode()>=2) ? ::grassgrad::mode() : 0u;''')
     build=replace(build,'    if (masked || dual || grouped','    if (gradient || masked || dual || grouped')
     build=replace(build,'const char* label = masked ?', '''const char* label = gradient ? (gradient==1 ? "Fine" : gradient==2 ? "Coarse" : "Canopy")
                                      : masked ?''')
     build=replace(build,'const auto candidate = masked ?', '''const auto candidate = gradient==3 ? ::shadowlod::build(glsl)
                              : gradient ? ::grassgrad::build(glsl,gradient)
                              : masked ?''')
-    files['VegetationCompile.inc']=build
+    files['VegetationCompile.inc']=replace(build,'if (proof() || phase() || dual || masked)',
+                                                'if (proof() || phase() || dual || masked || gradient)')
     sample=files['AlphaProof.inc']
     site='static bool sampleAlpha('
     sample=replace(sample,site,'#include "GradientProof.inc"\n'+site)
@@ -44,9 +45,14 @@ unsigned mode() {
     if (::grassgrad::mode()) return ::vegetation::proof() && sampleGradient(d,tag);''')
     files['GradientBindings.inc']=(HERE/'GradientBindings.inc').read_text()
     site='static inline bool recordDraw('
-    body=replace(files['ShaderPairs.inc'],site,'#include "GradientBindings.inc"\n'+site)
+    files['ShadowReceipts.inc']=(HERE/'ShadowReceipts.inc').read_text()
+    body=replace(files['ShaderPairs.inc'],site,'#include "ShadowReceipts.inc"\n#include "GradientBindings.inc"\n'+site)
     site='    d.m_kProf.verts += count;'
     files['ShaderPairs.inc']=replace(body,site,site+'''
+    if (shader.benchOriginal && !::vegetation::proof() && ::grassgrad::mode()) {
+        static ShadowReceipts receipts;
+        receipts.mark(d,shader,key);
+    }
     if (shader.bench==::benchgeo::Shader::GrassPS && ::vegetation::proof() && ::grassgrad::mode()) {
         static GradientBindings bindings;
         bindings.append(d,count);

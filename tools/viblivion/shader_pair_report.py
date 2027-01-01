@@ -68,48 +68,53 @@ def stable(group, work, gpu, tag):
             not any(int(gpu[i][col]) for i in group for col in bad))
 
 
-def summarize_window(ids, work, times, gpu, phase, fog, leaves_only=False):
+def summarize_window(ids, work, times, gpu, phase, fog, leaves_only=False, tags=TAGS, inactive=False):
     groups = blocks(ids)
     list(summarize(times, ids, gpu))  # Verify timestamps against the native scene totals.
-    for tag in TAGS:
+    for tag in tags:
         matched = [g for g in groups if stable(g, work, gpu, tag)]
         sample = {i: times[i][tag] for i in ids}
         draws = sum(work[i, tag][2] for g in groups for i in g if not reference(i, phase))
         specialized = sum(work[i, tag][3] for g in groups for i in g)
         need_key = fog and (not leaves_only or tag == 14)
-        require(draws and (not need_key or specialized), 'no active shader in this window')
+        require((draws or inactive) and (not need_key or specialized), 'no active shader in this window')
         for label, selected in [('all',groups),('matched',matched)]:
             yield [tag, draws, specialized, label, *details(selected, phase, sample)]
 
 
-def whole_gpu(ids, work, gpu, phase):
+def whole_gpu(ids, work, gpu, phase, tags=TAGS):
     # A stable grass block can have different leaves and vice versa.
     groups = blocks(ids)
-    matched = [g for g in groups if all(stable(g, work, gpu, tag) for tag in TAGS)]
+    matched = [g for g in groups if all(stable(g, work, gpu, tag) for tag in tags)]
     sample = {i: float(gpu[i]['gpu_ms']) for i in ids}
     require(all(0 < ms < float('inf') for ms in sample.values()), 'invalid GPU duration')
-    draws = sum(work[i, tag][2] for g in groups for i in g if not reference(i, phase) for tag in TAGS)
-    specialized = sum(work[i, tag][3] for g in groups for i in g for tag in TAGS)
+    draws = sum(work[i, tag][2] for g in groups for i in g if not reference(i, phase) for tag in tags)
+    specialized = sum(work[i, tag][3] for g in groups for i in g for tag in tags)
     for label, selection in [('all',groups),('matched',matched)]:
         yield ['gpu_ms', draws, specialized, label, *details(selection, phase, sample)]
 
 
 def analyze(run, meta, whole=False):
     result = report(run, shader_pairs=True)
-    family = selected(meta)
+    shadow=meta.get("gradient")
+    family = shadow or selected(meta)
+    tags=(405,) if shadow else TAGS
     phase = meta['shader_pairs']
     folder = run/'bin'
     start, _ = native_script((folder/'Harness.log').read_text(errors='replace'))
     work = decode((folder/'shader-pairs.bin').read_bytes(), phase, family == 'fog', wave=family == 'wave')
+    if shadow:
+        require(not any(row[2] for (_,tag),row in work.items() if tag==14),'unexpected leaf shader')
     _, presents, gpu = read_profiles(folder)
     with (folder/'scene.bin').open('rb') as stream:
         times = intervals(stream)
     for name, (a, b) in WINDOWS.items():
         ids = [row[1] for row in window(presents, start+a*NS, start+b*NS)[1:]]
-        for row in summarize_window(ids, work, times, gpu, phase, family == 'fog'):
+        for row in summarize_window(ids, work, times, gpu, phase, family == 'fog',tags=tags,
+                                    inactive=bool(shadow and name=='market')):
             yield [run.name, 'xr' if result['vr'] else 'desktop', family, phase, name, *row]
         if whole:
-            for row in whole_gpu(ids, work, gpu, phase):
+            for row in whole_gpu(ids, work, gpu, phase, tags):
                 yield [run.name, 'xr' if result['vr'] else 'desktop', family, phase, name, *row]
 
 
@@ -126,6 +131,7 @@ def main():
         for field in ('binary', 'kernel', 'cpu', 'files', 'runtime', 'shaders', 'glyphs', 'assets',
                       'plan', 'paired_plan', 'runner'):
             require(shared.setdefault(field, meta[field]) == meta[field], field+' drift')
+        require(shared.setdefault('gradient',meta.get('gradient'))==meta.get('gradient'),'mixed gradient modes')
         launches.append((meta['started'], meta['finished']))
         rows.extend(analyze(run, meta, args.whole))
     launches.sort()

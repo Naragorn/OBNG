@@ -7,6 +7,48 @@ from paired_run import diagnostic_mode
 
 
 class Gradients(unittest.TestCase):
+    def test_time_and_activation(self):
+        from gradient_checks import activation,LIVE
+        template=b'[Display]\r\n'
+        meta=dict(engine='native',options='RenderThread=1',profile=True)
+        for live in LIVE:
+            rate=PROOFS.index(live+'-proof')+1
+            base=dict(meta,gradient=live,shader_pairs=2)
+            result=settings(template,base)
+            self.assertIn(f'iBenchGrassGradients={rate}'.encode(),result)
+            self.assertIn(b'iBenchVegetationPairs=2',result)
+            self.assertIn(b'bBenchEarlyProof=0',result)
+            self.assertIsNone(diagnostic_mode(live,shader_pairs=1))
+            self.assertEqual(diagnostic_mode(live,shader_validation='sync'),'sync')
+            log=live.title()+'Stage grass ready proof=0\n'
+            log+='ShadowReceipts original=0 candidate=1 fallback=0\n'
+            activation(log,live)
+            activation(log.replace("original=0","original=1"),live,2)
+            for k in ("original=0","fallback=0"):
+                with self.assertRaises(ValueError):
+                    activation(log.replace(k,k[:-1]+'1'),live)
+            for wrong in ('',log+'AlphaProof',log+'FineStage ',log.replace('proof=0','proof=1')):
+                with self.assertRaises(ValueError):
+                    activation(wrong,live)
+            for k,v in (('profile',False),('gradient','fine'),('opaque','order'),('validation','core'),('shader_pairs',3)):
+                with self.assertRaises(ValueError):
+                    settings(template,{**base,k:v})
+            with self.assertRaises(ValueError):
+                activation(log,None)
+
+    def test_grass_whole_gpu(self):
+        from shader_pair_report import whole_gpu
+        ids=[1,2,3,4]
+        work={(i,405):(10,32,1,0) for i in ids}
+        gpu={i:dict(gpu_ms=2 if i in (1,4) else 1,shaders_compiled=0,readbacks=0,
+                    ring_overflows=0,pipelines_created=0) for i in ids}
+        def paired():
+            return list(whole_gpu(ids,work,gpu,1,(405,)))[1]
+        self.assertEqual(paired()[4],1)
+        self.assertEqual(paired()[-1],1)
+        work[3,405]=(11,32,1,0)
+        self.assertEqual(paired()[4],0)
+
     def test_isolation(self):
         for rate,name in enumerate(PROOFS,1):
             meta=dict(engine='native',options='RenderThread=1',gradient=name)
