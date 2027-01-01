@@ -1,0 +1,15 @@
+run,mode,stage,pass_id,program_bytes,blend,func,touched,colour_diff,depth_diff,ref_repeat,ref_depth_repeat,candidate_repeat,candidate_depth_repeat,ref_vs_candidate_repeat
+xr4dp,desktop,Wave,14,232,0,5,5847,0,0,0,0,0,0,0
+xr4dp,desktop,Wave,14,232,0,5,3144,0,0,,,,,
+xr4dp,desktop,Wave,14,232,0,5,3029,0,0,,,,,
+xr4dp,desktop,Wave,405,652,1,5,0,0,0,,,,,
+xr4dp,desktop,Wave,405,652,1,5,0,0,0,,,,,
+xr4dp,desktop,Wave,405,652,1,5,37065,0,0,0,0,0,0,0
+xr4dp,desktop,Wave,405,452,0,5,1454,0,0,0,0,0,0,0
+xr4dp,desktop,Wave,405,652,1,5,48315,0,0,,,,,
+xr4xp,xr,Wave,14,232,0,5,15531,0,0,0,0,0,0,0
+xr4xp,xr,Wave,14,232,0,5,8010,0,0,,,,,
+xr4xp,xr,Wave,14,232,0,5,28695,0,0,,,,,
+xr4xp,xr,Wave,405,652,1,5,1720359,0,0,0,0,0,0,0
+xr4xp,xr,Wave,405,452,0,5,2940,0,0,0,0,0,0,0
+xr4xp,xr,Wave,405,652,1,5,0,0,0,,,,,
