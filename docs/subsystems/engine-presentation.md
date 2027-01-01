@@ -31,6 +31,8 @@ holds the run configurations, limitations and the fork's load fixes.
 
 ### Phase 1 — establish the comparison
 
+[Optional early and late fragment tests on the Deck](viblivion-depth-2027-01-01.md) · 2027-01-01
+
 [Grass quad voting, leaf replays and four-frame GPU comparisons](viblivion-quads-2027-01-01.md) · 2027-01-01
 
 [Precise sample counts, unchanged depth and the grass fog mismatch](viblivion-coverage-2027-01-01.md) · 2027-01-01

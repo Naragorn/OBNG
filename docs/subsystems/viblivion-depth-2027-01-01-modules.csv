@@ -1,0 +1,7 @@
+first,second,program,ref_bytes,bare_bytes,dual_bytes,ref_stores,bare_stores,dual_stores,bare_identical_except_mode
+d01dp,d02dp,GRASS2002.pso,5840,7204,7276,3,57,58,0
+d01dp,d02dp,GRASS2003.pso,6836,8324,8396,3,70,71,0
+d01dp,d02dp,GRASS2004.pso,6944,8304,8376,3,68,69,0
+d01dp,d02dp,GRASS2005.pso,7940,9512,9584,3,82,83,0
+d01dp,d02dp,STLEAF2000.pso,4420,5424,5496,3,40,41,0
+d01dp,d02dp,STLEAF2001.pso,5136,6204,6276,3,50,51,0
