@@ -2,6 +2,7 @@ import unittest
 
 from bench_plan import HERE
 from opaque_adapter import SITES,toggle
+from coverage_adapter import replay_gate
 from opaque_checks import compare,settings,stats
 from opaque_report import decode
 from paired_run import diagnostic_mode
@@ -71,6 +72,19 @@ class Opaque(unittest.TestCase):
             self.assertEqual(toggle(change,name,False),source)
             with self.assertRaises(ValueError):
                 toggle(change.replace(SITES[name][-1][1],'unreviewed'),name,False)
+
+    def test_coverage_then_order_rebuild(self):
+        name='GeometryFront.inc'
+        original=(HERE/name).read_text()+'#include "FragmentFront.inc"\n'
+        base=replay_gate(original+'if (::vegetation::probe() && replayDepth(d)) return;\n')
+        self.assertEqual(replay_gate(base),base)
+        ordered=toggle(base,name,True)
+        self.assertIn('!::grassorder::enabled() && replayDepth(',ordered)
+        self.assertEqual(toggle(replay_gate(ordered),name,True),ordered)
+        self.assertEqual(toggle(replay_gate(ordered),name,False),base)
+        for drift in (ordered+base,ordered.replace('replayDepth(', 'other('),original):
+            with self.assertRaises(ValueError):
+                replay_gate(drift)
 
     def test_trace(self):
         def frame(ref):

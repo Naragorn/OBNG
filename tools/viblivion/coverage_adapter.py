@@ -4,6 +4,16 @@ from bench_frames import require
 from guarded_overlay import replace
 
 
+def replay_gate(body):
+    # A previous order build already guarded the same depth replay.
+    old = '::vegetation::probe() && replayDepth('
+    coverage = '(::vegetation::probe() || ::vegetation::coverage()) && '
+    new = coverage+'replayDepth('
+    ordered = coverage+'!::grassorder::enabled() && replayDepth('
+    require(sum(body.count(site) for site in (old,new,ordered)) == 1, 'unexpected depth replay guard')
+    return replace(body, old, new) if old in body else body
+
+
 def install(files, vk):
     sites = {
         'VkProfile.cpp': [
@@ -27,9 +37,7 @@ def install(files, vk):
         files[name] = body
     name = 'GeometryFront.inc'
     body = files[name] if name in files else (vk/name).read_text()
-    old = '::vegetation::probe() && replayDepth'
-    new = '(::vegetation::probe() || ::vegetation::coverage()) && replayDepth'
-    files[name] = body if body.count(new) == 1 else replace(body, old, new)
+    files[name] = replay_gate(body)
     body = (HERE/'FragmentFront.inc').read_text()
     site = '    struct Population {'
     files['FragmentFront.inc'] = replace(body, site, '''    if (::vegetation::coverage() && (!a.rs[D3DRS_ALPHATESTENABLE] ||
