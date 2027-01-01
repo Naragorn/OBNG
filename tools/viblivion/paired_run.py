@@ -26,24 +26,35 @@ PLUGINS = [OBNG/'OBNG.dll', OBNG/'OBNG.ini', OBVR/'OBVR.dll', OBVR/'OBVR.ini', B
 OBSERVER = plan.PROJECT/'build-frames/OBNGFrames.dll'
 
 
-def classic_args(run, vr):
+SURVEY_OBSERVER = ROOT/'grass-frames/OBNGFrames.dll'
+
+
+def classic_observers(vr, survey):
+    if survey:
+        return [SURVEY_OBSERVER]
+    return [] if vr else [OBSERVER]
+
+
+def classic_args(run, vr, survey=False):
     args = [sys.executable, '-B', FRAMES/'host.py', sys.executable, '-B', plan.HERE/'paired_classic.py',
             run/'scenario.txt', '--headless', '--parallel', '--no-steamvr', '--exclusive', '--artifact-root', run,
             '--headset', 'dreamair', '--eye', '4036x3376', '--hz', '90', '--ipd', '63',
             '--save', plan.SAVE, '--start-timeout', '100', '--run-timeout', '260']
     for src in PLUGINS:
         args += ['--plugin', src]
-    if not vr:
-        args += ['--env', 'OBNG_FRAME_TRACE=1', '--plugin', OBSERVER]
+    for observer in classic_observers(vr, survey):
+        args += ['--env', 'OBNG_FRAME_TRACE=1', '--plugin', observer]
+    if survey:
+        args += ['--env', 'OBNG_GRASS_SURVEY='+('2' if vr else '1')]
     return list(map(str, args))
 
 
-def classic(run, vr):
+def classic(run, vr, survey=False):
     run.mkdir(parents=True)
     (run/'scenario.txt').write_text(hand_script(vr))
-    args = classic_args(run, vr)
+    args = classic_args(run, vr, survey)
     meta = dict(vr=vr, engine='classic', command=args, wrapper=plan.digest(plan.HERE/'paired_classic.py'), assets=plan.digest(native.ROOT/'assets.json'),
-                files={p.name: plan.digest(p) for p in PLUGINS+([] if vr else [OBSERVER])},
+                files={p.name: plan.digest(p) for p in PLUGINS+classic_observers(vr, survey)}, grass_survey=survey,
                 started=time.monotonic_ns())
     with (run/'console.log').open('xb') as log:
         proc = subprocess.run(args, cwd=plan.PROJECT, stdout=log, stderr=subprocess.STDOUT)
@@ -101,6 +112,10 @@ def check_candidate(variant):
 
 def diagnostic_mode(variant, gpu_profile=False, fragment_probe=False, shader_pairs=None, shader_validation=None):
     check_candidate(variant)
+    if variant == 'grass-survey':
+        require(not (gpu_profile or fragment_probe or shader_pairs is not None or shader_validation),
+                'grass survey requires a standalone diagnostic')
+        return None
     if variant in tiles.TRIALS:
         require(not fragment_probe and (variant in tiles.LIVE or not any((gpu_profile, shader_validation, shader_pairs))),
                 "tile proof cannot be profiled")
@@ -135,6 +150,9 @@ def native_run(name, vr, variant, gpu_profile=False, fragment_probe=False, shade
         configure(run, meta, options, variant == 'release', variant if variant in GEOMETRY else None,
                   variant if variant in ALPHA else None, variant if variant in EARLY else None,
                   variant if variant in FOG else None, variant if variant in QUAD else None)
+        if variant == 'grass-survey':
+            meta['grass_survey'] = True
+            meta['command'][-1:-1] = ['--setenv', 'OBNG_GRASS_SURVEY', '2' if vr else '1']
         if variant in tiles.TRIALS:
             meta['tile'] = variant
             if shader_pairs is not None:
@@ -185,12 +203,12 @@ def main():
                       help='diagnostic four-frame blocks with native early, quad, dual, wave or tile, 1 for ABBA or 2 for BAAB')
     mode.add_argument('--fragment-probe', action='store_true',
                       help='collect invocation and depth controls on native off, early, quad, dual or wave, no timing')
-    choices = '|'.join(('profile','coverage','serial','core','sync','release','reference','previous', *GEOMETRY, *ALPHA, *EARLY, 'fog-proof', *QUAD, *DUAL, *WAVE, *tiles.TRIALS))
+    choices = '|'.join(('profile','grass-survey','coverage','serial','core','sync','release','reference','previous', *GEOMETRY, *ALPHA, *EARLY, 'fog-proof', *QUAD, *DUAL, *WAVE, *tiles.TRIALS))
     parser.add_argument('specs', nargs='+', help=f'name:classic|native:desktop|xr[:{choices}]')
     args = parser.parse_args()
     for spec in args.specs:
         m = re.fullmatch(rf'([A-Za-z0-9_-]+):(classic|native):(desktop|xr)(?::({choices}))?', spec)
-        if not m or (m[2] == 'classic' and m[4]) or (m[4] == 'release' and m[3] != 'xr'):
+        if not m or (m[2] == 'classic' and m[4] not in (None,'grass-survey')) or (m[4] == 'release' and m[3] != 'xr'):
             parser.error(spec)
         if (args.shader_pairs or args.shader_validation) and (m[2] != 'native' or m[4] not in (*COMBINED,*tiles.LIVE)):
             parser.error('shader pairs or validation require native early, quad, dual, wave or tile')
@@ -202,7 +220,7 @@ def main():
         require(run.resolve() == run and not run.exists(), 'fresh private directory required')
         print('Launching', spec, flush=True)
         if m[2] == 'classic':
-            classic(run, vr)
+            classic(run, vr, m[4] == 'grass-survey')
         else:
             native_run(m[1], vr, m[4], args.gpu_profile, args.fragment_probe, args.shader_pairs, args.shader_validation)
         print('Complete', spec, flush=True)

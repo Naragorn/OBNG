@@ -9,9 +9,16 @@
 #include "Memory.h"
 #include "PluginEntry.h"
 #include "SceneCounts.h"
+#ifdef OBNG_FRAME_GRASS
+#include <d3d9.h>
+#include "GrassSurvey.h"
+#endif
 
 namespace {
 using namespace obng::plugin;
+#ifdef OBNG_FRAME_GRASS
+#include "GrassClassic.inc"
+#endif
 
 // Steam 1.2.0416, Main.cpp and re/functions/0x0040D800.md. Only the call
 // inside Main::OnIdle, not the other render loops or the loading screen.
@@ -67,6 +74,9 @@ UInt64 Now() {
 void __fastcall Observe(UInt32 main, UInt32) {
     const auto swap = reinterpret_cast<void(__thiscall*)(UInt32)>(kSwap);
     const UInt64 begin = Now();
+#ifdef OBNG_FRAME_GRASS
+    classicgrass::begin(UInt64(trace->count)+1,begin);
+#endif
     swap(main);
     const UInt64 end = Now();
     if (!OnLoopThread() || trace->count >= LONG(kFrames)) {
@@ -141,6 +151,9 @@ extern "C" __declspec(dllexport) bool OBSEPlugin_Load(const obng::plugin::Extend
     if (patch.Overflowed() || patch.Size() != sizeof(code)) return false;
     trace = Open();
     if (!trace) return false;
+#ifdef OBNG_FRAME_GRASS
+    if (trace->frequency != 10000000 || !classicgrass::open()) return false;
+#endif
     if (obng::plugin::SafeWrite(kCall, code, sizeof(code))) return true;
     UnmapViewOfFile(trace);
     trace = nullptr;
