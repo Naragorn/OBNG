@@ -32,12 +32,12 @@ def draws(width, height, size):
     return ((width+size-1)//size)*((height+size-1)//size)
 
 
-def summary(log, proof):
+def summary(log, proof, expected):
     entries = re.findall(r'^TileSummary split=(\d+) extra=(\d+)$',log,re.M)
     require(len(entries) == log.count('TileSummary') == 1, 'missing tile summary')
     require(('TileBind' in log) == ('AlphaProof' in log) == proof, 'unexpected readback')
     split, extra = map(int,entries[0])
-    require(split and split <= extra <= split*63, 'invalid tile totals')
+    require(split and 2 <= expected <= 64 and extra == split*(expected-1), 'invalid tile totals')
     return split, extra
 
 

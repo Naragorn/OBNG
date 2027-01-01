@@ -56,7 +56,8 @@ def native(run, meta, *, battery=False):
     else:
         require(not any(k+'Stage ' in text for k in ('Early','Fog','Quad','Dual','Wave')), 'unexpected active vegetation shader')
     if meta.get('tile'):
-        tiles.summary(text,False)
+        size = plan.EYE if vr else plan.DESKTOP
+        tiles.summary(text,False,tiles.draws(*size,tiles.edge(meta['tile'])))
         options += '+'+meta['tile']
     else:
         require('TileSummary' not in text, 'unexpected tile draw')
