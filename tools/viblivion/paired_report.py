@@ -41,6 +41,8 @@ def native(run, meta, *, battery=False):
     options = meta['options']
     command = align(bench_native.command(ROOT, Path('RUN'), vr), vr)
     command[-1:-1] = ['--setenv', 'VIBLIVION_OPT', options]
+    if meta.get('grass_fixed'):
+        command[-1:-1] = ['--setenv', 'OBNG_GRASS_FIXED', '1']
     if meta.get('grass_survey'):
         command[-1:-1] = ['--setenv', 'OBNG_GRASS_SURVEY', '2' if vr else '1']
     require(meta['command'] == command and plan.digest(folder/'Oblivion') == meta['binary'], 'launcher or binary')
@@ -161,14 +163,14 @@ def classic_desktop(slot, bounds):
 def classic(run, meta, *, battery=False):
     slot, = run.glob('scenario/*-slot*')
     vr = meta['vr']
-    require(meta['command'] == classic_args(run, vr, meta.get('grass_survey')) and
+    require(meta['command'] == classic_args(run, vr, meta.get('grass_survey'), bool(meta.get('grass_fixed')), meta.get('grass_format',1)) and
             meta.get('wrapper') == plan.digest(plan.HERE/'paired_classic.py'), 'classic command drift')
     args = (slot/'launch.txt').read_text().splitlines()[1].split()
     require(args[1:args.index('--')+1] == gamescope(vr), 'unexpected nested display')
     require(not list(slot.glob('*-game.png')), 'screenshot overhead')
     require((run/'scenario.txt').read_text() == pair.hand_script(vr), 'changed hand script')
     require(plan.digest(run/'loadorder.txt') == plan.digest(plan.PLUGINS), 'plugin order')
-    require(meta['files'] == {p.name: plan.digest(p) for p in PLUGINS+classic_observers(vr, meta.get('grass_survey'))},
+    require(meta['files'] == {p.name: plan.digest(p) for p in PLUGINS+classic_observers(vr,meta.get('grass_survey'),bool(meta.get('grass_fixed')),meta.get('grass_format',1))},
             'different controls or OBNG binary')
     plugin = (slot/'plugin-logs/OBNG.log').read_text(errors='replace')
     require(all(line in plugin for line in ['OBNG 1 - xOBSE 22, Oblivion 010201A0, editor=0',
@@ -194,6 +196,10 @@ def report(run, *, battery=False, fragments=False, shader_pairs=False, coverage=
     meta = json.loads((run/'meta.json').read_text())
     has_survey = (run/'bin/OBNGGrass.log').exists() or any(run.glob('scenario/*-slot*/plugin-logs/OBNGGrass.log'))
     require(has_survey == survey == meta.get('grass_survey',False), 'keep grass replays out of timings')
+    path = (run if meta['engine']=='classic' else run/'bin')/'OBNGFixed.bin'
+    require(path.exists() == bool(meta.get('grass_fixed')), 'unexpected packet')
+    if path.exists():
+        require(survey and plan.digest(path) == meta['grass_fixed'], 'unverified replay')
     tile = bool(meta.get('tile'))
     require((run/'bin/shader-pairs.bin').is_file() == (shader_pairs and not tile), 'keep interleaved frames out of timings')
     require((run/'bin/tiles.bin').is_file() == (tile and meta['profile']), 'unexpected tile profile')

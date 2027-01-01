@@ -9,6 +9,12 @@ using SurveyTexture = Texture;
 #include "GrassQueries.inc"
 #include "GrassBinding.inc"
 
+static bool sameConstants(SurveyDevice& d, const Row& r) {
+    return !std::memcmp(r.vs,d.m_kApi.vsF,sizeof(r.vs)) && !std::memcmp(r.ps,d.m_kApi.psF,sizeof(r.ps));
+}
+#include "GrassFixed.inc"
+static bool frozen{};
+
 static Trace* start(VulkanDevice& d) {
     const char* mode = std::getenv("OBNG_GRASS_SURVEY");
     if (!mode) return nullptr;
@@ -22,6 +28,8 @@ static Trace* start(VulkanDevice& d) {
     auto* trace = static_cast<Trace*>(memory);
     bool vr = mode[0] == '2';
     initialize(trace->header,2,vr ? 4036 : 1280,vr ? 3376 : 800);
+    frozen = std::getenv("OBNG_GRASS_FIXED") != nullptr;
+    if (frozen && !fixedgrass::load(trace->header.width,trace->header.height)) std::abort();
     return trace;
 }
 
@@ -52,6 +60,12 @@ static void dispatch(VulkanDevice& d, D3DPRIMITIVETYPE type, INT base, U low, U 
     if (!r) { draw(); return; }
     std::memcpy(r->vs,a.vsF,sizeof(r->vs));
     std::memcpy(r->ps,a.psF,sizeof(r->ps));
-    record(d,*r,draw);
+    if (frozen) {
+        fixedgrass::replay(d,*r,[&](U first, U total) {
+            geometry::dispatch(d,type,base,low,n,first,total);
+            return D3D_OK;
+        });
+        draw();
+    } else record(d,*r,draw);
 }
 } // namespace nativegrass

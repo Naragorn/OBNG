@@ -5,7 +5,7 @@ from bench_plan import HERE
 from guarded_overlay import replace
 from merge_xr import ROOT
 
-ADAPTERS = ('GrassSurvey.h','GrassBinding.inc','GrassQueries.inc','GrassNative.inc')
+ADAPTERS = ('GrassMaterial.inc','GrassSurvey.h','GrassFixed.h','GrassFixed.inc','GrassBinding.inc','GrassQueries.inc','GrassNative.inc')
 
 
 def instrument(before):
@@ -40,6 +40,8 @@ def main():
         f = directory/name
         require(f.resolve() == f, 'unexpected symlink')
         content = (HERE/name).read_bytes()
+        if name == 'GrassSurvey.h':
+            content += b'\n#include <cstdio>\n#include "GrassFixed.h"\n'
         if not f.is_file() or f.read_bytes() != content:
             f.write_bytes(content)
     if after != source:

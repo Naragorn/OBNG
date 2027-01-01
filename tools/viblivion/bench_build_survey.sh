@@ -5,9 +5,15 @@ cd "$(dirname "$0")/../.."
 q="$PWD/build-engine/xr31"
 test ! -L build-engine && test ! -L "$q" && test -f "$q/Oblivion.dual"
 export TMPDIR="$PWD/build-engine" PYTHONDONTWRITEBYTECODE=1
-cmake -S tools/bench/frames -B "$q/grass-frames" -G Ninja -DCMAKE_BUILD_TYPE=Release \
-    --toolchain "$PWD/plugin/cmake/toolchain-linux-clang-cl.cmake" -DOBNG_FRAME_GRASS=ON
-cmake --build "$q/grass-frames" --target OBNGFrames -j2
+frames="$q/grass-frames-v2"
+trial=OFF
+if [[ ${1:-} == --fixed ]]; then
+    frames="$q/grass-fixed-v2"
+    trial=ON
+fi
+cmake -S tools/bench/frames -B "$frames" -G Ninja -DCMAKE_BUILD_TYPE=Release \
+    --toolchain "$PWD/plugin/cmake/toolchain-linux-clang-cl.cmake" -DOBNG_FRAME_GRASS=ON -DOBNG_FRAME_FIXED="$trial"
+cmake --build "$frames" --target OBNGFrames -j2
 if [[ ! -e "$q/Oblivion.pre-survey" ]]; then
     test ! -e "$q/VkFront.pre-survey"
     cp "$q/build/Oblivion" "$q/Oblivion.pre-survey"
@@ -16,4 +22,4 @@ python3 -B tools/viblivion/survey_overlay.py
 ninja -C "$q/build" -j2 Oblivion
 patchelf --set-interpreter /usr/lib/ld-linux-x86-64.so.2 --remove-rpath "$q/build/Oblivion"
 /usr/lib/ld-linux-x86-64.so.2 --list "$q/build/Oblivion" >/dev/null
-sha256sum "$q/grass-frames/OBNGFrames.dll" "$q/build/Oblivion"
+sha256sum "$frames/OBNGFrames.dll" "$q/build/Oblivion"

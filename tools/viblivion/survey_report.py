@@ -41,11 +41,12 @@ def camera(row):
     return (*eye,left,right,bottom,top,near)
 
 
-def capture(name):
+def capture(name,frozen=False):
     folder = ROOT/'runs'/name
     require(folder.resolve()==folder and folder.name==name and folder.parent==ROOT/'runs','invalid run')
     meta = json.loads((folder/'meta.json').read_text())
-    require(meta.get('grass_survey') and not meta.get('profile'), 'private survey required')
+    require(meta.get('grass_survey') and not meta.get('profile') and bool(meta.get('grass_fixed'))==frozen,
+            'private survey required')
     result = report(folder,survey=True)
     vr = meta['vr']
     if meta['engine']=='classic':
@@ -60,7 +61,7 @@ def capture(name):
         path = folder/'bin/OBNGGrass.log'
         arm = 2
         require(result['options']=='RenderThread=1','different native controls')
-    rows=read_trace(path,arm,plan.EYE if vr else plan.DESKTOP)
+    rows=read_trace(path,arm,plan.EYE if vr else plan.DESKTOP,frozen,meta.get('grass_format',1))
     return meta, bounds, rows
 
 

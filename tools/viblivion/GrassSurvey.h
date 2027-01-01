@@ -37,7 +37,7 @@ struct Trace { Header header; Row rows[capacity]; };
 static_assert(offsetof(Trace, rows) == 64);
 
 inline void initialize(Header& h, U engine, U width, U height) {
-    h = {{'O','B','G','R','A','S','0','1'}, sizeof(Row), capacity, 0, 0, 0, engine, period,
+    h = {{'O','B','G','R','A','S','0','2'}, sizeof(Row), capacity, 0, 0, 0, engine, period,
          0, 0, 0, 0, width, height};
 }
 
@@ -46,6 +46,16 @@ inline Wide fingerprint(const void* data, U length) {
     Wide h = 14695981039346656037ull;
     for (U i=0; i<length; ++i) h = (h ^ bytes[i])*1099511628211ull;
     return h;
+}
+
+inline Wide blocks(const void* ptr, int pitch, U width, U height) {
+    if (!ptr || !width || width > 4096 || !height || height > 4096 || pitch <= 0 ||
+        U(pitch) < ((width+3)/4)*16 || pitch > 65536) return 0;
+    const auto* bytes = static_cast<const std::uint8_t*>(ptr);
+    Wide hash = 14695981039346656037ull;
+    for (U y=0; y<(height+3)/4; ++y)
+        hash = hash*1099511628211ull ^ fingerprint(bytes+y*U(pitch),((width+3)/4)*16);
+    return hash;
 }
 
 inline bool layout(U vertices, U first, U triangles) {

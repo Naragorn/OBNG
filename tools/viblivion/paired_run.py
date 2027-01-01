@@ -29,32 +29,43 @@ OBSERVER = plan.PROJECT/'build-frames/OBNGFrames.dll'
 SURVEY_OBSERVER = ROOT/'grass-frames/OBNGFrames.dll'
 
 
-def classic_observers(vr, survey):
+def classic_observers(vr, survey, fixed=False, version=2):
+    if survey and version==2:
+        return [ROOT/('grass-fixed-v2' if fixed else 'grass-frames-v2')/'OBNGFrames.dll']
+    require(not survey or version==1, 'unknown observer')
+    if fixed:
+        require(survey, 'fixed draws require private observer')
+        return [ROOT/'grass-fixed/OBNGFrames.dll']
     if survey:
         return [SURVEY_OBSERVER]
     return [] if vr else [OBSERVER]
 
 
-def classic_args(run, vr, survey=False):
+def classic_args(run, vr, survey=False, fixed=False, version=2):
     args = [sys.executable, '-B', FRAMES/'host.py', sys.executable, '-B', plan.HERE/'paired_classic.py',
             run/'scenario.txt', '--headless', '--parallel', '--no-steamvr', '--exclusive', '--artifact-root', run,
             '--headset', 'dreamair', '--eye', '4036x3376', '--hz', '90', '--ipd', '63',
             '--save', plan.SAVE, '--start-timeout', '100', '--run-timeout', '260']
     for src in PLUGINS:
         args += ['--plugin', src]
-    for observer in classic_observers(vr, survey):
+    for observer in classic_observers(vr, survey, fixed, version):
         args += ['--env', 'OBNG_FRAME_TRACE=1', '--plugin', observer]
+    if fixed:
+        args += ['--game-file', run/'OBNGFixed.bin']
     if survey:
         args += ['--env', 'OBNG_GRASS_SURVEY='+('2' if vr else '1')]
     return list(map(str, args))
 
 
-def classic(run, vr, survey=False):
+def classic(run, vr, survey=False, fixed=None):
     run.mkdir(parents=True)
     (run/'scenario.txt').write_text(hand_script(vr))
-    args = classic_args(run, vr, survey)
+    if fixed:
+        (run/'OBNGFixed.bin').write_bytes(fixed)
+    args = classic_args(run, vr, survey, bool(fixed))
     meta = dict(vr=vr, engine='classic', command=args, wrapper=plan.digest(plan.HERE/'paired_classic.py'), assets=plan.digest(native.ROOT/'assets.json'),
-                files={p.name: plan.digest(p) for p in PLUGINS+classic_observers(vr, survey)}, grass_survey=survey,
+                files={p.name: plan.digest(p) for p in PLUGINS+classic_observers(vr, survey, bool(fixed))},
+                grass_survey=survey, grass_format=2 if survey else None, grass_fixed=plan.digest(run/'OBNGFixed.bin') if fixed else None,
                 started=time.monotonic_ns())
     with (run/'console.log').open('xb') as log:
         proc = subprocess.run(args, cwd=plan.PROJECT, stdout=log, stderr=subprocess.STDOUT)
@@ -135,7 +146,8 @@ def diagnostic_mode(variant, gpu_profile=False, fragment_probe=False, shader_pai
     return variant if variant in ('core', 'sync') else None
 
 
-def native_run(name, vr, variant, gpu_profile=False, fragment_probe=False, shader_pairs=None, shader_validation=None):
+def native_run(name, vr, variant, gpu_profile=False, fragment_probe=False, shader_pairs=None, shader_validation=None, *, fixed=None):
+    require(not fixed or variant == 'grass-survey', 'unsupported replay variant')
     validation = diagnostic_mode(variant, gpu_profile, fragment_probe, shader_pairs, shader_validation)
     profile = shader_pairs is not None or fragment_probe or gpu_profile or bool(validation) or variant in ('profile','coverage')
     options = 'RenderThread='+('0' if variant == 'serial' else '1')
@@ -152,6 +164,12 @@ def native_run(name, vr, variant, gpu_profile=False, fragment_probe=False, shade
                   variant if variant in FOG else None, variant if variant in QUAD else None)
         if variant == 'grass-survey':
             meta['grass_survey'] = True
+            meta['grass_format'] = 2
+            if fixed:
+                path = run/'bin/OBNGFixed.bin'
+                path.write_bytes(fixed)
+                meta['grass_fixed'] = plan.digest(path)
+                meta['command'][-1:-1] = ['--setenv', 'OBNG_GRASS_FIXED', '1']
             meta['command'][-1:-1] = ['--setenv', 'OBNG_GRASS_SURVEY', '2' if vr else '1']
         if variant in tiles.TRIALS:
             meta['tile'] = variant

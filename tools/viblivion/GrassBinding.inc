@@ -32,6 +32,7 @@ static void next(Wide frame, Wide stamp) {
     if (schedule.take) {
         vertices.release();
         indices.release();
+        clearMaterials();
     }
     if (used) drain();
     if (schedule.advance(frame,stamp)) ++output->header.frames;

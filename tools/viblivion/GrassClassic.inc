@@ -49,12 +49,30 @@ static Row* match(SurveyDevice& d, U n, U start, U count) {
     return r;
 }
 
+#ifdef OBNG_FRAME_FIXED
+static bool sameConstants(SurveyDevice& d, const Row& r) {
+    Row check{};
+    return d.GetVertexShaderConstantF(0,check.vs[0],248) == S_OK &&
+           d.GetPixelShaderConstantF(0,check.ps[0],14) == S_OK &&
+           !std::memcmp(r.vs,check.vs,sizeof(r.vs)) && !std::memcmp(r.ps,check.ps,sizeof(r.ps));
+}
+#include "GrassFixed.inc"
+#endif
+
 static HRESULT __stdcall observe(SurveyDevice* d, D3DPRIMITIVETYPE type, INT base, UINT low, UINT n,
                                  UINT start, UINT count) {
     auto draw = [&]() { return original(d,type,base,low,n,start,count); };
     if (d == owner && schedule.take && !output->header.errors && type == D3DPT_TRIANGLELIST &&
         !base && !low && layout(n,start,count)) {
-        if (auto* r = match(*d,n,start,count)) return record(*d,*r,draw);
+        if (auto* r = match(*d,n,start,count)) {
+#ifdef OBNG_FRAME_FIXED
+            classicgrass::fixedgrass::replay(*d,*r,[&](U first, U total) {
+                return original(d,type,base,low,n,first,total);
+            });
+#else
+            return record(*d,*r,draw);
+#endif
+        }
     }
     return draw();
 }
@@ -74,7 +92,11 @@ static bool open() {
     if (!output) return false;
     bool vr = value[0] == '2';
     initialize(output->header,1,vr ? 4036 : 1280,vr ? 3376 : 800);
+#ifdef OBNG_FRAME_FIXED
+    return fixedgrass::load(output->header.width,output->header.height);
+#else
     return true;
+#endif
 }
 
 static void begin(Wide frame, Wide tick) {

@@ -12,6 +12,10 @@
 #ifdef OBNG_FRAME_GRASS
 #include <d3d9.h>
 #include "GrassSurvey.h"
+#ifdef OBNG_FRAME_FIXED
+#include <cstdio>
+#include "GrassFixed.h"
+#endif
 #endif
 
 namespace {

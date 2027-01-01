@@ -28,6 +28,7 @@ class Draw:
     live: int
     vs: bytes
     ps: bytes
+    replay: int = 0
 
     @property
     def step(self):
@@ -55,36 +56,43 @@ def counters(samples, live):
             and live <= both, 'inconsistent occlusion controls')
 
 
-def decode(record, index, dimensions):
+def decode(record, index, dimensions, frozen=False):
+    require(len(record)==STRIDE,'truncated observation')
     fields = META.unpack_from(record)
     stamp, frame, vb, ib, width, height, n, start, count, stride, primitive, tag = fields[:12]
     state, textures, samples = fields[12:28],fields[28:60],fields[60:64]
     ready, serial, replay, live = fields[64:]
     require((width,height) == dimensions and serial == index and stamp and frame and vb and ib,
             'missing binding, time or viewport')
-    require(ready in (0,1) and not replay and stride == 52 and primitive == 4 and tag == 405, 'unexpected draw')
+    require(ready in (0,1) and bool(replay) == frozen and replay <= 384 and stride == 52 and primitive == 4 and tag == 405, 'unexpected draw')
     vs, ps = record[288:4256],record[4256:]
-    item = Draw(stamp,frame,vb,ib,n,start,count,state,textures,samples,bool(ready),live,vs,ps)
+    item = Draw(stamp,frame,vb,ib,n,start,count,state,textures,samples,bool(ready),live,vs,ps,replay)
     require(n in (6840,9120) and count and not start%(item.step*3) and not count%item.step and
             start//3+count <= 228*item.step, 'invalid group bounds')
     require(state[0] and state[3] and state[6] in (0,1) and not state[12], 'unsafe replay')
-    if ready:
+    if ready and frozen:
+        raw, alpha, never, reject = samples
+        require(not never and not reject and raw != 0xffffffff and raw >= alpha == live, 'bad fixed controls')
+    elif ready:
         counters(samples,live)
     return item
 
 
-def read_trace(file, engine, dimensions):
+def read_trace(file, engine, dimensions, frozen=False, version=1):
     with file.open('rb') as src:
         head = src.read(HEADER.size)
         require(len(head) == HEADER.size, 'truncated observation header')
         magic, stride, cap, length, errors, frames, arm, period, issued, done, pending, skipped, w, h = HEADER.unpack(head)
-        require(magic == b'OBGRAS01' and stride == STRIDE and cap == CAPACITY and frames and period == PERIOD
+        require(version in (1,2) and magic == (b'OBGRAS01' if version==1 else b'OBGRAS02')
+                and stride == STRIDE and cap == CAPACITY and frames and period == PERIOD
                 and arm == engine and (w,h) == dimensions, 'wrong observer or run settings')
         require(not errors and not skipped and 0 < length == issued == done+pending <= cap and done
                 and file.stat().st_size == HEADER.size+stride*cap, f'incomplete survey or observer error {errors}')
         draws = []
         for i in range(1,length+1):
-            d = decode(src.read(STRIDE),i,dimensions)
+            d = decode(src.read(STRIDE),i,dimensions,frozen)
+            if version == 2:
+                require(any(d.textures[24:26]) and any(d.textures[26:28]) and any(d.textures[28:30]),'missing BC2 tag')
             require(d.ready == (i <= done), 'query completion order')
             if draws:
                 prev = draws[-1]

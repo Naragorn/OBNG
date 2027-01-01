@@ -38,16 +38,26 @@ static void drain() {
     }
 }
 
+#include "GrassMaterial.inc"
+
 static bool metadata(SurveyDevice& d, Row& row) {
     for (U i=0; i<16; ++i) {
         DWORD value{};
         if (d.GetRenderState(states[i],&value) != S_OK) return false;
         row.states[i] = value;
     }
-    for (U s=0; s<4; ++s) {
+    for (U s=0; s<3; ++s) {
         SurveyBase* base{};
         if (d.GetTexture(s,&base) != S_OK) return false;
-        if (!base) continue;
+        if (!base) {
+            if (!s) return false;
+            continue;
+        }
+        if (!s && (base->GetType()!=D3DRTYPE_TEXTURE ||
+                   !material(*static_cast<SurveyTexture*>(base),row.textures[3]))) {
+            base->Release();
+            return false;
+        }
         auto& t = row.textures[s];
         const auto type = base->GetType();
         if (type == D3DRTYPE_TEXTURE) {
@@ -79,15 +89,17 @@ static HRESULT record(SurveyDevice& d, Row& r, const Draw& draw) {
     auto& item = requests[(head+used)%maxBatch];
     auto& rs = r.states;
     // The alpha-only and depth-only controls disable one test at a time.
-    // The last measured call is the real draw, including its depth writes.
+    // For ordinary surveys the last call is the real draw. A frozen
+    // control never writes, and repeats alpha-only in the last slot.
+    auto fallback = [&]() -> HRESULT { return r.replay ? D3DERR_INVALIDCALL : draw(); };
     if (!metadata(d,r) || !rs[0] || !rs[3] || rs[12]) {
         fail(2);
-        return draw();
+        return fallback();
     }
     for (auto& q : item.q) {
         if (!q && (d.CreateQuery(D3DQUERYTYPE_OCCLUSION,&q) != S_OK || !q)) {
             fail(4);
-            return draw();
+            return fallback();
         }
     }
     item.row = &r;
@@ -97,25 +109,29 @@ static HRESULT record(SurveyDevice& d, Row& r, const Draw& draw) {
     auto set = [&](U index, DWORD value) {
         if (d.SetRenderState(states[index],value) != S_OK) fail(8);
     };
-    auto issue = [&](U i) {
-        if (item.q[i]->Issue(D3DISSUE_BEGIN) != S_OK) fail(16);
-        const auto hr = draw();
-        if (hr != S_OK || item.q[i]->Issue(D3DISSUE_END) != S_OK) fail(32);
+    auto issue = [&](U i) -> HRESULT {
+        if (item.q[i]->Issue(D3DISSUE_BEGIN) != S_OK) { fail(16); return fallback(); }
+        const HRESULT hr = draw();
+        if (item.q[i]->Issue(D3DISSUE_END) != S_OK || hr != S_OK) fail(32);
         return hr;
     };
     set(11,0);
     set(1,0);
     for (U i=0; i<4 && !h.errors; ++i) {
-        set(2,(i & 2) ? rs[2] : U(D3DCMP_ALWAYS));
+        set(2,(i & 2) ? (r.replay ? U(D3DCMP_NEVER) : rs[2]) : U(D3DCMP_ALWAYS));
         set(3,(i & 1) ? rs[3] : 0);
         if (!h.errors) issue(i);
+    }
+    if (r.replay && !h.errors) {
+        set(2,U(D3DCMP_ALWAYS));
+        if (!h.errors) issue(4);
     }
     set(3,rs[3]);
     set(2,rs[2]);
     set(1,rs[1]);
     set(11,rs[11]);
-    if (h.errors) return draw();
-    auto hr = issue(4);
+    if (h.errors) return fallback();
+    HRESULT hr = r.replay ? S_OK : issue(4);
     ++h.issues;
     h.pending = ++used;
     return hr;
