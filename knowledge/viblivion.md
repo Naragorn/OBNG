@@ -2,6 +2,18 @@
 
 See the [engine strategy](../docs/subsystems/engine-presentation.md) and [Remastered pairing findings](altar-pairing.md).
 
+## VR pixel cost and grass overdraw (2027-01-02)
+
+**Measured.** The [CPU and GPU profiles](../docs/subsystems/viblivion-pixel-cost-2027-01-02.md)
+at `ea95bb1` show 17.970 / 29.841 ms active CPU time for two world
+calls against 115.346 / 117.565 ms GPU on the road. Near grass depth
+and equal colour (`db95ecb`) reduced paired GPU mean / worst from
+110.095 / 110.682 to 103.229 / 103.800 ms and 116.215 / 116.956 to
+107.265 / 108.082 ms. Six visible replays matched colour and depth
+in both eyes. The unprofiled road result was 9.214 FPS against 8.539
+previously and 14.569 on OBNG SPS. No demonstrated market benefit.
+The `depth-near` route is opt-in in the isolated renderer.
+
 ## Vulkan multiview and XR validation (2027-01-02)
 
 **Measured.** The [paired VR comparison](../docs/subsystems/viblivion-multiview-2027-01-02.md)

@@ -31,6 +31,8 @@ holds the run configurations, limitations and the fork's load fixes.
 
 ### Phase 1 — establish the comparison
 
+[VR pixel cost, CPU work per eye and exact-depth grass](viblivion-pixel-cost-2027-01-02.md) · 2027-01-02
+
 [Classic single-pass stereo and native Vulkan multiview](viblivion-multiview-2027-01-02.md) · 2027-01-02
 
 [Third grass placement and indexed constant compatibility](viblivion-grass-placement-2027-01-01.md) · 2027-01-01

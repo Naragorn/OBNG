@@ -1,0 +1,9 @@
+run,mode,options,profile,scene,n,fps,mean_ms,p95_ms,p99_ms,worst_ms,over90,over60,gpu_busy_pct,rss_mib
+px02classic,xr,OBNG+SPS,0,market,368,30.788,32.480,39.161,44.806,47.570,368,368,96.5,586.4
+px02classic,xr,OBNG+SPS,0,road,174,14.569,68.637,70.964,73.116,73.721,174,174,99.5,592.6
+px02old,xr,RenderThread=1+before-pixels,0,market,213,17.792,56.206,60.806,64.806,66.150,213,213,99.8,614.3
+px02old,xr,RenderThread=1+before-pixels,0,road,102,8.539,117.115,117.755,117.907,117.927,102,102,99.5,636.9
+px02new,xr,RenderThread=1+depth-near,0,market,215,17.981,55.615,59.310,62.595,63.676,215,215,99.5,594.5
+px02new,xr,RenderThread=1+depth-near,0,road,110,9.214,108.533,109.074,109.205,109.379,110,110,99.2,614.4
+px02off,xr,RenderThread=1,0,market,212,17.751,56.333,58.942,60.331,62.007,212,212,99.3,582.9
+px02off,xr,RenderThread=1,0,road,102,8.550,116.957,117.468,117.724,117.773,102,102,99.4,627.0
