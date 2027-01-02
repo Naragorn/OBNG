@@ -2,6 +2,15 @@
 
 See the [engine strategy](../docs/subsystems/engine-presentation.md) and [Remastered pairing findings](altar-pairing.md).
 
+## Vulkan multiview and XR validation (2027-01-02)
+
+**Measured.** The [paired VR comparison](../docs/subsystems/viblivion-multiview-2027-01-02.md)
+at `baf36ae` and `74d9551` found exact scene color, depth and stencil
+in eight eye samples with active multiview. The Deck did not gain frame
+rate from fewer draws. Keep the switch off by default. The previous XR
+binary also failed the dynamic offset and image lifetime checks. The new
+build passed core and synchronization validation with zero errors.
+
 ## Gold Road combat (2026-12-20)
 
 **Measured.** Flat Linux, sound off, 2560x1440 with no frame limit, Ryzen 7 7800X3D,

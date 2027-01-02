@@ -31,6 +31,8 @@ holds the run configurations, limitations and the fork's load fixes.
 
 ### Phase 1 — establish the comparison
 
+[Classic single-pass stereo and native Vulkan multiview](viblivion-multiview-2027-01-02.md) · 2027-01-02
+
 [Third grass placement and indexed constant compatibility](viblivion-grass-placement-2027-01-01.md) · 2027-01-01
 
 [Paired GPU profiles on desktop and XR](viblivion-gpu-paired-2027-01-01.md) · 2027-01-01
@@ -118,8 +120,9 @@ operation and feature parity are open.
    controllers, hands, loading screens, menus, inventory and clean shutdown.
 2. Port physical interaction, collision and full-body behavior. Exercise
    grabbing, combat and equipment through save/load and cell transitions.
-3. Compare two-eye rendering with single pass or Vulkan Multiview. Verify
-   eye separation, HUD, shadows, frame tails and motion latency on hardware.
+3. [Vulkan multiview](viblivion-multiview-2027-01-02.md) now shares a
+   world pass in the Linux harness. It remains optional. Verify the HUD,
+   shadows, eye separation, frame tails and motion latency on hardware.
 4. Inventory required OBSE scripts and native services. Port or replace
    required DLL functionality, including Oblivion Walkers, and compare
    gameplay on representative saves. An x86 DLL cannot run unchanged in
