@@ -28,7 +28,8 @@ static bool seed(VulkanDevice& d, const ShaderModule& shader, const PipelineKey&
                  bool indexed,uint32_t count,uint32_t first,int32_t base) {
     const auto& state = d.m_kDyn;
     const grassdepth::State conditions{
-        indexed,shader.seed && key.ps==shader.module,key.samples<=1,state.depthOp==VK_COMPARE_OP_LESS_OR_EQUAL,
+        indexed,shader.seed && key.ps==shader.module && !shader.benchOriginal,key.samples<=1,
+        d.m_bDynValid && state.depthOp==VK_COMPARE_OP_LESS_OR_EQUAL,
         bool(state.depthTest && state.depthWrite),bool(state.biasEnable),bool(state.stencilTest),
         !d.m_kActiveQueries.empty(),d.mvContext!=nullptr,key.blendEnable && key.writeMask[0]==7
     };
@@ -42,6 +43,8 @@ static bool seed(VulkanDevice& d, const ShaderModule& shader, const PipelineKey&
     vkCmdDrawIndexed(cmd,count,1,first,base,0);
     vkCmdBindPipeline(cmd,VK_PIPELINE_BIND_POINT_GRAPHICS,d.m_hBoundPipeline);
     ++counts.drawn;
+    ++d.m_uiDrawCount;
+    ++d.m_uiFrameDraws;
     ++d.m_kProf.draws;
     d.m_kProf.verts+=count;
     d.m_kProf.pipelineBinds+=2;

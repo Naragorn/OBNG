@@ -11,6 +11,14 @@ def edit(name,source):
         return replace(source,'::grassorder::enabled() || mode==1','::grassorder::enabled() || mode==1 || mode==5')
     if name!='OpaqueFront.inc':
         raise ValueError(name)
+    # The estimate selects a rendering method only. A miss takes the original draw.
+    source = replace(source,'return ::grassopaque::allowed(s) &&',
+                     'return (!::grassdepth::nearOnly() || ::grasstile::nearby(a.vsF,3*count)) &&\n'
+                     '           ::grassopaque::allowed(s) &&')
+    source = replace(source,'    static uint64_t nextFrame{};',
+                     '    if (::grassdepth::nearOnly()) return sampleNear(d,vertices,count,plan);\n'
+                     '    static uint64_t nextFrame{};')
+    source = replace(source,'static bool sampleOpaque(', '#include "GrassDepthProof.inc"\n\nstatic bool sampleOpaque(')
     source = replace(source,'        const bool valid=::grassopaque::allowed',
                      '        const bool seed=::grassdepth::enabled();\n        const bool valid=::grassopaque::allowed')
     source = replace(source,'if (phase || ::grassopaque::proof())','if (seed || phase || ::grassopaque::proof())',3)

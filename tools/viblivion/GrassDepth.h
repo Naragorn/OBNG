@@ -1,11 +1,13 @@
 #pragma once
 #include "VegetationLogic.h"
+#include "TileLogic.h"
 
 // Class B. Restrict both paths to the existing conservative opacity proof.
 // All color draws still execute with the original fragment module.
 namespace grassdepth {
 bool enabled();
 bool equal();
+bool nearOnly();
 
 struct State {
     bool indexed, module, single, lessEqual, writes, bias, stencil, query, stereo, rgb;

@@ -15,7 +15,7 @@ from merge_xr import ROOT
 VK = ROOT/'fork/src/RHI/Vulkan'
 BASE = ROOT/'mv_base'
 FILES = ('MvConfig.inc MvDevice.inc MvRecord.inc MvPair.inc MvReplay.inc MvProof.inc EyeCost.inc '
-         'GrassDepth.h GrassDepthDraw.inc '
+         'GrassDepth.h GrassDepthDraw.inc GrassDepthProof.inc '
          'MvPlan.h MultiviewShader.h MvCapture.h MvHooks.h MvEye.h MvUniform.h MvUpload.inc').split()
 SOURCES = {'../RHIConfig.cpp':'71d8cdbe1acad','../../VR/Stereo.cpp':'f1151023108c3',
            'VkDevice.cpp':'e46147d290a67','VkDevice.h':'98aead03f61c0',

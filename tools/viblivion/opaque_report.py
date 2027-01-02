@@ -9,7 +9,7 @@ import bench_frames as metrics
 import bench_plan as plan
 from bench_frames import require
 from merge_xr import FORK, ROOT, UPSTREAM
-from opaque_checks import compare,settings
+from opaque_checks import PROOFS,compare,settings
 from paired_checks import native_script, render_thread
 from paired_plan import WINDOWS,preset
 from paired_report import report,NS
@@ -18,7 +18,7 @@ from shader_pair_report import WORK, CAPACITY, blocks, details, reference
 
 
 def proof(run,meta):
-    require(meta['fork']==FORK and meta['upstream']==UPSTREAM and meta['opaque'] in ('opaque-proof','order-proof','depth-grass-proof','depth-equal-proof') and
+    require(meta['fork']==FORK and meta['upstream']==UPSTREAM and meta['opaque'] in PROOFS and
             meta['scenario']=='paired' and not meta['profile'] and meta['exit']==0,'failed blend proof')
     template=(ROOT/'input/Oblivion_default.ini').read_bytes()
     require((run/'start.ini').read_bytes()==settings(preset(template,True,meta['vr']),meta),'changed proof ini')
@@ -26,7 +26,8 @@ def proof(run,meta):
     render_thread(log,'RenderThread=1')
     require(' quit\n' in (run/'bin/Harness.log').read_text() and 'RT watchdog:' not in log,'incomplete blend proof')
     return compare(log,plan.EYE if meta['vr'] else plan.DESKTOP,meta['opaque']=='order-proof',
-                   meta['opaque'].startswith('depth-'),meta['opaque']=='depth-equal-proof')
+                   meta['opaque'].startswith('depth-'),meta['opaque'] in ('depth-equal-proof','depth-near-proof'),
+                   meta['opaque']=='depth-near-proof')
 
 
 def decode(data,phase):
@@ -39,7 +40,7 @@ def decode(data,phase):
             require(not reserved and indices>=draws*3 and indices%3==0 and (draws or not (signature or indices)),
                     'bad grass draw')
             require(originals==(draws if ref else 0),'wrong control or active blend')
-        require(not total[4] and eligible[4]==(0 if ref else eligible[2]),'blend not disabled as scheduled')
+        require(not total[4] and eligible[4]==(0 if ref else eligible[2]),'incorrect trial schedule')
         require(total[2]>=eligible[2] and total[1]>=eligible[1],'unexpected eligible draws')
         output[frame]=total[:3]+eligible[:3]
     return output
@@ -66,8 +67,10 @@ def paired(run,meta):
             require(same and sum(work[g[0]][5] for g in same),'no comparable road draws')
         for label,selected in (('all',groups),('matched',same)):
             tests=[work[i] for g in selected for i in g if not reference(i,phase)]
-            for metric in ('grass','gpu_ms'):
+            extra=('gpu_scene','main_cpu_ms','worker_cpu_ms','draws') if meta['opaque'].startswith('depth-') else ()
+            for metric in ('grass','gpu_ms',*extra):
                 values={i:times[i][405] if metric=='grass' else float(gpu[i][metric]) for i in ids}
+                require(all(0<value<float('inf') for value in values.values()), 'missing '+metric)
                 yield [run.name,phase,name,label,metric,sum(r[2] for r in tests),sum(r[5] for r in tests),
                        *details(selected,phase,values)]
 

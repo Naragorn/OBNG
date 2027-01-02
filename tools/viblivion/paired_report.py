@@ -81,10 +81,11 @@ def native(run, meta, *, battery=False):
     if meta.get('opaque'):
         require(meta['opaque'] in opaque.LIVE and options=='RenderThread=1','diagnostic or mixed opaque run')
         opaque.stats(text,False,meta.get('shader_pairs',0),meta['opaque'] in ('order','order-count'),
-                     meta['opaque'].startswith('depth-'),meta['opaque']=='depth-equal')
+                     meta['opaque'].startswith('depth-'),meta['opaque'] in ('depth-equal','depth-near'))
         options += '+'+meta['opaque']
     else:
-        require('OpaqueStats' not in text and 'OrderActive' not in text,'unexpected blend trial')
+        require(not any(tag in text for tag in ('OpaqueStats','OrderActive','DepthSeed','DepthEqual','DepthView')),
+                'unexpected grass experiment')
     if meta.get('tile'):
         size = plan.EYE if vr else plan.DESKTOP
         tiles.summary(text,False,tiles.draws(*size,tiles.edge(meta['tile'])))

@@ -10,6 +10,27 @@ from shader_pair_report import WORK
 
 
 class Opaque(unittest.TestCase):
+    def test_near_grass_requires_both_views(self):
+        trial=dict(engine='native',options='RenderThread=1',profile=False,vr=True,opaque='depth-near-proof')
+        ini=settings(b'[Display]\r\n',trial)
+        for key in ('NearGrass','EqualGrass','DepthGrass','OpaqueGrass','OpaqueProof'):
+            self.assertIn(('bBench'+key+'=1').encode(),ini)
+        with self.assertRaises(ValueError):
+            settings(b'[Display]\r\n',dict(trial,vr=False))
+        summary=('OpaqueInput\nOpaqueRepeat ref=0 refZ=0 test=0 testZ=0\n'
+                 'OpaqueStats seen=3 eligible=2 drawn=3 fallback=0 triangles=6840\n'
+                 'DepthSeed drawn=3 rejected=0\nDepthEqual drawn=3\n')
+        draw='OpaqueProof size=4036x3376 vertices=6840 triangles=2280 touched=32 colour=0 depth=0\n'
+        log=summary+draw+'DepthView eye=0 visible=1\n'+draw+'DepthView eye=1 visible=1\n'
+        def replay(text):
+            return compare(text,(4036,3376),seed=True,equal=True,near=True)
+        self.assertEqual(replay(log)[1:],(2,2))
+        for bad in (log.replace('eye=0','eye=1'),log.replace('visible=1','visible=0'),
+                    log.replace('eye=1','eye=2'),log+'DepthView eye=0 visible=1\n',
+                    log.replace('DepthView eye=1 visible=1\n','')):
+            with self.assertRaises(ValueError):
+                replay(bad)
+
     def test_depth_receipts(self):
         meta=dict(engine='native',options='RenderThread=1',profile=False,opaque='depth-grass')
         ini=settings(b'[Display]\r\n',meta)

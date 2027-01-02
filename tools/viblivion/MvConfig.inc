@@ -11,6 +11,8 @@ bool tracing() { return trace.uValue.b; }
 namespace grassdepth {
 static SettingT<INISettingCollection> depth("bBenchDepthGrass:Display",false);
 static SettingT<INISettingCollection> exact("bBenchEqualGrass:Display",false);
+static SettingT<INISettingCollection> limited("bBenchNearGrass:Display",false);
 bool equal() { return exact.uValue.b; }
 bool enabled() { return depth.uValue.b; }
+bool nearOnly() { return enabled() && equal() && limited.uValue.b; }
 }

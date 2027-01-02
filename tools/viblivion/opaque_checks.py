@@ -4,8 +4,9 @@ import re
 from bench_frames import require
 from bench_plan import apply_settings
 
-LIVE = ('opaque','order','order-count','depth-grass','depth-equal')
-TRIALS = LIVE+('opaque-proof','order-proof','depth-grass-proof','depth-equal-proof')
+LIVE = ('opaque','order','order-count','depth-grass','depth-equal','depth-near')
+PROOFS = tuple(k+'-proof' for k in LIVE if k!='order-count')
+TRIALS = LIVE+PROOFS
 
 
 def settings(ini,meta):
@@ -24,8 +25,11 @@ def settings(ini,meta):
     key = 'bBenchOrderGrass' if ordered else 'bBenchOpaqueGrass'
     if meta['opaque'].startswith('depth-'):
         ini=apply_settings(ini,{'Display':{'bBenchDepthGrass':1}})
-    if meta['opaque'].startswith('depth-equal'):
+    if meta['opaque'].startswith(('depth-equal','depth-near')):
         ini=apply_settings(ini,{'Display':{'bBenchEqualGrass':1}})
+    if meta['opaque'].startswith('depth-near'):
+        require(meta['vr'],'near grass trial requires two views')
+        ini=apply_settings(ini,{'Display':{'bBenchNearGrass':1}})
     return apply_settings(ini,{'Display':{key:1,'bBenchOpaqueProof':int(proof),
                                           'iBenchVegetationPairs':phase}})
 
@@ -43,7 +47,8 @@ def stats(log,proof=False,phase=0,ordered=False,seed=False,equal=False):
             (not equal or (seed and int(matches[0])==drawn)),'missing or invalid equal test')
     require(seen>=eligible>0 and not fallback and 0<drawn<=triangles,'invalid blend receipts')
     require(('OpaqueInput' in log)==('OpaqueProof' in log)==('OpaqueRepeat' in log)==proof and
-            'AlphaProof' not in log and 'GeometryProof' not in log,'unexpected readback')
+            'AlphaProof' not in log and 'GeometryProof' not in log and
+            (proof or 'DepthView' not in log),'unexpected readback')
     order=re.findall(r'^OrderActive commands=(\d+) moved=(\d+)$',log,re.M)
     require(len(order)==log.count('OrderActive')==int(ordered),'wrong grass order mode')
     if ordered:
@@ -58,7 +63,7 @@ def stats(log,proof=False,phase=0,ordered=False,seed=False,equal=False):
     return seen,eligible,drawn,triangles
 
 
-def compare(log,size,ordered=False,seed=False,equal=False):
+def compare(log,size,ordered=False,seed=False,equal=False,near=False):
     summary=stats(log,True,ordered=ordered,seed=seed,equal=equal)
     repeats=re.findall(r'^OpaqueRepeat ref=(\d+) refZ=(\d+) test=(\d+) testZ=(\d+)$',log,re.M)
     require(len(repeats)==log.count('OpaqueRepeat')==1 and not any(map(int,repeats[0])), 'unstable blend replay')
@@ -72,4 +77,10 @@ def compare(log,size,ordered=False,seed=False,equal=False):
         require(not dc and not dz and changed<=w*h*8,'blend result changed')
         hits+=bool(changed)
     require(hits>=2,'insufficient visible grass')
+    views=re.findall(r'^DepthView eye=([01]) visible=([01])$',log,re.M)
+    require(len(views)==log.count('DepthView')==(len(rows) if near else 0),'missing eye coverage')
+    if near:
+        require(equal and {eye for eye,hit in views if hit=='1'}=={'0','1'},'no visible sample in one eye')
+        require(all(bool(int(row[4]))==bool(int(view[1])) for row,view in zip(rows,views)),
+                'eye visibility mismatch')
     return summary,len(rows),hits
