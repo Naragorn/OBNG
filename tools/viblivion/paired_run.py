@@ -32,6 +32,7 @@ OBSERVER = plan.PROJECT/'build-frames/OBNGFrames.dll'
 
 
 SURVEY_OBSERVER = ROOT/'grass-frames/OBNGFrames.dll'
+MULTIVIEW = ('mv','mv-proof','mv-core','mv-sync','pre-mv','pre-mv-core')
 
 
 def classic_observers(vr, survey, fixed=False, version=2):
@@ -167,15 +168,22 @@ def diagnostic_mode(variant, gpu_profile=False, fragment_probe=False, shader_pai
 
 
 def native_run(name, vr, variant, gpu_profile=False, fragment_probe=False, shader_pairs=None, shader_validation=None, *, fixed=None):
+    multiview = variant in MULTIVIEW
+    require(not multiview or (vr and not any((gpu_profile,fragment_probe,shader_pairs,shader_validation,fixed))),
+            'multiview requires a standalone XR run')
     require(variant!=mirrors.PROOF or vr,'mirror requires XR')
     require(not fixed or variant in ('grass-survey','placement-control'), 'unsupported replay variant')
     require(variant != 'placement-control' or fixed, 'placement control requires a frozen packet')
     validation = diagnostic_mode(variant, gpu_profile, fragment_probe, shader_pairs, shader_validation)
     profile = shader_pairs is not None or fragment_probe or gpu_profile or bool(validation) or variant in ('profile','coverage','post-trace')
+    if variant in ('mv-core','mv-sync','pre-mv-core'):
+        validation = variant.rsplit('-',1)[1]
     options = 'RenderThread='+('0' if variant == 'serial' else '1')
 
     def prepare(root, run, meta):
         baselines = {'previous':'Oblivion.alpha', 'reference':'Oblivion.preport', 'presurvey':'Oblivion.pre-survey'}
+        baselines['pre-mv'] = 'Oblivion.clear'
+        baselines['pre-mv-core'] = baselines['pre-mv']
         if variant in baselines:
             reference = root/baselines[variant]
             require(reference.is_file() and not reference.is_symlink(), 'missing reference binary')
@@ -185,6 +193,10 @@ def native_run(name, vr, variant, gpu_profile=False, fragment_probe=False, shade
         configure(run, meta, options, variant == 'release', variant if variant in GEOMETRY else None,
                   variant if variant in ALPHA else None, variant if variant in EARLY else None,
                   variant if variant in FOG else None, variant if variant in QUAD else None)
+        if multiview and variant not in baselines:
+            meta['multiview'] = variant
+            edits = {'VR':dict(bVulkanMultiview=1,bMultiviewTrace=1,bMultiviewProof=int(variant=='mv-proof'))}
+            write_ini(run,meta,plan.apply_settings((run/'start.ini').read_bytes(),edits))
         if variant=='post-trace':
             meta['post_trace']=True
             write_ini(run,meta,post.settings((run/'start.ini').read_bytes(),meta))
@@ -258,6 +270,9 @@ def native_run(name, vr, variant, gpu_profile=False, fragment_probe=False, shade
             text = (ROOT/'runs'/name/'bin/RHI.log').read_text(errors='replace')
             require(f'validation layer enabled ({validation})' in text, 'missing validation layer')
             warnings = validate((ROOT/'runs'/name/'bin/VkValidation.log').read_text(errors='replace'))
+            if variant in ('mv-core','mv-sync'):
+                from multiview_report import diagnostic
+                diagnostic(ROOT/'runs'/name)
             print('Validation warnings', warnings, flush=True)
 
 
@@ -272,7 +287,7 @@ def main():
     mode.add_argument('--fragment-probe', action='store_true',
                       help='collect invocation and depth controls on native off, early, quad, dual or wave, no timing')
     choices = '|'.join(('profile','grass-survey','placement','post-trace','coverage','serial','core','sync','release','reference','previous','presurvey', *GEOMETRY, *ALPHA, *EARLY, 'fog-proof', *QUAD, *DUAL, *WAVE, *MASK, *gradients.PROOFS, *gradients.LIVE, *clears.CHOICES, mirrors.PROOF, *opaque.TRIALS, *tiles.TRIALS))
-    choices += '|single'
+    choices += '|single|'+'|'.join(MULTIVIEW)
     parser.add_argument('specs', nargs='+', help=f'name:classic|native:desktop|xr[:{choices}]')
     args = parser.parse_args()
     for spec in args.specs:

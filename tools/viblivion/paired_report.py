@@ -11,6 +11,7 @@ import bench_frames as metrics
 from bench_frames import require
 from vegetation_checks import activation, probe_ini, pair_ini, coverage_ini, dual_ini, wave_ini, mask_ini, selected
 import bench_native
+import multiview_report
 import tile_checks as tiles
 import opaque_checks as opaque
 import post_checks as post
@@ -113,6 +114,7 @@ def native(run, meta, *, battery=False):
         require(options == 'RenderThread=1' and vr, 'release requires the render thread and XR')
         options += '+release'
     _, shown = bench_report.renderer(folder, vr, profile, mirror_size="4036x3376" if vr else "1280x800")
+    options, draws = multiview_report.activation(run,meta,options)
     t, positions = native_script((folder/'Harness.log').read_text(errors='replace'))
     game = metrics.trace(folder/'game.bin')
     require(meta['started'] < game[0][0] < t < game[-1][0] < meta['finished'], 'mismatched timeline')
@@ -129,6 +131,8 @@ def native(run, meta, *, battery=False):
         row = dict(game=score(game, lo, hi), host=metrics.host_stats(host, lo, hi))
         if vr:
             row['stereo'] = score(eyes, lo, hi)
+            if draws:
+                row['multiview'] = multiview_report.summary(draws,lo,hi,row['stereo']['n'])
             require(abs(row['stereo']['n']-row['game']['n']) <= 2, 'missing pairs')
         if profile:
             row.update(metrics.profile_stats(profiles, lo, hi))
@@ -209,6 +213,11 @@ def classic(run, meta, *, battery=False):
     require(('Probe: GPU passes on - one frame of 5 stamped' in plugin) == meta.get('pass_profile',False),
             'OBNG timestamp observer mismatch')
     log = (slot/'OBVR.log').read_text(errors='replace')
+    if single:
+        require('Resolution: single-pass stereo - the frame was created at 8072x3376' in log and
+                'Single-pass stereo: OBNG took the eyes ok (0)' in log and
+                'Dynamic resolution: off' in log and 'Route: stereo draw on, eyes 2' in plugin,
+                'unconfirmed full-size OBNG single pass')
     bounds, positions = classic_script(log)
     if vr:
         require(meta['exit'] == 0, 'classic VR exit')
@@ -250,6 +259,8 @@ def report(run, *, battery=False, fragments=False, shader_pairs=False, coverage=
                       meta.get('geometry'), meta.get('alpha'), meta.get('early'), meta.get('fog'), meta.get('quad'))
     if post_trace:
         ini=post.settings(ini,meta)
+    if meta.get('multiview'):
+        ini = plan.apply_settings(ini,{'VR':dict(bVulkanMultiview=1,bMultiviewTrace=1,bMultiviewProof=0)})
     if meta.get('placement'):
         require(meta['engine']=='native','native placement only')
         ini = plan.apply_settings(ini,{'Display':{'bBenchGrassPlacement':1}})
