@@ -1,6 +1,7 @@
 #include "MvCapture.h"
 #include "MultiviewShader.h"
 #include "MvEye.h"
+#include "GrassDepth.h"
 namespace rhi::vk::mv {
 bool eyeCost();
 thread_local VkPipelineLayout building = VK_NULL_HANDLE;
@@ -124,10 +125,28 @@ static void vertex(VulkanDevice& d, VkShaderModule& output, const std::string& g
     retain(d,output,info);
 }
 
+static void seedModule(VulkanDevice& d, ShaderModule& shader, const std::string& glsl) {
+    if (shader.bench!=::benchgeo::Shader::GrassPS || !::grassdepth::enabled()) return;
+    const auto source = ::grassdepth::build(glsl,::grassdepth::equal());
+    if (source.empty()) return;
+    std::vector<uint32_t> code;
+    std::string error;
+    if (!d.m_kCompiler.Compile(source,true,"depth-grass",code,error)) {
+        Log("Grass depth module unavailable: %.240s",error.c_str());
+        return;
+    }
+    VkShaderModuleCreateInfo info{VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO};
+    info.codeSize = code.size()*sizeof(uint32_t);
+    info.pCode = code.data();
+    if (vkCreateShaderModule(d.m_hDevice,&info,nullptr,&shader.seed)!=VK_SUCCESS)
+        shader.seed=VK_NULL_HANDLE;
+}
+
 // Only vertex modules get eye selection. Use the existing fragment SPIR-V
 // verbatim and fuse only draws with identical fragment-visible inputs.
 void shaders(VulkanDevice& d, ShaderModule& shader, const VkShaderModuleCreateInfo& original,
              const std::string& glsl, const std::string& noClip, bool pixel) {
+    if (pixel && !d.mvContext) seedModule(d,shader,glsl);
     if (!d.mvContext) return;
     shader.mvModule = shader.mvNoClip = VK_NULL_HANDLE;
     if (pixel) {

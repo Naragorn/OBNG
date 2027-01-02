@@ -80,7 +80,8 @@ def native(run, meta, *, battery=False):
     options=clears.activation(meta,text,options)
     if meta.get('opaque'):
         require(meta['opaque'] in opaque.LIVE and options=='RenderThread=1','diagnostic or mixed opaque run')
-        opaque.stats(text,False,meta.get('shader_pairs',0),meta['opaque'] in ('order','order-count'))
+        opaque.stats(text,False,meta.get('shader_pairs',0),meta['opaque'] in ('order','order-count'),
+                     meta['opaque'].startswith('depth-'),meta['opaque']=='depth-equal')
         options += '+'+meta['opaque']
     else:
         require('OpaqueStats' not in text and 'OrderActive' not in text,'unexpected blend trial')

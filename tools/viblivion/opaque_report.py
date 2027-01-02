@@ -18,14 +18,15 @@ from shader_pair_report import WORK, CAPACITY, blocks, details, reference
 
 
 def proof(run,meta):
-    require(meta['fork']==FORK and meta['upstream']==UPSTREAM and meta['opaque'] in ('opaque-proof','order-proof') and
+    require(meta['fork']==FORK and meta['upstream']==UPSTREAM and meta['opaque'] in ('opaque-proof','order-proof','depth-grass-proof','depth-equal-proof') and
             meta['scenario']=='paired' and not meta['profile'] and meta['exit']==0,'failed blend proof')
     template=(ROOT/'input/Oblivion_default.ini').read_bytes()
     require((run/'start.ini').read_bytes()==settings(preset(template,True,meta['vr']),meta),'changed proof ini')
     log=(run/'stdout.log').read_text(errors='replace')
     render_thread(log,'RenderThread=1')
     require(' quit\n' in (run/'bin/Harness.log').read_text() and 'RT watchdog:' not in log,'incomplete blend proof')
-    return compare(log,plan.EYE if meta['vr'] else plan.DESKTOP,meta['opaque']=='order-proof')
+    return compare(log,plan.EYE if meta['vr'] else plan.DESKTOP,meta['opaque']=='order-proof',
+                   meta['opaque'].startswith('depth-'),meta['opaque']=='depth-equal-proof')
 
 
 def decode(data,phase):

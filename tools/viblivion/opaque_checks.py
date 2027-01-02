@@ -4,8 +4,8 @@ import re
 from bench_frames import require
 from bench_plan import apply_settings
 
-LIVE = ('opaque','order','order-count')
-TRIALS = LIVE+('opaque-proof','order-proof')
+LIVE = ('opaque','order','order-count','depth-grass','depth-equal')
+TRIALS = LIVE+('opaque-proof','order-proof','depth-grass-proof','depth-equal-proof')
 
 
 def settings(ini,meta):
@@ -22,14 +22,25 @@ def settings(ini,meta):
         require(phase in (1,2),'counts require both paths')
         ini=apply_settings(ini,{'Display':{'bBenchFragmentProbe':1}})
     key = 'bBenchOrderGrass' if ordered else 'bBenchOpaqueGrass'
+    if meta['opaque'].startswith('depth-'):
+        ini=apply_settings(ini,{'Display':{'bBenchDepthGrass':1}})
+    if meta['opaque'].startswith('depth-equal'):
+        ini=apply_settings(ini,{'Display':{'bBenchEqualGrass':1}})
     return apply_settings(ini,{'Display':{key:1,'bBenchOpaqueProof':int(proof),
                                           'iBenchVegetationPairs':phase}})
 
 
-def stats(log,proof=False,phase=0,ordered=False):
+def stats(log,proof=False,phase=0,ordered=False,seed=False,equal=False):
     rows = re.findall(r'^OpaqueStats seen=(\d+) eligible=(\d+) drawn=(\d+) fallback=(\d+) triangles=(\d+)$',log,re.M)
     require(len(rows)==log.count('OpaqueStats')==1, 'missing blend trial')
     seen,eligible,drawn,fallback,triangles=map(int,rows[0])
+    depth=re.findall(r'^DepthSeed drawn=(\d+) rejected=(\d+)$',log,re.M)
+    require(len(depth)==log.count('DepthSeed')==int(seed),'missing or unexpected depth draws')
+    if seed:
+        require(tuple(map(int,depth[0]))==(drawn,0) and not ordered,'invalid depth draw count')
+    matches=re.findall(r'^DepthEqual drawn=(\d+)$',log,re.M)
+    require(len(matches)==log.count('DepthEqual')==int(equal) and
+            (not equal or (seed and int(matches[0])==drawn)),'missing or invalid equal test')
     require(seen>=eligible>0 and not fallback and 0<drawn<=triangles,'invalid blend receipts')
     require(('OpaqueInput' in log)==('OpaqueProof' in log)==('OpaqueRepeat' in log)==proof and
             'AlphaProof' not in log and 'GeometryProof' not in log,'unexpected readback')
@@ -47,8 +58,8 @@ def stats(log,proof=False,phase=0,ordered=False):
     return seen,eligible,drawn,triangles
 
 
-def compare(log,size,ordered=False):
-    summary=stats(log,True,ordered=ordered)
+def compare(log,size,ordered=False,seed=False,equal=False):
+    summary=stats(log,True,ordered=ordered,seed=seed,equal=equal)
     repeats=re.findall(r'^OpaqueRepeat ref=(\d+) refZ=(\d+) test=(\d+) testZ=(\d+)$',log,re.M)
     require(len(repeats)==log.count('OpaqueRepeat')==1 and not any(map(int,repeats[0])), 'unstable blend replay')
     rows=re.findall(r'^OpaqueProof size=(\d+)x(\d+) vertices=(\d+) triangles=(\d+) touched=(\d+) colour=(\d+) depth=(\d+)$',log,re.M)

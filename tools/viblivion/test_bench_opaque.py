@@ -10,6 +10,26 @@ from shader_pair_report import WORK
 
 
 class Opaque(unittest.TestCase):
+    def test_depth_receipts(self):
+        meta=dict(engine='native',options='RenderThread=1',profile=False,opaque='depth-grass')
+        ini=settings(b'[Display]\r\n',meta)
+        self.assertIn(b'bBenchDepthGrass=1',ini)
+        self.assertIn(b'bBenchOpaqueGrass=1',ini)
+        text='OpaqueStats seen=17 eligible=7 drawn=7 fallback=0 triangles=250\n'
+        extra='DepthSeed drawn=7 rejected=0\n'
+        stats(text+extra,seed=True)
+        stats(text+extra+'DepthEqual drawn=7\n',seed=True,equal=True)
+        for bad in ('', 'DepthEqual drawn=6\n'):
+            with self.assertRaises(ValueError):
+                stats(text+extra+bad,seed=True,equal=True)
+        for bad in ('',extra*2,extra.replace('7','6'),extra.replace('0','1')):
+            with self.assertRaises(ValueError):
+                stats(text+bad,seed=True)
+        with self.assertRaises(ValueError):
+            stats(text+extra)
+        with self.assertRaises(ValueError):
+            diagnostic_mode('depth-grass-proof',gpu_profile=True)
+
     def test_isolation(self):
         ini=b'[Display]\r\n'
         meta=dict(engine='native',options='RenderThread=1',profile=False,opaque='opaque')

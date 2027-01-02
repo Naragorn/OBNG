@@ -8,3 +8,9 @@ bool requested() { return enable.uValue.b && vr::OpenXRConfigured(); }
 bool proof() { return verify.uValue.b; }
 bool tracing() { return trace.uValue.b; }
 }
+namespace grassdepth {
+static SettingT<INISettingCollection> depth("bBenchDepthGrass:Display",false);
+static SettingT<INISettingCollection> exact("bBenchEqualGrass:Display",false);
+bool equal() { return exact.uValue.b; }
+bool enabled() { return depth.uValue.b; }
+}

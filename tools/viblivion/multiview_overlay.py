@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import re
 import shutil
+import depth_seed_overlay as seed
 
 from bench_frames import require
 from bench_plan import HERE
@@ -14,12 +15,13 @@ from merge_xr import ROOT
 VK = ROOT/'fork/src/RHI/Vulkan'
 BASE = ROOT/'mv_base'
 FILES = ('MvConfig.inc MvDevice.inc MvRecord.inc MvPair.inc MvReplay.inc MvProof.inc EyeCost.inc '
+         'GrassDepth.h GrassDepthDraw.inc '
          'MvPlan.h MultiviewShader.h MvCapture.h MvHooks.h MvEye.h MvUniform.h MvUpload.inc').split()
 SOURCES = {'../RHIConfig.cpp':'71d8cdbe1acad','../../VR/Stereo.cpp':'f1151023108c3',
            'VkDevice.cpp':'e46147d290a67','VkDevice.h':'98aead03f61c0',
            'VkDraw.cpp':'22f7535a3c1dd','VkFront.cpp':'d9d41a479c3ba',
            'VkPipelines.cpp':'9b818e06fda72','VkProfile.cpp':'62098d2d19ef7',
-           'VkResources.cpp':'26c9ae08c97fb','VkOpenXR.cpp':'85106b230e36c'}
+           'VkResources.cpp':'26c9ae08c97fb','VkOpenXR.cpp':'85106b230e36c',**seed.SOURCES}
 
 
 def include(text, name):
@@ -34,7 +36,7 @@ def header(source):
                      '    void FlushRetired();\n    void QueueRetired(FrameSlot& f);\n    void AdvanceTrace();\n'
                      '    VulkanDevice(VulkanInstance* pInstance);')
     source = replace(source,'    VkShaderModule benchOriginal = VK_NULL_HANDLE;',
-                     '    VkShaderModule benchOriginal = VK_NULL_HANDLE, mvModule{}, mvNoClip{};\n'
+                     '    VkShaderModule benchOriginal = VK_NULL_HANDLE, mvModule{}, mvNoClip{}, seed{};\n'
                      '    uint64_t mvInputs = UINT64_MAX;')
     return replace(source,'struct GpuImage\n{',
                    'struct GpuImage\n{\n    VkImageView mvArray{}, mvLeft{}, mvSample{};')
@@ -92,6 +94,8 @@ def device(source):
 
 def resources(source):
     source = include(source,'MvHooks.h')
+    source = replace(source,'    releaseOriginal(d, m.benchOriginal);',
+                     '    releaseOriginal(d, m.seed);\n    releaseOriginal(d, m.benchOriginal);')
     source = replace(source,'    kInfo.arrayLayers = s.faces;', '''    bool stereoImage = mv::layered(*this,img);
     kInfo.arrayLayers = stereoImage ? 2 : s.faces;''')
     source = replace(source,'    if (r == VK_SUCCESS && m_bPageable',
@@ -134,6 +138,7 @@ def resources(source):
 
 
 def draws(source):
+    source = include(source,'GrassDepthDraw.inc')
     source = include(source,'MvHooks.h')
     source = include(source,'MvUpload.inc')
     start = source.index('    VkBuffer hUbo = m_kVSConstUpload.buffer;')
@@ -155,10 +160,12 @@ def draws(source):
                     guard+'bindStreams(hCmd,uiChanged,ahBuf,auiOff,auiStride);',discard_guards=True)
     site = '    if (recordDraw(*this, *s_kDraw.ps, k, bIndexed, uiVertexCount, uiFirst, iBaseVertex)) return;'
     source = replace(source, site,site+'\n    if (mvContext && mv::draw(*this,*s_kDraw.vs,*s_kDraw.ps,k,bIndexed,uiVertexCount,uiFirst,iBaseVertex)) return;')
-    return source
+    return seed.hook(source)
 
 
 def edit(name, source):
+    if name in seed.SOURCES:
+        return seed.edit(name,source)
     if name == 'VkDevice.h':
         return header(source)
     if name == 'VkDevice.cpp':
@@ -188,6 +195,7 @@ def edit(name, source):
         source = replace(source,site,site+'\n    if (mvContext) mv::event(*this,pName);')
         return source+'\n#include "EyeCost.inc"\n#include "MvRecord.inc"\n#include "MvPair.inc"\n#include "MvReplay.inc"\n'
     if name == 'VkFront.cpp':
+        source = include(source,'GrassDepth.h')
         source = include(source,'MvEye.h')
         site = 'void VulkanDevice::BeginEvent(const char* pName)\n{'
         source = replace(source,site,site+'\n    if (eye_cost::enabled) eye_cost::section(pName);')
