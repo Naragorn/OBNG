@@ -1,11 +1,13 @@
 """Apply the native XR multiview adapter only to the reviewed private build."""
 
+import argparse
 import hashlib
 import json
 from pathlib import Path
 import re
 import shutil
 import depth_seed_overlay as seed
+import depth_counts_overlay as counters
 
 from bench_frames import require
 from bench_plan import HERE
@@ -21,7 +23,7 @@ SOURCES = {'../RHIConfig.cpp':'71d8cdbe1acad','../../VR/Stereo.cpp':'f1151023108
            'VkDevice.cpp':'e46147d290a67','VkDevice.h':'98aead03f61c0',
            'VkDraw.cpp':'22f7535a3c1dd','VkFront.cpp':'d9d41a479c3ba',
            'VkPipelines.cpp':'9b818e06fda72','VkProfile.cpp':'62098d2d19ef7',
-           'VkResources.cpp':'26c9ae08c97fb','VkOpenXR.cpp':'85106b230e36c',**seed.SOURCES}
+           'VkResources.cpp':'26c9ae08c97fb','VkOpenXR.cpp':'85106b230e36c',**seed.SOURCES,**counters.SOURCES}
 
 
 def include(text, name):
@@ -251,7 +253,7 @@ def publish(changes,manifest):
     manifest.write_text(json.dumps(hashes,sort_keys=True)+'\n')
 
 
-def install():
+def install(count=False):
     require(ROOT.resolve()==ROOT and VK.resolve()==VK and BASE.resolve()==BASE,'private folder required')
     BASE.mkdir(exist_ok=True)
     changes = {}
@@ -265,15 +267,21 @@ def install():
         if original == dest:
             shutil.copyfile(dest,backup)
         old = backup.read_text()
-        updated = extract(name,edit(name,old),changes)
+        if name in counters.SOURCES:
+            updated = counters.instrument(name,old) if count else old
+        else:
+            updated = extract(name,edit(name,old),changes)
         if old.count('\n') > 1000:
             require(updated.count('\n') < old.count('\n'),'large file grew: '+name)
         changes[dest] = updated
     for name in FILES:
         require(not (VK/name).is_symlink(),'unexpected hook link')
-        changes[VK/name] = (HERE/name).read_text()
+        data = (HERE/name).read_text()
+        changes[VK/name] = counters.instrument(name,data) if count and name=='GrassDepthDraw.inc' else data
     publish(changes,BASE/'applied.json')
 
 
 if __name__ == '__main__':
-    install()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--depth-count',action='store_true',help='diagnostic binary for depth-near-count only')
+    install(parser.parse_args().depth_count)

@@ -8,6 +8,7 @@ import sys
 
 from bench_frames import read_profiles,require,window
 from fragment_report import records
+import depth_counts
 from merge_xr import ROOT
 from opaque_report import decode
 from paired_checks import native_script
@@ -31,8 +32,8 @@ def calls(rows,work):
     return totals
 
 
-def analyze(run,meta):
-    require(meta['opaque']=='order-count','timing run in counters')
+def analyze(run,meta,depth=False):
+    require(meta['opaque']==('depth-near-count' if depth else 'order-count'),'wrong counter build or timing run')
     report(run,shader_pairs=True,fragments=True)
     phase=meta['shader_pairs']
     folder=run/'bin'
@@ -40,21 +41,24 @@ def analyze(run,meta):
     work=decode((folder/'opaque.bin').read_bytes(),phase)
     _,presents,gpu=read_profiles(folder)
     with (folder/'fragments.bin').open('rb') as stream:
-        counts=calls(records(stream),work)
+        samples=(depth_counts.calls(records(stream),work,phase) if depth else {'all':calls(records(stream),work)})
     for name,(a,b) in WINDOWS.items():
         ids=[r[1] for r in window(presents,start+a*NS,start+b*NS)[1:]]
-        require(all(i in counts for i in ids),'missing grass frame')
+        require(all(i in samples['all'] for i in ids),'missing grass frame')
         groups=blocks(ids)
         bad=('readbacks','ring_overflows','pipelines_created','shaders_compiled')
         matched=[g for g in groups if len({work[i] for i in g})==1 and
                  not any(int(gpu[i][k]) for i in g for k in bad)]
         if name=='road':
             require(matched and any(work[g[0]][5] for g in matched),'no active road work')
-        yield [run.name,name,phase,len(groups),*details(matched,phase,counts)]
+        for key,counts in samples.items():
+            prefix=[run.name,name,phase]+([key] if depth else [])
+            yield [*prefix,len(groups),*details(matched,phase,counts)]
 
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--depth',action='store_true',help='split depth, colour and unmodified grass invocations')
     parser.add_argument('names',nargs='+')
     args=parser.parse_args()
     shared,launches,rows={},[],[]
@@ -65,11 +69,12 @@ def main():
         for field in ('binary','kernel','cpu','files','runtime','shaders','glyphs','assets','plan','paired_plan','runner'):
             require(shared.setdefault(field,meta[field])==meta[field],field+' drift')
         launches.append((meta['started'],meta['finished']))
-        rows.extend(analyze(run,meta))
+        rows.extend(analyze(run,meta,args.depth))
     launches.sort()
     require(all(a<b for a,b in launches) and all(a[1]<b[0] for a,b in zip(launches,launches[1:])),'overlap')
     out=csv.writer(sys.stdout,lineterminator='\n')
-    out.writerow('run,scene,phase,all,matched,mean_a,max_a,mean_b,max_b,delta,median,lower'.split(','))
+    labels='run,scene,phase,'+('metric,' if args.depth else '')
+    out.writerow((labels+'all,matched,mean_a,max_a,mean_b,max_b,delta,median,lower').split(','))
     out.writerows(rows)
 
 

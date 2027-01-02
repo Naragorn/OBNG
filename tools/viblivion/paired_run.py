@@ -146,7 +146,7 @@ def diagnostic_mode(variant, gpu_profile=False, fragment_probe=False, shader_pai
         require(not (gpu_profile or fragment_probe or shader_pairs is not None or shader_validation),
                 'grass survey requires a standalone diagnostic')
         return None
-    if variant == 'order-count':
+    if variant in opaque.COUNTERS:
         require(shader_pairs in (1,2), 'order counters require paired draws')
     if variant in (*tiles.TRIALS,*opaque.TRIALS,*gradients.LIVE,clears.TRIAL):
         require(not fragment_probe and (variant in (*tiles.LIVE,*opaque.LIVE,*gradients.LIVE,clears.TRIAL) or not any((gpu_profile, shader_validation, shader_pairs))),
@@ -167,6 +167,35 @@ def diagnostic_mode(variant, gpu_profile=False, fragment_probe=False, shader_pai
     return variant if variant in ('core', 'sync') else None
 
 
+def prepare_renderer(root, run, meta, variant, options, multiview):
+    baselines = {'previous':'Oblivion.alpha', 'reference':'Oblivion.preport', 'presurvey':'Oblivion.pre-survey'}
+    baselines['pre-mv'] = 'Oblivion.clear'
+    baselines['before-pixels'] = 'Oblivion.before-pixels'
+    baselines['pre-mv-core'] = baselines['pre-mv']
+    if variant in baselines:
+        reference = root/baselines[variant]
+        require(reference.is_file() and not reference.is_symlink(), 'missing reference binary')
+        shutil.copy2(reference, run/'bin/Oblivion')
+        meta.update(binary=plan.digest(run/'bin/Oblivion'))
+        meta[variant] = True
+    stamp = root/'mv_base/depth-count.sha256'
+    counter = stamp.is_file() and stamp.read_text().strip()==meta['binary']
+    require(counter==(variant=='depth-near-count'),'wrong renderer for the depth counter selection')
+    configure(run, meta, options, variant == 'release', variant if variant in GEOMETRY else None,
+              variant if variant in ALPHA else None, variant if variant in EARLY else None,
+              variant if variant in FOG else None, variant if variant in QUAD else None)
+    if multiview and variant not in baselines:
+        meta['multiview'] = variant
+        edits = {'VR':dict(bVulkanMultiview=1,bMultiviewTrace=1,bMultiviewProof=int(variant=='mv-proof'))}
+        write_ini(run,meta,plan.apply_settings((run/'start.ini').read_bytes(),edits))
+    if variant=='post-trace':
+        meta['post_trace']=True
+        write_ini(run,meta,post.settings((run/'start.ini').read_bytes(),meta))
+    if variant=='eye-work':
+        meta['eye_work']=True
+        write_ini(run,meta,plan.apply_settings((run/'start.ini').read_bytes(),{'VR':{'bBenchEyeCost':1}}))
+
+
 def native_run(name, vr, variant, gpu_profile=False, fragment_probe=False, shader_pairs=None, shader_validation=None, *, fixed=None):
     if variant in ('eye-work','before-pixels'):
         require(vr and not any((gpu_profile,fragment_probe,shader_pairs,shader_validation,fixed)),
@@ -185,29 +214,7 @@ def native_run(name, vr, variant, gpu_profile=False, fragment_probe=False, shade
     options = 'RenderThread='+('0' if variant == 'serial' else '1')
 
     def prepare(root, run, meta):
-        baselines = {'previous':'Oblivion.alpha', 'reference':'Oblivion.preport', 'presurvey':'Oblivion.pre-survey'}
-        baselines['pre-mv'] = 'Oblivion.clear'
-        baselines['before-pixels'] = 'Oblivion.before-pixels'
-        baselines['pre-mv-core'] = baselines['pre-mv']
-        if variant in baselines:
-            reference = root/baselines[variant]
-            require(reference.is_file() and not reference.is_symlink(), 'missing reference binary')
-            shutil.copy2(reference, run/'bin/Oblivion')
-            meta.update(binary=plan.digest(run/'bin/Oblivion'))
-            meta[variant] = True
-        configure(run, meta, options, variant == 'release', variant if variant in GEOMETRY else None,
-                  variant if variant in ALPHA else None, variant if variant in EARLY else None,
-                  variant if variant in FOG else None, variant if variant in QUAD else None)
-        if multiview and variant not in baselines:
-            meta['multiview'] = variant
-            edits = {'VR':dict(bVulkanMultiview=1,bMultiviewTrace=1,bMultiviewProof=int(variant=='mv-proof'))}
-            write_ini(run,meta,plan.apply_settings((run/'start.ini').read_bytes(),edits))
-        if variant=='post-trace':
-            meta['post_trace']=True
-            write_ini(run,meta,post.settings((run/'start.ini').read_bytes(),meta))
-        if variant=='eye-work':
-            meta['eye_work']=True
-            write_ini(run,meta,plan.apply_settings((run/'start.ini').read_bytes(),{'VR':{'bBenchEyeCost':1}}))
+        prepare_renderer(root,run,meta,variant,options,multiview)
         if variant in ('placement','placement-control'):
             meta['placement'] = True
             write_ini(run,meta,plan.apply_settings((run/'start.ini').read_bytes(),{'Display':{'bBenchGrassPlacement':1}}))

@@ -38,6 +38,43 @@ def score(rows, start, end):
     return metrics.frames(selected)
 
 
+def check_materials(meta, text, options, vr):
+    trial = selected(meta)
+    if trial:
+        require(not trial.endswith('-proof') and not meta.get('reference') and options == 'RenderThread=1',
+                'diagnostic or mixed vegetation run')
+        activation(text, trial)
+        options += '+' + trial
+    else:
+        require(not any(k+'Stage ' in text for k in ('Early','Fog','Quad','Dual','Wave','Mask')), 'unexpected active vegetation shader')
+    gradient=meta.get('gradient')
+    gradients.activation(text,gradient,meta.get('shader_pairs',0))
+    if gradient:
+        require(options=='RenderThread=1','mixed grass trials')
+        options+='+'+gradient
+    require(not meta.get('mirror') and 'MirrorProof ' not in text,'mirror readback in timings')
+    options=clears.activation(meta,text,options)
+    if meta.get('opaque'):
+        require(meta['opaque'] in opaque.LIVE and options=='RenderThread=1','diagnostic or mixed opaque run')
+        opaque.stats(text,False,meta.get('shader_pairs',0),meta['opaque'] in ('order','order-count'),
+                     meta['opaque'].startswith('depth-'),meta['opaque'] in ('depth-equal','depth-near','depth-near-count'))
+        options += '+'+meta['opaque']
+    else:
+        require(not any(tag in text for tag in ('OpaqueStats','OrderActive','DepthSeed','DepthEqual','DepthView')),
+                'unexpected grass experiment')
+    if meta.get('tile'):
+        size = plan.EYE if vr else plan.DESKTOP
+        tiles.summary(text,False,tiles.draws(*size,tiles.edge(meta['tile'])))
+        options += '+'+meta['tile']
+    else:
+        require('TileSummary' not in text, 'unexpected tile draw')
+    if meta.get('alpha'):
+        require(meta['alpha'] == 'alpha' and not meta.get('reference') and options == 'RenderThread=1',
+                'diagnostic or mixed alpha run')
+        options += '+alpha'
+    return options
+
+
 def native(run, meta, *, battery=False):
     folder, vr, profile = run/'bin', meta['vr'], meta['profile']
     require(meta['fork'] == FORK and meta['upstream'] == UPSTREAM and meta['scenario'] == 'paired',
@@ -63,39 +100,7 @@ def native(run, meta, *, battery=False):
     release = meta.get('release', False)
     require(text.count('Bench: stereo release after both eyes') == int(release), 'stereo release mismatch')
     geometry = {}
-    trial = selected(meta)
-    if trial:
-        require(not trial.endswith('-proof') and not meta.get('reference') and options == 'RenderThread=1',
-                'diagnostic or mixed vegetation run')
-        activation(text, trial)
-        options += '+' + trial
-    else:
-        require(not any(k+'Stage ' in text for k in ('Early','Fog','Quad','Dual','Wave','Mask')), 'unexpected active vegetation shader')
-    gradient=meta.get('gradient')
-    gradients.activation(text,gradient,meta.get('shader_pairs',0))
-    if gradient:
-        require(options=='RenderThread=1','mixed grass trials')
-        options+='+'+gradient
-    require(not meta.get('mirror') and 'MirrorProof ' not in text,'mirror readback in timings')
-    options=clears.activation(meta,text,options)
-    if meta.get('opaque'):
-        require(meta['opaque'] in opaque.LIVE and options=='RenderThread=1','diagnostic or mixed opaque run')
-        opaque.stats(text,False,meta.get('shader_pairs',0),meta['opaque'] in ('order','order-count'),
-                     meta['opaque'].startswith('depth-'),meta['opaque'] in ('depth-equal','depth-near'))
-        options += '+'+meta['opaque']
-    else:
-        require(not any(tag in text for tag in ('OpaqueStats','OrderActive','DepthSeed','DepthEqual','DepthView')),
-                'unexpected grass experiment')
-    if meta.get('tile'):
-        size = plan.EYE if vr else plan.DESKTOP
-        tiles.summary(text,False,tiles.draws(*size,tiles.edge(meta['tile'])))
-        options += '+'+meta['tile']
-    else:
-        require('TileSummary' not in text, 'unexpected tile draw')
-    if meta.get('alpha'):
-        require(meta['alpha'] == 'alpha' and not meta.get('reference') and options == 'RenderThread=1',
-                'diagnostic or mixed alpha run')
-        options += '+alpha'
+    options = check_materials(meta,text,options,vr)
     if meta.get('presurvey'):
         require(meta['binary'] == plan.digest(ROOT/'Oblivion.pre-survey') and options == 'RenderThread=1'
                 and not (meta.get('previous') or meta.get('reference') or meta.get('geometry')
@@ -291,7 +296,7 @@ def report(run, *, battery=False, fragments=False, shader_pairs=False, coverage=
     elif meta.get('gradient'):
         ini=gradients.settings(ini,meta)
     elif blend:
-        require(fragments==(meta['opaque']=='order-count'),'keep invocation counters separate')
+        require(fragments==(meta['opaque'] in opaque.COUNTERS),'keep invocation counters separate')
         ini = opaque.settings(ini,meta)
     elif tile:
         ini = tiles.tile_ini(ini,meta)

@@ -4,8 +4,9 @@ import re
 from bench_frames import require
 from bench_plan import apply_settings
 
-LIVE = ('opaque','order','order-count','depth-grass','depth-equal','depth-near')
-PROOFS = tuple(k+'-proof' for k in LIVE if k!='order-count')
+COUNTERS = ('order-count','depth-near-count')
+LIVE = ('opaque','order','depth-grass','depth-equal','depth-near',*COUNTERS)
+PROOFS = tuple(k+'-proof' for k in LIVE if k not in COUNTERS)
 TRIALS = LIVE+PROOFS
 
 
@@ -19,7 +20,7 @@ def settings(ini,meta):
                                           'wave','fog','fragment_probe','grass_fixed')), 'mixed grass experiments')
     require(phase in (0,1,2) and (not phase or (meta['profile'] and not meta.get('validation'))) and
             not (proof and (meta['profile'] or meta.get('validation'))), 'bad opaque proof or profile')
-    if meta['opaque']=='order-count':
+    if meta['opaque'] in COUNTERS:
         require(phase in (1,2),'counts require both paths')
         ini=apply_settings(ini,{'Display':{'bBenchFragmentProbe':1}})
     key = 'bBenchOrderGrass' if ordered else 'bBenchOpaqueGrass'
