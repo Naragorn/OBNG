@@ -1,6 +1,8 @@
 #include "MvCapture.h"
 #include "MultiviewShader.h"
+#include "MvEye.h"
 namespace rhi::vk::mv {
+bool eyeCost();
 thread_local VkPipelineLayout building = VK_NULL_HANDLE;
 
 bool available(VulkanDevice& d) {
@@ -58,6 +60,7 @@ struct Features : VkPhysicalDeviceFeatures2 {
     void initialize(VulkanDevice& d) const {
         if (stereo.multiview) start(d);
         d.ProfInit();
+        if (d.m_bProfile && eyeCost()) eye_cost::init();
     }
 };
 

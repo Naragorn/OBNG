@@ -168,6 +168,9 @@ def diagnostic_mode(variant, gpu_profile=False, fragment_probe=False, shader_pai
 
 
 def native_run(name, vr, variant, gpu_profile=False, fragment_probe=False, shader_pairs=None, shader_validation=None, *, fixed=None):
+    if variant in ('eye-work','before-pixels'):
+        require(vr and not any((gpu_profile,fragment_probe,shader_pairs,shader_validation,fixed)),
+                'standalone XR control required')
     multiview = variant in MULTIVIEW
     require(not multiview or (vr and not any((gpu_profile,fragment_probe,shader_pairs,shader_validation,fixed))),
             'multiview requires a standalone XR run')
@@ -176,6 +179,7 @@ def native_run(name, vr, variant, gpu_profile=False, fragment_probe=False, shade
     require(variant != 'placement-control' or fixed, 'placement control requires a frozen packet')
     validation = diagnostic_mode(variant, gpu_profile, fragment_probe, shader_pairs, shader_validation)
     profile = shader_pairs is not None or fragment_probe or gpu_profile or bool(validation) or variant in ('profile','coverage','post-trace')
+    profile = profile or variant == 'eye-work'
     if variant in ('mv-core','mv-sync','pre-mv-core'):
         validation = variant.rsplit('-',1)[1]
     options = 'RenderThread='+('0' if variant == 'serial' else '1')
@@ -183,6 +187,7 @@ def native_run(name, vr, variant, gpu_profile=False, fragment_probe=False, shade
     def prepare(root, run, meta):
         baselines = {'previous':'Oblivion.alpha', 'reference':'Oblivion.preport', 'presurvey':'Oblivion.pre-survey'}
         baselines['pre-mv'] = 'Oblivion.clear'
+        baselines['before-pixels'] = 'Oblivion.before-pixels'
         baselines['pre-mv-core'] = baselines['pre-mv']
         if variant in baselines:
             reference = root/baselines[variant]
@@ -200,6 +205,9 @@ def native_run(name, vr, variant, gpu_profile=False, fragment_probe=False, shade
         if variant=='post-trace':
             meta['post_trace']=True
             write_ini(run,meta,post.settings((run/'start.ini').read_bytes(),meta))
+        if variant=='eye-work':
+            meta['eye_work']=True
+            write_ini(run,meta,plan.apply_settings((run/'start.ini').read_bytes(),{'VR':{'bBenchEyeCost':1}}))
         if variant in ('placement','placement-control'):
             meta['placement'] = True
             write_ini(run,meta,plan.apply_settings((run/'start.ini').read_bytes(),{'Display':{'bBenchGrassPlacement':1}}))
@@ -287,7 +295,7 @@ def main():
     mode.add_argument('--fragment-probe', action='store_true',
                       help='collect invocation and depth controls on native off, early, quad, dual or wave, no timing')
     choices = '|'.join(('profile','grass-survey','placement','post-trace','coverage','serial','core','sync','release','reference','previous','presurvey', *GEOMETRY, *ALPHA, *EARLY, 'fog-proof', *QUAD, *DUAL, *WAVE, *MASK, *gradients.PROOFS, *gradients.LIVE, *clears.CHOICES, mirrors.PROOF, *opaque.TRIALS, *tiles.TRIALS))
-    choices += '|single|'+'|'.join(MULTIVIEW)
+    choices += '|single|eye-work|before-pixels|'+'|'.join(MULTIVIEW)
     parser.add_argument('specs', nargs='+', help=f'name:classic|native:desktop|xr[:{choices}]')
     args = parser.parse_args()
     for spec in args.specs:

@@ -13,7 +13,7 @@ from merge_xr import ROOT
 
 VK = ROOT/'fork/src/RHI/Vulkan'
 BASE = ROOT/'mv_base'
-FILES = ('MvConfig.inc MvDevice.inc MvRecord.inc MvPair.inc MvReplay.inc MvProof.inc '
+FILES = ('MvConfig.inc MvDevice.inc MvRecord.inc MvPair.inc MvReplay.inc MvProof.inc EyeCost.inc '
          'MvPlan.h MultiviewShader.h MvCapture.h MvHooks.h MvEye.h MvUniform.h MvUpload.inc').split()
 SOURCES = {'../RHIConfig.cpp':'71d8cdbe1acad','../../VR/Stereo.cpp':'f1151023108c3',
            'VkDevice.cpp':'e46147d290a67','VkDevice.h':'98aead03f61c0',
@@ -186,14 +186,18 @@ def edit(name, source):
         source = replace(source,'    m_bLabels = m_pInstance->','    m_bLabels = !mvContext && m_pInstance->')
         site = 'void VulkanDevice::W_BeginEvent(const char* pName)\n{'
         source = replace(source,site,site+'\n    if (mvContext) mv::event(*this,pName);')
-        return source+'\n#include "MvRecord.inc"\n#include "MvPair.inc"\n#include "MvReplay.inc"\n'
+        return source+'\n#include "EyeCost.inc"\n#include "MvRecord.inc"\n#include "MvPair.inc"\n#include "MvReplay.inc"\n'
     if name == 'VkFront.cpp':
         source = include(source,'MvEye.h')
+        site = 'void VulkanDevice::BeginEvent(const char* pName)\n{'
+        source = replace(source,site,site+'\n    if (eye_cost::enabled) eye_cost::section(pName);')
         return replace(source,'    strncpy(ac, pName,','    strncpy(ac, mvContext ? mv_eye::label(pName) : pName,')
     if name.endswith('Stereo.cpp'):
         site = '        apMain->DrawWorld(s_aspEye[s_iEye]);'
         source = replace(source,'#include "VR/Stereo.h"', '#include "VR/Stereo.h"\n#include "RHI/Vulkan/MvEye.h"')
-        return replace(source,site,'        mv_eye::current = s_iEye;\n'+site+'\n        mv_eye::current = -1;')
+        return replace(source,site,'        mv_eye::current = s_iEye;\n'
+                       '        if (eye_cost::enabled) eye_cost::mark(s_iEye,0);\n'+site+
+                       '\n        if (eye_cost::enabled) eye_cost::mark(s_iEye,5);\n        mv_eye::current = -1;')
     if name.endswith('RHIConfig.cpp'):
         return source+'\n#include "Vulkan/MvConfig.inc"\n'
     raise ValueError(name)

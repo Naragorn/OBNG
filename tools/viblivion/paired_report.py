@@ -115,6 +115,14 @@ def native(run, meta, *, battery=False):
         options += '+release'
     _, shown = bench_report.renderer(folder, vr, profile, mirror_size="4036x3376" if vr else "1280x800")
     options, draws = multiview_report.activation(run,meta,options)
+    require((folder/'eye-work.bin').is_file()==bool(meta.get('eye_work')),'missing or unexpected eye trace')
+    if meta.get('before-pixels'):
+        require(vr and not profile and options=='RenderThread=1' and
+                meta['binary']==plan.digest(ROOT/'Oblivion.before-pixels'),'wrong pixel control')
+        options += '+before-pixels'
+    if meta.get('eye_work'):
+        require(vr and profile and options=='RenderThread=1','standalone eye profile required')
+        options += '+eye-work'
     t, positions = native_script((folder/'Harness.log').read_text(errors='replace'))
     game = metrics.trace(folder/'game.bin')
     require(meta['started'] < game[0][0] < t < game[-1][0] < meta['finished'], 'mismatched timeline')
@@ -261,6 +269,8 @@ def report(run, *, battery=False, fragments=False, shader_pairs=False, coverage=
         ini=post.settings(ini,meta)
     if meta.get('multiview'):
         ini = plan.apply_settings(ini,{'VR':dict(bVulkanMultiview=1,bMultiviewTrace=1,bMultiviewProof=0)})
+    if meta.get('eye_work'):
+        ini = plan.apply_settings(ini,{'VR':{'bBenchEyeCost':1}})
     if meta.get('placement'):
         require(meta['engine']=='native','native placement only')
         ini = plan.apply_settings(ini,{'Display':{'bBenchGrassPlacement':1}})

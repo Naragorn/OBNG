@@ -1,5 +1,11 @@
 #pragma once
 #include <cstring>
+namespace eye_cost {
+extern bool enabled;
+void init();
+void mark(int eye,int stage);
+void section(const char* name);
+}
 // The render-thread tag is copied into the existing command stream event.
 // Never read the game camera or eye index from the asynchronous Vulkan worker.
 namespace mv_eye {
