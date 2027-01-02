@@ -107,10 +107,12 @@ def preset(template, native, vr, profile=False, release=False, geometry=None, al
     return plan.apply_settings(template, edits)
 
 
-def hand_script(vr):
+def hand_script(vr, single=False):
+    if single and not vr:
+        raise ValueError('single pass requires XR')
     w, h = plan.EYE if vr else plan.DESKTOP
     lines = [f'ini Render Enabled={int(vr)}', 'ini Render GrassAllAround=0',
-             'ini Render Stereo='+('dual' if vr else 'none'), 'ini Render SinglePassStereo=0',
+             'ini Render Stereo='+('dual' if vr else 'none'), f'ini Render SinglePassStereo={int(single)}',
              f'ini Render GameResolutionWidth={w}', f'ini Render GameResolutionHeight={h}',
              'ini SelfCheck ShowPanel=0', 'ini Hands Enabled=0', 'ini Debug FrameClockTrace=1']
     if vr:

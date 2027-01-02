@@ -160,7 +160,7 @@ def deliveries(cpu, records, lo, hi):
     return score(points, lo*100, hi*100)
 
 
-def classic_vr(slot, log):
+def classic_vr(slot, log, single=False):
     summary = (slot/'summary.md').read_text(errors='replace')
     label, hz = stereo.headset(summary, log)
     require('4036x3376 an eye' in label and hz == 90 and float(label.split('IPD ')[1].split()[0]) == 63,
@@ -171,7 +171,7 @@ def classic_vr(slot, log):
     for name in pair.WINDOWS:
         lo, hi = stereo.bounds(capture, log, name+':'+name+'end', 4, 12)
         passes, totals = stereo.analyze(cpu, records, None, rate, lo, hi)
-        require(passes == 2, 'expected a separate pass per eye')
+        require(passes == (1 if single else 2), 'unexpected number of world passes per stereo pair')
         pair_stats = deliveries(cpu, records, lo, hi)
         require(abs(pair_stats['n']-len(totals['interval'])) <= 1, 'stereo interval mismatch')
         scenes[name] = dict(stereo=pair_stats, pose=metrics.describe(totals['interval']))
@@ -197,7 +197,8 @@ def classic(run, meta, *, battery=False):
     args = (slot/'launch.txt').read_text().splitlines()[1].split()
     require(args[1:args.index('--')+1] == gamescope(vr), 'unexpected nested display')
     require(not list(slot.glob('*-game.png')), 'screenshot overhead')
-    require((run/'scenario.txt').read_text() == pair.hand_script(vr), 'changed hand script')
+    single = meta.get('single', False)
+    require((run/'scenario.txt').read_text() == pair.hand_script(vr, single), 'changed hand script')
     require(plan.digest(run/'loadorder.txt') == plan.digest(plan.PLUGINS), 'plugin order')
     require(meta['files'] == {p.name: plan.digest(p) for p in PLUGINS+classic_observers(vr,meta.get('grass_survey'),bool(meta.get('grass_fixed')),meta.get('grass_format',1))},
             'different controls or OBNG binary')
@@ -211,7 +212,7 @@ def classic(run, meta, *, battery=False):
     bounds, positions = classic_script(log)
     if vr:
         require(meta['exit'] == 0, 'classic VR exit')
-        rate, scenes = classic_vr(slot, log)
+        rate, scenes = classic_vr(slot, log, single)
     else:
         require(meta['exit'] in (0, 1), 'classic desktop exit')
         rate, scenes = classic_desktop(slot, bounds)
@@ -219,7 +220,7 @@ def classic(run, meta, *, battery=False):
     host = metrics.read_host(run, bounds['market'][0], bounds['road'][1], battery=battery)
     for name, (lo, hi) in bounds.items():
         scenes[name]['host'] = metrics.host_stats(host, lo, hi)
-    return dict(options='OBNG', positions=positions, scenes=scenes)
+    return dict(options='OBNG+SPS' if single else 'OBNG', positions=positions, scenes=scenes)
 
 
 def report(run, *, battery=False, fragments=False, shader_pairs=False, coverage=False, survey=False, post_trace=False):

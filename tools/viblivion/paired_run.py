@@ -66,9 +66,10 @@ def classic_args(run, vr, survey=False, fixed=False, version=2, passes=False):
     return list(map(str, args))
 
 
-def classic(run, vr, survey=False, fixed=None, passes=False):
+def classic(run, vr, survey=False, fixed=None, passes=False, *, single=False):
+    require(not single or (vr and not (survey or fixed or passes)), 'single pass requires a plain XR timing')
     run.mkdir(parents=True)
-    (run/'scenario.txt').write_text(hand_script(vr))
+    (run/'scenario.txt').write_text(hand_script(vr, single))
     if fixed:
         (run/'OBNGFixed.bin').write_bytes(fixed)
     args = classic_args(run, vr, survey, bool(fixed), passes=passes)
@@ -76,6 +77,8 @@ def classic(run, vr, survey=False, fixed=None, passes=False):
                 files={p.name: plan.digest(p) for p in PLUGINS+classic_observers(vr, survey, bool(fixed))},
                 pass_profile=passes, grass_survey=survey, grass_format=2 if survey else None, grass_fixed=plan.digest(run/'OBNGFixed.bin') if fixed else None,
                 started=time.monotonic_ns())
+    if single:
+        meta['single'] = True
     with (run/'console.log').open('xb') as log:
         proc = subprocess.run(args, cwd=plan.PROJECT, stdout=log, stderr=subprocess.STDOUT)
     meta.update(exit=proc.returncode, finished=time.monotonic_ns())
@@ -269,11 +272,14 @@ def main():
     mode.add_argument('--fragment-probe', action='store_true',
                       help='collect invocation and depth controls on native off, early, quad, dual or wave, no timing')
     choices = '|'.join(('profile','grass-survey','placement','post-trace','coverage','serial','core','sync','release','reference','previous','presurvey', *GEOMETRY, *ALPHA, *EARLY, 'fog-proof', *QUAD, *DUAL, *WAVE, *MASK, *gradients.PROOFS, *gradients.LIVE, *clears.CHOICES, mirrors.PROOF, *opaque.TRIALS, *tiles.TRIALS))
+    choices += '|single'
     parser.add_argument('specs', nargs='+', help=f'name:classic|native:desktop|xr[:{choices}]')
     args = parser.parse_args()
     for spec in args.specs:
         m = re.fullmatch(rf'([A-Za-z0-9_-]+):(classic|native):(desktop|xr)(?::({choices}))?', spec)
-        if not m or (m[2] == 'classic' and m[4] not in (None,'grass-survey','profile')) or (m[4] == 'release' and m[3] != 'xr'):
+        if not m or (m[2] == 'classic' and m[4] not in (None,'grass-survey','profile','single')) or (m[4] == 'release' and m[3] != 'xr'):
+            parser.error(spec)
+        if m[4] == 'single' and (m[2],m[3]) != ('classic','xr'):
             parser.error(spec)
         if (args.shader_pairs or args.shader_validation) and (m[2] != 'native' or m[4] not in (*COMBINED,*opaque.LIVE,*tiles.LIVE,*gradients.LIVE,clears.TRIAL)):
             parser.error('shader pairs or validation require native early, quad, dual, wave, mask, opaque, order or tile')
@@ -285,7 +291,7 @@ def main():
         require(run.resolve() == run and not run.exists(), 'fresh private directory required')
         print('Launching', spec, flush=True)
         if m[2] == 'classic':
-            classic(run, vr, m[4] == 'grass-survey', passes=m[4] == 'profile')
+            classic(run, vr, m[4] == 'grass-survey', passes=m[4] == 'profile', single=m[4] == 'single')
         else:
             native_run(m[1], vr, m[4], args.gpu_profile, args.fragment_probe, args.shader_pairs, args.shader_validation)
         print('Complete', spec, flush=True)
