@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <cstring>
 
+#include "GridLoadSpread.h"
 #include "Memory.h"
 #include "NewCellsHoldBack.h"
 #include "StepHooks.h"
@@ -55,8 +56,8 @@ void __fastcall KeepUpdate(UInt32 grid, UInt32, UInt32 world) {
 
 // At the next update step's start: the kept calls made, in the move's order.
 void RunKept() {
-	if (NewCellsHeldBack()) {
-		return;  // the distant models stay until the last new cell is drawn
+	if (NewCellsHeldBack() || GridLoadRestWaits()) {
+		return;  // the distant models stay until the last new cell is attached and drawn
 	}
 	const fgd::Pending kept = g_pending;
 	const UInt32 tes = At<UInt32>(fgd::kTes, 0);

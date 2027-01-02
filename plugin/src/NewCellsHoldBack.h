@@ -13,8 +13,9 @@ void InstallNewCellsHoldBack(const char* iniPath, LogFn log);
 void LogNewCellsHoldBackSummary();
 
 // From CellAttachOnce, on the main thread in play: a load of the grid begins, each newly attached cell's root when
-// its references and properties are done, the load's end.
-void NewCellsLoadBegins();
+// its references and properties are done, the load's end. `goesOn`: the rest of the move before (GridLoadSpread), whose
+// cells join the row.
+void NewCellsLoadBegins(bool goesOn);
 void NewCellAttached(void* root);
 void NewCellsLoadEnds();
 

@@ -8,8 +8,10 @@
 #include <cstring>
 
 #include "CellEvictSplitLogic.h"
+#include "GridLoadSpread.h"
 #include "GridMovePauseAhead.h"
 #include "Memory.h"
+#include "NewCellsHoldBack.h"
 #include "StepHooks.h"
 
 namespace obng::plugin {
@@ -244,7 +246,7 @@ void FinishAllHeld(ces::End why) {
 void StepHeld() {
 	g_frameUsedUs = 0;
 	g_lastStepTick = GetTickCount();
-	if (g_all && g_holding != 0 && g_stood < ces::kMostStepsStood && GridMoveIsNear()) {
+	if (g_all && g_holding != 0 && g_stood < ces::kMostStepsStood && (GridMoveIsNear() || GridLoadRestWaits() || NewCellsHeldBack())) {
 		++g_stood;
 		return;
 	}

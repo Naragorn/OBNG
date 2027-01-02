@@ -66,8 +66,8 @@ void Step() {
 
 }  // namespace
 
-void NewCellsLoadBegins() {
-	if (g_cellsAFrame != 0) {
+void NewCellsLoadBegins(bool goesOn) {
+	if (g_cellsAFrame != 0 && !goesOn) {
 		DrawAll();  // a second move before the first one's cells are through: theirs are drawn now
 		g_held.Begin();
 	}

@@ -62,6 +62,25 @@ int main() {
 	Check(!OtherCallerWouldHaveHeld(f), "the frame's own update is not another caller's");
 	Check(Decide(Facts{}) == Update::Real, "nothing known: the game's way");
 
+	Section("A move waits for its cells (GridMoveWaitCells)");
+	f = Facts{true, true, State::Idle, true, false, true, 0, true, true, 10};
+	Check(Decide(f) == Update::HoldForCells, "a cell is still queued: the old position");
+	f.loaderBusy = true;
+	Check(Decide(f) == Update::HoldForCells, "the loader in a task for it: no pause asked for, it would stop the very load");
+	f.beyond = kMostBeyond;
+	Check(Decide(f) == Update::RequestAndHold, "too far past the line: the pause, then the move as the game has it");
+	f.cellsQueued = false;
+	f.beyond = 10;
+	Check(Decide(f) == Update::RequestAndHold, "the cells are there: the pause as before");
+	f = Facts{false, true, State::Idle, true, false, true, 0, true, true, 10};
+	Check(Decide(f) == Update::HoldForCells, "the pauses given up: the cells are waited for all the same");
+	f = Facts{true, true, State::Idle, true, false, true, 0, false, true, 10};
+	Check(Decide(f) == Update::Real, "a travel never waits");
+	f = Facts{true, true, State::Idle, true, false, false, 0, true, true, 10};
+	Check(Decide(f) == Update::Real, "no position from before kept: the game's way");
+	f = Facts{true, true, State::Requested, true, true, true, 1, true, true, 10};
+	Check(Decide(f) == Update::Hold, "a pause asked for already: its own rule");
+
 	Section("Pauses nobody took over");
 	Check(StaysOn(1) && StaysOn(kMostOrphans - 1) && !StaysOn(kMostOrphans), "the route stops asking after so many in a row");
 	return Failures();

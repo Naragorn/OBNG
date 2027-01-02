@@ -45,6 +45,16 @@
 // A kept position is from before a crossing only until the grid moves: after a move it is dropped and the next
 // update inside the grid's centre cell keeps a new one.
 // 64-bit clean: plain values.
+//
+// [Route] GridMoveWaitCells=1 (2027-01-02): the move waits for its cells. Read: at a crossing the move asks
+// ExteriorCellLoader::QueuedCellCount 0x004BDDA0 (call at 0x00445213, the loader [0x00B35B90]); while a cell is still
+// queued it opens the Loading menu (0x00440C40, a picture of its own, the sounds stopped), cancels the grid's tasks and
+// loads what is missing on the main thread. The cells are queued when the player is over a border and the move comes
+// half a cell later: at 1200 units a second 1.7 s, which Better Cities' Bravil does not always keep. Measured
+// ([Timed], the flight over Open Bravil, run u1t): such a step took 40.6 ms and drew two frames, the first the menu's.
+// The route gives the frame's update the position from before the crossing, as for the pause, until the queue is empty or
+// the player is kMostBeyond units past the line. The grid reaches two and a half cells from its middle, the line is one
+// cell from it: the player stays well inside. The pause is asked for afterwards.
 #include <cstdint>
 
 namespace obng::engine::loading::grid_move_pause {
@@ -95,7 +105,9 @@ constexpr bool Near(std::int64_t roomLeft, std::int64_t movedLastFrame) {
 }
 
 enum class State : std::uint8_t { Idle, Requested, Acquired };
-enum class Update : std::uint8_t { Real, RequestAndHold, Hold };
+constexpr std::int64_t kMostBeyond = 1536;  // units past the line a move waits for its cells
+
+enum class Update : std::uint8_t { Real, RequestAndHold, Hold, HoldForCells };
 
 struct Facts {
 	bool on = false;            // the route asks (not stopped after orphans)
@@ -106,11 +118,19 @@ struct Facts {
 	bool havePosition = false;  // a position from before the crossing is kept
 	std::uint32_t framesHeld = 0;
 	bool frameUpdate = false;   // the call is the frame's own update (IsFrameUpdate), not a travel's, a door's, a load's
+	bool cellsQueued = false;   // GridMoveWaitCells: a cell is still being loaded in the background
+	std::int64_t beyond = 0;    // units past the crossing's line
 };
 
 // What this frame's update gets.
 constexpr Update Decide(const Facts& f) {
-	if (!f.on || !f.crossed || !f.havePosition || !f.frameUpdate) {
+	if (!f.crossed || !f.havePosition || !f.frameUpdate) {
+		return Update::Real;
+	}
+	if (f.cellsQueued && f.state == State::Idle && f.beyond < kMostBeyond) {
+		return Update::HoldForCells;
+	}
+	if (!f.on) {
 		return Update::Real;
 	}
 	switch (f.state) {

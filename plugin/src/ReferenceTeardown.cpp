@@ -16,7 +16,7 @@ constexpr UInt8 kDestructorBytes[] = {0x6A, 0xFF, 0x68, 0x1E, 0x5C, 0x9B, 0x00};
 
 using DestructorFn = void(__fastcall*)(void* reference, void* edx);
 
-constexpr int kMostHooks = 4;
+constexpr int kMostHooks = 6;
 ReferenceTeardownHook g_hooks[kMostHooks] = {};
 volatile int g_hookCount = 0;
 DestructorFn g_original = nullptr;

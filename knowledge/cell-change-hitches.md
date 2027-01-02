@@ -711,9 +711,85 @@ has the DLLs, the runs and the reading scripts (not in Git).
   changed. The later part, the root's second update, has no whole check flight yet: run k1c compared 1,284 updates (0
   of 17,104 nodes changed) and then crashed in the check's own code, which took a light for a geometry (fixed since).
 - **`[Route] NewCellsHoldBack`** (NewCellsHoldBackLogic.h): the new cells' first draw in the next frames; FarGridDefer
-  keeps the distant models until the last one is drawn. Nobody has looked at the picture of a crossing yet.
+  keeps the distant models until the last one is drawn. The picture of a crossing: 2027-01-02, below.
 - **`[Route] CellEvictSplit=3`**: placed objects let go of over frames too, not the actors alone.
-- **Open.** Run k1 had no stutter but does not count: the player's heading jumped by 42 degrees at 27 - 30 s and the
-  flight left its route. Not in the flights before it nor in k2; cause unknown (the build or an input at the Deck).
-  k2's one stutter, 42.58 s (40 ms), is a crossing that took 23 - 25 ms in h1, h2 and k1; not looked into. Every new key is off as
-  shipped and not in OBNG.ini yet; the whole test set has not been run.
+- **Run k1** had no stutter but does not count: the player's heading jumped by 42 degrees at 27 - 30 s and the flight left
+  its route. Cause unknown; none of the whole flights of 2027-01-02 left it.
+
+### 2027-01-02: no stutter left
+
+One flight a row (measured), the same script; "timers" = with the [Timed] lines, "recorder" = with HitchWatch.
+
+| run | build | fps | >= 20 ms | stutters | longest |
+|---|---|---|---|---|---|
+| q1, q2, q3 | as k2 (v5) | 85.7, 85.3, 87.7 | 60, 78, 68 | 1, 1, 1 | 37.5, 33.9, 36.0 ms |
+| qt1 | v5, timers | 86.6 | 72 | 2 | 35.3 ms |
+| s1t | v5, NewCellsHoldBack=1, timers | 88.1 | 51 | 1 | 34.0 ms |
+| u1q | + GridLoadSpread=3, all of the rest in one step (v7) | 87.6 | 38 | 0 | 29.6 ms |
+| u1t, u1h | v7, timers; recorder | 87.9, 77.9 | 53, 141 | 0, 0 | 29.4, 31.3 ms |
+| w1q, w2q | + GridMoveWaitCells=1, FurnitureList=1 (v8) | 87.8, 88.2 | 48, 52 | 0, 0 | 29.5, 28.4 ms |
+| w1t | v8, timers | 87.8 | 46 | 0 | 32.6 ms |
+| w1c | v8, CellAttachOnce=2 and FurnitureList=2 (the checks' own work on top) | 87.5 | 62 | 2 | 35.8 ms |
+| x2q, x3q, x4q, x5q | + the rest three cells a step (v9) | 88.1, 88.1, 87.8, 87.6 | 54, 51, 41, 39 | 0, 0, 0, 0 | 26.4, 27.4, 28.0, 30.6 ms |
+| x1t | v9, timers | 88.2 | 49 | 0 | 30.0 ms |
+| x1q | v9 | - | - | - | the game crashed 4 s into the flight, see below |
+| fon | v9, filmed | 85.7 | 52 | 0 | 27.6 ms |
+| fnew | v11, filmed, with Engine Crash Fixes | 82.8 | 73 | 0 | 27.5 ms |
+| z1q, z2q, z3q | + the distant land kept where cells are missing (v11), with Engine Crash Fixes | 84.4, 84.7, 84.5 | 65, 46, 63 | 0, 0, 0 | 29.1, 29.6, 27.5 ms |
+| z4q, z5q | the same | 84.2, 84.3 | 71, 54 | 0, 0 | 32.8, 32.3 ms |
+| z1t | the same, timers | 84.7 | 59 | 0 | 28.6 ms |
+| a1q | v11 without Engine Crash Fixes | 88.3 | 54 | 0 | 29.7 ms |
+| a2q | v9 with Engine Crash Fixes | 84.5 | 61 | 0 | 29.6 ms |
+| b1q, b2q | + FurnitureList's own frame count (v12), with Engine Crash Fixes | 85.3, 84.3 | 64, 51 | 0, 0 | 29.7, 28.1 ms |
+| b3q | v12 without Engine Crash Fixes | 88.0 | 52 | 0 | 27.7 ms |
+| y1l | v9 and the counting build, a code search running beside it on the Deck | 86.6 | 71 | 2 (43.88 s) | 89.1 ms |
+
+- **The last stutters were corners** (derived from the timed runs): the grid moves half a cell after the border, and when
+  the other axis is over its border by then both move, nine new cells in one frame at 1.3 - 1.5 ms each.
+- **`[Route] GridLoadSpread=3`** (src/engine/world/GridLoadSpreadLogic.h): three of the new cells in the move's frame,
+  three in each later step. Measured (x5q): 13 loads, 12 spread, 40 cells in 16 rests, the longest rest 8.8 ms; with the
+  whole rest in one step (v7, v8) it was 10.5 - 11.1 ms and that frame the longest of the flight.
+- **The picture of a crossing** (films of whole flights at 800 x 500, every picture from 8.6 to 10 s looked at): without the
+  routes the distant land turns into the cell in one picture (run foff); with v9 the far bank was gone for two pictures, water
+  and a pale edge in its place (fon). Cause (read, and the picture agrees): the distant land's shader leaves out one rectangle,
+  the loaded area round the grid's centre, set every step by the call at 0x004EA256, whether the cells are there or not. Now,
+  while a rest waits, it is the part the area before and the area now have in common. Run fnew: one picture again, no gap;
+  15 steps of the flight had the smaller rectangle. A cell's own things still come a picture or more later than its land.
+- **`[Route] GridMoveWaitCells=1`** (src/engine/loading/GridMovePauseLogic.h): at 26 s the move came before the loader had
+  the cells, and the game opened its Loading menu for a frame (two presents of 26 - 30 ms in u1t and u1q). Now the move
+  waits, at most 1536 units. Measured: 3 frames, 32 - 44 units, once a flight; no move went on without its cells.
+- **`[Route] FurnitureList=1`** (src/engine/world/FurnitureListLogic.h): a person who looks for a bed had every reference
+  within 8000 units asked, 12 - 17 ms in the AI of one step. Measured: now at most 0.18 ms a cell, 4 - 15 ms in all since
+  the start. Check (w1c): 93 pieces of furniture compared, 0 missed, 0 too many - a small sample. Steps with 7 - 9 ms in
+  ai:ProcessLists are still there (x1t, 7.8 s and 62.2 s); what they do was not looked into.
+- **`CellAttachOnce=2` over a whole flight** (w1c), the root's second update included: 17,758 updates compared, 0 of
+  228,132 nodes changed, no bound moved by more than 0.0156 units.
+- **Engine Crash Fixes costs 4 fps here** (measured: 84.2 - 85.3 with it, 87.6 - 88.3 without, whichever OBNG build). Its
+  `CellScriptWalk` has the entry of TESObjectCELL::RunScripts 0x004CB8C0 before OBNG loads, so OBNG's log says "not routed"
+  for `[Route] CellScriptList` and the cells' loops run the game's way. That this is the whole difference is derived, not
+  measured (a flight with `CellScriptWalk=0` would show it). FurnitureList took its frame count from that route and did
+  nothing in the z flights and a2q; since v12 it counts for itself.
+- **Tried and rejected: one axis a frame at a corner** (GridMoveOneAxis, removed). Moving one axis needs a corner cell the
+  game has not buffered (36 places: 25 + 11), so the Loading menu opens and the cell is loaded on the spot: 32 - 36 ms.
+
+**The crash of x1q** (`obng-profile-bravil-flight-quiet-flat/20270102-125831-slot1`): reading 0x0000002C at 0x007982D0,
+CLeafGeometry::Invalidate with a null `this`, called by `CSpeedTreeRT::NotifyAllTreesOfEvent` (return 0x0078C5F0) under
+SetTime and BSTreeManager::Update. It is the walk of the crash at 0x0078C56C (2026-12-11, above, without OBNG).
+- read, at the crash: the slot named 0x24675528, the walk took 0x235E0C3C from its +0x10 and null from its +8. No heap
+  block starts at 0x235E0C3C (not on 8 bytes), so the memory was no tree any more.
+- measured, run y1l (a build that only counted, not kept): of 37,930 walks, 65 trees added, 2,151 instances made and 1,609
+  trees destroyed since the start, two threads were at these lists at once 4 times; three times a walk and MakeInstance
+  0x0078DC10, once a destructor and MakeInstance.
+  None of the four is the meeting that explains the crash (a walk beside an add or a destructor); that one was measured by
+  Engine Crash Fixes on 2026-12-11, once in a flight.
+- derived: a destroyed tree was still in the list, or the list's storage had been freed under the walk. Both come from the
+  loading thread adding trees while the main thread walks the list or destroys trees, with no lock. None of the new routes
+  touches the list or runs beside the main thread; that they shift the loading thread's timing and so the odds is not
+  excluded.
+- The fix is Engine Crash Fixes' `[Fixes] TreeListLock=1` (on as shipped): one lock round the walk, the constructor's add and
+  the destructor. It stays there, not in OBNG (the user's decision, 2027-01-02). It was not in the harness for the flights in the table.
+- Measured with it in the harness: ten whole flights (fnew, z1q - z5q, z1t, a2q, b1q, b2q), no crash. Nine of its logs are
+  kept (not a2q's) and have five meetings: four of two walks (no fault) and in z3q one of a destructor beside another
+  thread's walk, the meeting that explains the crash; it waited.
+- Open: MakeInstance and a destructor at once. Both change one tree's list of its instances (push_back at 0x0078DAD6) and its
+  reference count; that lock does not cover it. No crash is known to come from it.

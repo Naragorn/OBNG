@@ -8,6 +8,7 @@
 #include "CellListAhead.h"
 #include "CellListFar.h"
 #include "EntryDetour.h"
+#include "FurnitureList.h"
 #include "ReferenceTeardown.h"
 #include "StepHooks.h"
 #include "engine/scene/CellAnimListLogic.h"
@@ -64,9 +65,10 @@ Fn At(UInt32 address) { return reinterpret_cast<Fn>(static_cast<std::uintptr_t>(
 UInt32 CallSlot(UInt32 reference, UInt32 slot) { return At<GetFn>(Dword(Dword(reference) + slot))(reference); }
 UInt32 PlayerCell() { return At<GetFn>(kParentCell)(Dword(kPlayer)); }
 
-// Whether RunScript can find anything to do for the reference.
-bool HasSomethingToRun(UInt32 reference) {
-	const UInt8 type = *reinterpret_cast<const UInt8*>(static_cast<std::uintptr_t>(CallSlot(reference, kSlotBase) + kFormType));
+UInt8 TypeOf(UInt32 reference) { return *reinterpret_cast<const UInt8*>(static_cast<std::uintptr_t>(CallSlot(reference, kSlotBase) + kFormType)); }
+
+// Whether RunScript can find anything to do for the reference, whose base object is of this type.
+bool HasSomethingToRun(UInt32 reference, UInt8 type) {
 	return type == kContainer || type == kNpc || type == kCreature || At<GetFn>(kGetScript)(reference + kRefExtra) != 0;
 }
 
@@ -78,20 +80,25 @@ bool RunOne(UInt32 reference, UInt32 playerCell) {
 
 bool Walk(UInt32 cell, UInt32 playerCell) {
 	UInt32 index = 0;
+	FurnitureWalkBegins(cell, {Dword(cell + kCellList), Dword(cell + kCellList + 4)});
 	for (UInt32 place = cell + kCellList; place != 0;) {
 		CellListAheadAt(index++, place, obng::engine::scene::cell_list_ahead::For::Script);
 		const UInt32 reference = Dword(place);
 		place = Dword(place + 4);
 		if (reference == 0) { continue; }
 		++g_lists->counts.walked;
-		if (!HasSomethingToRun(reference)) { continue; }
+		const UInt8 type = TypeOf(reference);
+		if (type == engine::world::furniture_list::kFurniture) { FurnitureSeen(reference, Dword(reference + kRefParentCell)); }
+		if (!HasSomethingToRun(reference, type)) { continue; }
 		g_lists->Note(reference, Dword(reference + kRefParentCell), false);  // before its script, which may destroy it
 		if (RunOne(reference, playerCell)) {
 			g_lists->Abort();
+			FurnitureWalkEnds(false);
 			return true;
 		}
 	}
 	g_lists->End();
+	FurnitureWalkEnds(true);
 	return false;
 }
 
@@ -118,7 +125,7 @@ void CheckNoted(UInt32 cell) {
 	const std::uint32_t n = g_lists->Size();
 	for (UInt32 place = cell + kCellList; place != 0; place = Dword(place + 4)) {
 		const UInt32 reference = Dword(place);
-		if (reference == 0 || !HasSomethingToRun(reference)) { continue; }
+		if (reference == 0 || !HasSomethingToRun(reference, TypeOf(reference))) { continue; }
 		++g_checked;
 		bool held = false;
 		for (std::uint32_t i = 0; i < n && !held; ++i) { held = g_lists->At(i).reference == reference; }

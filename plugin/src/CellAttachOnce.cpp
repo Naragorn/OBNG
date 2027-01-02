@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <cstring>
 
+#include "GridLoadSpread.h"
 #include "Memory.h"
 #include "NewCellsHoldBack.h"
 #include "StepHooks.h"
@@ -287,7 +288,8 @@ void __fastcall GridLoad(void* tes, void*) {
 	g_loading = g_mainThread != 0 && GetCurrentThreadId() == g_mainThread && !g_loading && g_gate.InPlay(NowMs());
 	const bool mine = g_loading;
 	if (mine) {
-		NewCellsLoadBegins();
+		GridLoadSpreadBegins(tes);
+		NewCellsLoadBegins(GridLoadGoesOn());
 	}
 	reinterpret_cast<GridLoadFn>(g_gridLoad)(tes);
 	if (!mine) {
@@ -308,6 +310,7 @@ void __fastcall GridLoad(void* tes, void*) {
 		++g_counts.landAtEnd;
 	}
 	NewCellsLoadEnds();
+	GridLoadSpreadEnds(tes);
 }
 
 void Step() {

@@ -57,6 +57,8 @@
 #include "EquipReloadOnce.h"
 #include "LightListIndex.h"
 #include "NewCellsHoldBack.h"
+#include "FurnitureList.h"
+#include "GridLoadSpread.h"
 #include "ShadowListByDistance.h"
 #include "FogPassFold.h"
 #include "PoolScan.h"
@@ -304,6 +306,7 @@ void SummaryIfDue(UInt32 tick, const shadow::PlannerSample* planner, bool resetP
 	LogPluginFlushSkipSummary();
 	LogLightAttachSpreadSummary();
 	LogCellAttachOnceSummary();
+	LogGridLoadSpreadSummary();
 	LogNewCellsHoldBackSummary();
 	LogGrassChunkIndexSummary();
 	LogAttachBoundBatchSummary();
@@ -329,6 +332,7 @@ void SummaryIfDue(UInt32 tick, const shadow::PlannerSample* planner, bool resetP
 	LogReferenceAnimRateSummary();
 	LogCellAnimListSummary();
 	LogCellScriptListSummary();
+	LogFurnitureListSummary();
 	LogActorShadowRestSummary();
 	LogWaterReflectionRestSummary();
 	LogTreeUpdateTurnsSummary();

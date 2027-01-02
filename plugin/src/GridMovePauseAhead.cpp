@@ -29,6 +29,7 @@ constexpr UInt8 kUpdateGridBytes[] = {0x83, 0xEC, 0x10, 0x53, 0x55};
 constexpr UInt32 kPause = 0x004322B0;
 constexpr UInt8 kPauseBytes[] = {0x55, 0x8B, 0xE9, 0x8D, 0x45, 0x20};
 constexpr UInt32 kResume = 0x00432350;
+constexpr UInt32 kQueuedCells = 0x004BDDA0, kCellLoader = 0x00B35B90;  // ExteriorCellLoader::QueuedCellCount, __thiscall(loader) (0x0044520D)
 constexpr UInt32 kIoManager = 0x00B33A10, kDataHandler = 0x00B33A98, kGridsToLoad = 0x00B06A2C;
 constexpr UInt32 kGridX = 0x20, kGridY = 0x24, kPauseCount = 0x20;
 //   The manager's threads: their number [manager+0x24], their pointers [manager+0x28] (0x004322DE, 0x004322E4); a
@@ -41,6 +42,7 @@ using PauseFn = bool(__thiscall*)(void* manager);
 
 LogFn g_log = nullptr;
 bool g_on = false;
+bool g_waitCells = false;  // [Route] GridMoveWaitCells=1
 void* g_originalUpdateGrid = nullptr;
 void* g_originalPause = nullptr;
 volatile DWORD g_mainThread = 0;
@@ -58,6 +60,9 @@ bool g_haveLast = false;
 volatile LONG g_near = 0;
 bool g_haveBefore = false;
 UInt32 g_framesHeld = 0;
+bool g_waitsForCells = false;
+unsigned long long g_cellWaits = 0, g_cellWaitFrames = 0, g_cellWaitsCut = 0;  // moves that waited for their cells, and those the line ended
+SInt32 g_farthestBeyond = 0;
 LARGE_INTEGER g_requestedAt = {};
 
 // Counts, under the lock.
@@ -203,6 +208,24 @@ bool __fastcall Pause(void* manager, void* /*edx*/) {
 	return paused;
 }
 
+bool CellsQueued() {
+	using CountFn = UInt32(__thiscall*)(UInt32 loader);
+	const UInt32 loader = At(kCellLoader);
+	return loader != 0 && reinterpret_cast<CountFn>(static_cast<std::uintptr_t>(kQueuedCells))(loader) != 0;
+}
+
+// [Route] GridMoveWaitCells: the counts of a wait, at every update.
+void CountCellWait(const gmp::Facts& facts, gmp::Update update) {
+	if (update == gmp::Update::HoldForCells) {
+		g_cellWaits += g_waitsForCells ? 0u : 1u;
+		++g_cellWaitFrames;
+		g_farthestBeyond = facts.beyond > g_farthestBeyond ? static_cast<SInt32>(facts.beyond) : g_farthestBeyond;
+	} else if (g_waitsForCells) {
+		g_cellWaitsCut += facts.cellsQueued ? 1u : 0u;
+	}
+	g_waitsForCells = update == gmp::Update::HoldForCells;
+}
+
 SInt32 __fastcall UpdateGrid(UInt8* tes, void* /*edx*/, const float* position, UInt32 allowPartial) {
 	const UpdateGridFn original = reinterpret_cast<UpdateGridFn>(g_originalUpdateGrid);
 	const UInt32 caller = reinterpret_cast<UInt32>(_ReturnAddress());
@@ -232,6 +255,8 @@ SInt32 __fastcall UpdateGrid(UInt8* tes, void* /*edx*/, const float* position, U
 	LONG pauseCount;
 	std::memcpy(&pauseCount, static_cast<const UInt8*>(manager) + kPauseCount, sizeof(pauseCount));
 	facts.pauseFree = pauseCount == 0;
+	facts.beyond = -gmp::RoomLeft(x, y, gridX, gridY, At(kGridsToLoad));
+	facts.cellsQueued = g_waitCells && facts.crossed && facts.frameUpdate && CellsQueued();
 	facts.loaderBusy = facts.crossed && facts.pauseFree && g_haveBefore && LoaderBusy(static_cast<const UInt8*>(manager));
 	EnterCriticalSection(&g_cs);
 	facts.state = g_state;
@@ -250,7 +275,10 @@ SInt32 __fastcall UpdateGrid(UInt8* tes, void* /*edx*/, const float* position, U
 		++g_ownWay;
 	}
 	LeaveCriticalSection(&g_cs);
+	CountCellWait(facts, update);
 	switch (update) {
+	case gmp::Update::HoldForCells:
+		return original(tes, g_before, allowPartial);
 	case gmp::Update::RequestAndHold:
 		g_framesHeld = 1;
 		QueryPerformanceCounter(&g_requestedAt);
@@ -308,13 +336,28 @@ void InstallGridMovePauseAhead(const char* iniPath, LogFn log) {
 	CloseHandle(thread);
 	g_on = InstallEntryDetour("TES::UpdateCurrentGridCell 0x00444FB0 (grid move pause ahead)", kUpdateGrid, kUpdateGridBytes, sizeof(kUpdateGridBytes),
 	                          reinterpret_cast<const void*>(&UpdateGrid), &g_originalUpdateGrid, log, DetourRole::Route);
+	g_waitCells = g_on && GetPrivateProfileIntA("Route", "GridMoveWaitCells", 0, iniPath) == 1;
+	if (g_waitCells) {
+		log("Route: grid move wait cells (on) - a move whose cells are still being loaded waits for them, at most %d units past the line",
+		    static_cast<int>(gmp::kMostBeyond));
+	}
 }
 
 bool GridMoveIsNear() { return g_on && g_near != 0; }
 
+bool LoaderIsBusy() {
+	const void* manager = reinterpret_cast<const void*>(static_cast<std::uintptr_t>(At(kIoManager)));
+	return manager != nullptr && LoaderBusy(static_cast<const UInt8*>(manager));
+}
+
 void LogGridMovePauseAheadSummary() {
 	if (!g_on || g_log == nullptr) {
 		return;
+	}
+	if (g_waitCells) {
+		g_log("Route: grid move wait cells (on) - since the start %llu moves waited for their cells, %llu frames in all, at most %d units past the line; %llu "
+		      "of them went on with a cell still queued",
+		      g_cellWaits, g_cellWaitFrames, static_cast<int>(g_farthestBeyond), g_cellWaitsCut);
 	}
 	EnterCriticalSection(&g_cs);
 	const unsigned long long requests = g_requests, byMove = g_takenByMove, byOther = g_takenByOther, orphans = g_orphans, waited = g_waited,

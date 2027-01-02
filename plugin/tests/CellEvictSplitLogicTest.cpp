@@ -34,9 +34,10 @@ ces::Eviction MakeEviction(std::int32_t x, std::int32_t y, std::uint32_t unloadU
 
 void Modes() {
 	Section("The modes from the INI");
-	Check(ces::ModeOf(0) == ces::Mode::kOff && ces::ModeOf(-1) == ces::Mode::kOff && ces::ModeOf(3) == ces::Mode::kOff, "0, -1, 3: off");
+	Check(ces::ModeOf(0) == ces::Mode::kOff && ces::ModeOf(-1) == ces::Mode::kOff && ces::ModeOf(4) == ces::Mode::kOff, "0, -1, 4: off");
 	Check(ces::ModeOf(1) == ces::Mode::kObserve, "1: observe");
 	Check(ces::ModeOf(2) == ces::Mode::kSplit, "2: the split");
+	Check(ces::ModeOf(3) == ces::Mode::kSplitAll, "3: the split of every reference");
 	Check(std::string(ces::ModeName(ces::Mode::kOff)) == "off" && std::string(ces::ModeName(ces::Mode::kObserve)) == "observe" &&
 	          std::string(ces::ModeName(ces::Mode::kSplit)) == "split",
 	      "the names");
@@ -79,7 +80,7 @@ void Modes() {
 	char text[600];
 	ces::FormatSplitRun(counts, 0, text, sizeof(text));
 	Check(std::strstr(text, "100 evictions: 9 held over frames, 3 let go of at once") != nullptr, "the evictions");
-	Check(std::strstr(text, "14 later steps, 41 actors let go of ahead, the longest step 4.56 ms, the longest final unload 2.13 ms") != nullptr, "the steps");
+	Check(std::strstr(text, "14 later steps, 41 references let go of ahead, the longest step 4.56 ms, the longest final unload 2.13 ms") != nullptr, "the steps");
 	Check(std::strstr(text, "ended: 8 done, 0 at the step limit, 1 by a lookup of the place, 0 before another unload, 3 before a save; 2 lookups on "
 	                        "other threads; 0 held now") != nullptr,
 	      "the ends");
@@ -101,6 +102,8 @@ void Actors() {
 	Check(!ces::Eligible(0x32, true, true), "the player never");
 	Check(!ces::Eligible(0x33, false, false), "an actor without 3D: nothing to split");
 	Check(!ces::Eligible(0x31, false, true), "a placed reference stays in the unload's own walk");
+	Check(ces::Eligible(0x1C, false, true, true) && !ces::Eligible(0x1C, false, true), "a placed object: only with mode 3");
+	Check(!ces::Eligible(0x1C, false, false, true) && !ces::Eligible(0x32, true, true, true), "mode 3 too: nothing without 3D, not the player");
 }
 
 void PlanRefusals() {
